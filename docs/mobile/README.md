@@ -37,7 +37,7 @@ What the app does and its security model: `../flint-cloud/docs/mobile-approver.m
 | [`build-log.md`](build-log.md) | One line per finished milestone; the next one to build is the first in `spec.md` not listed here | — |
 | [`decisions.md`](decisions.md) | The branch's decisions | `DM-001`… |
 | [`cfire-upstream-ios.md`](cfire-upstream-ios.md) | cfire gaps found on iOS, same conventions as `docs/cfire-upstream.md` | `CFI-001`…, shims tagged `// CFIRE-UPSTREAM: CFI-NNN` |
-| [`design/`](design/) | A copy of `../flint-cloud/design/ios-approver/` (direction B · Signal), as-is. The app's reference: its tokens, fonts and icons are reused, never redrawn | — |
+| [`design/`](design/) | The Signal design (direction B), from the Claude Design chat. **The source of truth:** new screens from the chat land here as-is; the older copy in `../flint-cloud/design/ios-approver/` is left behind. The app's reference: its tokens, fonts and icons are reused, never redrawn (DM-007: a style guide, its data corrected) | — |
 
 ## Where the code goes
 
