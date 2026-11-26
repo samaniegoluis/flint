@@ -1,23 +1,34 @@
 # Flint mobile — the protocol
 
 How the phone, the open vault server and the desktop talk: pairing, the sealed messages,
-the exact bytes the phone signs, the relay routes the server adds, and the heartbeat.
+the exact bytes the phone signs, the relay the server adds, and how each side knows the
+other is there.
 Written in milestone 4 of [spec 1](spec.md), before any code. Spec 2 builds it; this page
 is what the code and its tests are checked against.
 
 What the app is and why: `../flint-cloud/docs/mobile-approver.md`. The decisions this page
 rests on: DM-005 (the signing key), DM-008 (what the server carries), DM-009 (what the
 phone may see), DM-010 (the phone's approval as presence), DM-011 (what reaches the phone),
-all in [`decisions.md`](decisions.md).
+DM-012 (how the owner confirms an Allow), DM-013 (WebSocket, and state only while a phone
+is there), DM-014 (the live view of a grant), all in [`decisions.md`](decisions.md).
+
+**Revised after milestone 4** (DM-012 to DM-014): the relay was first written for polling,
+on the belief that the server could hold no connection. cfire 0.12.7's `http.Server`
+serves WebSockets on threads of their own (checked with a probe), so the relay is a
+WebSocket and polling stays only as a fallback. That needs `main` to move
+`flint-vault-server` onto `http.Server` first (§7).
+
+In this page "Face ID" stands for the owner's authentication on the phone: Face ID or
+Touch ID first, the device passcode as the fallback (DM-012).
 
 ## In one picture
 
 ```
  desktop Flint                    flint-vault-server                    iPhone
  ─────────────                    ──────────────────                    ──────
- Approval waits ── seal(request) ─▶ queue (memory) ◀── poll ─────────── shows the ticket
+ Approval waits ── seal(request) ─▶ mailbox (memory) ── WebSocket ────▶ shows the ticket
                                                                         Face ID → P-256 sig
- verify sig    ◀────── poll ────── queue (memory) ◀── seal(answer) ──── 
+ verify sig    ◀── WebSocket ───── mailbox (memory) ◀── seal(answer) ── 
  grant, as today
 ```
 
@@ -37,8 +48,8 @@ all in [`decisions.md`](decisions.md).
 4. [The messages](#4-the-messages)
 5. [What the phone signs](#5-what-the-phone-signs)
 6. [How the desktop checks an answer](#6-how-the-desktop-checks-an-answer)
-7. [The relay routes](#7-the-relay-routes)
-8. [The heartbeat and a machine's state](#8-the-heartbeat-and-a-machines-state)
+7. [The relay](#7-the-relay)
+8. [Presence and a machine's state](#8-presence-and-a-machines-state)
 9. [The signing key (DM-005)](#9-the-signing-key-dm-005)
 10. [What the design shows, and where it comes from](#10-what-the-design-shows-and-where-it-comes-from)
 11. [What the desktop and the server must add](#11-what-the-desktop-and-the-server-must-add)
@@ -56,7 +67,7 @@ data, so a hash made for one use never matches another.
 |---|---|---|---|
 | Desktop box key `D` | X25519 (libsodium), one per machine | the desktop's Flint config, encrypted like the activity file | receiving the pairing offer; the session keys |
 | Phone box key `P` | X25519 (libsodium), one per paired machine | the phone's Keychain, `ThisDeviceOnly`, no Face ID | the session keys (reading a ticket needs no Face ID) |
-| Phone signing key `S` | **P-256 in the Secure Enclave** (DM-005), one per paired machine | the Secure Enclave, `.biometryCurrentSet` | signing an Allow, behind Face ID |
+| Phone signing key `S` | **P-256 in the Secure Enclave** (DM-005), one per paired machine | the Secure Enclave, `.userPresence` (DM-012) | signing an Allow, behind Face ID, Touch ID or the passcode |
 | Session keys `k_m2p`, `k_p2m` | from `crypto_kx` over `D` and `P` | both ends, derived when needed | sealing every message, one key per direction |
 | Vault token | the server's bearer token (milestone 42) | the desktop only | the desktop's relay calls |
 | Device token | 32 random bytes, issued at pairing | the phone's Keychain; the server keeps its hash | the phone's relay calls; reaches the relay only |
@@ -142,10 +153,12 @@ The **machine's key fingerprint** shown later (B5.4, B8.4: `9F3A 51C0 77E2`) is 
   Grants already running keep going until they end (B8.4's copy); the desktop stops
   sending to that device.
 - **Unpair on the desktop:** `DELETE /v1/relay/devices/<device>` with the vault token;
-  the phone learns it from a `410` on its next poll and shows the machine as unpaired.
-- **A face added or removed on the iPhone** invalidates `S` (`.biometryCurrentSet`). The
-  phone notices when it next signs, says so, and the machine must be paired again. This is
-  meant: someone who adds their face to the phone must not inherit the right to approve.
+  the server closes the phone's WebSocket with an `unpaired` frame (a `410` on a
+  fallback poll), and the phone shows the machine as unpaired.
+- **Biometrics changed, or the passcode removed.** With `.userPresence` (DM-012) a face
+  added keeps `S` working: whoever can unlock the phone can approve, as with Apple Pay.
+  Removing the passcode deletes every Secure Enclave key bound to it: the machine must
+  be paired again.
 
 ## 3. Sealed messages
 
@@ -175,7 +188,7 @@ What the server sees and routes:
 | `machine`, `device` | the pair it travels between |
 | `dir` | `m2p` (machine to phone) or `p2m` |
 | `seq` | per direction, starts at 1 and only grows; the receiver refuses a `seq` at or below the last it took |
-| `slot` | `queue` (kept in order until fetched) or `state` (replaces the previous `state` message of this pair: a heartbeat never piles up) |
+| `slot` | `queue` (kept in order until delivered) or `state` (replaces the previous `state` message of this pair: states never pile up) |
 | `nonce` | 24 random bytes |
 | `box` | XChaCha20-Poly1305 (`crypto_aead_xchacha20poly1305_ietf`) of the padded message, with the header as additional data |
 
@@ -196,7 +209,7 @@ The seal proves a message came from the paired other end and was not changed. It
 **not** prove a person was there: `P` opens without Face ID. So:
 
 - **An Allow is signed** with `S`, behind Face ID (§5). Only that signature makes a grant.
-- **A Deny, a Stop and a log query are only sealed.** The design lets Deny go without
+- **A Deny, a Stop, a log query and a live view are only sealed.** The design lets Deny go without
   Face ID (B8.2: "Deny from the Lock Screen"), and none of them can give anything: a
   forged one is no worse than a dropped message, which the server can always do.
 
@@ -218,9 +231,11 @@ desktop's types today (§11).
 for Windows, laptop with a battery, server without one). `name` is the computer's name
 as the OS gives it.
 
-**`state`** (slot `state`): the heartbeat (§8), sent every 30 s and at once on any change
-(a request arrives or closes, a grant opens or ends, the vault locks or opens, a command
-starts or ends).
+**`state`** (slot `state`): the machine as it is now. Sent by presence (§8): at once
+when a phone of the pair comes online, then on every change while it stays (a request
+arrives or closes, a grant opens or ends, the vault locks or opens, a command starts or
+ends); while no phone is online, only when `pending` or `desk_waits` changes, so a
+request waits in the slot. No periodic heartbeat.
 
 ```json
 {"type":"state","now":1795689660000,"state":"wait","lock_wait_since":0,
@@ -322,6 +337,14 @@ reply, not from its own guess: the end time it shows is the grant's real `expire
 
 `hosts` and `callers` are the values found in the queried period, for the filter's
 choices (B5.2). `total` counts what matches. `error: "locked"` when the vault is locked.
+It also answers a `live` (below), with `query` set to `live:<id>`.
+
+**`line`** (slot `queue`): one line of a live view (DM-014), as it starts and again as it
+ends, with the same `id`: the phone replaces it.
+
+```json
+{"type":"line","live":"a41c…","line":<Line>}
+```
 
 ### Phone → machine
 
@@ -343,13 +366,32 @@ choices (B5.2). `total` counts what matches. `error: "locked"` when the vault is
 ```
 
 `outcomes` ⊂ `allowed`, `denied`, `expired`, `failed` (allowed, ran, exit ≠ 0). `before`
-is the last line id of the previous page (0 for the first). `limit` ≤ 100.
+is the last line id of the previous page (0 for the first). `limit` ≤ 100. An optional
+`grant` keeps only the lines that grant allowed (B6.1).
+
+The log lives on the machine, never on the server: while the machine is `off` the phone
+sends no query and shows *The log lives on forge: open Flint there to see it*; a query
+with no answer in 10 s shows the same.
+
+**`live`**: the live view of one grant, or of one request allowed once (DM-014).
+
+```json
+{"type":"live","grant":"a41c…"}            {"type":"live","request":"9f2c…"}
+```
+
+The desktop answers with a `log_page` of what already ran under it since it was given
+(newest 50, `more` for *Show earlier*, never before the grant's `created`), then a `line`
+for each command that starts or ends under it, until `live_stop`
+(`{"type":"live_stop"}`), the phone going offline (§8), or the grant ending. The phone
+draws the page and the streamed lines apart: *N earlier · new since you opened*. The
+result screen after an Allow (B3.4, B4.1c) opens it by itself, so nothing that ran
+between the Allow and a look at the phone is missed.
 
 **`stop`**: B6.2. `{"type":"stop","grant":"a41c…"}`. The desktop ends it as Settings →
 Access does, logs the `grant_stopped` line, and sends a new `state`.
 
-**`state_get`**: `{"type":"state_get"}` when the phone opens or comes to the foreground;
-the desktop answers with `hello` (if it changed) and `state`.
+**`state_get`**: `{"type":"state_get"}`, the fallback's way to ask for a `state`; on a
+WebSocket the phone coming online (§8) does the same.
 
 **`alerts`**: `{"type":"alerts","on":true,"via":"ntfy","server":"https://ntfy.example","topic":"flint-ph-7k2q9xw4"}`,
 the phone's alert choice for this machine (B1.2 "Alert me when an agent waits", B8.3).
@@ -497,75 +539,125 @@ A deny skips 5 and 6: it sets the approval to denied, as the window's Deny does.
 The vault being locked closes nothing by itself: the approval stays pending and the
 `state` says `lock` (D-134), and an answer that arrives then gets `locked`.
 
-## 7. The relay routes
+## 7. The relay
 
 Additive routes on `flint-vault-server` (DM-006, DM-008), beside `/v1/vault` and
 `/v1/vaults`. Nothing existing changes.
 
+**Before the relay is built** (DM-013): the server must run on cfire's `http.Server`
+(event loop, worker pool, `ServerLimits`, `Router.ws` with a thread per WebSocket) in
+place of its own single-threaded loop, the CF-137 and CF-138 workarounds of milestone 42.
+That change belongs to `main`, where it also makes sync sturdier (a slow client no longer
+holds the others), and reaches this branch with the next merge. A probe on cfire 0.12.7
+showed it: two WebSockets open at once, a GET answered in 0 ms meanwhile, and a client
+stalled mid-body answered `408` at its deadline.
+
+### 7.1 The WebSocket
+
+`GET /v1/relay/ws` (`wss://` behind the proxy, as the vault routes), one per end: the
+desktop with the vault token, the phone with its device token, in `Authorization` at the
+upgrade. Frames are JSON text:
+
+| Frame | Direction | Meaning |
+|---|---|---|
+| an envelope (§3.2) | both | the server checks the pair and forwards it at once if the other end is online, else keeps it in the mailbox |
+| `{"ctl":"ack","seq":42}` | to the server | the receiver took everything up to `seq`; the mailbox drops it |
+| `{"ctl":"presence","device":"c0ff…","online":true}` | server → desktop | a phone of this machine came online or left (§8) |
+| `{"ctl":"machine","machine":"5d1a…","online":false,"last_seen":1795689600000,"now":…}` | server → phone | a paired machine's Flint connected or left; on connect, one per machine |
+| `{"ctl":"unpaired"}` | server → phone | this pairing was removed; the socket closes |
+
+On connecting, an end gets its mailbox (queued envelopes, oldest first, and the `state`
+slot) before anything new. The server pings every 25 s and drops an end that misses two
+pongs. Control frames are in clear: they say only what the server knows anyway.
+
+### 7.2 The routes
+
 | Route | Who | Does |
 |---|---|---|
+| `GET /v1/relay/ws` | either (its token) | the WebSocket of §7.1 |
 | `POST /v1/relay/machines/<machine>` | desktop (vault token) | registers or refreshes a machine id; idempotent |
 | `POST /v1/relay/pairings` | desktop | `{machine, pairing, expires}`: a pending pairing, memory only, ≤ 10 min |
 | `POST /v1/relay/pairings/<pairing>/offer` | phone (no token: the pairing id is the capability, once) | stores the sealed offer; returns `{device, token}` inactive; a second offer for the same pairing is refused (`409`) |
 | `GET /v1/relay/pairings/<pairing>` | desktop | the sealed offer, or `204` while none |
 | `POST /v1/relay/pairings/<pairing>/confirm` | desktop | `{device}`: activates the device token for the machine; forgets the pairing |
 | `DELETE /v1/relay/pairings/<pairing>` | desktop | cancels |
-| `POST /v1/relay/messages` | either (its token) | one envelope (§3.2); the server checks the pair exists and the sender is one end of it |
-| `GET /v1/relay/messages?machine=&device=&after=<seq>&wait=0` | either | the envelopes for the caller after `after`, oldest first, up to 64; the `state` slot's last message included. Fetching acknowledges everything up to `after` |
-| `GET /v1/relay/machines` | phone | its paired machines: `[{machine, last_seen}]`, with the server's `now` |
-| `DELETE /v1/relay/devices/<device>` | either end | unpairs: drops the token, queues and slot |
+| `DELETE /v1/relay/devices/<device>` | either end | unpairs: drops the token, the mailbox and the slot |
+| **Fallback** `POST /v1/relay/messages` | either | one envelope, when no WebSocket can be held |
+| **Fallback** `GET /v1/relay/messages?machine=&device=&after=<seq>` | either | the mailbox after `after`, up to 64, acknowledging up to `after` |
+| **Fallback** `GET /v1/relay/machines` | phone | `[{machine, online, last_seen}]` with the server's `now` |
+
+The fallback is for an end that cannot hold a socket: the phone woken in the background
+by a notification, or a proxy that refuses the upgrade. A phone that polls counts as
+online for 30 s after each poll.
+
+### 7.3 What the server keeps and its caps
 
 - **Auth.** The desktop uses the vault token it already has. The phone uses its device
-  token, which reaches only the relay routes of its own pair: it can never fetch or upload
-  a vault. Both are compared in constant time through libsodium, as today.
-- **What is kept.** On disk, in the data folder: each machine id, and each device with its
-  machine and the BLAKE2b hash of its token. In memory only: pending pairings, the queues
-  and each pair's `state` slot. A server restart loses the queues; the desktop's next
-  `state` carries every pending request in full again, so nothing is lost but time.
-- **Caps** (Principle 8 and 13's rules): a message ≤ 64 KB; a queue ≤ 256 messages and
+  token, which reaches only the relay of its own pair: it can never fetch or upload a
+  vault. Both are compared in constant time through libsodium, as today.
+- **On disk**, in the data folder: each machine id, and each device with its machine and
+  the BLAKE2b hash of its token. **In memory only:** pending pairings, each pair's mailbox
+  and `state` slot, and who is online. A restart loses the mailboxes; the desktop sends
+  its `state` again when it reconnects, so nothing is lost but time.
+- **Caps** (Principle 8 and 13's rules): a message ≤ 64 KB; a mailbox ≤ 256 messages and
   1 MB, the oldest dropped first; a message lives at most 30 minutes (the longest approval
-  wait, D-134); pairing offers rate-limited per client. Every request keeps the server's
-  existing header and request deadlines.
-- **Polling, not a socket.** The server takes one request at a time (CF-138: no threads),
-  so a held connection would stop it for everyone. Both ends poll with `wait=0`: the phone
-  every 2 s in the foreground, the desktop every 2 s while an approval waits on a phone
-  and every 10 s otherwise. `wait` is kept in the route so a server that can hold
-  connections later answers it as a long poll with no change to the clients.
-- **`last_seen`.** Any authenticated request from a machine sets it, from the server's
-  clock. It is the only thing the server knows about a machine's life.
+  wait, D-134); WebSockets per token and pairing offers per client limited; `ServerLimits`
+  on every HTTP request.
+- **What leaves a mark.** Mostly nothing: with no phone online, the desktop sends only
+  approvals (§8), so a day of commands with no phone looking puts none of them on the
+  server. The history stays on the machine and travels only when asked (`log_query`,
+  `live`).
 - **Not logged:** a token, an envelope's `box`, a pairing secret (never sent anyway). The
   log line names the route, the status and the size, as today.
 
-## 8. The heartbeat and a machine's state
+## 8. Presence and a machine's state
 
-The desktop sends `state` every 30 s while Flint is open and paired, and at once on any
-change (§4). It goes in the `state` slot, so only the newest waits on the server.
+Nothing is sent for nobody (DM-013). The server knows which ends are online and tells
+the other; each side sends what is worth sending only while someone is there.
 
-| State | Sent when | Home (B2.1, B2.2, B4.4) |
+| What | When it is sent |
+|---|---|
+| An approval (`state.pending`, `desk_waits`) | **always**: it waits in the `state` slot until a phone takes it or it closes, and the alert (ntfy, later APNs) wakes the phone |
+| The rest of `state` (grants, recent lines, the machine's state) | at once when a phone comes online, then on each change while one is |
+| Live lines (`line`) | only while the phone has that live view open (§4) |
+| History (`log_page`) | only when the phone asks |
+| "Last seen" | nothing: the server sees the desktop's socket open and close |
+
+A phone leaving (the app closed, the socket dropped) ends its live views; the desktop
+stops sending until the next `presence` online.
+
+| State | When | Home (B2.1, B2.2, B4.4) |
 |---|---|---|
 | `wait` | an approval is pending (`pending` or `desk_waits` > 0) | *Waiting for you* |
 | `work` | a command runs, or one ended under 60 s ago | *Agent working* |
 | `idle` | open, unlocked, nothing of the above | *Idle* |
 | `lock` | the vault is locked (`lock_wait_since` when a CLI waits on it) | *Vault locked* |
-| `off` | never sent: the phone shows it when the machine's `last_seen` is over 90 s old, or the last `state` is | *Flint not running* · last seen (B8.1) |
+| `off` | never sent: the machine's socket has been closed for over 30 s (a reconnect inside that is not shown) | *Flint not running* · last seen (B8.1) |
 
-When several apply, the first in the table wins. Flint quitting sends a last `state`
-with nothing pending; a machine that dies sends nothing and turns `off` 90 s later.
+When several apply, the first in the table wins. Flint quitting closes its socket after
+a last `state` with nothing pending; a machine that dies is dropped at the missed pongs
+and shows `off` 30 s later.
 
 ## 9. The signing key (DM-005)
 
-**Chosen: P-256 in the Secure Enclave, behind Face ID.**
+**Chosen: P-256 in the Secure Enclave, behind the owner's authentication** (DM-005, its
+access control revised by DM-012).
 
 - The key is made on the phone at pairing (`SecureEnclave.P256.Signing.PrivateKey` with an
-  access control of `.privateKeyUsage` and `.biometryCurrentSet`, `ThisDeviceOnly`). Its
+  access control of `.privateKeyUsage` and `.userPresence`, `ThisDeviceOnly`). Its
   private part cannot be read by the app, a backup or another device: the hardware signs
-  and asks for Face ID itself (Principle 2, by construction rather than by care).
-- Every signature needs Face ID; there is no reuse window.
+  and asks for the owner itself (Principle 2, by construction rather than by care).
+- **How the owner confirms** (DM-012): Face ID or Touch ID first, as the system offers
+  it; the device passcode when biometrics fail, are off or were never set up. The page
+  names the method the phone has (B3.3: *Face ID*, *Touch ID* or *Passcode*).
+- Every signature asks again; there is no reuse window.
 - The desktop verifies it with **OpenSSL**, which every desktop build already links
   (libssh and FreeRDP, `scripts/deps-*.sh`). That is the one exception to main's
   Principle 4 (libsodium only): verifying the phone's P-256 signature. Everything else on
   both ends (box keys, session keys, sealing, hashes, tokens) stays libsodium.
-- A face added or removed invalidates the key: re-pair (§2.3).
+- A face added keeps the key working (`.userPresence`); removing the passcode deletes it:
+  re-pair (§2.3). Strictest, `.biometryCurrentSet` alone, was the first choice and was
+  dropped so that a phone without biometrics can approve too.
 - The simulator has no Secure Enclave: spec 2's simulator build uses a software P-256
   key, marked dev-only and refused by a device build.
 
@@ -605,7 +697,7 @@ carries, the design is corrected (DM-007) and the row says so.
 | B3.2a–e | the Allow label | the chosen duration (local) |
 | B3.3 Face ID | the ticket's tiles | as B3.2 |
 | B3.4, B3.4b Allowed | `MacBook Pro · prod-api-01`, *until 11:41*, time left | `hello.name`, `host`; `answered.grant.expires` |
-| | the live line `✓ git pull --ff-only exit 0` | the next `state.recent` line whose `request` is this one |
+| | the live line `✓ git pull --ff-only exit 0` | the live view the result opens (`live`, then `line`, DM-014) |
 | | *Next request · 1 waiting* | the phone's queue |
 | B3.5, B3.6 Later | `4:02 left`, the toast | `expires`; leaving sends nothing |
 | B4.1 Root ticket | `ROOT · SUDO`, `1:52`, `request 1 of 1` | `kind`/`root`, `expires`, the queue |
@@ -618,7 +710,7 @@ carries, the design is corrected (DM-007) and the row says so.
 | B4.3 Expired | `asked 10:41 · expired 10:46`, `Codex waited 5:00`, `approval_timeout`, `Nothing ran on CodeBox`, the command, `not root` | `asked`, `expires`, `caller`, `host`, `argv`, `root` of the request the phone held, closed by a `state` without it past its `expires`; `approval_timeout` is Flint's error code for it |
 | B4.4 Vault locked | `win11-vm · Windows 11`, *Agent waits 8:40* | `hello`; `state.state` `lock`, `lock_wait_since` |
 | B5.1 Log | the filter line, `today · 14`, each line: time, command, caller, host, `via`, `waited 5:00`, `expired`, `ROOT`, `exit 1`, `denied`, `grant 1 h` | `log_query`; `log_page.total`, `lines[]`: `at`, `command`, `caller`, `host`, `jump`, `waited`, `outcome`, `root`, `exit`, `grant_duration` |
-| | `● live` | lines arriving in `state.recent` while today is shown |
+| | `● live` | `state.recent` while today is shown and a phone is online |
 | B5.2 Query | the host and caller choices | `log_page.hosts`, `callers`; the outcomes are fixed |
 | | `Show 6 events` | `total` of the narrowed query |
 | B5.3 Event | when, host, via, agent, root, `Failed · exit 1`, `Took 2.4 s`, grant `Root · once · this iPhone` | a `Line`: `at`, `host`, `jump`, `caller`, `root`, `exit`, `took`, `grant_duration`, and the grant's `approved` while it lives |
@@ -626,17 +718,18 @@ carries, the design is corrected (DM-007) and the row says so.
 | | `claude › zsh › flint` (the caller's chain) | **not carried**, corrected (DM-007): the log does not keep the chain |
 | B5.4 Loading | `reaching forge through sync.luis.dev`, `key 9F3A 51C0 77E2 verified` | local: the server URL, `hello.key_id` checked against the key paired |
 | B5.5 Empty | `0`, *Nothing ran today* | `log_page.total` 0 |
-| B6.1 Active grant | `Claude Code · running since 09:40`, *until locked*, hosts, root, `Approved this iPhone · Face ID · 09:40`, `Ran under it · 14`, its lines | `Grant`: `caller`, `created`, `expires` 0, `hosts`, `root`, `approved`, `ran`; lines by `log_query` for the grant † (a `grant` filter on the query) |
+| B6.1 Active grant | `Claude Code · running since 09:40`, *until locked*, hosts, root, `Approved this iPhone · Face ID · 09:40`, `Ran under it · 14`, its lines | `Grant`: `caller`, `created`, `expires` 0, `hosts`, `root`, `approved`, `ran`; its lines by `live` on the grant (DM-014) |
 | B6.2 Stop | the same | `Grant`; Yes sends `stop` |
 | B6.3 Stopped | *Stopped by you at 11:05*, `ran 1 h 25 m`, `■ grant stopped · from iPhone` | the `grant_stopped` line (`at`) and the grant's `created` |
 | B7.1–B7.3 Live Activity, Dynamic Island | the machine, the countdown, *Grant active · forge*, *win11-vm also waiting · vault locked 8:40* | `state` of each machine, as home |
-| B8.1 Nothing to show | *Last seen … 12 min ago* | `GET /v1/relay/machines` → `last_seen` |
+| B8.1 Nothing to show | *Last seen … 12 min ago* | the server's `machine` frame → `last_seen` |
 | B8.2 Settings | each machine's state, `2 h ago` | `state.state`, `last_seen`; the alert and Live Activity choices are local |
 | B8.3 ntfy | server, topic, preview | local, sent with `alerts` |
 | B8.4 Unpair | `Fedora 41 · Flint 1.4.0`, `Key 9F3A 51C0 77E2`, *Paired 12 Nov 2026*, *Alerts On* | `hello.os`, `hello.flint`, `hello.key_id`; local |
 
-One addition the table shows: B6.1's lines under a grant need a `grant` filter on
-`log_query` (`"grant":"a41c…"`, optional, alongside `hosts` and `callers`).
+Two additions the table shows: a `grant` filter on `log_query`, and the live view of a
+grant (DM-014), whose separator between what ran before and what arrives now is not in
+the design yet (roadmap).
 
 ## 11. What the desktop and the server must add
 
@@ -654,12 +747,14 @@ built in spec 1.
 - A grant's `approved` (desk or phone, which device, when).
 - Activity entries' `jump`, `waited`, `grant_duration` and `request`, and a
   `grant_stopped` entry for a Stop (an appended migration of the activity file).
-- The relay client: poll, send `state`, answer queries, check answers (§6), with a timeout
-  on every call (Principle 8).
+- The relay client: one WebSocket (polling as the fallback), `state` by presence (§8),
+  live views, answers to queries, the checks of §6, with a timeout on every call
+  (Principle 8).
 - P-256 verification through OpenSSL, in an adapter (DM-005).
 
 **Server**
 
-- The routes of §7, the machine and device records in the data folder, the in-memory
-  queues and caps, and a `relay` section in `flint-vault-server`'s commands to list and
-  remove paired devices.
+- First, on `main`: the move onto `http.Server` (§7, DM-013).
+- Then the WebSocket and routes of §7, the machine and device records in the data
+  folder, the in-memory mailboxes, presence and caps, and a `relay` section in
+  `flint-vault-server`'s commands to list and remove paired devices.

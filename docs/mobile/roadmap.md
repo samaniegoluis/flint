@@ -53,13 +53,17 @@ through `devicectl`. Check each against Flint before relying on it; gaps go to
   only with its own threat-model pass.
 - **Design gaps the protocol found** (milestone 4), for the Claude Design chat: a home
   or ticket for an approval that only the computer can answer (`desk_waits`, DM-011), the
-  root ticket when Flint has no sudo password (*Allow it at the computer*), and the
-  message when a changed face has invalidated the key (re-pair). B5.3's host address and
+  root ticket when Flint has no sudo password (*Allow it at the computer*), the
+  Face ID step when the phone uses Touch ID or the passcode (DM-012), the message when a
+  removed passcode has deleted the key (re-pair), the live view's separator between what
+  ran before and what arrives now (DM-014), and the log's *open Flint there* when the
+  machine is off. B5.3's host address and
   caller chain are not carried (`protocol.md` §10): drop them from the screen.
 - **Forward secrecy for the relay:** the session keys are static per pairing
   (`protocol.md` §3.1); a ratchet or periodic re-keying if that ever matters.
-- **Long poll on the relay** once `flint-vault-server` can hold a connection without
-  stopping the others (CF-138); the routes already take `wait`.
+- **On `main` first: `flint-vault-server` onto cfire's `http.Server`** (DM-013), with the
+  `cfire-upstream.md` entries 0.12.7 may close (CF-137, CF-138, CF-140, CF-141) checked
+  again. The relay is built on top of it, after the next merge of `main`.
 - **`shots.sh` takes a blank screenshot now and then** (milestone 4: 9 of 46 app shots in
   one full run were the empty frame, 12 KB; the same shots rendered when run alone with a
   filter). Not understood yet. Rule 9's diagnosis pass: one shot with `--enable-logging
