@@ -24,6 +24,10 @@ through `devicectl`. Check each against Flint before relying on it; gaps go to
 - **A key that signs behind Face ID, on the iPhone.** The shape of DM-005; a simulator
   stand-in marked dev-only (the simulator has no Secure Enclave); a device build with the
   owner's free personal team, read from outside the repo (DM-004).
+- **The page's gestures in WebKit.** Spec 1 checks the swipe down (Later) and root's
+  hold in Chromium only; in the simulator, check them with touch (WebKit has no
+  `touch-action: pan-up`, so the swipe may need touch events), and the status bar's ink
+  over root's hatch, which on a device the page cannot draw itself.
 - **The ticket against a faked relay.** The approval request and its canonical signed bytes
   in the core (cfire tests); a `Relay` port with an in-memory fake; spec 1's flow wired
   to it through RPC.
@@ -39,7 +43,9 @@ through `devicectl`. Check each against Flint before relying on it; gaps go to
 - **Home and heartbeat** per machine: agent working, waiting for you, idle, vault locked,
   Flint not running (B2.1, B2.2, B8.1).
 - **The log**, read from the desktop's activity database on demand (B5.1–B5.5).
-- **Active grants and Stop** (B6.1–B6.3).
+- **A ticket that runs out** while it is open: the expired screen (B4.3). Spec 1 only
+  closes the ticket and goes home.
+- **Active grants and Stop** (B6.1–B6.3); the Stop buttons on the result screens.
 - **Settings, ntfy, unpair** (B8.2–B8.4).
 - **Push** through APNs (needs the paid Apple account), the content-free lock-screen notice
   (B3.1), Live Activities and the Dynamic Island (B7.1–B7.3), TestFlight.

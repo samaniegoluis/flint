@@ -31,8 +31,8 @@ export function html(strings, ...values) {
 }
 
 /** An icon from the design's sprite (assets/icons.svg, inlined at start-up). */
-export function icon(id, cls = 'i') {
-  return html`<svg class="${cls}" aria-hidden="true"><use href="#${id}"></use></svg>`;
+export function icon(id, cls = 'i', style = '') {
+  return html`<svg class="${cls}"${style ? html` style="${style}"` : ''} aria-hidden="true"><use href="#${id}"></use></svg>`;
 }
 
 export function mount(el, view) {

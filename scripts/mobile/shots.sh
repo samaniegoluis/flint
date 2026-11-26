@@ -2,7 +2,8 @@
 # Screenshots of the mobile app's page next to the design's screens, in both themes,
 # with a headless Chromium (no npm needed).
 #
-#   scripts/mobile/shots.sh                 # → build/mobile/shots/<screen>.<theme>.{app,design}.png
+#   scripts/mobile/shots.sh [filter]        # → build/mobile/shots/<screen>.<theme>.{app,design}.png
+#                                           # filter: only screens whose name contains it
 #
 # Each entry below: <name> <dev.html query> <design screen>. Chromium is
 # $FLINT_CHROMIUM, else the newest headless shell in the Playwright cache
@@ -13,12 +14,35 @@ root="$(cd "$(dirname "$0")/../.." && pwd)"
 out="$root/build/mobile/shots"
 mkdir -p "$out"
 
+# The page's query: scenario= picks the fake's data (backend/fake.js), go= walks the
+# flow to the screen (js/dev.js), freeze=faceid stops it at the Face ID step.
+M=go=open:req-1                     # the Mac's request, from home
+R=go=open:req-1,allow,next          # the Mac's answered, then forge's root request
 SHOTS=(
-  "2-1-home machine=mac 2-1-home"
-  "2-2-home machine=forge 2-2-home"
-  "home-lock machine=win -"
-  "home-off machine=tp -"
+  "2-1-home scenario=home&machine=mac 2-1-home"
+  "2-2-home scenario=home&machine=forge 2-2-home"
+  "home-lock scenario=home&machine=win -"
+  "home-off scenario=home&machine=tp -"
+  "3-2-ticket $M 3-2-ticket"
+  "3-2a-allow-once $M,dur:once 3-2a-allow-once"
+  "3-2b-allow-15-min $M,dur:15m 3-2b-allow-15-min"
+  "3-2c-allow-1-h $M,dur:1h 3-2c-allow-1-h"
+  "3-2d-allow-4-h $M,dur:4h 3-2d-allow-4-h"
+  "3-2e-allow-until-locked $M,dur:locked 3-2e-allow-until-locked"
+  "3-3-face-id $M,dur:1h,allow&freeze=faceid 3-3-face-id"
+  "3-4-allowed $M,dur:1h,allow 3-4-allowed"
+  "3-4b-allowed-once $M,allow 3-4b-allowed-once"
+  "3-4b-allowed-for-15-minutes $M,dur:15m,allow 3-4b-allowed-for-15-minutes"
+  "3-4b-allowed-for-4-hours $M,dur:4h,allow 3-4b-allowed-for-4-hours"
+  "3-4b-allowed-until-locked $M,dur:locked,allow 3-4b-allowed-until-locked"
+  "3-6-after-later $M,later 3-6-after-later"
+  "4-1-root-ticket $R 4-1-root-ticket"
+  "4-1b-root-face-id $R,dur:5m,hold&freeze=faceid 4-1b-root-face-id"
+  "4-1c-ran-as-root-once $R,hold 4-1c-ran-as-root-once"
+  "4-1c-root-for-5-minutes $R,dur:5m,hold 4-1c-root-for-5-minutes"
+  "4-2-denied $R,deny 4-2-denied"
 )
+# B3.5 (the ticket pulled halfway down) is a gesture, not a state: flow.mjs drives it.
 
 chrome="${FLINT_CHROMIUM:-}"
 if [[ -z "$chrome" ]]; then
@@ -39,12 +63,13 @@ done
 base="http://127.0.0.1:$port"
 shot() { # url file
   "$chrome" --headless --disable-gpu --hide-scrollbars --force-device-scale-factor=2 \
-    --window-size=390,844 --virtual-time-budget=4000 --screenshot="$2" "$1" >/dev/null 2>&1
+    --window-size=390,844 --virtual-time-budget=6000 --screenshot="$2" "$1" >/dev/null 2>&1
   echo "  $(basename "$2")"
 }
 
 for entry in "${SHOTS[@]}"; do
   read -r name query design <<<"$entry"
+  [[ -n "${1:-}" && "$name" != *"$1"* ]] && continue
   for theme in dark light; do
     shot "$base/src/drivers/mobile/ui/dev.html?bare&theme=$theme&$query" "$out/$name.$theme.app.png"
     if [[ "$design" != - ]]; then

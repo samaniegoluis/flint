@@ -8,7 +8,8 @@
      frame, dark and light side by side. Not part of the app (spec 2 leaves it out).
        ?theme=dark|light   one phone only
        ?bare               the phone alone at 0,0, for screenshots
-       ?machine=<id>       start on that machine -->
+       ?machine=<id>       start on that machine
+       ?scenario, ?go, ?freeze   passed on to the page (backend/fake.js, js/dev.js) -->
 <link rel="stylesheet" href="assets/css/fonts.css">
 <link rel="stylesheet" href="assets/css/flint-ios.css">
 <style>
@@ -45,13 +46,25 @@
   const themes = only ? [only] : ['dark', 'light'];
   document.getElementById('row').innerHTML = themes.map((t) => {
     const q = new URLSearchParams({ frame: '1', theme: t });
-    if (machine) q.set('machine', machine);
+    for (const k of ['machine', 'scenario', 'go', 'freeze']) if (p.has(k)) q.set(k, p.get(k));
     return `<div class="fx" data-theme="${t}"><div class="phone">
       <iframe src="index.html?${q}" title="Flint, ${t}"></iframe>
       <div class="sb"><span>10:41</span><span class="sbr"><i class="sig"></i><svg class="i i-s" style="stroke-width: 2.4" aria-hidden="true"><use href="#wifi"></use></svg><i class="bat"></i></span></div>
       <div class="island"></div><div class="homebar"></div>
     </div></div>`;
   }).join('');
+
+  // A root screen inside the page asks the frame for a white status bar over its
+  // hatch, and the root ticket for the frame's red edge (B4.1).
+  const GLOW = '0 0 0 1px var(--danger-border), 0 0 0 7px #000, 0 0 0 8px var(--border-strong), 0 30px 60px rgba(0,0,0,.30)';
+  addEventListener('message', (e) => {
+    if (e.origin !== location.origin || e.data?.flint !== 'chrome') return;
+    const frame = [...document.querySelectorAll('iframe')].find((f) => f.contentWindow === e.source);
+    const phone = frame?.parentElement;
+    if (!phone) return;
+    phone.querySelector('.sb').classList.toggle('on-dark', !!e.data.hatch);
+    phone.style.boxShadow = e.data.glow ? GLOW : '';
+  });
 
   // The status bar's wifi glyph, from the design's sprite like the app's icons.
   fetch('assets/icons.svg').then((r) => r.text()).then((svg) => {

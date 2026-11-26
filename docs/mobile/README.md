@@ -54,7 +54,8 @@ What the app does and its security model: `../flint-cloud/docs/mobile-approver.m
 
 ```sh
 scripts/mobile/serve.sh            # → http://127.0.0.1:8790/dev.html
-scripts/mobile/shots.sh            # → build/mobile/shots/: the page and the design, both themes
+scripts/mobile/shots.sh [filter]   # → build/mobile/shots/: the page and the design, both themes
+scripts/mobile/flow.sh             # the approval flow clicked through by a script (CDP)
 ```
 
 - `dev.html` shows the page inside the design's iPhone frame (390 × 844), dark and light
@@ -63,9 +64,16 @@ scripts/mobile/shots.sh            # → build/mobile/shots/: the page and the d
 - `index.html` is the app's page itself; on its own it follows the system's theme.
 - `ui/assets` is a link to `docs/mobile/design/assets` (DM-003): the page uses the design's
   stylesheets, fonts and icon sprite in place.
-- All data comes from the fake `backend` in `ui/js/backend.js`; spec 2 puts the core's
-  RPC bindings behind the same names.
-- `shots.sh` needs a headless Chromium: `$FLINT_CHROMIUM`, or the newest one in the
-  Playwright cache.
+- All data comes from `ui/js/backend/`: `contract.js` holds the calls and the shapes the
+  views get, `fake.js` implements them over canned data, `index.js` picks one. Spec 2 adds
+  `rpc.js` (the core's `ext:webui` bindings, same names) for the app; the fake stays for
+  the browser. `?scenario=flow` (default: a request on the Mac and a root one on forge) or
+  `home` (milestone 2's data).
+- Face ID is faked in the page (`ui/js/faceid.js`); in spec 2 the key's use inside
+  `answer()` asks for it and that module goes.
+- `?go=open:req-1,dur:1h,allow` walks the flow to a screen and `&freeze=faceid` stops its
+  last step at Face ID (`ui/js/dev.js`, development only): `shots.sh` uses them.
+- `shots.sh` and `flow.sh` need a headless Chromium: `$FLINT_CHROMIUM`, or the newest one
+  in the Playwright cache. `flow.sh` also needs Node 22+ (its own WebSocket).
 
 **The app, in the simulator:** spec 2.

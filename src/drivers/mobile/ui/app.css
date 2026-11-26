@@ -46,3 +46,26 @@ body.fx {
 /* States the design has no home screen for yet (idle, vault locked, not running):
    the hero alone, in the design's lede style. */
 .B .hero .lede { margin-top: 4px; max-width: 32ch; }
+
+/* A ticket or a result, drawn over home (main.js). Full screen like the design's .scr:
+   under the status bar, and the design's own bottom padding clears the home indicator. */
+.layer {
+  position: fixed; inset: 0; z-index: 20;
+  display: flex; flex-direction: column;
+  padding-top: var(--safe-top);
+  background: var(--surface-base);
+  overflow-y: auto; overscroll-behavior: contain;
+}
+.layer[hidden] { display: none; }
+.layer-body { flex: 1 0 auto; display: flex; flex-direction: column; }
+.layer-body > * { flex-shrink: 0; }
+/* Swiped down (B3.5): the ticket becomes a sheet over a dimmed home. */
+.layer.dragging { border-radius: 34px 34px 0 0; overflow: hidden; box-shadow: var(--shadow-sheet), inset 0 1px 0 var(--border-default); touch-action: none; }
+.layer.settle { transition: transform .25s ease; }
+.app-dim { position: fixed; }
+.app-dim[hidden] { display: none; }
+/* Root's hatch over the status bar (B4.1, B4.1c). */
+.app-hatch { position: fixed; top: 0; left: 0; right: 0; height: var(--safe-top); z-index: 25; }
+/* B3.6's toast, under the status bar. */
+.app-toast { position: fixed; top: calc(var(--safe-top) + 4px); }
+.B .hold { touch-action: none; }
