@@ -24,7 +24,7 @@ function scenario(name, t0) {
   ];
   const requests = [{
     id: 'req-1', machine: 'mac', caller: 'Claude Code', argv: ['git', 'pull', '--ff-only'],
-    host: 'prod-api-01', via: 'bastion', user: 'luis', root: false,
+    host: 'prod-api-01', jump: 'bastion', user: 'luis', root: false,
     askedAt: t0 - 48_000, expiresAt: t0 + 252_000,
   }];
   const detail = {
@@ -60,7 +60,7 @@ function scenario(name, t0) {
     // root grant would already cover it, so it is not there.
     requests.push({
       id: 'req-2', machine: 'forge', caller: 'Claude Code', argv: ['systemctl', 'restart', 'nginx'],
-      host: 'db1', via: 'bastion', user: 'luis', root: true,
+      host: 'db1', jump: 'bastion', user: 'luis', root: true,
       askedAt: t0 - 30_000, expiresAt: t0 + 150_000,
     });
     machines[1].state = 'wait';
@@ -103,7 +103,7 @@ export function createFake(name = 'flow', { ranDelay = 600 } = {}) {
     if (!gone.length) return;
     db.requests = db.requests.filter((r) => r.expiresAt > t);
     for (const r of gone) {
-      addLine(r.machine, { at: r.expiresAt, ok: false, denied: true, command: line(r), host: r.host, requestId: r.id });
+      addLine(r.machine, { at: r.expiresAt, ok: false, denied: true, outcome: 'expired', command: line(r), host: r.host, requestId: r.id });
       settle(r.machine);
     }
     emit({ type: 'changed' });
@@ -159,7 +159,7 @@ export function createFake(name = 'flow', { ranDelay = 600 } = {}) {
           emit({ type: 'ran', machine: r.machine, requestId: r.id, line: { ...l, fresh: true } });
         }, ranDelay);
       } else {
-        addLine(r.machine, { at: now(), ok: false, denied: true, command: line(r), host: r.host, requestId: r.id });
+        addLine(r.machine, { at: now(), ok: false, denied: true, outcome: 'denied', command: line(r), host: r.host, requestId: r.id });
       }
       emit({ type: 'changed' });
       return copy({ request: r, grant });

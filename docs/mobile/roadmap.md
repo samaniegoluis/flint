@@ -51,3 +51,18 @@ through `devicectl`. Check each against Flint before relying on it; gaps go to
   (B3.1), Live Activities and the Dynamic Island (B7.1–B7.3), TestFlight.
 - **Unlocking from the phone** (in `mobile-approver.md`): only after approving works, and
   only with its own threat-model pass.
+- **Design gaps the protocol found** (milestone 4), for the Claude Design chat: a home
+  or ticket for an approval that only the computer can answer (`desk_waits`, DM-011), the
+  root ticket when Flint has no sudo password (*Allow it at the computer*), and the
+  message when a changed face has invalidated the key (re-pair). B5.3's host address and
+  caller chain are not carried (`protocol.md` §10): drop them from the screen.
+- **Forward secrecy for the relay:** the session keys are static per pairing
+  (`protocol.md` §3.1); a ratchet or periodic re-keying if that ever matters.
+- **Long poll on the relay** once `flint-vault-server` can hold a connection without
+  stopping the others (CF-138); the routes already take `wait`.
+- **`shots.sh` takes a blank screenshot now and then** (milestone 4: 9 of 46 app shots in
+  one full run were the empty frame, 12 KB; the same shots rendered when run alone with a
+  filter). Not understood yet. Rule 9's diagnosis pass: one shot with `--enable-logging
+  --v=1` and the server's log, to see whether the modules load before the virtual-time
+  budget ends; likely the one-threaded `http.server` under Chromium's parallel requests.
+  Until then, check each app shot's size before comparing.

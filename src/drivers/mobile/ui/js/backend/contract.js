@@ -1,78 +1,109 @@
 // The contract between the page and the core: the calls the views may make and the
 // shapes they get back. No logic. Spec 1 implements it with a fake (fake.js); spec 2
 // with the ext:webui RPC bindings under the same names (rpc.js), and the views do not
-// change. Milestone 4 (docs/mobile/protocol.md) checks every field here against the
-// protocol's messages and corrects this file, the one place the shapes live.
+// change. Checked in milestone 4 against docs/mobile/protocol.md: each field names the
+// message it comes from (§ numbers are that page's), or says it is the phone's own
+// (local) or the page's (derived). The core turns the desktop's times into the phone's
+// clock with the offset of protocol §4 (`state.now`).
 //
 // Besides the shapes, two helpers both sides share: the durations a ticket offers and
-// how a command is written out. Every call is async and returns plain JSON, as an RPC would. Times are Unix ms from
-// the phone's clock (now()).
+// how a command is written out. Every call is async and returns plain JSON, as an RPC
+// would. Times are Unix ms from the phone's clock (now()).
 
 /**
  * @typedef {'wait'|'work'|'idle'|'lock'|'off'} MachineState
- *   From the machine's heartbeat: an agent waits for you, an agent is working, idle,
- *   the vault is locked, Flint is not running.
+ *   `state.state` (§8): an agent waits for you, an agent is working, idle, the vault is
+ *   locked. 'off' is never sent: the core derives it from the relay's `last_seen`.
  *
  * @typedef {object} Machine
- * @property {string} id
- * @property {string} name      the computer's name, as paired
- * @property {string} os        e.g. "macOS", "Fedora 41"
- * @property {'laptop'|'server'|'window'} kind   picks the icon
- * @property {'mac'|'forge'|'win'|'tp'} colour   the design's machine colour class
+ * @property {string} id        the machine id of the pairing (§2.1)
+ * @property {string} name      `hello.name`
+ * @property {string} os        `hello.os`, e.g. "macOS 15", "Fedora 41"
+ * @property {'laptop'|'server'|'window'} kind   picks the icon: from `hello.os_family`
+ *   and `hello.battery` (window for Windows, laptop with a battery, server without)
+ * @property {'mac'|'forge'|'win'|'tp'} colour   local: chosen on the phone at pairing
  * @property {MachineState} state
- * @property {number} [lastSeen] when state is 'off'
+ * @property {number} [lastSeen]       the relay's `last_seen`, when state is 'off'
+ * @property {number} [lockWaitSince]  `state.lock_wait_since`, when state is 'lock'
+ *   and a CLI waits for the vault to open (B4.4)
+ * @property {number} [deskWaits]      `state.desk_waits`: approvals only the computer
+ *   can answer (DM-011)
  *
- * @typedef {object} Request   An agent waits for an answer.
+ * @typedef {'exec'|'sudo'|'read'} RequestKind   the kinds that reach the phone (DM-011)
+ *
+ * @typedef {object} Request   An agent waits for an answer: a `state.pending` entry (§4).
  * @property {string} id
  * @property {string} machine   Machine.id
+ * @property {RequestKind} kind
  * @property {string} caller    the agent, e.g. "Claude Code"
- * @property {string[]} argv    the exact command, as it will run (without Flint's sudo)
- * @property {string} host      the vault host it runs on
- * @property {string} [via]     the jump host, if any
+ * @property {string[]} argv    the exact command, as it will run (without Flint's sudo);
+ *   for 'read', one element: the flint command as the computer shows it
+ * @property {string} host      the vault host alias it runs on ("" for 'read')
+ * @property {string} [jump]    the jump host, if any
  * @property {string} user      the remote user it logs in as
- * @property {boolean} root     runs as root: Flint adds `sudo --` (shown, never hidden)
+ * @property {boolean} root     runs as root ('sudo'): Flint adds `sudo --` (shown, never hidden)
+ * @property {boolean} [hasPassword]  'sudo' only: Flint has the host's sudo password;
+ *   false means the phone cannot allow it (DM-011)
+ * @property {Array<Duration|RootDuration>} [durations]  what may be offered now
+ *   (root periods only while *Allow sudo for a while* is on); the core's word, the page
+ *   shows DURATIONS filtered by it
  * @property {number} askedAt
  * @property {number} expiresAt at this time Flint denies it on the computer
  *
- * @typedef {'once'|'15m'|'1h'|'4h'|'locked'} Duration       a normal command
- * @typedef {'once'|'2m'|'5m'|'15m'} RootDuration            root: minutes only, never 'locked'
+ * @typedef {'once'|'15m'|'1h'|'4h'|'lock'} Duration       a normal command; 'lock' = until locked
+ * @typedef {'once'|'2m'|'5m'|'15m'} RootDuration          root: minutes only, never 'lock'
  *
- * @typedef {object} Answer
+ * @typedef {object} Answer   The page's choice; the core signs an allow (§5) behind Face ID.
  * @property {boolean} allow
  * @property {Duration|RootDuration} [duration]   required when allow
  *
- * @typedef {object} Grant   What an allow for longer than once leaves open.
+ * @typedef {object} Grant   What an allow for longer than once leaves open: a
+ *   `state.grants` entry, or `answered.grant` (§4).
  * @property {string} id
  * @property {string} caller
  * @property {string[]} hosts
  * @property {boolean} root
- * @property {boolean} [untilLocked]   no end time: it ends when the vault locks
- * @property {number} [startedAt]
- * @property {number} [endsAt]
+ * @property {Duration|RootDuration} [duration]
+ * @property {boolean} [untilLocked]   `expires` 0: it ends when the vault locks
+ * @property {number} [startedAt]      `created`
+ * @property {number} [endsAt]         `expires`
+ * @property {{by: 'phone'|'desk', device?: string, at: number}} [approved]   B6.1
+ * @property {number} [ran]            commands run under it (B6.1)
  *
- * @typedef {object} ActivityLine   One line of a machine's activity tail.
+ * @typedef {'allowed'|'denied'|'expired'} Outcome
+ *
+ * @typedef {object} ActivityLine   One activity line: a `state.recent` or `log_page` entry.
  * @property {number} at
  * @property {string} command    as it ran, Flint's `sudo -- ` included
  * @property {string} host
- * @property {boolean} ok
+ * @property {string} [caller]
+ * @property {string} [jump]
+ * @property {boolean} [root]
+ * @property {Outcome} [outcome]
+ * @property {boolean} ok        derived: allowed, ended, exit 0
  * @property {number} [exit]     when it failed
- * @property {boolean} [denied]  never ran: denied on the phone or at 0:00
- * @property {boolean} [fresh]   the newest line, still highlighted
+ * @property {boolean} [denied]  derived: never ran (outcome denied, or expired at 0:00)
+ * @property {number} [took]     ms it ran
+ * @property {number} [waited]   ms it waited for an answer
+ * @property {string} [grantDuration]  the duration of the grant that allowed it
+ * @property {boolean} [fresh]   derived: the newest line, still highlighted
  * @property {string} [requestId] the request it answered, if any
  *
- * @typedef {object} MachineDetail
+ * @typedef {object} MachineDetail   The machine's last `state`.
  * @property {Request[]} pending
  * @property {Grant[]} grants
  * @property {ActivityLine[]} recent   newest first
  *
- * @typedef {object} AnswerResult
+ * @typedef {object} AnswerResult   From `answered` (§4). A refused answer rejects the
+ *   call with one of its codes: closed, expired, desk_only, no_password, periods_off,
+ *   not_allowed, bad_signature, locked; Face ID refused rejects with 'cancelled'.
  * @property {Request} request   as it was answered
  * @property {Grant|null} grant  the grant it opened; null for once and for a deny
  *
  * @typedef {{type: 'ran', machine: string, requestId: string, line: ActivityLine}
  *         | {type: 'changed'}} BackendEvent
- *   'ran': the first line after an allow. 'changed': anything else moved (a request
- *   arrived or expired, a grant ended); the page reloads what it shows.
+ *   'ran': the first `state.recent` line whose request is the one just allowed.
+ *   'changed': any other new `state` or `hello`; the page reloads what it shows.
  */
 
 /** The calls, by name: rpc.js must provide each one. */
@@ -93,7 +124,7 @@ export const DURATIONS = Object.freeze({
     { id: '15m', label: '15 min', ms: 15 * 60_000 },
     { id: '1h', label: '1 h', ms: 60 * 60_000 },
     { id: '4h', label: '4 h', ms: 4 * 60 * 60_000 },
-    { id: 'locked', label: 'Until locked', ms: null },
+    { id: 'lock', label: 'Until locked', ms: null },
   ],
   root: [
     { id: 'once', label: 'Once', ms: 0 },

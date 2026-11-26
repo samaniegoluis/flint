@@ -42,7 +42,7 @@ function pendingPane(p, now, later) {
   return html`<button class="pane" data-request="${p.id}" data-key="pane-${p.id}"
       style="margin-top: 16px; display: block; width: calc(100% - 32px); text-align: left; box-shadow: inset 0 0 0 1.5px var(--accent-border)">
     <div class="pane-h">${icon('agent', 'i i-s info-t')}<span class="grow" style="font-size: 14px; font-weight: 600">${p.caller} asks</span><span class="mono accent-t" style="font-size: 16px; font-weight: 600">${clock(left)}</span></div>
-    <div class="tail" style="font-size: 14px; gap: 4px"><span><span class="accent-t">$</span> ${p.root ? 'sudo -- ' : ''}${commandText(p.argv)}</span><span class="faint" style="font-size: 12px">${p.host}${p.via ? ` · via ${p.via}` : ''} · ${p.root ? 'root' : 'not root'}</span></div>
+    <div class="tail" style="font-size: 14px; gap: 4px"><span><span class="accent-t">$</span> ${p.root ? 'sudo -- ' : ''}${commandText(p.argv)}</span><span class="faint" style="font-size: 12px">${p.host}${p.jump ? ` · via ${p.jump}` : ''} · ${p.root ? 'root' : 'not root'}</span></div>
     <div class="drain${p.root ? ' danger' : ''}"><i style="width: ${pct.toFixed(1)}%"></i></div>
   </button>${later ? html`<p style="padding: 14px 20px 0; font-size: 13.5px; color: var(--text-tertiary); line-height: 1.45">Leaving never answers. The agent keeps waiting; the Live Activity keeps counting. At 0:00 Flint denies it on ${later} and tells the agent.</p>` : ''}`;
 }

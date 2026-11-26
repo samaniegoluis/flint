@@ -12,7 +12,7 @@ const ALLOWED_TITLE = {
   '15m': html`Allowed for<br>15 minutes`,
   '1h': html`Allowed for<br>1 hour`,
   '4h': html`Allowed for<br>4 hours`,
-  locked: html`Allowed<br>until locked`,
+  lock: html`Allowed<br>until locked`,
 };
 const ROOT_TITLE = {
   once: html`Ran as root,<br>once`,

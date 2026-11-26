@@ -12,7 +12,7 @@ const ALLOW_LABEL = {
   '15m': 'Allow for 15 min',
   '1h': 'Allow for 1 hour',
   '4h': 'Allow for 4 hours',
-  locked: 'Allow until locked',
+  lock: 'Allow until locked',
 };
 const ROOT_LABEL = { once: 'Root, once', '2m': 'Root for 2 minutes', '5m': 'Root for 5 minutes', '15m': 'Root for 15 minutes' };
 
@@ -55,7 +55,7 @@ function normal(t, now) {
     <div class="term"${dim}><div class="cmd"><span class="p">$ </span>${commandText(r.argv)}</div><div class="meta">${args} · runs exactly as shown</div></div>
     <div class="tiles"${dim}>
       <div class="tile"><span class="k">Host</span><span class="v mono trunc">${r.host}</span></div>
-      <div class="tile"><span class="k">Through</span><span class="v mono">${r.via ? html`${icon('jump', 'i i-s faint')}${r.via}` : 'direct'}</span></div>
+      <div class="tile"><span class="k">Through</span><span class="v mono">${r.jump ? html`${icon('jump', 'i i-s faint')}${r.jump}` : 'direct'}</span></div>
       <div class="tile"><span class="k">As</span><span class="v mono">${r.user} <span class="badge">not root</span></span></div>
       <div class="tile"><span class="k">Agent</span><span class="v info-t">${icon('agent', 'i i-s')}${r.caller}</span></div>
     </div>
@@ -89,7 +89,7 @@ function root(t, now) {
     <div class="term" style="box-shadow: inset 0 0 0 1.5px #5E2A22${dim}"><div class="cmd"><span class="p">$ </span><span class="add">sudo --</span> ${commandText(r.argv)}</div><div class="meta"><span style="color: #EE7A66">sudo --</span> added by Flint · runs exactly as shown</div></div>
     <div class="tiles"${busy ? html` style="opacity: .5"` : ''}>
       <div class="tile"><span class="k">Host</span><span class="v mono">${r.host}</span></div>
-      <div class="tile"><span class="k">Through</span><span class="v mono">${r.via ?? 'direct'}</span></div>
+      <div class="tile"><span class="k">Through</span><span class="v mono">${r.jump ?? 'direct'}</span></div>
       <div class="tile danger"><span class="k" style="color: var(--danger)">As</span><span class="v mono">${r.user} → <span class="danger-t">root</span></span></div>
       <div class="tile"><span class="k">Password</span><span class="v" style="font-size: 12.5px; font-weight: 500; color: var(--text-secondary)">typed by Flint, only if asked</span></div>
     </div>
