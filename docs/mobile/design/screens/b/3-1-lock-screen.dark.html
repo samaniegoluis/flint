@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flint iOS · B Signal · B3.1 Lock screen — dark</title>
+<link rel="stylesheet" href="../../assets/css/fonts.css">
+<link rel="stylesheet" href="../../assets/css/flint-ios.css">
+<link rel="stylesheet" href="../../assets/css/direction-b.css">
+</head>
+<body class="fx B screen" data-theme="dark">
+<!-- B3.1 · Lock screen — same blank notice · tap opens the ticket -->
+<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true">
+<symbol id="camera" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></symbol>
+<symbol id="logo" viewBox="0 0 24 24"><path d="M9 3L17 7L19 15L12 21L5 16L4 8Z" style="fill:var(--logo-base);stroke:none"/><path d="M9 3L12 11L17 7Z" style="fill:var(--logo-hi);stroke:none"/><path d="M12 11L19 15L12 21Z" style="fill:var(--logo-low);stroke:none"/><path d="M12 11L5 16L4 8L9 3Z" style="fill:var(--logo-mid);stroke:none"/><path d="M20.5 1.5l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8z" style="fill:var(--accent);stroke:none"/></symbol>
+<symbol id="torch" viewBox="0 0 24 24"><path d="M8 3h8v3l-2 4v11h-4V10L8 6z"/><path d="M12 13v2"/></symbol>
+<symbol id="wifi" viewBox="0 0 24 24"><path d="M2 9a15 15 0 0 1 20 0M5.5 12.5a10 10 0 0 1 13 0M9 16a5 5 0 0 1 6 0M12 19.5h.01"/></symbol>
+</svg>
+<div class="phone lock">
+<div class="sb"><span></span><span class="sbr"><i class="sig"></i><svg class="i i-s" style="stroke-width: 2.4" aria-hidden="true"><use href="#wifi"></use></svg><i class="bat"></i></span></div><div class="island"></div>
+<div class="scr">
+<div class="clock"><div class="date">Thursday 26 November</div><div class="time">10:41</div></div>
+<div style="margin-top: 150px"></div>
+<div class="notif"><span class="appic dk"><svg class="i" aria-hidden="true"><use href="#logo"></use></svg></span><span class="col grow" style="gap: 1px"><span class="row"><span class="t grow">Flint</span><span class="w">now</span></span><span class="b">Flint needs your approval</span></span></div>
+<div class="notif" style="margin-top: -10px; transform: scale(.94); opacity: .55; height: 30px; padding: 0; z-index: -1"></div>
+<p style="text-align: center; font: 500 13px var(--font-sys); color: var(--text-tertiary); margin-top: 14px">2 notices, both blank. Details live on the computer.</p>
+</div>
+<span class="lockbtn" style="left: 46px" aria-hidden="true"><svg class="i" aria-hidden="true"><use href="#torch"></use></svg></span>
+<span class="lockbtn" style="right: 46px" aria-hidden="true"><svg class="i" aria-hidden="true"><use href="#camera"></use></svg></span>
+<div class="homebar"></div>
+</div>
+</body>
+</html>
