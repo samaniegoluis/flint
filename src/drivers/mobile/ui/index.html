@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- viewport-fit=cover: the iOS web view fills the screen, the page keeps clear of the
+     notch and the home indicator with the safe-area insets (app.css). -->
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="color-scheme" content="dark light">
+<title>Flint</title>
+<!-- The design's own tokens, fonts and parts (docs/mobile/design/assets, linked as
+     ui/assets): reused, never redrawn (spec Principle 6). -->
+<link rel="stylesheet" href="assets/css/fonts.css">
+<link rel="stylesheet" href="assets/css/flint-ios.css">
+<link rel="stylesheet" href="assets/css/direction-b.css">
+<link rel="stylesheet" href="app.css">
+<script type="module" src="js/main.js"></script>
+</head>
+<body class="fx B">
+<main id="app" class="app" aria-live="polite"></main>
+</body>
+</html>

@@ -50,4 +50,22 @@ What the app does and its security model: `../flint-cloud/docs/mobile-approver.m
 
 ## How to run
 
-Filled in by milestone 2 (the page in a browser) and spec 2 (the app in the simulator).
+**The page, in a browser** (spec 1). Plain HTML, CSS and ES modules, no build step:
+
+```sh
+scripts/mobile/serve.sh            # → http://127.0.0.1:8790/dev.html
+scripts/mobile/shots.sh            # → build/mobile/shots/: the page and the design, both themes
+```
+
+- `dev.html` shows the page inside the design's iPhone frame (390 × 844), dark and light
+  side by side. `?theme=dark|light` shows one, `?machine=<id>` starts on a machine
+  (`mac`, `forge`, `win`, `tp`), `?bare` drops the chrome for screenshots.
+- `index.html` is the app's page itself; on its own it follows the system's theme.
+- `ui/assets` is a link to `docs/mobile/design/assets` (DM-003): the page uses the design's
+  stylesheets, fonts and icon sprite in place.
+- All data comes from the fake `backend` in `ui/js/backend.js`; spec 2 puts the core's
+  RPC bindings behind the same names.
+- `shots.sh` needs a headless Chromium: `$FLINT_CHROMIUM`, or the newest one in the
+  Playwright cache.
+
+**The app, in the simulator:** spec 2.

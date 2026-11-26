@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flint mobile · dev frame</title>
+<!-- Development only: the app's page (index.html) inside the design's 390 × 844 iPhone
+     frame, dark and light side by side. Not part of the app (spec 2 leaves it out).
+       ?theme=dark|light   one phone only
+       ?bare               the phone alone at 0,0, for screenshots
+       ?machine=<id>       start on that machine -->
+<link rel="stylesheet" href="assets/css/fonts.css">
+<link rel="stylesheet" href="assets/css/flint-ios.css">
+<style>
+  body { margin: 0; min-height: 100vh; background: #08090A; color: #A8A49C; font: 13px/1.4 Geist, system-ui, sans-serif; }
+  .bar { display: flex; gap: 8px; align-items: center; padding: 16px 32px 0; }
+  .bar a { color: #F2B07A; text-decoration: none; padding: 4px 8px; border-radius: 6px; }
+  .bar a[aria-current="page"] { background: #26292E; color: #E8E4DC; }
+  .row { display: flex; gap: 48px; padding: 24px 32px 40px; flex-wrap: wrap; }
+  .phone iframe { position: absolute; inset: 0; width: 390px; height: 844px; border: 0; }
+  body.bare { background: transparent; }
+  body.bare .bar { display: none; }
+  body.bare .row { padding: 0; }
+  body.bare .phone { border-radius: 0; box-shadow: none; }
+</style>
+</head>
+<body>
+<nav class="bar" id="bar"></nav>
+<div class="row" id="row"></div>
+<script>
+  const p = new URLSearchParams(location.search);
+  const only = p.get('theme');
+  const machine = p.get('machine');
+  if (p.has('bare')) document.body.classList.add('bare');
+
+  const link = (label, q) => {
+    const u = new URLSearchParams(q);
+    if (machine) u.set('machine', machine);
+    const cur = (only ?? '') === (q.theme ?? '');
+    return `<a href="?${u}"${cur ? ' aria-current="page"' : ''}>${label}</a>`;
+  };
+  document.getElementById('bar').innerHTML =
+    'Flint mobile · ' + link('Both', {}) + link('Dark', { theme: 'dark' }) + link('Light', { theme: 'light' });
+
+  const themes = only ? [only] : ['dark', 'light'];
+  document.getElementById('row').innerHTML = themes.map((t) => {
+    const q = new URLSearchParams({ frame: '1', theme: t });
+    if (machine) q.set('machine', machine);
+    return `<div class="fx" data-theme="${t}"><div class="phone">
+      <iframe src="index.html?${q}" title="Flint, ${t}"></iframe>
+      <div class="sb"><span>10:41</span><span class="sbr"><i class="sig"></i><svg class="i i-s" style="stroke-width: 2.4" aria-hidden="true"><use href="#wifi"></use></svg><i class="bat"></i></span></div>
+      <div class="island"></div><div class="homebar"></div>
+    </div></div>`;
+  }).join('');
+
+  // The status bar's wifi glyph, from the design's sprite like the app's icons.
+  fetch('assets/icons.svg').then((r) => r.text()).then((svg) => {
+    const box = document.createElement('div');
+    box.hidden = true;
+    box.innerHTML = svg;
+    document.body.prepend(box);
+  });
+</script>
+</body>
+</html>

@@ -1,0 +1,48 @@
+/* The app's layer over the design's stylesheets: only what turns a 390 × 844 mock-up
+   into a real screen (safe areas, scrolling, fixed dock). Colours, type and parts come
+   from flint-ios.css and direction-b.css; nothing here redefines a token. */
+
+:root {
+  /* On a device the insets come from WebKit; dev.html's frame sets --sim-* instead,
+     since a desktop browser reports 0. 54 px matches the design's status bar. */
+  --safe-top: max(env(safe-area-inset-top, 0px), var(--sim-safe-top, 0px));
+  --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--sim-safe-bottom, 0px));
+}
+
+html, body { margin: 0; height: 100%; }
+body.fx {
+  background: var(--surface-base);
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* The design's .scr is absolutely placed under a fake status bar; the app scrolls
+   under the real one instead. */
+.app {
+  position: fixed; inset: 0;
+  display: flex; flex-direction: column;
+  padding-top: var(--safe-top);
+  /* Room for the dock (60 px, 26 px over the home indicator in the design). */
+  padding-bottom: calc(var(--safe-bottom) + 96px);
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.app > * { flex-shrink: 0; }
+
+.B .mrail { overflow-x: auto; scrollbar-width: none; scroll-padding-inline: 12px; }
+.B .mrail::-webkit-scrollbar { display: none; }
+
+.B .dock {
+  position: fixed;
+  bottom: max(12px, calc(var(--safe-bottom) - 8px));
+}
+.B .dk[aria-disabled="true"] { opacity: .45; cursor: default; }
+
+.hero-swipe { touch-action: pan-y; }
+
+/* States the design has no home screen for yet (idle, vault locked, not running):
+   the hero alone, in the design's lede style. */
+.B .hero .lede { margin-top: 4px; max-width: 32ch; }
