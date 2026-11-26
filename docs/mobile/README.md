@@ -1,0 +1,53 @@
+# Flint mobile — the `mobile` branch
+
+A spike of a small iOS companion for Flint: approve what an agent asks Flint for with
+Face ID, audit the activity log, see each machine's state. Plus the changes to the open
+vault server and the desktop it will need. It may never ship; if it is dropped, the branch
+is deleted.
+
+What the app does and its security model: `../flint-cloud/docs/mobile-approver.md`
+(outside this repo). The working agreement this file condenses:
+`../flint-cloud/docs/mobile-branch.md`.
+
+## Rules of the branch
+
+- **Local only.** Branch `mobile`, worktree `../flint-mobile`, never pushed until the owner
+  decides the app lives. Nothing is committed to `main` from here.
+- **Main's state files are never edited here:** `docs/spec.md`, `docs/build-log.md`,
+  `docs/decisions.md`, `docs/cfire-upstream.md`, `ROADMAP.md`, `CLAUDE.md`, `CHANGELOG.md`.
+  The branch keeps its own, below.
+- **Staying in step with `main`:** when the owner says "integrate main", `git merge main`
+  (never rebase), resolve conflicts, build, run the tests, report. A fix `main` needs is
+  made on `main` and arrives with the next merge; never written twice.
+- **Additive changes only** to the server (`src/drivers/vault-server/` and what it uses)
+  and to the desktop: new routes, files, settings. Nothing existing reshaped.
+- **No Apple account in the repo:** no team id, Apple ID or certificate name in code,
+  docs or commits. A device build reads them from `~/.config/flint-mobile/signing.env`,
+  outside the repo (DM-004).
+- **Nothing is published from the branch:** no `site/` pages, no releases (DM-001).
+- Main's `CLAUDE.md` and Principles still apply to code here; [`spec.md`](spec.md) adds
+  the branch's own.
+
+## Files of its own
+
+| File | Holds | Numbering |
+|---|---|---|
+| [`spec.md`](spec.md) | The current spec of the branch and its milestones | M1, M2… across specs |
+| [`roadmap.md`](roadmap.md) | Everything beyond the current spec | — |
+| [`build-log.md`](build-log.md) | One line per finished milestone; the next one to build is the first in `spec.md` not listed here | — |
+| [`decisions.md`](decisions.md) | The branch's decisions | `DM-001`… |
+| [`cfire-upstream-ios.md`](cfire-upstream-ios.md) | cfire gaps found on iOS, same conventions as `docs/cfire-upstream.md` | `CFI-001`…, shims tagged `// CFIRE-UPSTREAM: CFI-NNN` |
+| [`design/`](design/) | A copy of `../flint-cloud/design/ios-approver/` (direction B · Signal), as-is. The app's reference: its tokens, fonts and icons are reused, never redrawn | — |
+
+## Where the code goes
+
+| Path | What |
+|---|---|
+| `src/drivers/mobile/` | The app: `main.cf` (from spec 2) and `ui/`, the page |
+| `src/adapters/<name>/` | iOS shims (Secure Enclave, LocalAuthentication), as `_ios.cf` files, from spec 2 |
+| `src/adapters/pkgconfig/ios-sim/`, `ios/` | pkg-config files for the iOS targets (CF-031 pattern), from spec 2 |
+| `scripts/mobile/` | The branch's scripts |
+
+## How to run
+
+Filled in by milestone 2 (the page in a browser) and spec 2 (the app in the simulator).
