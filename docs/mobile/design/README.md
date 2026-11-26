@@ -9,8 +9,11 @@ Each screen is plain HTML: no JavaScript, no network requests. One 390 × 844 iP
 
 ## Rules the screens follow
 - **Grant durations (normal command):** Once · 15 min · 1 h · 4 h · Until locked (until the vault on this machine locks). Under the options, one line states the scope: “Once: only this command. 15 min, 1 h, 4 h or until locked: any command on <host>, no more asking.” The same wording is used wherever a grant appears (ticket, home, active grant, Live Activity).
-- **Root:** Once · 2 m · 5 m · 15 m — never Until locked. Root is the only request with a hold: “Hold 2 s to run as root”, then Face ID.
-- **Normal command:** a plain tap on Allow goes straight to Face ID.
+- **Allow button label** follows the choice (B3.2a–e): Allow once · Allow for 15 min · Allow for 1 hour · Allow for 4 hours · Allow until locked.
+- **Normal command:** a plain tap on Allow goes straight to Face ID (B3.3).
+- **Root:** Once · 2 m · 5 m · 15 m — never Until locked. Root is the only request with a hold: “Hold 2 s to run as root”, then Face ID (B4.1b). The result keeps the root band; a minutes grant counts down in m:ss with Stop beside it (B4.1c). Live lines show Flint's `sudo --`.
+- **Allowed results** (B3.4, B3.4b): Once has no end time; timed grants show the end time and time left; Until locked shows “until locked” where the clock would be.
+- **Leaving a ticket unanswered** (B3.5–B3.6): “Later” at the top, or swipe down. Leaving never answers: the request stays on Home and in the dock, the Live Activity keeps counting, and at 0:00 Flint denies it on the computer.
 - **Until locked grants** have no countdown: “until locked” shows where the clock would be.
 - **Notifications** carry no content: only “Flint needs your approval”.
 
