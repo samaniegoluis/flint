@@ -50,12 +50,29 @@ function screenKey() {
   if (sc) return `${sc.name} ${sc.name === 'ticket' ? sc.phase : sc.allow ? 'allowed' : 'denied'} ${sc.request.id}${sc.request.root ? ' root' : ''}`;
   return state.selected ? `home ${state.selected}${state.toast ? ' toast' : ''}` : '';
 }
-// Measured once the fonts are in and the frame is laid out: a rectangle taken before
-// the fonts load is somewhere else by the time the finger comes.
+// WebKit gives the page the safe area's top inset a moment after the first layout: on a
+// warm launch the first screen was measured without it and everything then moved 62 pt
+// down, under the finger. Every iPhone the app runs on has a top inset, so the notes wait
+// for it, at most 2 s (they are taken only in the app's check modes).
+let insetsReady = null;
+function safeInsets() {
+  insetsReady ??= new Promise((resolve) => {
+    const until = performance.now() + 2000;
+    const poll = () => {
+      if (parseFloat(getComputedStyle(app).paddingTop) > 0 || performance.now() > until) resolve();
+      else requestAnimationFrame(poll);
+    };
+    poll();
+  });
+  return insetsReady;
+}
+
+// Measured once the fonts are in, the safe area is known and the frame is laid out: a
+// rectangle taken before is somewhere else by the time the finger comes.
 function noteScreen() {
   if (!touchNotes || noting || screenKey() === notedScreen) return;
   noting = true;
-  document.fonts.ready.then(() => requestAnimationFrame(() => {
+  Promise.all([document.fonts.ready, safeInsets()]).then(() => requestAnimationFrame(() => {
     noting = false;
     const key = screenKey();
     if (!key || key === notedScreen) return;
