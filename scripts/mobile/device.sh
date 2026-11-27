@@ -47,6 +47,12 @@ source "$env_file"
 [[ -n "$FLINT_SIGN_IDENTITY" ]] || fail "FLINT_SIGN_IDENTITY is not set in $env_file"
 [[ -f "$FLINT_PROVISIONING_PROFILE" ]] || fail "FLINT_PROVISIONING_PROFILE in $env_file is not a file"
 
+# The iPhone must be reachable before anything is built: over Wi-Fi devicectl sees a
+# paired iPhone only while it is unlocked and on the same network (USB works locked).
+reach="$(xcrun devicectl list devices 2>/dev/null | grep ' physical' | grep -E 'available|connected' || true)"
+[[ -n "$FLINT_DEVICE" ]] && reach="$(grep -F -- "$FLINT_DEVICE" <<<"$reach" || true)"
+[[ -n "$reach" ]] || fail "no iPhone reachable (xcrun devicectl list devices): unlock it and keep it on the same Wi-Fi as this Mac, or connect it by USB, then run this again"
+
 mkdir -p "$out"
 "$root/scripts/version.sh" --write >/dev/null
 "$root/scripts/mobile/deps-ios.sh" | grep -v '(built)$' || true
@@ -74,6 +80,10 @@ trap 'echo' INT
   "${run[@]}") 2>&1 \
   | tee "$log" | grep --line-buffered -v "PREFER-ENUM" || status=$?
 trap - INT
+# The phone went away between the check above and the launch: say so, not a check's
+# verdict over an empty log.
+grep -q "no connected physical iOS devices" "$log" \
+  && fail "the iPhone was not reachable at launch: unlock it, same Wi-Fi or USB, and run this again"
 # Ended by Ctrl-C after a check: its own verdict below decides.
 [[ -n "$check" ]] && status=0
 
