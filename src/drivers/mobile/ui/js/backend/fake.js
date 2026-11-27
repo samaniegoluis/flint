@@ -135,11 +135,11 @@ export function createFake(name = 'flow', { ranDelay = 600 } = {}) {
     async answer(id, a) {
       await delay(0);
       const r = db.requests.find((x) => x.id === id);
-      if (!r) throw new Error('This request is no longer waiting.');
+      if (!r) throw new Error('closed');  // contract.js's codes, as rpc.js rejects
       let grant = null;
       if (a.allow) {
         const d = duration(r.root, a.duration);
-        if (!d) throw new Error(`${r.root ? 'root' : 'a command'} cannot be allowed for ${a.duration}`);
+        if (!d) throw new Error('bad_duration');
         if (d.ms !== 0) {
           const t = now();
           grant = d.ms == null
@@ -174,6 +174,7 @@ export function createFake(name = 'flow', { ranDelay = 600 } = {}) {
 
     // The browser has no core: no version line, nobody to tell.
     async version() { return null; },
+    async language() { return null; },
     async ready() {},
   };
 }

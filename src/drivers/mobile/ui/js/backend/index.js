@@ -20,6 +20,7 @@ export const backend = core
   ? {
     ...createRpc(core),
     async version() { return (await appInfo()).version; },
+    async language() { return (await appInfo()).language ?? null; },
     async ready() { await core.page_ready({}); },
   }
   : createFake(new URLSearchParams(location.search).get('scenario') ?? 'flow');

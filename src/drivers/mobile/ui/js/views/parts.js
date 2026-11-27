@@ -2,6 +2,7 @@
 // Markup from the design's screens (docs/mobile/design/screens/b); they only draw.
 
 import { html, icon, clock } from '../dom.js';
+import { t, th } from '../i18n.js';
 
 export function hhmm(ms) {
   const d = new Date(ms);
@@ -18,11 +19,11 @@ export function longClock(seconds) {
 
 export function ago(ms, now) {
   const m = Math.round((now - ms) / 60_000);
-  if (m < 60) return `${m} min ago`;
+  if (m < 60) return t('ago.minutes', { n: m });
   const h = Math.round(m / 60);
-  if (h < 24) return `${h} h ago`;
+  if (h < 24) return t('ago.hours', { n: h });
   const d = Math.round(h / 24);
-  return d === 1 ? 'yesterday' : `${d} days ago`;
+  return d === 1 ? t('ago.yesterday') : t('ago.days', { n: d });
 }
 
 export function hosts(list) {
@@ -42,11 +43,11 @@ export function sudoMarked(command) {
  * Root always counts down in m:ss. Until locked has no clock at all.
  */
 export function grantLine(g, now, { countdown = false, first = false } = {}) {
-  const scope = html`any command${g.root ? ' as root' : ''} on ${hosts(g.hosts)}, no more asking`;
+  const scope = th(g.root ? 'grant.scope_root' : 'grant.scope', { hosts: hosts(g.hosts) });
   const top = first ? 'border-top: 0' : '';
-  const stop = html`<button class="stopb" data-stop="${g.id}">${icon('stop', 'i i-xs')}Stop</button>`;
+  const stop = html`<button class="stopb" data-stop="${g.id}">${icon('stop', 'i i-xs')}${t('grant.stop')}</button>`;
   if (g.untilLocked) {
-    return html`<div class="gline"${top ? html` style="${top}"` : ''}><span class="ring" style="box-shadow: inset 0 0 0 2px var(--success); color: var(--success)">${icon('lock', 'i i-s')}</span><span class="col grow"><span><span class="info-t">${g.caller}</span> · until locked</span><span class="faint" style="font-size: 12px">${scope}</span></span>${stop}</div>`;
+    return html`<div class="gline"${top ? html` style="${top}"` : ''}><span class="ring" style="box-shadow: inset 0 0 0 2px var(--success); color: var(--success)">${icon('lock', 'i i-s')}</span><span class="col grow"><span><span class="info-t">${g.caller}</span> · ${t('grant.until_locked')}</span><span class="faint" style="font-size: 12px">${scope}</span></span>${stop}</div>`;
   }
   const left = Math.max(0, (g.endsAt - now) / 1000);
   const pct = Math.round((left / ((g.endsAt - g.startedAt) / 1000)) * 100);
@@ -58,20 +59,20 @@ export function grantLine(g, now, { countdown = false, first = false } = {}) {
     ? `${Math.round(left / 60)}m`
     : left >= 3600 ? `${Math.ceil(left / 3600 - 1e-9)}h` : `${Math.ceil(left / 60)}m`;
   let leftText;
-  if (g.root) leftText = countdown ? html`<span class="mono">${clock(left)}</span> left` : `${clock(left)} left`;
-  else leftText = countdown ? `${longClock(left)} left` : `${Math.ceil(left / 60)} m left`;
+  if (g.root) leftText = countdown ? th('grant.left', { clock: html`<span class="mono">${clock(left)}</span>` }) : t('grant.left', { clock: clock(left) });
+  else leftText = countdown ? t('grant.left', { clock: longClock(left) }) : t('grant.minutes_left', { n: Math.ceil(left / 60) });
   const style = [top, g.root ? 'background: var(--danger-subtle)' : ''].filter(Boolean).join('; ');
-  return html`<div class="gline"${style ? html` style="${style}"` : ''}><span class="ring" style="background: conic-gradient(${tone} ${pct}%, var(--surface-active) 0)"><span style="width: 28px; height: 28px; border-radius: 50%; background: ${inner}; display: grid; place-items: center${g.root ? '; color: var(--danger)' : ''}">${ring}</span></span><span class="col grow"><span><span class="info-t">${g.caller}</span> · ${g.root ? html`<span class="danger-t strong">root</span> · ` : ''}${leftText}</span><span class="faint" style="font-size: 12px">${scope}</span></span>${stop}</div>`;
+  return html`<div class="gline"${style ? html` style="${style}"` : ''}><span class="ring" style="background: conic-gradient(${tone} ${pct}%, var(--surface-active) 0)"><span style="width: 28px; height: 28px; border-radius: 50%; background: ${inner}; display: grid; place-items: center${g.root ? '; color: var(--danger)' : ''}">${ring}</span></span><span class="col grow"><span><span class="info-t">${g.caller}</span> · ${g.root ? html`<span class="danger-t strong">${t('grant.root')}</span> · ` : ''}${leftText}</span><span class="faint" style="font-size: 12px">${scope}</span></span>${stop}</div>`;
 }
 
 /** One line of a tail: ran (✓ host or ✗ exit n), or denied (struck through, B4.2). */
 export function tailLine(r, { host = true } = {}) {
   if (r.denied) {
-    return html`<div class="tl"><span class="ts">${hhmm(r.at)}</span><span class="no">✗</span><span class="trunc" style="text-decoration: line-through; color: var(--text-tertiary)">${r.command}</span><span class="no">denied</span></div>`;
+    return html`<div class="tl"><span class="ts">${hhmm(r.at)}</span><span class="no">✗</span><span class="trunc" style="text-decoration: line-through; color: var(--text-tertiary)">${r.command}</span><span class="no">${t('tail.denied')}</span></div>`;
   }
   const end = r.ok
-    ? host ? html`<span class="h">${r.host}</span>` : html`<span class="ok">exit 0</span>`
-    : html`<span class="bad">exit ${r.exit}</span>`;
+    ? host ? html`<span class="h">${r.host}</span>` : html`<span class="ok">${t('tail.exit', { code: 0 })}</span>`
+    : html`<span class="bad">${t('tail.exit', { code: r.exit })}</span>`;
   return html`<div class="tl${r.fresh ? ' fresh' : ''}"><span class="ts">${hhmm(r.at)}</span><span class="${r.ok ? 'ok' : 'bad'}">${r.ok ? '✓' : '✗'}</span><span class="trunc">${host ? r.command : sudoMarked(r.command)}</span>${end}</div>`;
 }
 
@@ -79,8 +80,15 @@ export const liveDot = html`<span class="pip" style="width: 7px; height: 7px; bo
 
 /** The root band (B4.1, B4.1c): ROOT · <what> and a clock or "done". */
 export function rootBand(what, right, { overlap = false } = {}) {
-  return html`<div style="background: var(--danger); color: var(--text-on-danger); padding: 8px 16px 10px; display: flex; align-items: center; gap: 8px; font-family: var(--font-mono); font-weight: 700; font-size: 13px; letter-spacing: .08em${overlap ? '; margin-bottom: -12px' : ''}">${icon('shield', 'i i-s')}<span class="grow">ROOT · ${what}</span><span>${right}</span></div>`;
+  return html`<div style="background: var(--danger); color: var(--text-on-danger); padding: 8px 16px 10px; display: flex; align-items: center; gap: 8px; font-family: var(--font-mono); font-weight: 700; font-size: 13px; letter-spacing: .08em${overlap ? '; margin-bottom: -12px' : ''}">${icon('shield', 'i i-s')}<span class="grow">${t('root.band', { what })}</span><span>${right}</span></div>`;
 }
 
 /** The hazard hatch over the status bar, for every root screen (B4.1, B4.1b, B4.1c). */
 export const hatch = html`<div class="hatch app-hatch" aria-hidden="true"></div>`;
+
+/** A refused answer, in words (milestone 10): the toast B3.6 uses, over whatever is
+ * on top, for a few seconds. */
+export function noticeView(notice, now) {
+  if (!notice || notice.until <= now) return '';
+  return html`<div class="toast app-toast" role="alert">${icon('x', 'i i-s')}<span class="grow">${notice.text}</span></div>`;
+}

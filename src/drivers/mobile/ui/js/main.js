@@ -4,14 +4,16 @@
 
 import { backend, checkMode, note as appNote } from './backend/index.js';
 import { state, set, subscribe } from './state.js';
-import { loadSprite, mount } from './dom.js';
+import { html, loadSprite, mount } from './dom.js';
 import { verify } from './faceid.js';
+import { has, languageOf, t, useLanguage } from './i18n.js';
 import { homeView } from './views/home.js';
+import { noticeView } from './views/parts.js';
 import { ticketView } from './views/ticket.js';
 import { resultView } from './views/result.js';
 
 const HOLD_MS = 2000;   // root's hold (B4.1)
-const TOAST_MS = 6000;  // B3.6's "Still waiting on…"
+const TOAST_MS = 6000;  // B3.6's "Still waiting on…", and a refused answer's words
 const SWIPE_PX = 140;   // how far a ticket is pulled down before it counts as Later
 
 const params = new URLSearchParams(location.search);
@@ -103,9 +105,9 @@ function layerView(now) {
   const machine = machineOf(sc.request.machine);
   if (sc.name === 'ticket') {
     const i = state.queue.findIndex((r) => r.id === sc.request.id);
-    return ticketView({ ...sc, machine, index: i < 0 ? 1 : i + 1, total: Math.max(state.queue.length, 1), sheet: !backend.signsWithFaceId }, now);
+    return html`${noticeView(state.notice, now)}${ticketView({ ...sc, machine, index: i < 0 ? 1 : i + 1, total: Math.max(state.queue.length, 1), sheet: !backend.signsWithFaceId }, now)}`;
   }
-  return resultView({ ...sc, machine, waiting: state.queue.length }, now);
+  return html`${noticeView(state.notice, now)}${resultView({ ...sc, machine, waiting: state.queue.length }, now)}`;
 }
 
 // The dev frame draws the status bar outside the page; on a root screen it turns
@@ -271,8 +273,13 @@ async function answer(allow) {
     console.error(err);
     // Face ID cancelled, or the desktop refused the answer and changed nothing: the
     // ticket is still there to answer again. Gone (it ran out while Face ID was up,
-    // or was answered at the desk): it closes. The refusal's own screen comes later.
-    set({ screen: GONE.has(code) ? null : { ...sc, phase: 'choose', hold: 0 } });
+    // or was answered at the desk): it closes. A refusal says why in the toast, in
+    // the page's words for its code (`error.<code>`); a cancel says nothing. The
+    // refusal's own screen comes later.
+    const word = code.split(/[\s(]/)[0];
+    const notice = word === 'cancelled' ? null
+      : { text: t(has(`error.${word}`) ? `error.${word}` : 'error.unknown'), until: backend.now() + TOAST_MS };
+    set({ screen: GONE.has(code) ? null : { ...sc, phase: 'choose', hold: 0 }, notice });
   }
   await refresh();
 }
@@ -458,6 +465,12 @@ addEventListener('pointercancel', (e) => note(`pointercancel ${e.pointerType} sc
 async function boot() {
   const mode = await checkMode();
   touchNotes = mode === 'touch' || mode === 'flow' || mode === 'flow-tamper';
+  // The language: ?lang= in the browser (shots.sh, flow.sh), else the device's, which
+  // the core reads in the app (milestone 10), else the browser's. Spanish for Spanish,
+  // English for every other one (languageOf, the desktop's rule).
+  const lang = languageOf(params.get('lang') ?? (await backend.language()) ?? navigator.language);
+  await useLanguage(lang);
+  note(`language ${lang}`);
   await loadSprite('assets/icons.svg');
   const [machines, queue, version] = await Promise.all([backend.machines(), backend.pending(), backend.version()]);
   set({ machines, queue, version });
@@ -476,5 +489,5 @@ async function boot() {
 
 boot().catch((err) => {
   console.error(err);
-  app.textContent = `Could not start: ${err.message}`;
+  app.textContent = t('app.could_not_start', { message: err.message });
 });
