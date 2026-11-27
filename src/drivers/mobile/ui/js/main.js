@@ -63,6 +63,8 @@ function noteScreen() {
     const sc = state.screen;
     const rect = (el) => { const r = el.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round); };
     const targets = { view: rect(sc ? layer : app) };
+    const sheet = sc && layer.querySelector('.faceid');
+    if (sheet) targets.sheet = rect(sheet);  // the page's own Face ID sheet (browser only)
     const pick = sc ? '#layer [data-action], #layer [data-duration]' : '#app [data-machine], #app [data-request]';
     for (const el of document.querySelectorAll(pick)) {
       const d = el.dataset;
@@ -84,7 +86,7 @@ function layerView(now) {
   const machine = machineOf(sc.request.machine);
   if (sc.name === 'ticket') {
     const i = state.queue.findIndex((r) => r.id === sc.request.id);
-    return ticketView({ ...sc, machine, index: i < 0 ? 1 : i + 1, total: Math.max(state.queue.length, 1) }, now);
+    return ticketView({ ...sc, machine, index: i < 0 ? 1 : i + 1, total: Math.max(state.queue.length, 1), sheet: !backend.signsWithFaceId }, now);
   }
   return resultView({ ...sc, machine, waiting: state.queue.length }, now);
 }
