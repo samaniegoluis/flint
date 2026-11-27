@@ -28,6 +28,13 @@ What the app does and its security model: `../flint-cloud/docs/mobile-approver.m
   ':!src/drivers/mobile' ':!scripts/mobile'`); otherwise main already ran it. The
   branch's own checks always run. A fix `main` needs is made on `main` and arrives with
   the next merge; never written twice.
+- **Which checks a milestone runs** (owner, 2026-11-26): the app's own always
+  (`sim.sh`, `flow.sh`, `shots.sh`, `node --check`), plus a root `cfire build` to show it
+  still builds the desktop's targets only (Principle 8). The full `scripts/test.sh` only
+  when the milestone's diff touches code outside the app's paths (`git diff mobile HEAD
+  -- . ':!docs/mobile' ':!src/drivers/mobile' ':!scripts/mobile'` is not empty: shared
+  `domain/`, `application/`, `ports/`, `adapters/`, the server or the desktop). No full run
+  at a spec's end just because it ended.
 - **Additive changes only** to the server (`src/drivers/vault-server/` and what it uses)
   and to the desktop: new routes, files, settings. Nothing existing reshaped.
 - **No Apple account in the repo:** no team id, Apple ID or certificate name in code,
