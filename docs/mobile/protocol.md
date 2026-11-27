@@ -547,8 +547,9 @@ Additive routes on `flint-vault-server` (DM-006, DM-008), beside `/v1/vault` and
 **Before the relay is built** (DM-013): the server must run on cfire's `http.Server`
 (event loop, worker pool, `ServerLimits`, `Router.ws` with a thread per WebSocket) in
 place of its own single-threaded loop, the CF-137 and CF-138 workarounds of milestone 42.
-That change belongs to `main`, where it also makes sync sturdier (a slow client no longer
-holds the others), and reaches this branch with the next merge. A probe on cfire 0.12.7
+That change is `main`'s milestone 78 (v0.37.0, D-156), merged here: sync is sturdier (a
+slow client no longer holds the others), but it serves through a plain handler with no
+WebSocket, so the relay adds one (spec 3). A probe on cfire 0.12.7
 showed it: two WebSockets open at once, a GET answered in 0 ms meanwhile, and a client
 stalled mid-body answered `408` at its deadline.
 
@@ -754,7 +755,7 @@ built in spec 1.
 
 **Server**
 
-- First, on `main`: the move onto `http.Server` (§7, DM-013).
-- Then the WebSocket and routes of §7, the machine and device records in the data
+- Done on `main`: the move onto `http.Server` (milestone 78, D-156; §7, DM-013).
+- Then a WebSocket beside its plain handler, the routes of §7, the machine and device records in the data
   folder, the in-memory mailboxes, presence and caps, and a `relay` section in
   `flint-vault-server`'s commands to list and remove paired devices.

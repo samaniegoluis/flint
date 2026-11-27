@@ -6,11 +6,13 @@ Nothing here is decided until a spec takes it.
 
 ## Spec 3 · Pairing and the relay (tentative)
 
-Waits for `main`'s milestone 78 (spec v19, D-155): `flint-vault-server` on cfire's
-`http.Server`, the prerequisite of the WebSocket relay (DM-013), with the `cfire-upstream.md`
-entries it reruns on 0.12.7 (CF-137, CF-138, CF-140, CF-141 and the other thread, socket,
-HTTP and WebSocket ones). Drawn from *Later* once spec 2 ships and that milestone has been
-merged here; it likely pulls these:
+`main`'s milestone 78 shipped (v0.37.0, D-155, D-156) and is merged here:
+`flint-vault-server` runs on cfire's `http.Server`, requests at once, the prerequisite of
+the WebSocket relay (DM-013). It serves through a plain handler, not a `Router`, and has
+no WebSocket; its audit did not cover WebSocket. Before the relay: how a WebSocket joins
+that server additively (`Router.ws` beside the handler, or an upgrade inside it), with a
+repro in the shape of `tools/cfire-repros/`. Drawn from *Later* once spec 2 ships; it
+likely pulls these:
 
 | Milestone | Delivers |
 |---|---|
