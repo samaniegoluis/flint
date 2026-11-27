@@ -63,7 +63,8 @@ What the app does and its security model: `../flint-cloud/docs/mobile-approver.m
 | `src/drivers/mobile/` | The app: `main.cf` and its own `build.cf` (from spec 2), and `ui/`, the page |
 | `src/adapters/<name>/` | iOS shims, as `_ios.cf` files, from spec 2: `signer/` (the Secure Enclave key, milestone 6) |
 | `src/ports/signer.cf` | The `Signer` port (milestone 6), beside main's ports in the same package: a new file, nothing existing changed |
-| `src/adapters/pkgconfig/ios-sim/`, `ios/` | pkg-config files for the iOS targets (CF-031 pattern), from spec 2 |
+| `src/adapters/crypto/kx.cf` | `crypto_kx` and `sodium_pad` on the desktop's `Sodium` (milestone 7, DM-021): additive, tested on the Mac with the rest of the adapter |
+| `src/adapters/pkgconfig/ios-sim/`, `ios/` | pkg-config files for the iOS targets (CF-031 pattern): `libsodium.pc`, the archive of `build/deps/ios-sim-arm64` or `ios-arm64` (milestone 7) |
 | `scripts/mobile/` | The branch's scripts |
 
 ## How to run
@@ -101,7 +102,10 @@ ad-hoc signature.
 scripts/mobile/sim.sh              # → build/mobile/sim/home.{dark,light}.png and app.{dark,light}.log
 scripts/mobile/sim.sh --keep       # leaves the simulator booted and the app running
 scripts/mobile/sim.sh --check signer   # the signing key behind Face ID (milestone 6)
-(cd src/drivers/mobile && CFIRE_CXX="$PWD/../../../scripts/mobile/cxx.sh" cfire build --target ios-sim)
+scripts/mobile/sim.sh --check crypto   # libsodium in the app, against the Mac's (milestone 7)
+scripts/mobile/deps-ios.sh         # libsodium for the simulator and the iPhone (sim.sh runs it)
+(cd src/drivers/mobile && CFIRE_CXX="$PWD/../../../scripts/mobile/cxx.sh" FLINT_MOBILE_PKGS=libsodium \
+   PKG_CONFIG_PATH= PKG_CONFIG_LIBDIR="$PWD/../../adapters/pkgconfig/ios-sim" cfire build --target ios-sim)
                                    # the bundle alone → build/mobile/FlintMobile.app
 ```
 
@@ -121,7 +125,9 @@ scripts/mobile/sim.sh --check signer   # the signing key behind Face ID (milesto
 - Every app build goes through `scripts/mobile/cxx.sh` as `CFIRE_CXX`: it takes out the
   quotes cfire 0.12.7 leaves around the iOS sysroot (CFI-002) and, with
   `FLINT_MOBILE_ENTITLEMENTS`, links the simulator's entitlements (`sim.entitlements`,
-  a keychain group) into the binary, where the simulator reads them (CFI-003). A plain
+  a keychain group) into the binary, where the simulator reads them (CFI-003). With
+  `FLINT_MOBILE_PKGS` it adds the pkg-config flags cfire gives an iOS target none of
+  (CFI-004), from `PKG_CONFIG_LIBDIR`: `pkgconfig/ios-sim` or `ios`. A plain
   `cfire build --target ios-sim` fails on the signer's header.
 
 **The signing key** (milestone 6). The `Signer` port (`src/ports/signer.cf`) is
@@ -143,3 +149,20 @@ build does not contain (DM-020). Its signatures are raw `r ‖ s` with a low `s`
   (identity, provisioning profile, optionally bundle id and device; DM-004, the script's
   header lists the names). With `--check signer` the owner approves the first prompt and
   cancels the second; the script verifies the signature, the refusal and the delete.
+
+**libsodium on iOS** (milestone 7). `scripts/mobile/deps-ios.sh` builds libsodium 1.0.22
+static for `iphonesimulator` and `iphoneos` (arm64, iOS 17), from the version, URL and
+SHA-256 pinned in `scripts/deps-macos.sh`, into `build/deps/ios-sim-arm64` and
+`ios-arm64`, and checks each archive's platform. The app calls the desktop's crypto
+adapter (`adapters/crypto`), which gained `crypto_kx` and `sodium_pad` (DM-021).
+
+- `sim.sh --check crypto` launches the app with `FLINT_MOBILE_CHECK=crypto`
+  (`src/drivers/mobile/check_crypto.cf`): key pairs from fixed, public seeds, the phone's
+  session keys (protocol §3.1), an m2p envelope sealed on the Mac opened (§3.2: header as
+  additional data, 512-byte padding) and refused once changed or renumbered, and a p2m
+  envelope sealed for the Mac. `scripts/mobile/envelope.py verify` checks the log with the
+  Mac's own libsodium (Homebrew's, through ctypes): the keys match, the app's envelope
+  opens, and it is refused changed, renumbered or turned around. `envelope.py vectors`
+  printed the values the check and `kx_test.cf` hold.
+- `scripts/mobile/device.sh --check crypto`: the same on the iPhone, nothing to answer on
+  the phone; the script verifies the log the same way.

@@ -71,3 +71,8 @@ likely pulls these:
   iPhone (DM-020). Milestone 8 needs scripted touch anyway; the tool it picks (AXe, idb,
   or XCTest's UI runner) should also tap the Face ID sheet's *Cancel*, and the signer
   check then expects `signer_cancelled` in the simulator too.
+- **The envelope in the core** (milestone 7): protocol §3.2's additional data, the `seq`
+  rules and the 512-byte padding are built in `src/drivers/mobile/check_crypto.cf`, for its
+  check only. When the relay carries messages (spec 3), they move into the core beside
+  milestone 9's approval bytes, tested on the Mac against `envelope.py`'s vectors, and the
+  check calls them.

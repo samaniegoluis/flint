@@ -4,7 +4,8 @@ package main
 // copied into the bundle by build.cf's Resources and served from there by webui's
 // default folders) and binds the calls the page makes to the core. Milestone 5: the
 // app's version, and the page telling the app it has drawn home. Milestone 6: the
-// signing key (adapters/signer) and its check mode (check.cf). The rest of
+// signing key (adapters/signer) and its check mode (check.cf). Milestone 7: libsodium
+// through the crypto adapter, and its check mode (check_crypto.cf). The rest of
 // contract.js's calls come with milestone 9.
 
 import "ext:webui"
@@ -35,6 +36,10 @@ fn main() {
             if mode == "signer" {
                 scope.spawn || {
                     run_signer_check(keys)
+                }
+            } else if mode == "crypto" {
+                scope.spawn || {
+                    run_crypto_check()
                 }
             } else if mode.len() > 0 {
                 eprintln("flint-mobile: unknown check '{mode}'")

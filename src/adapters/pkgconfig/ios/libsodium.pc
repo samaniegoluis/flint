@@ -1,0 +1,14 @@
+# CFIRE-UPSTREAM: CF-031, CFI-004
+# libsodium for the app on the iPhone (iphoneos), arm64: the static archive
+# scripts/mobile/deps-ios.sh builds from the pin in scripts/deps-macos.sh. cfire 0.12.7
+# passes no PkgConfig flags for an iOS target (CFI-004), so scripts/mobile/cxx.sh asks
+# pkg-config for them, with this folder alone on PKG_CONFIG_LIBDIR (sim.sh, device.sh).
+prefix=${pcfiledir}/../../../../build/deps/ios-arm64
+libdir=${prefix}/lib
+includedir=${prefix}/include
+
+Name: libsodium
+Description: libsodium 1.0.22, static, for the app (ios)
+Version: 1.0.22
+Libs: ${libdir}/libsodium.a
+Cflags: -I${includedir}
