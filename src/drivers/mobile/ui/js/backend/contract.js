@@ -117,23 +117,25 @@ export const CALLS = Object.freeze([
   'onEvent',   // (fn: (BackendEvent) → void) → unsubscribe
   'now',       // () → number, sync
   'version',   // () → string | null: the app's version, from the core (null in the browser)
-  'ready',     // () → void: the page has drawn home (the app logs it, sim.sh waits for it)
+  'language',  // () → string | null: the device's language tag, from the core (null in the browser)
+  'ready',     // (language) → void: the page has drawn home in that language (the app logs it, sim.sh waits for it)
 ]);
 
-/** Durations a ticket offers, in order, with the words the design uses. */
+/** Durations a ticket offers, in order; `label` is the catalog key of the words the
+ * design uses (i18n/, milestone 10). */
 export const DURATIONS = Object.freeze({
   normal: [
-    { id: 'once', label: 'Once', ms: 0 },
-    { id: '15m', label: '15 min', ms: 15 * 60_000 },
-    { id: '1h', label: '1 h', ms: 60 * 60_000 },
-    { id: '4h', label: '4 h', ms: 4 * 60 * 60_000 },
-    { id: 'lock', label: 'Until locked', ms: null },
+    { id: 'once', label: 'duration.once', ms: 0 },
+    { id: '15m', label: 'duration.15m', ms: 15 * 60_000 },
+    { id: '1h', label: 'duration.1h', ms: 60 * 60_000 },
+    { id: '4h', label: 'duration.4h', ms: 4 * 60 * 60_000 },
+    { id: 'lock', label: 'duration.lock', ms: null },
   ],
   root: [
-    { id: 'once', label: 'Once', ms: 0 },
-    { id: '2m', label: '2 m', ms: 2 * 60_000 },
-    { id: '5m', label: '5 m', ms: 5 * 60_000 },
-    { id: '15m', label: '15 m', ms: 15 * 60_000 },
+    { id: 'once', label: 'duration.once', ms: 0 },
+    { id: '2m', label: 'duration.2m', ms: 2 * 60_000 },
+    { id: '5m', label: 'duration.5m', ms: 5 * 60_000 },
+    { id: '15m', label: 'duration.root_15m', ms: 15 * 60_000 },
   ],
 });
 

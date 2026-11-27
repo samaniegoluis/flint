@@ -14,6 +14,7 @@ export const state = {
   screen: null,
   later: new Set(), // request ids left with Later (B3.6's note under the pane)
   toast: null,      // { machine, requestId, expiresAt, until }
+  notice: null,     // a refused answer's words (milestone 10): { text, until }
   version: null,    // the app's version, from the core; null in the browser
 };
 

@@ -4,6 +4,7 @@
 # protocol (scripts/mobile/flow.mjs: Node's own WebSocket, no npm).
 #
 #   scripts/mobile/flow.sh          # exit 0 when every check passes
+#   FLINT_LANG=es scripts/mobile/flow.sh   # the same in Spanish (milestone 10): en (default) or es
 #
 # Chromium is $FLINT_CHROMIUM, else the newest headless shell in the Playwright cache,
 # as for shots.sh.
@@ -27,4 +28,4 @@ for _ in $(seq 50); do
   sleep 0.1
 done
 
-node "$root/scripts/mobile/flow.mjs" "$chrome" "http://127.0.0.1:$port"
+node "$root/scripts/mobile/flow.mjs" "$chrome" "http://127.0.0.1:$port" "${FLINT_LANG:-en}"

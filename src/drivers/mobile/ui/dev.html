@@ -46,7 +46,7 @@
   const themes = only ? [only] : ['dark', 'light'];
   document.getElementById('row').innerHTML = themes.map((t) => {
     const q = new URLSearchParams({ frame: '1', theme: t });
-    for (const k of ['machine', 'scenario', 'go', 'freeze']) if (p.has(k)) q.set(k, p.get(k));
+    for (const k of ['machine', 'scenario', 'go', 'freeze', 'lang']) if (p.has(k)) q.set(k, p.get(k));
     return `<div class="fx" data-theme="${t}"><div class="phone">
       <iframe src="index.html?${q}" title="Flint, ${t}"></iframe>
       <div class="sb"><span>10:41</span><span class="sbr"><i class="sig"></i><svg class="i i-s" style="stroke-width: 2.4" aria-hidden="true"><use href="#wifi"></use></svg><i class="bat"></i></span></div>

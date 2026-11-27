@@ -1,7 +1,11 @@
 // The approval flow, clicked through in a headless Chromium over the DevTools protocol
 // (Node's own WebSocket and fetch, no npm). Run by scripts/mobile/flow.sh.
 //
-//   node scripts/mobile/flow.mjs <chromium> <base url of src/drivers/mobile/ui>
+//   node scripts/mobile/flow.mjs <chromium> <base url of src/drivers/mobile/ui> [en|es]
+//
+// In a language (milestone 10, `?lang=`), every text it expects comes from that
+// catalog (src/drivers/mobile/ui/i18n/), and in Spanish each step also checks that no
+// English sentence of the catalog was left on screen.
 //
 // Real mouse events (Input.dispatchMouseEvent), so the page's pointer handlers run as
 // they would under a finger. Each step prints a `diag:` line with its time, so a
@@ -12,11 +16,24 @@ import { mkdtempSync, readFileSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-const [chromePath, base] = process.argv.slice(2);
-if (!chromePath || !base) {
-  console.error('usage: flow.mjs <chromium> <base url>');
+const [chromePath, base, lang = 'en'] = process.argv.slice(2);
+if (!chromePath || !base || !['en', 'es'].includes(lang)) {
+  console.error('usage: flow.mjs <chromium> <base url> [en|es]');
   process.exit(2);
 }
+
+// The catalog's words, as the page's t() gives them (`count` picks a plural form).
+const catalogDir = new URL('../../src/drivers/mobile/ui/i18n/', import.meta.url);
+const catalog = (l) => JSON.parse(readFileSync(new URL(`${l}.json`, catalogDir), 'utf8'));
+const EN = catalog('en');
+const CAT = catalog(lang);
+function tx(key, params = {}) {
+  const form = typeof params.count === 'number' ? `${key}.${new Intl.PluralRules(lang).select(params.count)}` : null;
+  const text = (form && (CAT[form] ?? CAT[`${key}.other`])) ?? CAT[key];
+  if (text === undefined) throw new Error(`flow: no ${key} in ${lang}.json`);
+  return text.replace(/\{(\w+)\}/g, (w, n) => (n in params ? String(params[n]) : w));
+}
+const q = `lang=${lang}`;
 
 const t0 = Date.now();
 const diag = (msg) => console.log(`diag: ${String(Date.now() - t0).padStart(5)} ms  ${msg}`);
@@ -165,39 +182,44 @@ const hhmmIn = (ms) => `(() => { const d = new Date(Date.now() + ${ms}); return 
 
 async function allowOneHour(page) {
   diag('run: Allow (1 hour) on the Mac');
-  await page.load(`${base}/index.html?theme=dark&frame`);
-  check((await page.text('.bigst')).includes('Waiting'), 'home starts on the Mac, waiting');
+  await page.load(`${base}/index.html?theme=dark&frame&${q}`);
+  check((await page.text('.bigst')).replace(/\s+/g, ' ') === tx('home.hero.wait').replace(/\n/g, ' '), 'home starts on the Mac, waiting');
+  check(await page.eval('document.documentElement.lang') === lang, `the page says lang=${lang}`);
+  await noEnglish(page, 'home');
 
   await page.click('[data-key="pane-req-1"]');
   await page.waitFor('!document.getElementById("layer").hidden', 'the ticket');
   const band = await page.text('#layer .mband');
-  check(band.includes('MacBook Pro') && band.includes('request 1 of 2'), 'the ticket: machine band, request 1 of 2', band);
+  check(band.includes('MacBook Pro') && band.includes(tx('ticket.position', { index: 1, total: 2 })), 'the ticket: machine band, request 1 of 2', band);
+  await noEnglish(page, 'the ticket');
   check((await page.text('#layer .term .cmd')).trim() === '$ git pull --ff-only', 'the ticket: the exact command');
   check((await page.text('#layer .tiles')).includes('prod-api-01'), 'the ticket: the host');
-  check((await page.text('[data-action="allow"]')).trim() === 'Allow once', 'Once is the default');
+  check((await page.text('[data-action="allow"]')).trim() === tx('ticket.allow.once'), 'Once is the default');
 
   await page.click('[data-duration="1h"]');
   const end = await page.eval(hhmmIn(3600_000));
-  await page.waitFor('document.querySelector("[data-action=allow]")?.innerText.trim() === "Allow for 1 hour"', 'the 1 h label');
-  check((await page.text('[data-duration="1h"] span')) === `until ${end}`, '1 h: "until <end>" under it', await page.text('[data-duration="1h"] span'));
+  await page.waitFor(`document.querySelector("[data-action=allow]")?.innerText.trim() === ${JSON.stringify(tx('ticket.allow.1h'))}`, 'the 1 h label');
+  check((await page.text('[data-duration="1h"] span')) === tx('ticket.sub.until', { time: end }), '1 h: "until <end>" under it', await page.text('[data-duration="1h"] span'));
 
   await page.click('[data-action="allow"]');
   await page.waitFor('document.querySelector("#layer .faceid")', 'the Face ID step');
   check(true, 'Allow → Face ID (B3.3)');
-  await page.waitFor('document.querySelector("#layer .bigst")?.innerText.includes("1 hour")', 'allowed for 1 hour');
+  await page.waitFor(`document.querySelector("#layer .bigst")?.innerText === ${JSON.stringify(tx('result.allowed.1h'))}`, 'allowed for 1 hour');
   const lede = await page.text('#layer .lede');
-  check(lede.includes(`until ${end}`), `allowed: until ${end}`, lede);
+  check(lede === tx('result.lede.grant', { caller: 'Claude Code', host: 'prod-api-01', until: end }), `allowed: until ${end}`, lede);
+  await noEnglish(page, 'allowed');
   await page.waitFor('document.querySelector("#layer .tl.fresh")', 'the first live line');
   const live = await page.text('#layer .tl.fresh');
-  check(live.includes('git pull --ff-only') && live.includes('exit 0'), 'the first live line arrives after the result', live);
-  check((await page.text('[data-action="next"]')).includes('1 waiting'), 'Next request · 1 waiting');
+  check(live.includes('git pull --ff-only') && live.includes(tx('tail.exit', { code: 0 })), 'the first live line arrives after the result', live);
+  check((await page.text('[data-action="next"]')).trim() === tx('result.next', { count: 1 }), 'Next request · 1 waiting');
 
   await page.click('[data-action="back"]');
   await page.waitFor('document.getElementById("layer").hidden', 'home');
   // innerText follows the CSS, and section titles are upper case.
   const home = await page.text('.app');
-  check(/grants · 2/i.test(home) && home.includes('prod-api-01'), 'home: the new grant is listed', home.match(/grants?[^\n]*/i)?.[0]);
-  check(!home.includes('Claude Code asks'), 'home: nothing waits on the Mac any more');
+  check(home.toLowerCase().includes(tx('home.grants', { count: 2 }).toLowerCase()) && home.includes('prod-api-01'), 'home: the new grant is listed');
+  check(!home.includes(tx('home.asks', { caller: 'Claude Code' })), 'home: nothing waits on the Mac any more');
+  await noEnglish(page, 'home with grants');
 }
 
 async function rootLaterAndDeny(page) {
@@ -206,8 +228,9 @@ async function rootLaterAndDeny(page) {
   await page.waitFor('document.querySelector("[data-key=pane-req-2]")', 'forge\'s pending root request');
   await page.click('[data-key="pane-req-2"]');
   await page.waitFor('document.querySelector("#layer .hold")', 'the root ticket');
-  check((await page.text('#layer')).includes('ROOT · SUDO'), 'root ticket: the hazard band');
-  check((await page.text('#layer .mband')).includes('request 1 of 1'), 'root ticket: request 1 of 1');
+  check((await page.text('#layer')).includes(tx('root.band', { what: tx('root.band.sudo') })), 'root ticket: the hazard band');
+  check((await page.text('#layer .mband')).includes(tx('ticket.position', { index: 1, total: 1 })), 'root ticket: request 1 of 1');
+  await noEnglish(page, 'the root ticket');
   const opts = await page.eval('[...document.querySelectorAll("#layer [data-duration]")].map((b) => b.dataset.duration).join(" ")');
   check(opts === 'once 2m 5m 15m', 'root: minutes only, never until locked', opts);
   check(await page.eval('!!document.querySelector(".app-hatch")'), 'root: the hatch over the status bar');
@@ -220,27 +243,29 @@ async function rootLaterAndDeny(page) {
   await page.dragDown('#layer .term', 220);
   await page.waitFor('document.getElementById("layer").hidden', 'home after the swipe');
   const toast = await page.text('.app-toast');
-  check(toast.includes('Still waiting on forge'), 'swipe down = Later: the toast (B3.6)', toast);
-  check((await page.text('.app')).includes('Leaving never answers'), 'Later: the note under the pane');
+  check(toast.startsWith(tx('home.toast', { machine: 'forge', clock: '' }).split(' · ')[0]), 'swipe down = Later: the toast (B3.6)', toast);
+  check((await page.text('.app')).includes(tx('home.later_note', { machine: 'forge' })), 'Later: the note under the pane');
+  await noEnglish(page, 'after Later');
 
   await page.click('.app-toast [data-request]');
   await page.waitFor('document.querySelector("#layer .hold")', 'the root ticket again');
   check(true, 'Answer on the toast reopens the ticket');
 
   await page.click('[data-action="deny"]');
-  await page.waitFor('document.querySelector("#layer .bigst")?.innerText === "Denied."', 'denied');
+  await page.waitFor(`document.querySelector("#layer .bigst")?.innerText === ${JSON.stringify(tx('result.denied'))}`, 'denied');
   check(!(await page.eval('!!document.querySelector("#layer .faceid")')), 'Deny needs no Face ID');
   const line = await page.text('#layer .tl');
-  check(line.includes('sudo -- systemctl restart nginx') && line.includes('denied'), 'denied: the struck line', line);
-  check((await page.text('#layer [data-action="back"]')).trim() === 'Back to forge', 'denied: Back to forge, nothing waiting');
+  check(line.includes('sudo -- systemctl restart nginx') && line.includes(tx('tail.denied')), 'denied: the struck line', line);
+  check((await page.text('#layer [data-action="back"]')).trim() === tx('result.back', { machine: 'forge' }), 'denied: Back to forge, nothing waiting');
+  await noEnglish(page, 'denied');
   await page.click('[data-action="back"]');
   await page.waitFor('document.getElementById("layer").hidden', 'home');
-  check((await page.text('.app .tail .tl')).includes('denied'), 'forge\'s home: the denied line on top');
+  check((await page.text('.app .tail .tl')).includes(tx('tail.denied')), 'forge\'s home: the denied line on top');
 }
 
 async function rootHold(page) {
   diag('run: the root hold (2 s) for 2 minutes');
-  await page.load(`${base}/index.html?theme=light&frame&machine=forge`);
+  await page.load(`${base}/index.html?theme=light&frame&machine=forge&${q}`);
   await page.click('[data-key="pane-req-2"]');
   await page.waitFor('document.querySelector("#layer .hold")', 'the root ticket');
   await page.click('[data-duration="2m"]');
@@ -254,12 +279,26 @@ async function rootHold(page) {
   await page.waitFor('document.querySelector("#layer .faceid")', 'Face ID after the hold', 2000);
   check(true, 'held 2 s → Face ID (B4.1b)');
   await page.mouse('mouseReleased', at);
-  await page.waitFor('document.querySelector("#layer .bigst")?.innerText.includes("2 minutes")', 'root for 2 minutes');
+  await page.waitFor(`document.querySelector("#layer .bigst")?.innerText === ${JSON.stringify(tx('result.root.2m'))}`, 'root for 2 minutes');
   const body = await page.text('#layer');
-  check(body.includes('ROOT · 2 MIN'), 'root result: the band stays (B4.1c)');
-  check(/root · \d:\d\d left/.test(body), 'root grant counts down in m:ss', body.match(/root · [^\n]*/)?.[0]);
+  check(body.includes(tx('root.band', { what: tx('root.band.minutes', { n: 2 }) })), 'root result: the band stays (B4.1c)');
+  const leftRx = new RegExp(`root · ${tx('grant.left', { clock: 'CLOCK' }).replace('CLOCK', '\\d:\\d\\d')}`);
+  check(leftRx.test(body), 'root grant counts down in m:ss', body.match(/root · [^\n]*/)?.[0]);
+  await noEnglish(page, 'root for 2 minutes');
   await page.waitFor('document.querySelector("#layer .tl.fresh")', 'the first live line');
   check((await page.text('#layer .tl.fresh')).includes('sudo -- systemctl restart nginx'), 'the live line shows Flint\'s sudo --');
+}
+
+// In Spanish: no English sentence of the catalog left on screen (a word or two may be
+// the same in both, so only longer texts that differ, without parameters).
+const ENGLISH = Object.entries(EN)
+  .filter(([k, v]) => v.length >= 12 && !v.includes('{') && CAT[k] !== v)
+  .map(([, v]) => v.replace(/\n/g, ' '));
+async function noEnglish(page, where) {
+  if (lang === 'en') return;
+  const text = (await page.eval('document.body.innerText')).replace(/\s+/g, ' ');
+  const left = ENGLISH.filter((v) => text.includes(v));
+  check(!left.length, `${where}: no English left`, left.join(' | '));
 }
 
 // ---------- Run ----------
@@ -276,7 +315,7 @@ try {
   await rootHold(page);
 
   for (const e of page.errors) check(false, 'no errors in the page', e);
-  console.log(failures ? `flow: ${failures} check(s) failed` : 'flow: all checks passed');
+  console.log(failures ? `flow (${lang}): ${failures} check(s) failed` : `flow (${lang}): all checks passed`);
   await cleanup();
   process.exit(failures ? 1 : 0);
 } catch (err) {

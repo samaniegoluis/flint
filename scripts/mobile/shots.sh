@@ -4,6 +4,7 @@
 #
 #   scripts/mobile/shots.sh [filter]        # → build/mobile/shots/<screen>.<theme>.{app,design}.png
 #                                           # filter: only screens whose name contains it
+#   FLINT_LANG=es scripts/mobile/shots.sh   # the page in Spanish (milestone 10): <screen>.<theme>.es.app.png
 #
 # Each entry below: <name> <dev.html query> <design screen>. Chromium is
 # $FLINT_CHROMIUM, else the newest headless shell in the Playwright cache
@@ -61,6 +62,9 @@ for _ in $(seq 50); do
 done
 
 base="http://127.0.0.1:$port"
+lang="${FLINT_LANG:-en}"
+[[ "$lang" == en || "$lang" == es ]] || { echo "shots: FLINT_LANG is en or es" >&2; exit 2; }
+suffix="$([[ "$lang" == en ]] && echo "" || echo ".$lang")"
 shot() { # url file
   "$chrome" --headless --disable-gpu --hide-scrollbars --force-device-scale-factor=2 \
     --window-size=390,844 --virtual-time-budget=6000 --screenshot="$2" "$1" >/dev/null 2>&1
@@ -71,8 +75,8 @@ for entry in "${SHOTS[@]}"; do
   read -r name query design <<<"$entry"
   [[ -n "${1:-}" && "$name" != *"$1"* ]] && continue
   for theme in dark light; do
-    shot "$base/src/drivers/mobile/ui/dev.html?bare&theme=$theme&$query" "$out/$name.$theme.app.png"
-    if [[ "$design" != - ]]; then
+    shot "$base/src/drivers/mobile/ui/dev.html?bare&theme=$theme&lang=$lang&$query" "$out/$name.$theme$suffix.app.png"
+    if [[ "$design" != - && "$lang" == en ]]; then
       shot "$base/docs/mobile/design/screens/b/$design.$theme.html" "$out/$name.$theme.design.png"
     fi
   done

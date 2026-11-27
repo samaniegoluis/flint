@@ -61,11 +61,30 @@ test "the command is quoted as the page quotes it" {
 test "the Face ID prompt names the command, the host and how long" {
     r := MobileRequest{ id: "r", kind: "exec", caller: "c", argv: ["git", "pull"], host: "prod", jump: "", user: "u",
         root: false, has_password: false, asked: 0, expires: 0, nonce: "", durations: [] }
-    assert_eq(mobile_sign_reason(r, "1h"), "Allow git pull on prod for 1 hour")
-    assert_eq(mobile_sign_reason(r, "once"), "Allow git pull on prod, once")
-    assert_eq(mobile_sign_reason(r, "lock"), "Allow git pull on prod until the vault locks")
+    assert_eq(mobile_sign_reason(r, "1h", "en"), "Allow git pull on prod for 1 hour")
+    assert_eq(mobile_sign_reason(r, "once", "en"), "Allow git pull on prod, once")
+    assert_eq(mobile_sign_reason(r, "lock", "en"), "Allow git pull on prod until the vault locks")
     mut root := r
     root.root = true
     root.kind = "sudo"
-    assert_eq(mobile_sign_reason(root, "5m"), "Allow git pull as root on prod for 5 minutes")
+    assert_eq(mobile_sign_reason(root, "5m", "en"), "Allow git pull as root on prod for 5 minutes")
+}
+
+test "the Face ID prompt in Spanish, and English for any other language" {
+    r := MobileRequest{ id: "r", kind: "exec", caller: "c", argv: ["git", "pull"], host: "prod", jump: "", user: "u",
+        root: false, has_password: false, asked: 0, expires: 0, nonce: "", durations: [] }
+    assert_eq(mobile_sign_reason(r, "1h", "es"), "Permitir git pull en prod por 1 hora")
+    assert_eq(mobile_sign_reason(r, "4h", "es"), "Permitir git pull en prod por 4 horas")
+    assert_eq(mobile_sign_reason(r, "15m", "es"), "Permitir git pull en prod por 15 minutos")
+    assert_eq(mobile_sign_reason(r, "once", "es"), "Permitir git pull en prod, una vez")
+    assert_eq(mobile_sign_reason(r, "lock", "es"), "Permitir git pull en prod hasta que se bloquee la bóveda")
+    mut root := r
+    root.root = true
+    root.kind = "sudo"
+    assert_eq(mobile_sign_reason(root, "2m", "es"), "Permitir git pull como root en prod por 2 minutos")
+    mut read := r
+    read.kind = "read"
+    assert_eq(mobile_sign_reason(read, "once", "es"), "Permitir git pull, una vez")
+    assert_eq(mobile_sign_reason(r, "1h", "fr"), "Allow git pull on prod for 1 hour")
+    assert_eq(mobile_sign_reason(r, "1h", ""), "Allow git pull on prod for 1 hour")
 }

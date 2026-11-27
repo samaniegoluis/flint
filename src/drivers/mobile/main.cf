@@ -10,6 +10,8 @@ package main
 // (`page_note`). Milestone 9: every call of contract.js, on the core (application's
 // phone_* use cases) over the fake relay (adapters/relay), whose desktop checks each
 // answer with application.desk_check_answer (mobile.cf); the `flow` check modes.
+// Milestone 10: the device's language (language.cf), for the page's catalog and the
+// Face ID prompt's words.
 
 import "ext:webui"
 import "core:json"
@@ -27,10 +29,16 @@ type AppVersion struct {
     // The check mode the app runs in ("" when none): the page notes its screens only
     // in the touch check (milestone 8).
     check: str `json:"check"`
+    // The device's language tag (milestone 10): the page picks its catalog from it.
+    language: str `json:"language"`
 }
 
 type PageNote struct {
     text: str `json:"text"`
+}
+
+type PageReady struct {
+    language: str `json:"language"`
 }
 
 type IdReq struct {
@@ -51,8 +59,8 @@ type BackendEvent struct {
     line: domain.PhoneLine? `json:"line"`
 }
 
-fn version_json(mode: str) -> str! {
-    return json.stringify(AppVersion{ version: version.FLINT_VERSION, check: mode })
+fn version_json(mode: str, tag: str) -> str! {
+    return json.stringify(AppVersion{ version: version.FLINT_VERSION, check: mode, language: tag })
 }
 
 fn main() {
@@ -79,6 +87,10 @@ fn main() {
     watch := make(sync.Mutex[[]str], [])
     // scripts/mobile/sim.sh reads these lines from the app's console.
     eprintln("flint-mobile: version {version.FLINT_VERSION}")
+    // The device's language, once: the page's catalog and the Face ID prompt's words.
+    tag := device_language_tag()
+    lang := domain.language_of_locale(tag)
+    eprintln("flint-mobile: language {lang} (device {tag})")
     mut made: i64 = -1
     match application.phone_ensure_keys(keys, links) {
         Ok(n) => { made = n },
@@ -88,7 +100,7 @@ fn main() {
         say("flow keys made {made}, kind {keys.signer_kind()}")
     }
     async.scope(workers: 4) |scope| {
-        app.bind_raw("app_version") |params| { return version_json(mode) }
+        app.bind_raw("app_version") |params| { return version_json(mode, tag) }
         // The touch and flow checks: what the page shows and where its targets are, for
         // scripts/mobile/touch.py to tap. Nothing secret: screen names, ids, rectangles.
         app.bind_raw("page_note") |params| {
@@ -99,7 +111,10 @@ fn main() {
             return "{\}"
         }
         app.bind_raw("page_ready") |params| {
-            eprintln("flint-mobile: page ready")
+            // The page says which catalog it shows (milestone 10): sim.sh checks it is
+            // the one the device's language stands for.
+            shown := json.parse[PageReady](params) or PageReady{ language: "" }
+            eprintln("flint-mobile: page ready ({shown.language})")
             // A check runs once the page is up, off the UI thread: signing waits for
             // the owner's answer to the system's prompt.
             if mode == "signer" {
@@ -138,7 +153,14 @@ fn main() {
         // On a worker: an allow blocks while the system asks for Face ID. A refusal
         // rejects the call with its code alone (contract.js `AnswerResult`).
         app.bind_async[AnswerReq]("mobile_answer") |req| {
-            res := application.phone_answer(keys, sodium, links, req.id, req.allow, req.duration, time.now().unix_millis()) or err {
+            // The flow check: the words the Face ID prompt is given, in the device's
+            // language (milestone 10). The simulator's prompt does not show them.
+            if flow_check && req.allow {
+                if f := (application.phone_find(links, req.id, time.now().unix_millis()) or none) {
+                    say("flow reason {domain.mobile_sign_reason(f.request, req.duration, lang)}")
+                }
+            }
+            res := application.phone_answer(keys, sodium, links, req.id, req.allow, req.duration, lang, time.now().unix_millis()) or err {
                 if flow_check {
                     say("flow answered {req.id} refused {err.message()}")
                 }

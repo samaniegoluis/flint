@@ -10,6 +10,8 @@
 #   scripts/mobile/sim.sh --check touch    # milestone 8: the page's gestures under a finger
 #   scripts/mobile/sim.sh --check flow     # milestone 9: the approval flow on the core
 #   scripts/mobile/sim.sh --check flow-tamper   # milestone 9: a tampered answer refused
+#   scripts/mobile/sim.sh --lang es-MX     # milestone 10: the device in that language for the run
+#                                          # (home.<theme>.<tag>.png; Spanish shown for es*, English otherwise)
 #
 # `--check signer` launches the app in its signer check mode (src/drivers/mobile/check.cf)
 # with the simulator's Face ID enrolled: it answers the first prompt with a matching face
@@ -53,10 +55,12 @@ app="$root/build/mobile/FlintMobile.app"
 bundle_id="engineer.samaniego.flint.dev"
 keep=0
 check=""
+lang=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --keep) keep=1; shift ;;
     --check) check="${2:-}"; shift 2 ;;
+    --lang) lang="${2:-}"; shift 2 ;;
     *) echo "sim: unknown argument $1" >&2; exit 2 ;;
   esac
 done
@@ -64,6 +68,7 @@ case "$check" in
   ""|signer|crypto|touch|flow|flow-tamper) ;;
   *) echo "sim: unknown check '$check'" >&2; exit 2 ;;
 esac
+[[ -z "$lang" || "$lang" =~ ^[A-Za-z]{2,3}([-_][A-Za-z0-9]+)*$ ]] || { echo "sim: --lang takes a language tag (es-MX, fr)" >&2; exit 2; }
 mkdir -p "$out"
 if [[ "$check" == touch || "$check" == signer || "$check" == flow* ]]; then
   command -v axe >/dev/null || { echo "sim: --check $check taps with AXe: brew install cameroncooke/axe/axe" >&2; exit 2; }
@@ -117,6 +122,25 @@ cleanup() {
   fi
 }
 trap cleanup EXIT
+
+# The device's language (milestone 10): with --lang, the simulator's own setting
+# (AppleLanguages in the global domain, as Settings › Language writes it) for this run,
+# and what was there put back at the end.
+glob() { xcrun simctl spawn "$udid" defaults "$@"; }
+if [[ -n "$lang" ]]; then
+  old_langs="$(glob read -g AppleLanguages 2>/dev/null | tr -d ' \n()"' | tr ',' ' ' || true)"
+  restore_lang() {
+    if [[ -n "$old_langs" ]]; then
+      # shellcheck disable=SC2086
+      glob write -g AppleLanguages -array $old_langs
+    else
+      glob delete -g AppleLanguages 2>/dev/null || true
+    fi
+  }
+  trap 'restore_lang; cleanup' EXIT
+  glob write -g AppleLanguages -array "$lang"
+  say "device language $lang (was ${old_langs:-unset})"
+fi
 
 xcrun simctl status_bar "$udid" override --time 10:21 --batteryState charged --batteryLevel 100 \
   --cellularBars 4 --wifiBars 3 >/dev/null
@@ -292,8 +316,11 @@ if [[ "$check" == signer ]]; then
 fi
 
 # 3. Each theme: launch with the console on a file, wait until the page says it has
-#    drawn home (the page_ready call), then the screenshot.
+#    drawn home (the page_ready call), then the screenshot. The app language: the
+#    core's and the page's must both be the one the device's stands for (Spanish for
+#    Spanish, English for every other one).
 status=0
+suffix="${lang:+.$lang}"
 for theme in dark light; do
   log="$out/app.$theme.log"
   xcrun simctl ui "$udid" appearance "$theme"
@@ -311,10 +338,23 @@ for theme in dark light; do
   fi
   # The web view paints after the call returns: give the fonts a moment.
   sleep 1
-  xcrun simctl io "$udid" screenshot "$out/home.$theme.png" >/dev/null 2>&1
+  xcrun simctl io "$udid" screenshot "$out/home.$theme$suffix.png" >/dev/null 2>&1
+  core_lang="$(tr -d '\r' <"$log" | sed -n 's/^flint-mobile: language \([a-z]*\) (device \(.*\))$/\1 \2/p' | head -1)"
+  read -r core_lang device_tag <<<"$core_lang"
+  page_lang="$(tr -d '\r' <"$log" | sed -n 's/^flint-mobile: page ready (\([a-z]*\))$/\1/p' | head -1)"
+  shopt -s nocasematch
+  [[ "$device_tag" == es* ]] && want_lang=es || want_lang=en
+  shopt -u nocasematch
+  if [[ -n "$lang" && "$device_tag" != "$lang" ]]; then
+    say "$theme: the device's language is '$device_tag', --lang set '$lang'" >&2
+    status=1
+  elif [[ "$core_lang" != "$want_lang" || "$page_lang" != "$want_lang" ]]; then
+    say "$theme: device '$device_tag' should show '$want_lang'; the core chose '$core_lang', the page '$page_lang'" >&2
+    status=1
+  fi
   got="$(sed -n 's/^flint-mobile: version //p' "$log" | tr -d '\r' | head -1)"
   if [[ "$got" == "$want" ]]; then
-    say "$theme: version $got from the core, page ready → $out/home.$theme.png"
+    say "$theme: version $got from the core, language $want_lang (device $device_tag), page ready → $out/home.$theme$suffix.png"
   else
     say "$theme: the app logged version '$got', version.cf says '$want'" >&2
     status=1
