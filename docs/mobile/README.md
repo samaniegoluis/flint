@@ -20,7 +20,8 @@ What the app does and its security model: `../flint-cloud/docs/mobile-approver.m
   Lean flow treats `mobile` as its `main`. The agent's router for it:
   [`.claude/rules/mobile.md`](../../.claude/rules/mobile.md).
 - **A branch per spec and per milestone:** `mobile-spec-N`, `mobile-mNN`, from `mobile`,
-  merged back with `--no-ff` (not `mobile/…`: git cannot hold both).
+  merged back with `--no-ff` (not `mobile/…`: git cannot hold both), then deleted with
+  `git branch -d`: the merge commit keeps its history, and `-d` refuses one not merged.
 - **Staying in step with `main`:** when the owner says "integrate main", with no
   `mobile-*` branch open, `git merge main` (never rebase), resolve conflicts, build,
   report. The full `scripts/test.sh` runs only when the merged tree differs from `main`'s
