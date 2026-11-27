@@ -132,3 +132,19 @@ The same as `docs/cfire-upstream.md` (kinds, statuses, **At** lines with **[ran]
 - **Ideal:** `core:crypto/ecdsa` (or `core:crypto/p256`): `verify_p256_sha256(public_key:
   []byte, message: []byte, sig: []byte, encoding: "raw" | "der") -> bool` on every target,
   and `normalize_low_s(sig) -> []byte`; signing stays the platform key store's (CFI-001).
+
+### CFI-007 · bug · `confirmed`: `cfire run --ios-device` finds no iPhone paired over Wi-Fi until its tunnel is up
+- **Seen (2026-11-27) [ran, `v0.12.7`, iOS 27 on an iPhone over Wi-Fi]:** the iPhone,
+  paired and unlocked on the same network, is listed by `xcrun devicectl list devices` as
+  `available (paired)`, its `connectionProperties.tunnelState` `disconnected` (transport
+  `localNetwork`). cfire takes only a device whose tunnel is `connected`, so it stops with
+  "no connected physical iOS devices found via `xcrun devicectl` (15 disconnected/paired
+  device(s))". Any devicectl request to the device opens the tunnel; then cfire finds it.
+- **Repro:** pair an iPhone over Wi-Fi, leave it a while (the tunnel closes), unlock it,
+  `cfire run --ios-device --sign … --provisioning-profile …`: no device; `xcrun devicectl
+  device info details --device <udid>`, then the same `cfire run`: it builds and launches.
+- **Workaround:** `scripts/mobile/device.sh` asks the paired iPhone for its details first,
+  then checks `tunnelState` is `connected` before it builds.
+- **Ideal:** with no connected device, `--ios-device` takes a paired one (or the one
+  `--device` names) and opens its tunnel itself, as Xcode does, failing only if that
+  does not come up.
