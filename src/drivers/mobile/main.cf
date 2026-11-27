@@ -5,8 +5,9 @@ package main
 // default folders) and binds the calls the page makes to the core. Milestone 5: the
 // app's version, and the page telling the app it has drawn home. Milestone 6: the
 // signing key (adapters/signer) and its check mode (check.cf). Milestone 7: libsodium
-// through the crypto adapter, and its check mode (check_crypto.cf). The rest of
-// contract.js's calls come with milestone 9.
+// through the crypto adapter, and its check mode (check_crypto.cf). Milestone 8: the
+// touch check mode, where the page notes its screens and targets for sim.sh's taps
+// (`page_note`). The rest of contract.js's calls come with milestone 9.
 
 import "ext:webui"
 import "core:json"
@@ -15,10 +16,17 @@ import "../../adapters/signer"
 
 type AppVersion struct {
     version: str `json:"version"`
+    // The check mode the app runs in ("" when none): the page notes its screens only
+    // in the touch check (milestone 8).
+    check: str `json:"check"`
 }
 
-fn version_json() -> str! {
-    return json.stringify(AppVersion{ version: version.FLINT_VERSION })
+type PageNote struct {
+    text: str `json:"text"`
+}
+
+fn version_json(mode: str) -> str! {
+    return json.stringify(AppVersion{ version: version.FLINT_VERSION, check: mode })
 }
 
 fn main() {
@@ -28,7 +36,17 @@ fn main() {
     // scripts/mobile/sim.sh reads these lines from the app's console.
     eprintln("flint-mobile: version {version.FLINT_VERSION}")
     async.scope(workers: 4) |scope| {
-        app.bind_raw("app_version") |params| { return version_json() }
+        app.bind_raw("app_version") |params| { return version_json(mode) }
+        // The touch check (milestone 8): what the page shows and where its targets
+        // are, for scripts/mobile/touch.py to tap. Nothing secret: screen names, ids,
+        // rectangles.
+        app.bind_raw("page_note") |params| {
+            if mode == "touch" {
+                note := try json.parse[PageNote](params)
+                eprintln("flint-mobile: touch {note.text}")
+            }
+            return "{\}"
+        }
         app.bind_raw("page_ready") |params| {
             eprintln("flint-mobile: page ready")
             // A check runs once the page is up, off the UI thread: signing waits for
@@ -41,7 +59,7 @@ fn main() {
                 scope.spawn || {
                     run_crypto_check()
                 }
-            } else if mode.len() > 0 {
+            } else if mode.len() > 0 && mode != "touch" {
                 eprintln("flint-mobile: unknown check '{mode}'")
             }
             return "{\}"

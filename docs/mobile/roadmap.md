@@ -66,11 +66,16 @@ likely pulls these:
   --v=1` and the server's log, to see whether the modules load before the virtual-time
   budget ends; likely the one-threaded `http.server` under Chromium's parallel requests.
   Until then, check each app shot's size before comparing.
-- **Taps in the simulator from a script** (milestone 6): `simctl` cannot tap, so
-  `sim.sh --check signer` refuses with a face not recognised and leaves *Cancel* to the
-  iPhone (DM-020). Milestone 8 needs scripted touch anyway; the tool it picks (AXe, idb,
-  or XCTest's UI runner) should also tap the Face ID sheet's *Cancel*, and the signer
-  check then expects `signer_cancelled` in the simulator too.
+- **The status bar's ink on iOS 17–25** (milestone 8): on iOS 27 the status bar turns its
+  ink to the content under it by itself (white over root's hatch in both themes, dark on
+  a light home), so the app sets nothing. Earlier iOS follows the system's appearance
+  only, which would leave dark ink on the hatch in light mode. Check on an older
+  simulator runtime or the owner's iPhone if it runs one; the fix then needs
+  `set_status_bar_style`, which cfire's `ext:webui` lacks (CFI-005).
+- **The page redraws whole every second** (milestone 8): `mount` replaces home and the
+  layer each tick, which is why a tap could be lost under iOS WebKit; the tick now waits
+  for the finger. Updating only the countdowns in place would remove the cause, and the
+  short freeze of a countdown during a hold.
 - **The envelope in the core** (milestone 7): protocol §3.2's additional data, the `seq`
   rules and the 512-byte padding are built in `src/drivers/mobile/check_crypto.cf`, for its
   check only. When the relay carries messages (spec 3), they move into the core beside

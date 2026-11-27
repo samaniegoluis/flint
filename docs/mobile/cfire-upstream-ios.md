@@ -102,3 +102,16 @@ The same as `docs/cfire-upstream.md` (kinds, statuses, **At** lines with **[ran]
 - **Ideal:** resolve `PkgConfig` for `ios` and `ios-sim` as for the host, into the header
   reader, the compile and the link; per target, a `PkgConfigPath` (or the target name in
   the lookup) so a simulator build cannot pick up the iPhone's archive.
+
+### CFI-005 · missing · `open`: `ext:webui` has no call to set the iOS status bar's style
+- **Seen (milestone 8) [read, `v0.12.7`]:** root's screens draw a red hatch under the
+  status bar, whose ink should be white there. `runtime/core/webui/bridge.hpp` holds a
+  `StatusBarStyle` (`Auto`, `Light`, `Dark`, `Hidden`) in `AppState` and
+  `platform_set_status_bar_style`, and `macos_ios.hpp`'s view controller answers
+  `preferredStatusBarStyle` from it, but `ext:webui` exposes no `set_status_bar_style`
+  (`cfire_stdlib_lookup ext:webui`; the backlog's CF-252 lists it as TODO). Not needed on
+  iOS 27, whose status bar inks itself from the content under it; iOS 17–25 would need it.
+- **Repro:** call `app.set_status_bar_style(...)` on an `ext:webui` app: no such method.
+- **Workaround:** none (nothing needs it yet; roadmap: the status bar on iOS 17–25).
+- **Ideal:** `fn (mut app: App) set_status_bar_style(style: StatusBarStyle)` as CF-252
+  plans, callable from a bound handler so the page can ask for it per screen.

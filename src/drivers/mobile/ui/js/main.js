@@ -2,7 +2,7 @@
 // is drawn over it in #layer. Views only draw; everything they show comes from state,
 // and state only from the backend.
 
-import { backend } from './backend/index.js';
+import { backend, checkMode, note as appNote } from './backend/index.js';
 import { state, set, subscribe } from './state.js';
 import { loadSprite, mount } from './dom.js';
 import { verify } from './faceid.js';
@@ -34,6 +34,45 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme
 if (framed) {
   document.documentElement.style.setProperty('--sim-safe-top', '54px');
   document.documentElement.style.setProperty('--sim-safe-bottom', '34px');
+}
+
+// ---------- The touch check (milestone 8) ----------
+
+// In the app's touch check, the page notes each screen it shows, with the rectangles
+// of what can be tapped (CSS px = points), and what the gestures did, so
+// scripts/mobile/touch.py can touch them and check the outcome. Off everywhere else.
+let touchNotes = false;
+const note = (text) => { if (touchNotes) appNote(text); };
+let notedScreen = '';
+let noting = false;
+function screenKey() {
+  const sc = state.screen;
+  if (sc) return `${sc.name} ${sc.name === 'ticket' ? sc.phase : sc.allow ? 'allowed' : 'denied'} ${sc.request.id}${sc.request.root ? ' root' : ''}`;
+  return state.selected ? `home ${state.selected}${state.toast ? ' toast' : ''}` : '';
+}
+// Measured once the fonts are in and the frame is laid out: a rectangle taken before
+// the fonts load is somewhere else by the time the finger comes.
+function noteScreen() {
+  if (!touchNotes || noting || screenKey() === notedScreen) return;
+  noting = true;
+  document.fonts.ready.then(() => requestAnimationFrame(() => {
+    noting = false;
+    const key = screenKey();
+    if (!key || key === notedScreen) return;
+    notedScreen = key;
+    const sc = state.screen;
+    const rect = (el) => { const r = el.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round); };
+    const targets = { view: rect(sc ? layer : app) };
+    const pick = sc ? '#layer [data-action], #layer [data-duration]' : '#app [data-machine], #app [data-request]';
+    for (const el of document.querySelectorAll(pick)) {
+      const d = el.dataset;
+      const name = d.action ? `action:${d.action}` : d.duration ? `duration:${d.duration}` : d.machine ? `machine:${d.machine}`
+        : `${el.closest('.app-toast') ? 'toast' : 'request'}:${d.request}`;
+      targets[name] ??= rect(el);
+    }
+    note(`screen ${key} ${JSON.stringify(targets)}`);
+    noteScreen();  // the screen may have moved on while this one was measured
+  }));
 }
 
 // ---------- Drawing ----------
@@ -92,6 +131,7 @@ function render() {
   app.inert = !!state.screen;
   if (focus) (state.screen ? layer : app).querySelector(`[data-key="${focus}"]`)?.focus({ preventScroll: true });
   chrome();
+  noteScreen();
 }
 subscribe(render);
 
@@ -248,6 +288,7 @@ function startHold() {
   const sc = state.screen;
   if (holdStart != null || sc?.name !== 'ticket' || sc.phase !== 'choose' || !sc.request.root) return;
   holdStart = performance.now();
+  note('hold start');
   const tick = (t) => {
     if (holdStart == null) return;
     const p = Math.min(1, (t - holdStart) / HOLD_MS);
@@ -256,6 +297,7 @@ function startHold() {
     if (p < 1) requestAnimationFrame(tick);
     else {
       holdStart = null;
+      note('hold complete');
       actions.held();
     }
   };
@@ -263,6 +305,7 @@ function startHold() {
 }
 function stopHold() {
   if (holdStart == null) return;
+  note(`hold released ${((performance.now() - holdStart) / 1000).toFixed(2)}s fill ${layer.querySelector('.hold .fill')?.style.width}`);
   holdStart = null;
   if (state.screen?.name === 'ticket') state.screen.hold = 0;
   paintHold(0);
@@ -288,8 +331,14 @@ layer.addEventListener('keyup', (e) => {
 
 // Swipe a ticket down: it follows the finger over a dimmed home (B3.5); far enough
 // and it is Later, else it springs back. Not from the hold, which has its own gesture.
-// Checked in Chromium; WebKit's touch handling is checked in spec 2's simulator.
+// Under iOS WebKit a finger pulling down at the top of the ticket is taken for the
+// scroll view's pull (milestone 8): WebKit sends pointercancel and no pointerup, so
+// the drag never ended. The touchmove listener (not passive) keeps a pull down at the
+// top for the page; a scroll up still scrolls, and a cancelled drag springs back.
 let drag = null;
+layer.addEventListener('touchmove', (e) => {
+  if (drag && layer.scrollTop <= 0 && e.touches.length === 1 && e.touches[0].clientY >= drag.y) e.preventDefault();
+}, { passive: false });
 layer.addEventListener('pointerdown', (e) => {
   const sc = state.screen;
   if (sc?.name !== 'ticket' || sc.phase !== 'choose' || layer.scrollTop > 0) return;
@@ -307,24 +356,30 @@ addEventListener('pointermove', (e) => {
   dim.hidden = false;
   dim.style.opacity = String(Math.min(0.6, drag.dy / 500));
 });
-addEventListener('pointerup', () => {
+function endDrag(cancelled) {
   if (!drag) return;
   const { moved, dy } = drag;
   drag = null;
   if (!moved) return;
-  swallowClick = true;
-  setTimeout(() => { swallowClick = false; }, 0);
+  const later = !cancelled && dy > SWIPE_PX;
+  note(`swipe ${later ? 'later' : cancelled ? 'cancelled' : 'back'} ${Math.round(dy)}`);
+  if (!cancelled) {
+    swallowClick = true;
+    setTimeout(() => { swallowClick = false; }, 0);
+  }
   layer.classList.add('settle');
   layer.style.transform = '';
   dim.hidden = true;
   const done = () => layer.classList.remove('dragging', 'settle');
-  if (dy > SWIPE_PX) {
+  if (later) {
     done();
     actions.later();
   } else {
     layer.addEventListener('transitionend', done, { once: true });
   }
-});
+}
+addEventListener('pointerup', () => endDrag(false));
+addEventListener('pointercancel', () => endDrag(true));
 
 // Swipe left or right on the hero to move along the rail (B2.2: "swiped to forge").
 let startX = null;
@@ -341,17 +396,36 @@ app.addEventListener('pointerup', (e) => {
   if (next) select(next);
 });
 
+// A finger (or a button) is down, or was let go a moment ago: the clock's redraw waits.
+const SETTLE_MS = 200;  // WebKit's click comes ~35 ms after touchend
+let fingerDown = false;
+let settle = 0;
+addEventListener('pointerdown', () => { clearTimeout(settle); fingerDown = true; }, true);
+for (const ev of ['pointerup', 'pointercancel']) {
+  addEventListener(ev, () => {
+    clearTimeout(settle);
+    settle = setTimeout(() => { fingerDown = false; }, SETTLE_MS);
+  }, true);
+}
+
+// What reaches the page from a finger, in the touch check.
+addEventListener('pointerdown', (e) => note(`pointerdown ${e.pointerType}`), true);
+addEventListener('pointercancel', (e) => note(`pointercancel ${e.pointerType}`), true);
+
 // ---------- Start ----------
 
 async function boot() {
+  touchNotes = (await checkMode()) === 'touch';
   await loadSprite('assets/icons.svg');
   const [machines, queue, version] = await Promise.all([backend.machines(), backend.pending(), backend.version()]);
   set({ machines, queue, version });
   // Start on the first machine that waits for you, else the first one.
   const first = machines.find((m) => m.state === 'wait') ?? machines[0];
   await select(params.get('machine') ?? first.id);
-  // Countdowns, drains and grant rings move once a second.
-  setInterval(render, 1000);
+  // Countdowns, drains and grant rings move once a second, but never under a finger:
+  // the redraw replaces the nodes, and iOS WebKit sends no touchend and no click for a
+  // touch whose node went away (milestone 8). The tick waits until the click is in.
+  setInterval(() => { if (!fingerDown) render(); }, 1000);
   // Development only: ?go= walks the flow to a screen, for the screenshots (dev.js).
   if (params.has('go')) await (await import('./dev.js')).go(params.get('go'), actions);
   document.body.dataset.ready = '1';

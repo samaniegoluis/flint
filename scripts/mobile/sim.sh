@@ -7,18 +7,25 @@
 #   scripts/mobile/sim.sh --keep     # leave the simulator booted (and the app running)
 #   scripts/mobile/sim.sh --check signer   # milestone 6: the signing key, behind Face ID
 #   scripts/mobile/sim.sh --check crypto   # milestone 7: libsodium, against the Mac's values
+#   scripts/mobile/sim.sh --check touch    # milestone 8: the page's gestures under a finger
 #
 # `--check signer` launches the app in its signer check mode (src/drivers/mobile/check.cf)
 # with the simulator's Face ID enrolled: it answers the first prompt with a matching face
 # and checks the signature with openssl (verify-signature.sh), then answers the second
-# with a face not recognised and checks that nothing was signed. The simulator cannot
-# tap Cancel from a script (milestone 8's question): a cancelled prompt is the iPhone's
-# check, by the owner. → build/mobile/sim/signer.log, faceid.{asking,refused}.png
+# with a face not recognised, taps the alert's Cancel with AXe (milestone 8), and checks
+# that nothing was signed and the signer said `signer_cancelled`.
+# → build/mobile/sim/signer.log, faceid.{asking,refused}.png
 #
 # `--check crypto` launches the app in its crypto check mode (check_crypto.cf): crypto_kx
 # key pairs and session keys from fixed seeds, the Mac's sealed envelope opened, one
 # sealed for the Mac, all checked by scripts/mobile/envelope.py with the Mac's own
 # libsodium (Homebrew's). → build/mobile/sim/crypto.log
+#
+# `--check touch` launches the app in its touch check mode in each theme and runs
+# scripts/mobile/touch.py: real touches through AXe (`brew install cameroncooke/axe/axe`)
+# on what the page notes it shows: a pull down that springs back, one that is Later,
+# root's hold let go at 1 s and held 2 s. → build/mobile/sim/touch.{dark,light}.log,
+# ticket-root.{dark,light}.png, result-root.{dark,light}.png
 #
 # Every build first runs deps-ios.sh (libsodium for the simulator, kept once built).
 #
@@ -40,8 +47,11 @@ while [[ $# -gt 0 ]]; do
     *) echo "sim: unknown argument $1" >&2; exit 2 ;;
   esac
 done
-[[ -z "$check" || "$check" == signer || "$check" == crypto ]] || { echo "sim: unknown check '$check'" >&2; exit 2; }
+[[ -z "$check" || "$check" == signer || "$check" == crypto || "$check" == touch ]] || { echo "sim: unknown check '$check'" >&2; exit 2; }
 mkdir -p "$out"
+if [[ "$check" == touch || "$check" == signer ]]; then
+  command -v axe >/dev/null || { echo "sim: --check $check taps with AXe: brew install cameroncooke/axe/axe" >&2; exit 2; }
+fi
 
 say() { echo "sim: $*"; }
 fail() { echo "sim: $*" >&2; exit 1; }
@@ -120,6 +130,25 @@ if [[ "$check" == crypto ]]; then
   exit 0
 fi
 
+# The touch check (milestone 8), in place of the screenshots: each theme, a fresh app.
+if [[ "$check" == touch ]]; then
+  status=0
+  for theme in dark light; do
+    log="$out/touch.$theme.log"
+    rm -f "$log"
+    xcrun simctl ui "$udid" appearance "$theme"
+    SIMCTL_CHILD_FLINT_MOBILE_CHECK=touch \
+      xcrun simctl launch --console-pty --terminate-running-process "$udid" "$bundle_id" >"$log" 2>&1 &
+    console=$!
+    python3 -I "$root/scripts/mobile/touch.py" "$udid" "$log" "$out" "$theme" || status=1
+    kill "$console" 2>/dev/null || true
+    wait "$console" 2>/dev/null || true
+    console=
+  done
+  xcrun simctl status_bar "$udid" clear
+  exit $status
+fi
+
 # The signer check (milestone 6), in place of the screenshots.
 if [[ "$check" == signer ]]; then
   log="$out/signer.log"
@@ -175,23 +204,46 @@ if [[ "$check" == signer ]]; then
   # The second prompt: a face not recognised signs nothing.
   wait_line "flint-mobile: signer asking: refuse" 10 || { say "signer: the second prompt never came" >&2; exit 1; }
   wait_scan 1 30 || { say "signer: Face ID never scanned for the second prompt (30 s)" >&2; exit 1; }
-  bio -p com.apple.BiometricKit_Sim.pearl.nomatch >/dev/null
-  sleep 4
+  # The face not recognised leaves an alert up (Try Face ID Again / Cancel). The system
+  # draws it, outside the app's accessibility tree: find-label.py finds Cancel by its
+  # label through `axe describe-ui --point`, never at a fixed place. A face sent the
+  # moment coreauthd logs the scan can be lost (the HUD keeps scanning, milestone 8):
+  # while no alert has come, the face is sent again, at most four times.
+  at=""
+  for sent in 1 2 3 4; do
+    bio -p com.apple.BiometricKit_Sim.pearl.nomatch >/dev/null
+    at="$(python3 -I "$root/scripts/mobile/find-label.py" "$udid" Cancel 3 2>/dev/null)" && break
+  done
+  [[ -n "$at" ]] && say "signer: diag: the alert came after $sent face(s) not recognised; Cancel at $at"
+  if [[ -z "$at" ]]; then
+    xcrun simctl io "$udid" screenshot "$out/faceid.refused.png" >/dev/null 2>&1
+    say "signer: no Cancel on the screen after a face not recognised: $out/faceid.refused.png" >&2
+    exit 1
+  fi
   xcrun simctl io "$udid" screenshot "$out/faceid.refused.png" >/dev/null 2>&1
+  read -r cx cy <<<"$at"
+  axe tap -x "$cx" -y "$cy" --udid "$udid" >/dev/null || { say "signer: AXe could not tap Cancel at $cx,$cy" >&2; exit 1; }
+  wait_line "flint-mobile: signer check done\|check failed" 15 || true
   if grep -q "still signed\|check failed" "$log"; then
     say "signer: $(grep "still signed\|check failed" "$log" | head -1)" >&2
     status=1
   elif [[ "$(grep -c '^flint-mobile: signer signature' "$log")" != 1 ]]; then
-    say "signer: a second signature after a face not recognised" >&2
+    say "signer: a second signature after Cancel" >&2
+    status=1
+  elif ! grep -q "^flint-mobile: signer refused: signer_cancelled" "$log"; then
+    say "signer: Cancel tapped, but the refusal is not signer_cancelled: $(grep 'signer refused' "$log" | head -1)" >&2
+    status=1
+  elif ! grep -q "^flint-mobile: signer check done" "$log"; then
+    say "signer: the check did not end (the key's delete); the app's log:" >&2; sed 's/^/  /' "$log" >&2
     status=1
   else
-    say "signer: a face not recognised signed nothing (the prompt stays up: $out/faceid.refused.png)"
+    say "signer: a face not recognised, then Cancel: signer_cancelled, nothing signed, key deleted"
   fi
   kill "$console" "$streamer" 2>/dev/null || true
   wait "$console" "$streamer" 2>/dev/null || true
   console=
   xcrun simctl status_bar "$udid" clear
-  (( status == 0 )) && say "signer: kind simulator, key made, Face ID allowed → signature verified; refused → nothing signed"
+  (( status == 0 )) && say "signer: kind simulator, key made, Face ID allowed → signature verified; cancelled → signer_cancelled, nothing signed"
   exit $status
 fi
 
