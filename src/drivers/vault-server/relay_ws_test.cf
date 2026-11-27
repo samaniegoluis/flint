@@ -1,0 +1,144 @@
+package main
+
+// The relay's WebSocket over real sockets (mobile milestone 11): the upgrade admitted by
+// the token before the 101, the echo, the cap on a message, and the vault routes as
+// they were meanwhile. The frames are written by hand: cfire's client sends no
+// Authorization (CF-213).
+
+import "core:net"
+import "core:time"
+import "../../application/vaultserver"
+
+WS_UPGRADE: str = "Upgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n"
+
+fn upgrade_text(authorization: str) -> str {
+    return "GET {vaultserver.RELAY_WS_PATH} HTTP/1.1\r\nHost: x\r\n{authorization}{WS_UPGRADE}\r\n"
+}
+
+// A client's text frame: FIN, masked, with the length's short, 16-bit or 64-bit form.
+fn client_frame(payload: str) -> str {
+    mut b: []byte = [byte(u8(0x81))]
+    n := payload.len()
+    if n < 126 {
+        b.push(byte(u8(0x80) | u8(n)))
+    } else if n < 65536 {
+        b.push(byte(u8(0xfe)))
+        b.push(byte(u8((n >> 8) & 0xff)))
+        b.push(byte(u8(n & 0xff)))
+    } else {
+        b.push(byte(u8(0xff)))
+        for i in 0..8 {
+            b.push(byte(u8((n >> usize(56 - 8 * i)) & 0xff)))
+        }
+    }
+    mask: []byte = [byte(u8(0x11)), byte(u8(0x22)), byte(u8(0x33)), byte(u8(0x44))]
+    for m in mask {
+        b.push(m)
+    }
+    mut i: usize = 0
+    for c in payload.bytes() {
+        b.push(byte(u8(c) ^ u8(mask[i % 4])))
+        i += 1
+    }
+    return str(b)
+}
+
+// Reads until `want` bytes arrived or the socket stops: the 101, then frames.
+fn read_some(mut c: net.TcpConn, want: usize) -> str {
+    mut got := ""
+    for got.len() < want {
+        chunk := c.read_text(65536) or err {
+            break
+        }
+        if chunk.len() == 0 {
+            break
+        }
+        got += chunk
+    }
+    return got
+}
+
+fn upgraded(port: u16) -> net.TcpConn! {
+    mut c := try net.connect("127.0.0.1", port)
+    c.set_timeout_ms(3000)
+    _ = try c.write_text(upgrade_text(auth()))
+    mut head := read_some(mut c, 4)
+    for !head.contains("\r\n\r\n") {
+        more := read_some(mut c, head.len() + 1)
+        if more.len() == 0 {
+            break
+        }
+        head += more
+    }
+    if !head.starts_with("HTTP/1.1 101") {
+        return error("no 101: {head}")
+    }
+    return c
+}
+
+// A server's text frame of a short payload: 0x81, the length, the payload unmasked.
+fn server_frame(payload: str) -> str {
+    mut b: []byte = [byte(u8(0x81)), byte(u8(payload.len()))]
+    for c in payload.bytes() {
+        b.push(c)
+    }
+    return str(b)
+}
+
+test "an upgrade with the vault token switches and echoes, two sockets at once" {
+    try with_server("ws-echo", 100, 2000, 2000, |port: u16| -> void! {
+        mut a := try upgraded(port)
+        mut b := try upgraded(port)
+        _ = try a.write_text(client_frame("from a"))
+        _ = try b.write_text(client_frame("from b"))
+        // the vault routes answer meanwhile
+        assert(raw(port, get_text("/v1/vaults/{TEST_VID}")).starts_with("HTTP/1.1 404"))
+        assert_eq(read_some(mut b, 8), server_frame("from b"))
+        assert_eq(read_some(mut a, 8), server_frame("from a"))
+        long := "x".repeat(300)
+        _ = try a.write_text(client_frame(long))
+        echoed := read_some(mut a, 304)
+        assert_eq(echoed.len(), usize(304))
+        a.close()
+        b.close()
+    })
+}
+
+test "an upgrade with no token or a wrong one gets 401 and no socket" {
+    try with_server("ws-refused", 100, 2000, 2000, |port: u16| -> void! {
+        none_given := raw(port, upgrade_text(""))
+        assert(none_given.starts_with("HTTP/1.1 401"))
+        assert(none_given.contains("Bearer"))
+        assert(!none_given.contains(TEST_TOKEN))
+        assert(raw(port, upgrade_text("Authorization: Bearer nope\r\n")).starts_with("HTTP/1.1 401"))
+        post := "POST {vaultserver.RELAY_WS_PATH} HTTP/1.1\r\nHost: x\r\n{auth()}{WS_UPGRADE}\r\n"
+        assert(raw(port, post).starts_with("HTTP/1.1 400"))
+    })
+}
+
+test "the relay's path without an upgrade, and an upgrade to a vault route, answer as before" {
+    try with_server("ws-plain", 100, 2000, 2000, |port: u16| -> void! {
+        assert(raw(port, get_text(vaultserver.RELAY_WS_PATH)).starts_with("HTTP/1.1 404"))
+        assert(raw(port, "GET {vaultserver.RELAY_WS_PATH} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n").starts_with("HTTP/1.1 401"))
+        up := "GET /v1/vaults/{TEST_VID} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n{auth()}{WS_UPGRADE}\r\n"
+        assert(raw(port, up).starts_with("HTTP/1.1 404"))
+        post := raw(port, "POST /v1/vault HTTP/1.1\r\nHost: x\r\nConnection: close\r\n{auth()}Content-Length: 0\r\n\r\n")
+        assert(post.starts_with("HTTP/1.1 405"))
+        assert(post.contains("Allow: GET, PUT") || post.contains("allow: GET, PUT"))
+    })
+}
+
+test "a message over the cap closes the socket with 1009" {
+    try with_server("ws-cap", 100, 2000, 2000, |port: u16| -> void! {
+        mut a := try upgraded(port)
+        _ = try a.write_text(client_frame("y".repeat(vaultserver.RELAY_MESSAGE_MAX + 1)))
+        got := read_some(mut a, 4)
+        // a close frame (0x88) whose code is 1009 (0x03f1)
+        bytes := got.bytes()
+        assert(bytes.len() >= 4)
+        assert_eq(u8(bytes[0]), u8(0x88))
+        assert_eq(u8(bytes[2]), u8(0x03))
+        assert_eq(u8(bytes[3]), u8(0xf1))
+        a.close()
+    })
+}
