@@ -66,23 +66,16 @@ likely pulls these:
   --v=1` and the server's log, to see whether the modules load before the virtual-time
   budget ends; likely the one-threaded `http.server` under Chromium's parallel requests.
   Until then, check each app shot's size before comparing.
-- **`sim.sh --check touch`: the system's Face ID prompt sometimes never comes up**
-  (2026-11-27, `mobile-bundle-id`; next: its own branch `mobile-touch-flaky`). In the
-  dark run, the first after a cold boot, root's hold reached `ticket faceid`, but
-  coreauthd logged `showUI result: … Code=-1000 "UI activation timed out after 5
-  seconds"` and the app got `signer_unavailable (Authentication failure.)`; a second hold
-  9 s later timed out the same way, so it is not just a slow first prompt. In other runs
-  the same step passed (3 faces), and the flow check, also from a cold boot, got its
-  prompt. Unknown cause. Rule 9's diagnosis pass: the full coreauthd + SpringBoard log
-  around `showUI`, and a screenshot at `ticket faceid`, to see whether SpringBoard
-  receives the request and what holds it (AXe's HID session after many touches is a
-  suspect: the flow check touches far less before its prompt).
 - **`sim.sh --check touch`: the short pull down sometimes gets `pointercancel`**
-  (2026-11-27, same branch): the light run's 60 pt pull from (201, 140) logged
-  `pointercancel touch` and `swipe cancelled 12`, the milestone 8 symptom; the run before
-  it passed. The pull starts at a fixed point, not one the page notes. Diagnosis pass: note
-  the element under (201, 140) and the layer's scroll position at `pointerdown`, and start
-  the pull from a noted rectangle.
+  (2026-11-27): one light run's 60 pt pull logged `pointercancel touch` and `swipe
+  cancelled 12`, the milestone 8 symptom; the runs before and after it passed. Not
+  reproduced since. The pull now starts from a rectangle the page measured (under Later),
+  and each `pointerdown` note names the element under the finger and the layer's scroll,
+  so the next failure explains itself (rule 9). Read that note before anything else.
+  (The other finding of that day, the first Face ID prompt after a cold boot taking
+  iOS more than its own 5 s to bring up, coreauthd's `UI activation timed out`, was
+  handled by moving Face ID's answer out of the touch check into the flow check, once
+  per run; `mobile-touch-flaky`.)
 - **The status bar's ink on iOS 17–25** (milestone 8): on iOS 27 the status bar turns its
   ink to the content under it by itself (white over root's hatch in both themes, dark on
   a light home), so the app sets nothing. Earlier iOS follows the system's appearance

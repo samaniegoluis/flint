@@ -9,7 +9,7 @@ signature and its verdict. This script shares no code with the app: it checks wi
 openssl (as the desktop will, DM-005) and against protocol §5.3's bytes
 (APPROVAL_5_3_HEX in src/drivers/mobile/check.cf, the one copy).
 
-- flow: the bytes are §5.3's but for the expiry (the scenario's request expires
+- flow: the Mac's allow, the first logged (sim.sh's run allows root after it): the bytes are §5.3's but for the expiry (the scenario's request expires
   minutes after launch); the signature verifies over them, and not over a changed
   byte; its s is low; the verdict was ok.
 - flow-tamper: the desktop saw 4 h; the signature does not verify over those bytes
@@ -36,8 +36,10 @@ def check(ok, what):
 def line(name):
     with open(log_path, errors="replace") as f:
         found = re.findall(rf"^flint-mobile: flow desk {name} (\S+)", f.read(), re.M)
-    if len(found) != 1:
-        sys.exit(f"verify-flow: want one 'flow desk {name}' line in {log_path}, found {len(found)}")
+    # sim.sh's flow allows root after the Mac's request (device.sh's may stop at the
+    # Mac's): the first line is always the Mac's, §5.3's; flow-tamper has only that one.
+    if not found or (mode == "flow-tamper" and len(found) != 1):
+        sys.exit(f"verify-flow: want the Mac's 'flow desk {name}' line in {log_path}, found {len(found)}")
     return found[0].strip()
 
 

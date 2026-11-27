@@ -186,9 +186,11 @@ handling is what is checked. `sim.sh --check touch` and `--check signer` need it
   noted in any other launch. `scripts/mobile/touch.py` reads the notes and touches:
   a 1.1 s press on a request across the clock's redraw, a short pull down (springs back),
   a long one (Later, B3.6's toast), the toast, Deny, Back, forge's root request, root's
-  hold let go at 1 s (the fill near half, nothing else) and held 2.5 s (Face ID, root
-  for 2 minutes). Each step prints a `diag:` line. Screenshots:
-  `build/mobile/sim/ticket-root.{dark,light}.png`, `result-root.{dark,light}.png`.
+  hold let go at 1 s (the fill near half, nothing else) and held 2.5 s (Face ID comes
+  up). It stops there: answering Face ID is `--check flow`'s, once per run, since the
+  first prompt after a cold boot can outlast iOS's own 5 s (roadmap). Each step prints a
+  `diag:` line; each `pointerdown` note names the element under the finger and the
+  layer's scroll. Screenshots: `build/mobile/sim/ticket-root.{dark,light}.png`.
 - `scripts/mobile/find-label.py <udid> <label>` finds a system alert's button by its
   label (the Face ID alert is outside the app's accessibility tree, so `axe tap --label`
   cannot see it; `axe describe-ui --point` can).
@@ -213,7 +215,9 @@ Mac: `src/domain` (§5.3's 248 bytes field by field, §6's codes in order),
 
 - `sim.sh --check flow` (light theme): `touch.py`'s flow taps the Mac's request, 1 h and
   Allow, answers the system's Face ID with the enrolled face, and checks the result, the
-  grant's hour on the phone's clock, the command's line (`ran`) and the desktop's verdict.
+  grant's hour on the phone's clock, the command's line (`ran`) and the desktop's verdict;
+  then Back, forge's root request, 2 min, the 2 s hold, Face ID, root for 2 minutes and
+  the desktop's verdict on it (`result-root.light.png`).
   `verify-flow.py` then checks, with openssl and no code of the app's, that the desktop's
   rebuilt bytes are §5.3's but for the expiry and that the signature verifies over them.
   → `build/mobile/sim/flow.log`, `result-flow.light.png`.

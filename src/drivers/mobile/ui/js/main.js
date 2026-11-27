@@ -443,9 +443,15 @@ for (const ev of ['pointerup', 'pointercancel']) {
   }, true);
 }
 
-// What reaches the page from a finger, in the touch check.
-addEventListener('pointerdown', (e) => note(`pointerdown ${e.pointerType}`), true);
-addEventListener('pointercancel', (e) => note(`pointercancel ${e.pointerType}`), true);
+// What reaches the page from a finger, in the touch check: the element under it and how
+// far the layer had scrolled, so a cancelled pull explains itself (rule 9, 2026-11-27).
+const under = (e) => {
+  const el = e.target instanceof Element ? e.target : null;
+  const what = el ? `${el.tagName.toLowerCase()}${el.classList.length ? '.' + [...el.classList].join('.') : ''}` : '-';
+  return `at ${Math.round(e.clientX)},${Math.round(e.clientY)} on ${what} scroll ${Math.round(layer.scrollTop)}`;
+};
+addEventListener('pointerdown', (e) => note(`pointerdown ${e.pointerType} ${under(e)}`), true);
+addEventListener('pointercancel', (e) => note(`pointercancel ${e.pointerType} scroll ${Math.round(layer.scrollTop)}`), true);
 
 // ---------- Start ----------
 
