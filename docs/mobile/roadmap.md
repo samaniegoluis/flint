@@ -4,37 +4,22 @@ Everything beyond the current [`spec.md`](spec.md). Specs stay small, each miles
 in something to see, and the next spec is drawn from here once the current one ships.
 Nothing here is decided until a spec takes it.
 
-## Spec 3 · Pairing and the relay (tentative)
+## In spec 3
 
-`main`'s milestone 78 shipped (v0.37.0, D-155, D-156) and is merged here:
-`flint-vault-server` runs on cfire's `http.Server`, requests at once, the prerequisite of
-the WebSocket relay (DM-013). It serves through a plain handler, not a `Router`, and has
-no WebSocket; its audit did not cover WebSocket. Before the relay: how a WebSocket joins
-that server additively (`Router.ws` beside the handler, or an upgrade inside it), with a
-repro in the shape of `tools/cfire-repros/`. Drawn from *Later* once spec 2 ships; it
-likely pulls these:
-
-| Milestone | Delivers |
-|---|---|
-| Pairing | The desktop's QR and code (B1.1–B1.3), the phone's side, the keys of protocol §2 |
-| The relay on the open server | The additive WebSocket and routes of protocol §7 |
-| The desktop's side | Sending a request to a paired phone, checking the answer (§6), the grant as today |
+Pulled into [`spec.md`](spec.md) (spec 3, milestones 11–17, DM-030): pairing, the relay
+on the open server, the desktop's side, the envelope in the core, the desktop's verifier,
+each pairing's own id for the signing key, and Cancel on the page under a finger.
 
 ## Later, in no order
 
-- **Pairing:** the desktop shows a QR (`flint-pair:1:…`); the phone scans it, or takes it
-  pasted (the simulator has no camera); the code to compare (B1.2); a second machine (B1.3).
-- **The relay on the open server:** additive routes on `flint-vault-server` that pass opaque
-  blobs between a paired phone and its machine; the desktop's one outbound connection.
-- **The desktop's side:** the pairing screen, sending a request to the phone, verifying
-  the answer and creating the grant as today.
 - **Home and heartbeat** per machine: agent working, waiting for you, idle, vault locked,
   Flint not running (B2.1, B2.2, B8.1).
 - **The log**, read from the desktop's activity database on demand (B5.1–B5.5).
 - **A ticket that runs out** while it is open: the expired screen (B4.3). Spec 1 only
   closes the ticket and goes home.
 - **Active grants and Stop** (B6.1–B6.3); the Stop buttons on the result screens.
-- **Settings, ntfy, unpair** (B8.2–B8.4).
+- **Settings, ntfy, unpair** (B8.2–B8.4): the phone's side; spec 3 unpairs from the
+  desktop only.
 - **Push** through APNs (needs the paid Apple account), the content-free lock-screen notice
   (B3.1), Live Activities and the Dynamic Island (B7.1–B7.3), TestFlight.
 - **Unlocking from the phone** (in `mobile-approver.md`): only after approving works, and
@@ -85,25 +70,24 @@ likely pulls these:
   layer each tick, which is why a tap could be lost under iOS WebKit; the tick now waits
   for the finger. Updating only the countdowns in place would remove the cause, and the
   short freeze of a countdown during a hold.
-- **The envelope in the core** (milestone 7): protocol §3.2's additional data, the `seq`
-  rules and the 512-byte padding are built in `src/drivers/mobile/check_crypto.cf`, for its
-  check only. When the relay carries messages (spec 3), they move into the core beside
-  milestone 9's approval bytes, tested on the Mac against `envelope.py`'s vectors, and the
-  check calls them.
 - **A refused answer's own screen** (milestone 9): when the desktop refuses an answer
   that leaves the request waiting (`bad_signature`, `periods_off`, `no_password`,
   `not_allowed`, `locked`, `bad_duration`), the page goes back to the ticket and says
   nothing; `closed` and `expired` close it. The design has no screen for them: a prompt
   for the Claude Design chat, then the words in M10's catalog.
-- **Cancel on the page, under a finger** (milestone 9): a cancelled Face ID returns the
-  ticket to its choice (`cancelled`, main.js), checked in `application` with a fake
-  signer and on the iPhone by hand; `sim.sh --check flow` does not tap the system
-  alert's Cancel as `--check signer` does. Worth adding with the refusal screen.
-- **The desktop's verifier** (milestone 9): `application.desk_check_answer` is the §6
-  check the desktop will run; on the desktop its `ApprovalVerifier` is OpenSSL (DM-005),
-  an adapter that spec 3's "desktop's side" adds, tested against §5.3's signature. The
-  app's Security.framework verifier (DM-023) goes with the fake relay.
-- **Each pairing's own id for the signing key** (milestone 9): with no pairing yet, the
-  app makes one key per fake machine under the machine id. Pairing (spec 3) keys it by
-  the pairing id (§2, DM-005) and stores the device id and colour on the phone, which
-  the fake relay holds today (`MobilePeer`).
+- **Scanning the pairing QR with the camera** (DM-034): spec 3 takes the payload pasted,
+  which the simulator needs anyway. Scanning needs an AVFoundation shim (a CFI entry) and
+  `NSCameraUsageDescription`, or a QR decoder bundled in the page (Principle 7).
+- **The fallback polling routes** (`protocol.md` §7.2): for a phone woken in the
+  background by a notification, or a proxy that refuses the upgrade. They come with push.
+- **The activity file's new fields** (`protocol.md` §11: `jump`, `waited`,
+  `grant_duration`, `request`, `grant_stopped`): an appended migration, with the log.
+- **A switch to turn the relay off on the server** (DM-031): it is always on; an
+  environment variable if a deployment ever needs it off.
+- **The desktop's *Settings → Phone* in `site/`** (DM-001): the screen ships on the branch
+  with its docs in `docs/mobile/`; its pages and a landing mention are owed when the app
+  reaches `main`.
+- **WebKit's `sandbox_extension_issue_file failed … Operation not permitted`**, to watch
+  (2026-11-27): logged once on the iPhone while the page loaded; the page loaded and the
+  flow passed. Harmless so far. If it comes back with a page that does not load or a
+  resource missing, read the app's log around it first (rule 9).

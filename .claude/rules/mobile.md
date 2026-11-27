@@ -18,10 +18,12 @@ owner decides whether Flint gets an app. In that worktree the project is the app
   `docs/mobile/spec.md` not in `docs/mobile/build-log.md`; `lean-spec` draws the next spec
   from `docs/mobile/roadmap.md`. Main's `docs/spec.md`, `docs/build-log.md`, `ROADMAP.md`,
   `docs/decisions.md`, `docs/cfire-upstream.md`, `CHANGELOG.md` and `CLAUDE.md` are never
-  edited here.
+  edited here (DM-033's gap entries are committed on `main`, not here).
 - **Main's `CLAUDE.md` rules, read for the app:** an idea goes to `docs/mobile/roadmap.md`
-  and a decision to `docs/mobile/decisions.md` (rule 7); a cfire gap found on iOS goes to
-  `docs/mobile/cfire-upstream-ios.md`, one in shared code is fixed on `main` (rule 4); no
+  and a decision to `docs/mobile/decisions.md` (rule 7); a cfire gap only the iOS build meets goes to
+  `docs/mobile/cfire-upstream-ios.md`; one in shared code (the server, the desktop) goes
+  into main's `docs/cfire-upstream.md` by a small docs-only commit on `main` (rule 4,
+  DM-033); no
   `site/` or landing change and no release (rules 5, 6 and 10; DM-001).
 - **Branches.** Each spec's planning and each milestone gets its own branch from `mobile`:
   `mobile-spec-N`, `mobile-mNN` (never `mobile/…`: git cannot hold a branch `mobile` and
@@ -30,8 +32,10 @@ owner decides whether Flint gets an app. In that worktree the project is the app
 - **Main comes in only between them.** "Integrate main" (`git merge main` into `mobile`,
   never rebase) runs when no `mobile-*` branch is open; the owner sees to it. Bringing main
   into an open one is the owner's call, case by case.
-- **Never pushed, never committed to `main`.** A fix main needs is made on `main` and
-  arrives with the next merge.
+- **Never pushed, never committed to `main`**, but for DM-033's docs-only gap entries. A
+  fix main needs is made on `main` and arrives with the next merge. The relay's server
+  image goes to GHCR under its own `mobile-<version>` tag for Dokploy, never `latest` or
+  a release tag (DM-032); the branch itself is not pushed.
 
 ## When the app is adopted or dropped
 
