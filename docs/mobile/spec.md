@@ -26,6 +26,7 @@ here, where dropping the app costs nothing outside `docs/mobile/` and `src/drive
 - The page's gestures under iOS WebKit with touch.
 - One approval end to end inside the app against a faked relay: the canonical bytes
   (protocol §5) computed by the core, signed by the key, the answer checked.
+- The app in English and Spanish, by the device's language (DM-019).
 
 **Out (spec 2), in [`roadmap.md`](roadmap.md):** the real relay and any change to
 `flint-vault-server` (it waits for main's milestone 78, D-155), pairing, the desktop's
@@ -102,6 +103,7 @@ Numbered across specs; spec 1 ended at 4.
 | 7 | **libsodium on iOS** | libsodium 1.0.22 built static for `iphonesimulator` and `iphoneos` by a script (pinned SHA-256), `src/adapters/pkgconfig/ios-sim/` and `ios/`; the crypto adapter called from the app. **Check:** in the simulator, the `crypto_kx` and envelope of protocol §3 round-trip against values computed on the Mac; a device build links and runs it once |
 | 8 | **The gestures in WebKit** | Swipe down (Later) and root's 2-second hold with touch events under iOS WebKit, and the status bar's ink over root's hatch, fixed where WebKit differs from Chromium. **Check:** in the simulator, a scripted touch run (or the owner's, if touch cannot be scripted) through Later and the hold; screenshots of the root ticket in both themes |
 | 9 | **The ticket against a faked relay** | The canonical approval bytes and the answer's checks in the core (protocol §5–§6), tested against §5.3's worked example; the `Relay` port and its in-memory fake; `ui/js/backend/rpc.js` with `contract.js`'s calls, so the app runs spec 1's flow on the core: request → ticket → Allow → Face ID → signature → the fake checks it → allowed. **Check:** `cfire test` for the bytes and checks; the flow in the simulator ending in *allowed*; a tampered answer refused; on the iPhone, the owner runs it once |
+| 10 | **The app in English and Spanish** | The page's strings out of the views into an en/es catalog of the desktop's shape; the device's language picks it, Spanish for Spanish and English for every other one, by the desktop's rules (`language_of_locale`, main's spec v17); the core's error codes worded in both. Choosing the language in Settings waits for the Settings screen (roadmap, DM-019). **Check:** `shots.sh` and `flow.sh` in both languages (a `?lang=` for the browser); in the simulator, `sim.sh` with the device in Spanish and in another language (English shown) |
 
 ## Open questions
 
