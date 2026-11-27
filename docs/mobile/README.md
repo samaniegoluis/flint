@@ -41,7 +41,7 @@ What the app does and its security model: `../flint-cloud/docs/mobile-approver.m
 
 | File | Holds | Numbering |
 |---|---|---|
-| [`spec.md`](spec.md) | The current spec of the branch and its milestones | M1, M2… across specs |
+| [`spec.md`](spec.md) | The current spec (spec 2, the app on cfire 0.12.7) and its milestones; earlier: [`spec-1.md`](spec-1.md) (Foundations) | M1, M2… across specs |
 | [`roadmap.md`](roadmap.md) | Everything beyond the current spec | — |
 | [`protocol.md`](protocol.md) | The protocol between phone, server and desktop: pairing, sealed messages, the signed bytes and their worked example, the relay routes, the heartbeat | — |
 | [`build-log.md`](build-log.md) | One line per finished milestone; the next one to build is the first in `spec.md` not listed here | — |
