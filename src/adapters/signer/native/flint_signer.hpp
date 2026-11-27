@@ -45,7 +45,7 @@ inline const char* kind() {
 }
 
 inline CFDataRef tag_of(const std::string& pairing) {
-    const std::string tag = "dev.flint.mobile.signing." + pairing;
+    const std::string tag = "engineer.samaniego.flint.dev.signing." + pairing;
     return CFDataCreate(nullptr, reinterpret_cast<const UInt8*>(tag.data()), static_cast<CFIndex>(tag.size()));
 }
 

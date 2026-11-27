@@ -16,7 +16,7 @@ FlintMobile := build.Executable("FlintMobile", {
     Targets:         ["ios-sim", "ios"],
     OutDir:          "../../../build/mobile",
     AppName:         "Flint",
-    BundleId:        "dev.flint.mobile",
+    BundleId:        "engineer.samaniego.flint.dev",
     IosMin:          "17.0",
     IosDeviceFamily: ["iphone"],
     IosOrientations: ["UIInterfaceOrientationPortrait"],
