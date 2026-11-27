@@ -19,15 +19,19 @@ The run, B3.5 and B4.1 under a finger:
   4. tap the toast → the ticket again; Deny → denied; Back → the Mac's home
   5. tap forge → its root request → the root ticket (screenshot: ticket-root.<theme>.png)
   6. hold 1 s and let go: the fill passed half, nothing else happens
-  7. 2 min, then hold 2.5 s: the hold completes → Face ID (since milestone 9 the core
-     signs: the simulator's enrolled face answers it) → root allowed for 2 minutes
-     (screenshot: result-root.<theme>.png)
+  7. 2 min, then hold 2.5 s: the hold completes → Face ID. The check ends there: it is
+     about gestures. Answering Face ID and root allowed for 2 minutes are the flow
+     check's (below), once per run: the first Face ID prompt after a cold boot can take
+     iOS more than its own 5 s to bring up (coreauthd: "UI activation timed out"), and
+     the touch check runs in two themes (rule 9, 2026-11-27; docs/mobile/roadmap.md)
 
     touch.py <udid> <app log> <out dir> <theme> flow|flow-tamper
 
 The approval flow on the core (milestone 9), with the app in that check mode: home →
 the Mac's request → 1 h → Allow → the system's Face ID, answered with a matching face →
-`flow`: allowed, and the command's line arrives (`ran`); `flow-tamper`: the fake relay
+`flow`: allowed, and the command's line arrives (`ran`); then Back, forge's root
+request, 2 min, the 2 s hold → Face ID → root allowed for 2 minutes (result-root.<theme>.png);
+`flow-tamper`: the fake relay
 changes the duration on the way, the desktop refuses it (bad_signature), the ticket is
 still there and nothing ran. → result-flow.<theme>.png, ticket-refused.<theme>.png.
 The desktop's side of the check is in the log for verify-flow.py.
@@ -169,7 +173,7 @@ if mode in ("flow", "flow-tamper"):
         got = wait_note(rf"^answer allowed {REQ}", 5)
         mins = re.search(r"grant (-?\d+)m", got)
         check(bool(mins) and 58 <= int(mins.group(1)) <= 60, "the grant ends in an hour, on the phone's clock", got)
-        screen(rf"result allowed {REQ}", 10)
+        result = screen(rf"result allowed {REQ}", 10)
         check(True, "allowed after Face ID: the desktop accepted the signature")
         time.sleep(0.8)
         shot("result-flow")
@@ -178,6 +182,30 @@ if mode in ("flow", "flow-tamper"):
             time.sleep(0.1)
         check(bool(app_lines(f"flow ran {REQ}")), "the command's line arrives (ran)")
         check(app_lines("flow desk verdict") == ["flow desk verdict ok"], "the desktop's verdict: ok",
+              ", ".join(app_lines("flow desk verdict")))
+        # Root: Back, forge's request, 2 min, the 2 s hold → Face ID → root for 2 minutes.
+        tap(result, "action:back")
+        home = screen(rf"home {MAC}")
+        tap(home, f"machine:{FORGE}")
+        forge = screen(rf"home {FORGE}")
+        tap(forge, f"request:{ROOT_REQ}")
+        root = screen(rf"ticket choose {ROOT_REQ} root")
+        tap(root, "duration:2m")
+        time.sleep(0.4)
+        hx, hy = centre(root["action:hold"])
+        diag(f"hold 2.5 s at {hx},{hy}")
+        axe("touch", "-x", hx, "-y", hy, "--down", "--up", "--delay", 2.5)
+        got = wait_note(r"^hold complete|^pointercancel", 5, "the hold's end")
+        check(got == "hold complete", "root: a 2 s hold completes", got)
+        screen(rf"ticket faceid {ROOT_REQ} root", 5)
+        face_until(rf"^answer (allowed|refused) {ROOT_REQ}")
+        got = wait_note(rf"^answer allowed {ROOT_REQ}", 5)
+        mins = re.search(r"grant (-?\d+)m", got)
+        check(bool(mins) and 1 <= int(mins.group(1)) <= 2, "root allowed for 2 minutes after Face ID", got)
+        screen(rf"result allowed {ROOT_REQ} root", 10)
+        time.sleep(0.8)
+        shot("result-root")
+        check(app_lines("flow desk verdict") == ["flow desk verdict ok"] * 2, "the desktop's verdict on root: ok",
               ", ".join(app_lines("flow desk verdict")))
     else:
         got = wait_note(rf"^answer refused {REQ}", 5)
@@ -206,9 +234,12 @@ diag(f"press request:{REQ} 1.1 s at {x},{y}")
 axe("touch", "-x", x, "-y", y, "--down", "--up", "--delay", 1.1)
 ticket = screen(rf"ticket choose {REQ}", 5)
 check(True, "a press across the clock's redraw still opens the ticket")
-check(any(n == "pointerdown touch" for n in notes()), "WebKit reports the finger as a touch pointer")
+check(any(n.startswith("pointerdown touch ") for n in notes()), "WebKit reports the finger as a touch pointer")
+# The pull starts just under Later, the ticket's top row, as the page measured it: a
+# fixed point lands on whatever the layout put there.
 x, _ = centre(ticket["view"])
-top = ticket["view"][1] + 140
+later = ticket["action:later"]
+top = later[1] + later[3] + 22
 
 # 2. A short pull springs back.
 diag(f"pull 60 pt from {x},{top}")
@@ -266,11 +297,6 @@ check(got == "hold complete", "a 2 s hold completes", got)
 step = screen(rf"ticket faceid {ROOT_REQ} root", 5)
 check(True, "the hold leads to Face ID")
 check("sheet" not in step, "only iOS's Face ID prompt shows, not the page's sheet", step.get("sheet"))
-face_until(rf"^answer (allowed|refused) {ROOT_REQ}")
-screen(rf"result allowed {ROOT_REQ} root", 10)
-check(True, "root allowed after Face ID")
-time.sleep(0.8)
-shot("result-root")
 
 if failures:
     print(f"touch ({theme}): {len(failures)} check(s) failed", flush=True)

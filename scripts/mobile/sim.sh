@@ -26,13 +26,14 @@
 # `--check touch` launches the app in its touch check mode in each theme and runs
 # scripts/mobile/touch.py: real touches through AXe (`brew install cameroncooke/axe/axe`)
 # on what the page notes it shows: a pull down that springs back, one that is Later,
-# root's hold let go at 1 s and held 2 s, then Face ID (the core signs since milestone 9;
-# the simulator's enrolled face answers). → build/mobile/sim/touch.{dark,light}.log,
-# ticket-root.{dark,light}.png, result-root.{dark,light}.png
+# root's hold let go at 1 s and held 2 s, which brings up Face ID; answering it is the
+# flow check's (the first prompt after a cold boot can outlast iOS's own 5 s; roadmap).
+# → build/mobile/sim/touch.{dark,light}.log, ticket-root.{dark,light}.png
 #
 # `--check flow` and `--check flow-tamper` launch the app in that check mode (light
 # theme) and run touch.py's flow: the Mac's request, 1 h, Allow, the system's Face ID
-# answered with the enrolled face. flow: allowed, the command's line arrives, and
+# answered with the enrolled face. flow: allowed, the command's line arrives, then
+# forge's root request held 2 s, Face ID, root for 2 minutes (result-root.light.png), and
 # verify-flow.py checks with openssl that the signature verifies over the desktop's
 # rebuilt bytes, which are §5.3's but for the expiry. flow-tamper: the fake relay turns
 # 1 h into 4 h on the way; refused with bad_signature, the ticket stays, nothing runs,
