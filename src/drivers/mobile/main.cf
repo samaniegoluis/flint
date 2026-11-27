@@ -1,0 +1,31 @@
+package main
+
+// Flint mobile: composition root. It opens the web view on the page of spec 1 (ui/,
+// copied into the bundle by build.cf's Resources and served from there by webui's
+// default folders) and binds the calls the page makes to the core. Milestone 5: the
+// app's version, and the page telling the app it has drawn home. The rest of
+// contract.js's calls come with milestone 9.
+
+import "ext:webui"
+import "core:json"
+import "../version"
+
+type AppVersion struct {
+    version: str `json:"version"`
+}
+
+fn version_json() -> str! {
+    return json.stringify(AppVersion{ version: version.FLINT_VERSION })
+}
+
+fn main() {
+    mut app := make(webui.App, "Flint", 390, 844)
+    // scripts/mobile/sim.sh reads these lines from the app's console.
+    eprintln("flint-mobile: version {version.FLINT_VERSION}")
+    app.bind_raw("app_version") |params| { return version_json() }
+    app.bind_raw("page_ready") |params| {
+        eprintln("flint-mobile: page ready")
+        return "{\}"
+    }
+    app.run()
+}

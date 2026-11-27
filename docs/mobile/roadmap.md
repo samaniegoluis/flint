@@ -47,6 +47,18 @@ likely pulls these:
   ran before and what arrives now (DM-014), and the log's *open Flint there* when the
   machine is off. B5.3's host address and
   caller chain are not carried (`protocol.md` §10): drop them from the screen.
+- **The app in English and Spanish** (owner, 2026-11-26), like the desktop (main's spec
+  v17): the device's language, Spanish for Spanish and English for every other one, by
+  the desktop's rules (`language_of_locale`) and the same shape of catalog. Two parts:
+  (1) the page's strings out of the views into an en/es catalog, with screenshots in
+  both languages; proposed as a milestone 10 at the end of spec 2, once milestone 9 has
+  written the flow's strings; (2) choosing the language in Settings, with the Settings
+  screen (B8.2), after a Claude Design pass adds the choice to it.
+- **An iPad layout of its own**, never a stretched iPhone page (owner, 2026-11-26): the
+  same screens arranged for a large screen (the rail as a sidebar, home and the ticket
+  side by side), in `app.css` by size plus a view that composes the existing ones; the
+  core and the RPC do not change. Until then the app is iPhone only and runs on an iPad
+  as an iPhone app (DM-017). Needs the design chat for the arrangement.
 - **Forward secrecy for the relay:** the session keys are static per pairing
   (`protocol.md` §3.1); a ratchet or periodic re-keying if that ever matters.
 - **`shots.sh` takes a blank screenshot now and then** (milestone 4: 9 of 46 app shots in

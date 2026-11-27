@@ -171,5 +171,9 @@ export function createFake(name = 'flow', { ranDelay = 600 } = {}) {
     },
 
     now,
+
+    // The browser has no core: no version line, nobody to tell.
+    async version() { return null; },
+    async ready() {},
   };
 }
