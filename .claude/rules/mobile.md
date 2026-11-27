@@ -25,7 +25,8 @@ owner decides whether Flint gets an app. In that worktree the project is the app
   `site/` or landing change and no release (rules 5, 6 and 10; DM-001).
 - **Branches.** Each spec's planning and each milestone gets its own branch from `mobile`:
   `mobile-spec-N`, `mobile-mNN` (never `mobile/…`: git cannot hold a branch `mobile` and
-  a folder of refs with that name). It merges back into `mobile` with `--no-ff` when done.
+  a folder of refs with that name). It merges back into `mobile` with `--no-ff` when done, and is then deleted
+  (`git branch -d`; the merge commit keeps its history).
 - **Main comes in only between them.** "Integrate main" (`git merge main` into `mobile`,
   never rebase) runs when no `mobile-*` branch is open; the owner sees to it. Bringing main
   into an open one is the owner's call, case by case.
