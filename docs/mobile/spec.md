@@ -1,74 +1,107 @@
-# Flint mobile — spec 2: The app, on cfire 0.12.7
+# Flint mobile — spec 3: Pairing and the relay
 
-Spec 2 of the app (a sibling project in Flint's repository, DM-015). It covers this spec
-only; everything beyond it lives in [`roadmap.md`](roadmap.md). Spec 1 (Foundations,
-milestones 1–4): [`spec-1.md`](spec-1.md).
+Spec 3 of the app (a sibling project in Flint's repository, DM-015). It covers this spec
+only; everything beyond it lives in [`roadmap.md`](roadmap.md). Earlier:
+[`spec-1.md`](spec-1.md) (Foundations, milestones 1–4), [`spec-2.md`](spec-2.md) (the app
+on cfire 0.12.7, milestones 5–10).
 
 What the app is: `../flint-cloud/docs/mobile-approver.md`. The project's rules:
-[`README.md`](README.md). The protocol it builds: [`protocol.md`](protocol.md).
+[`README.md`](README.md). The protocol it builds: [`protocol.md`](protocol.md). The
+spec's shape and what it left out: DM-030.
 
 ## Problem
 
-Spec 1 showed the page, the approval flow and the protocol in a browser. Before the
-server or the desktop is touched, the app must show it is real: built in cfire for iOS,
-running in the simulator and on the owner's iPhone, signing behind Face ID with a key
-that never leaves the phone, and sealing with libsodium. If one of those fails, it fails
-here, where dropping the app costs nothing outside `docs/mobile/` and `src/drivers/mobile/`.
+Spec 2 showed the app real on iOS: it signs behind Face ID with a key that never leaves
+the phone, seals with libsodium and runs the approval flow on the core, but against a
+relay faked inside the app. Nothing yet links a phone to a machine. Spec 3 makes the link
+real: a phone pairs with a desktop through the open vault server, the server relays
+sealed messages between them, and an agent's `flint exec` waiting on the desktop is
+allowed from the phone, the signature checked by the desktop before the grant is made.
+
+It is the first spec that changes code the desktop, the CLI and the server use, so it
+also shows that the app can grow on Flint without reshaping anything Flint already does.
 
 ## Scope
 
-**In (spec 2):**
-- The app: an `ext:webui` executable that serves spec 1's page from its bundle, in the
-  simulator and on the owner's iPhone.
-- The signing key of DM-005: P-256 in the Secure Enclave, every signature behind Face ID
-  (`.userPresence`, DM-012), with a dev-only stand-in in the simulator.
-- libsodium 1.0.22 on iOS and the existing crypto adapter running there.
-- The page's gestures under iOS WebKit with touch.
-- One approval end to end inside the app against a faked relay: the canonical bytes
-  (protocol §5) computed by the core, signed by the key, the answer checked.
-- The app in English and Spanish, by the device's language (DM-019).
+**In (spec 3):**
+- A WebSocket on `flint-vault-server`, added beside its plain handler, and the relay of
+  protocol §7: the WebSocket and the routes of §7.2 except the fallback polling ones,
+  machine and device records on disk, mailboxes and the `state` slot in memory, presence,
+  caps, and a `relay` section in the server's commands. Always on, no switch (DM-031).
+- The sealed envelope of §3.2 in the core, and a real `Relay` adapter over a WebSocket,
+  used by both ends.
+- Pairing (§2): on the desktop, *Settings → Phone* (the QR and a copyable
+  `flint-pair:1:…` link, the 12-digit code, the paired phones, *Approve from this phone*
+  per machine, off by default, unpair), after a Claude Design pass; on the phone, the
+  payload pasted (DM-034), the offer, the code (B1.2), a second machine (B1.3), `hello`,
+  and each pairing's own keys and ids.
+- The desktop's side of an approval: a pending `exec`, `exec --sudo` or `read` sent to a
+  paired phone (DM-011), the answer checked by §6 with `application.desk_check_answer`,
+  the phone's P-256 signature verified by an OpenSSL adapter (DM-005), and the grant,
+  root period or one-time allow made as today, `approved.by = phone`, with its notices.
+- The suspected bug *after cancelling Face ID, Allow does not ask again*: diagnosed, and
+  fixed or explained, with a check that taps the system's Cancel.
+- The server image of the branch on Dokploy for the real checks (DM-032).
 
-**Out (spec 2), in [`roadmap.md`](roadmap.md):** the real relay and any change to
-`flint-vault-server` (it waits for main's milestone 78, D-155), pairing, the desktop's
-side, push and APNs, the log, active grants and Stop, settings, unlocking from the phone.
+**Out (spec 3), in [`roadmap.md`](roadmap.md):** the fallback polling routes, push and
+APNs, the log, active grants and Stop, the full heartbeat and home states, the phone's
+Settings and unpair from the phone, ntfy, a refused answer's own screen, scanning the QR
+with the camera, the activity file's new fields (a migration), the iPad, choosing the
+language, forward secrecy, unlocking from the phone, `site/` pages (DM-001).
 
 ## Stack
 
+Spec 2's stack holds (cfire 0.12.7 and `ext:webui` for iOS, the app's nested `build.cf`,
+the page with no build step, the Secure Enclave shim, libsodium 1.0.22 on iOS, checks by
+layer). Spec 3 adds:
+
 | Choice | Why | Rejected |
 |---|---|---|
-| **cfire 0.12.7, `ext:webui`, target `ios-sim` / `ios`** | Main's pin (D-154); 0.12.7 brings `IosMin`, `InfoPlist`, `Resources`, `Entitlements`, signing and `cfire run --ios-device` (CF-249, CF-250), which 0.12.2 lacked (DM-002) | Swift or SwiftUI shell around the core: a second language and toolchain for one app |
-| **The app's own `build.cf`, nested in `src/drivers/mobile/`** | DM-015: the desktop's build and `cfire test` never link an iOS-only package; milestone 5 checks cfire supports it | A target in the root `build.cf` (`cfire test` links the union of every executable's `PkgConfig`) |
-| **The page of spec 1, unchanged in shape** | Plain HTML, CSS and ES modules for WebKit on iOS 17+; `backend/rpc.js` (same calls as `contract.js`) replaces the fake inside the app, the fake stays for the browser | A bundler or framework |
-| **Design assets copied by `Resources`** | One copy in `docs/mobile/design/assets/` (DM-003); the build copies it into the bundle | A second copy in the app's folder |
-| **The Secure Enclave key through a native shim** | cfire 0.12.7's `core:keychain` has `authenticate_biometric()` (a yes/no prompt) but no key bound to biometrics; the shim goes in `src/adapters/`, tagged `CFIRE-UPSTREAM: CFI-001` | A yes/no Face ID prompt before a software key (DM-005 rejected it) |
-| **libsodium 1.0.22, static, built for `iphonesimulator` and `iphoneos`** | The version and SHA-256 pinned in `scripts/deps-macos.sh`; reached through `src/adapters/pkgconfig/ios-sim/` and `ios/` (CF-031 pattern) | CryptoKit for the box and kx (two implementations of one protocol) |
-| **Checks by layer (DM-016)** | See *Checks* below | Every test in the simulator |
+| **The WebSocket inside `flint-vault-server`, on cfire's `http.Server`** (`Router.ws` beside the plain handler, or an upgrade inside it: milestone 11 decides) | DM-013: one socket per end, messages at once; milestone 78 (D-156) put the server on `http.Server`, which serves WebSockets on threads of their own | A separate relay service (DM-008); polling only (DM-013) |
+| **The relay's logic in `application/vaultserver/` and its records in `adapters/serverfs/`, new files** | Where the server's sync logic and storage already live (main's Principles 1–2); the driver only routes | Relay logic in the driver |
+| **One `Relay` adapter over a WebSocket for both ends** | One implementation of the protocol's transport, tested on the Mac against a local server; the fake stays for the app's checks | A client per end |
+| **P-256 verification on the desktop with OpenSSL** | DM-005: already linked for libssh and FreeRDP; the one exception to main's Principle 4 | A hand-written verifier; libsodium (no P-256) |
+| **The server image of the branch on Dokploy, its own tag** | DM-032: the owner checks from several devices against the real instance; checks that a script runs use a server on `localhost` | A local TLS server for the iPhone; a second Dokploy deployment (DM-006) |
 
 ## Checks
 
-Each thing is checked where it can behave differently, and nowhere slower (DM-016):
+Spec 2's checks by layer (DM-016) hold. Main's `CLAUDE.md` rule 11 (D-159) and the
+README's check rules pick what each milestone runs, from its diff:
 
-| What | Where |
+| The milestone's diff touches | Runs |
 |---|---|
-| The core's logic: canonical bytes, the `Relay` port and its fake, protocol messages | `cfire test` on the Mac, like the desktop's suites |
-| The page: views and flow | Headless Chromium, `scripts/mobile/flow.sh` and `shots.sh`, as in spec 1 |
-| What only iOS has: the app starts and serves the page, the RPC, libsodium built for iOS, touch gestures in WebKit, the status bar | The simulator, driven by a script (`xcrun simctl`: boot, install, launch, the app's log, screenshots) |
-| The Secure Enclave and real Face ID | The owner's iPhone (developer mode, free personal team), by the owner |
+| Only the app (`src/drivers/mobile/`, `scripts/mobile/`, `_ios.cf`) | The app's own: `sim.sh` and its `--check` modes, `flow.sh`, `shots.sh`, `node --check`, `i18n-check.mjs`; a root `cfire build` |
+| A shared file only the app uses (`domain/mobile_*`, `application/mobile*`, `adapters/relay`, `adapters/signer`) | `cfire test` of its packages and a root `cfire build` |
+| The server (`src/drivers/vault-server/`, `application/vaultserver/`, `adapters/serverfs/`) | Their `cfire test` suites, `scripts/server-e2e.sh`, the full `scripts/test.sh`, the server built and its tests run in Docker Linux (`FLINT_LINUX_STEPS=tests`); the relay scripted against a server on `localhost`; the image deployed on Dokploy and today's sync checked against it |
+| The desktop's screens, `ui/`, a page string | The gui-e2e run that drives it (`FLINT_E2E_ONLY=<run>`), vitest and tsc for `ui/`, the full `scripts/test.sh` |
+| Keys, an encrypted file, the socket, a native adapter (the pairing store, the OpenSSL verifier) | The whole set on all three systems (Mac, Linux in Docker or Zorin, the Windows VM) |
 
-Playwright's WebKit on the Mac may speed up iterating on gestures; it is not iOS WebKit,
-so it never replaces the simulator's check.
+The real path, phone to server to desktop, is checked against Dokploy: in the simulator
+by a script, on the owner's iPhone by the owner. Every check left out goes into the
+build-log line with its reason.
 
 ## Architecture
 
-- **`src/drivers/mobile/`**: the app's `main.cf` and its `build.cf`; `ui/` is spec 1's page.
-  `main.cf` binds the RPC calls of `contract.js` to the core.
-- **The core** (`domain/`, `application/`, `ports/`): the canonical approval bytes and the
-  answer's checks (protocol §5–§6), and a `Relay` port. In spec 2 the port's only
-  implementation is an in-memory fake that plays the desktop: it hands the app a request
-  and checks the signed answer.
-- **A `Signer` port**, implemented on iOS by the Secure Enclave shim (`_ios.cf`) and in the
-  simulator by a stand-in that refuses to build for `ios` (dev only).
-- **The crypto adapter** (`adapters/crypto`, libsodium) unchanged, built for iOS.
+- **The server** (`src/drivers/vault-server/`): routes `GET /v1/relay/ws` and the
+  `/v1/relay/` routes to `application/vaultserver`'s relay use cases; machine and device
+  records in the data folder through `adapters/serverfs`; mailboxes, the `state` slot,
+  pending pairings and presence in memory. The `/v1/vault` and `/v1/vaults` routes are
+  untouched.
+- **The core**: `domain/` gains the envelope's header, additional data and `seq` rules
+  (§3.2) beside spec 2's approval bytes; `application/mobile.cf` the phone's pairing and
+  the desktop's relay use cases: register the machine, pair, send a pending approval,
+  check an answer (`desk_check_answer`, §6) and make the grant through the existing
+  access code.
+- **Ports and adapters**: `ports.Relay` gains a WebSocket implementation in
+  `adapters/relay/` beside the fake; `ports.ApprovalVerifier` an OpenSSL one for the
+  desktop (native C++, with its `CF-NNN` entry made on `main`, DM-033); the desktop's
+  pairing store (machine id, `D`, each pairing's `P`, `S`, device id, `seq` counters) is
+  a new file, encrypted like the activity file.
+- **The desktop** (`src/drivers/gui/`, `ui/`): *Settings → Phone*, and the relay started
+  only while at least one phone is paired.
+- **The app** (`src/drivers/mobile/`): the pairing screens (paste, code, paired), the
+  real relay in place of the fake when a pairing exists; the fake stays for the
+  `--check` modes.
 
 ## Principles
 
@@ -82,37 +115,44 @@ Main's Principles in `docs/spec.md` apply to code in this project. In addition:
    the host, root or not, the duration, an expiry and a nonce, in one canonical encoding
    defined once and covered by tests.
 4. No Apple account, team id, Apple ID or certificate name in code, docs or commits (DM-004).
-5. Server and desktop changes are additive, and main's state files are never edited here.
+5. **(owner review)** Server and desktop changes are additive (DM-035): no existing route,
+   command, flag, setting, public function's signature or file format changes, only new
+   ones beside them; with no phone paired the desktop opens no relay connection and sends
+   nothing; the pairings live in a new file, never in a migration of the vault or the
+   activity file; every existing suite and e2e run passes unchanged. Main's state files
+   are never edited here, except DM-033's entries in `docs/cfire-upstream.md`, committed
+   on `main`.
 6. The page reuses the design's tokens, fonts and icons from `docs/mobile/design/`, never a
    redrawn or second copy, and follows its rules: grant durations, root's hold and minutes
    only, *until locked* with no countdown, notifications with no content.
-7. Neither the page nor the app loads anything from the network in spec 2: fonts, icons
-   and data are local or in the bundle, and the relay is a fake.
+7. The app connects only to the relay of the server a pairing named, and loads nothing
+   else from the network: fonts, icons and the page are in the bundle (DM-035).
 8. iOS-only code lives in `_ios.cf` files or in the app's own project: the desktop's
    `cfire build`, `cfire test` and `scripts/test.sh` neither change nor link anything for
    iOS (DM-015).
 
 ## Milestones
 
-Numbered across specs; spec 1 ended at 4.
+Numbered across specs; spec 2 ended at 10.
 
 | # | Milestone | Delivers |
 |---|---|---|
-| 5 | **The app in the simulator** | `src/drivers/mobile/main.cf` and its nested `build.cf` (`ios-sim`, `IosMin`, `BundleId`, `InfoPlist` with `NSFaceIDUsageDescription`, the page and the design's assets by `Resources`); one RPC round trip (the app's version from the core) shown on the page; `scripts/mobile/sim.sh` (boot, install, launch, the app's log, a screenshot). Answers the open questions on the nested `build.cf` and on running tests in the simulator. **Check:** the simulator's screenshot of home next to spec 1's shot; the version in the log; the root `cfire build` and `cfire test` unchanged (Principle 8) |
-| 6 | **The key that signs behind Face ID** | The `Signer` port; the Secure Enclave shim (P-256, `.userPresence`, one key per pairing id, DM-005) with CFI-001; the simulator's dev-only stand-in; a device build signed from `~/.config/flint-mobile/signing.env` (DM-004), installed with `cfire run --ios-device`. **Check:** in the simulator, a signature over protocol §5.3's bytes verified with `openssl`; on the iPhone, by the owner: Face ID asked on each signature, the signature verified, a cancelled prompt refused |
-| 7 | **libsodium on iOS** | libsodium 1.0.22 built static for `iphonesimulator` and `iphoneos` by a script (pinned SHA-256), `src/adapters/pkgconfig/ios-sim/` and `ios/`; the crypto adapter called from the app. **Check:** in the simulator, the `crypto_kx` and envelope of protocol §3 round-trip against values computed on the Mac; a device build links and runs it once |
-| 8 | **The gestures in WebKit** | Swipe down (Later) and root's 2-second hold with touch events under iOS WebKit, and the status bar's ink over root's hatch, fixed where WebKit differs from Chromium. **Check:** in the simulator, a scripted touch run (or the owner's, if touch cannot be scripted) through Later and the hold; screenshots of the root ticket in both themes |
-| 9 | **The ticket against a faked relay** | The canonical approval bytes and the answer's checks in the core (protocol §5–§6), tested against §5.3's worked example; the `Relay` port and its in-memory fake; `ui/js/backend/rpc.js` with `contract.js`'s calls, so the app runs spec 1's flow on the core: request → ticket → Allow → Face ID → signature → the fake checks it → allowed. **Check:** `cfire test` for the bytes and checks; the flow in the simulator ending in *allowed*; a tampered answer refused; on the iPhone, the owner runs it once |
-| 10 | **The app in English and Spanish** | The page's strings out of the views into an en/es catalog of the desktop's shape; the device's language picks it, Spanish for Spanish and English for every other one, by the desktop's rules (`language_of_locale`, main's spec v17); the core's error codes worded in both. Choosing the language in Settings waits for the Settings screen (roadmap, DM-019). **Check:** `shots.sh` and `flow.sh` in both languages (a `?lang=` for the browser); in the simulator, `sim.sh` with the device in Spanish and in another language (English shown) |
+| 11 | **The WebSocket on the server (spike)** | How a WebSocket joins `flint-vault-server` additively: `Router.ws` beside the plain handler, or an upgrade inside it, shown by a repro in the shape of `tools/cfire-repros/`; `GET /v1/relay/ws` taking a token at the upgrade and echoing, with every existing route unchanged; whether cfire 0.12.7 has a WebSocket client that builds and connects from `ios-sim` and `ios`. A gap goes to main's `docs/cfire-upstream.md` (DM-033) or `cfire-upstream-ios.md`. **Check:** the repro and a scripted client; the server's suites and `server-e2e.sh`; the app's client probe in the simulator |
+| 12 | **Cancel, then Allow again** | Rule 9's diagnosis pass on the suspected bug (memory: Allow → Face ID → Cancel → Allow does not ask again): a touch-mode run with the timeline on; fixed if it is the app's, explained if not. `sim.sh --check flow-cancel`: Allow, the system alert's *Cancel* tapped (`find-label.py`), the ticket back to its choice, Allow again, Face ID asked, allowed (the roadmap's *Cancel on the page, under a finger*). **Check:** the new check fails without the fix (if there is one); the app's checks |
+| 13 | **The relay on the server** | The routes of §7.2 but the fallback ones, machine and device records on disk, pending pairings, mailboxes and the `state` slot in memory, presence frames, acks, pings, the caps of §7.3 (message, mailbox, 30 minutes, sockets per token, offers per client), the `relay` commands (list and remove devices), always on (DM-031); `scripts/mobile/server-image.sh` (DM-032). **Check:** the server's suites; a scripted relay run against `localhost` (pairing, two sockets, a message both ways at once and from the mailbox, caps, a wrong token, an expired pairing); `server-e2e.sh` and `scripts/test.sh`; Docker Linux; the image on Dokploy with today's sync from the owner's installs |
+| 14 | **The envelope and the relay client in the core** | §3.2 out of `check_crypto.cf` into the core (header, additional data, padding, `seq` kept per direction), tested on the Mac against `envelope.py`'s vectors, the crypto check calling it; the WebSocket `Relay` adapter (connect with a timeout, reconnect, send, receive, ack). **Check:** `cfire test` of the touched packages; the adapter against a local server; `sim.sh --check crypto`; `scripts/test.sh` |
+| 15 | **Pairing, the desktop's side** | After a Claude Design pass for *Settings → Phone* (its prompt given at the plan): the machine id and `D` made once, the pairing store (a new encrypted file), the screen (the QR and the copyable link, the code, the paired phones, *Approve from this phone* off by default, unpair) in English and Spanish, the machine registered and the pairing routes called; no relay connection while nothing is paired. **Check:** the screen's gui-e2e run, vitest, tsc; the store's suite; the whole set on all three systems; a pairing driven by a scripted phone against `localhost` |
+| 16 | **Pairing, the phone's side** | The payload pasted and checked (version, `https://`, expiry), `P` and `S` made under the pairing id (the roadmap's *each pairing's own id*), the offer sealed and MACed, the code (B1.2), confirm, `hello`, a second machine (B1.3); the device id and colour kept on the phone; the app on the real relay once paired, the fake for the `--check` modes. **Check:** in the simulator paired with the Mac's Flint through Dokploy, the codes equal on both; a wrong code refused on both; `cfire test`; on the iPhone, by the owner |
+| 17 | **An approval from the desktop to the phone** | The desktop sends a pending `exec`, `exec --sudo` or `read` to a paired phone with *Approve from this phone* on (`state` slot, §8); the OpenSSL `ApprovalVerifier` (DM-005, its CF entry on main, DM-033); the answer checked by §6 (`desk_check_answer`) and the grant, root period or one-time allow made by the existing access code, `approved.by = phone`, its notices; a deny as the window's. **Check:** the verifier against §5.3's signature and a changed one on all three systems; `flint exec` → the simulator through Dokploy → Allow → the command runs, and a tampered answer refused; the access suites and gui-e2e unchanged; on the iPhone, by the owner. **Owner review:** Principles 2, 3, 5 and main's 4, 12, 13 |
 
 ## Open questions
 
-- **A nested `build.cf`:** whether cfire 0.12.7 builds a project in `src/drivers/mobile/`
-  that imports `../../domain` and the rest. If not, a target in the root `build.cf` with
-  the iOS packages kept out of the desktop's link, and a CFI entry (milestone 5).
-- **Tests in the simulator:** whether `cfire test` runs a suite on `ios-sim`; if not, a
-  small check executable launched with `cfire run` that prints its results to the log
-  (milestone 5).
-- **The simulator's stand-in key:** a software P-256 key in the simulator's keychain is
-  enough for checks; how it is kept out of a device build (a build flag, a file excluded
-  from the `ios` target) is decided in milestone 6.
+- **How the WebSocket joins the server** (milestone 11): `Router.ws` beside the plain
+  handler, or an upgrade read inside it; whichever keeps every existing route's
+  behaviour, its `405` with `Allow` included, untouched.
+- **A WebSocket client on iOS** (milestone 11): whether cfire 0.12.7's client builds and
+  holds a `wss://` connection from the app; if not, a shim (a CFI entry) or the page's own
+  `WebSocket` with the core sealing and opening.
+- **Where the OpenSSL verifier lives** (milestone 17): its own adapter package, or beside
+  the iOS verifier in `adapters/signer/`, as long as the desktop's build never links an
+  `_ios.cf` file and the app never links OpenSSL.

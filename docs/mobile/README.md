@@ -12,7 +12,8 @@ What the app does and its security model: `../flint-cloud/docs/mobile-approver.m
 ## Rules of the branch
 
 - **Local only.** Branch `mobile`, worktree `../flint-mobile`, never pushed until the owner
-  decides the app lives. Nothing is committed to `main` from here.
+  decides the app lives. Nothing is committed to `main` from here, but a cfire gap in
+  shared code: a docs-only entry in main's `docs/cfire-upstream.md` (DM-033).
 - **Main's state files are never edited here:** `docs/spec.md`, `docs/build-log.md`,
   `docs/decisions.md`, `docs/cfire-upstream.md`, `ROADMAP.md`, `CLAUDE.md`, `CHANGELOG.md`.
   The branch keeps its own, below.
@@ -39,12 +40,14 @@ What the app does and its security model: `../flint-cloud/docs/mobile-approver.m
   `scripts/test.sh` only when the diff touches a file the desktop, the CLI or the server
   uses (a shared file not only the app's, the server, the desktop); `main` runs every
   check anyway when the app reaches it. No full run at a spec's end just because it ended.
-- **Additive changes only** to the server (`src/drivers/vault-server/` and what it uses)
+- **Additive changes only** (spec 3's Principle 5, owner review, DM-035) to the server (`src/drivers/vault-server/` and what it uses)
   and to the desktop: new routes, files, settings. Nothing existing reshaped.
 - **No Apple account in the repo:** no team id, Apple ID or certificate name in code,
   docs or commits. A device build reads them from `~/.config/flint-mobile/signing.env`,
   outside the repo (DM-004).
-- **Nothing is published from the branch:** no `site/` pages, no releases (DM-001).
+- **Nothing is published from the branch:** no `site/` pages, no releases (DM-001). The
+  one artifact that leaves the Mac is the relay's server image, under its own
+  `mobile-<version>` tag on GHCR for Dokploy (DM-032).
 - Main's `CLAUDE.md` and Principles still apply to code here; [`spec.md`](spec.md) adds
   the branch's own.
 
@@ -52,7 +55,7 @@ What the app does and its security model: `../flint-cloud/docs/mobile-approver.m
 
 | File | Holds | Numbering |
 |---|---|---|
-| [`spec.md`](spec.md) | The current spec (spec 2, the app on cfire 0.12.7) and its milestones; earlier: [`spec-1.md`](spec-1.md) (Foundations) | M1, M2… across specs |
+| [`spec.md`](spec.md) | The current spec (spec 3, Pairing and the relay) and its milestones; earlier: [`spec-1.md`](spec-1.md) (Foundations), [`spec-2.md`](spec-2.md) (the app on cfire 0.12.7) | M1, M2… across specs |
 | [`roadmap.md`](roadmap.md) | Everything beyond the current spec | — |
 | [`protocol.md`](protocol.md) | The protocol between phone, server and desktop: pairing, sealed messages, the signed bytes and their worked example, the relay routes, the heartbeat | — |
 | [`build-log.md`](build-log.md) | One line per finished milestone; the next one to build is the first in `spec.md` not listed here | — |
