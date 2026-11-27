@@ -3,7 +3,7 @@
 How the phone, the open vault server and the desktop talk: pairing, the sealed messages,
 the exact bytes the phone signs, the relay the server adds, and how each side knows the
 other is there.
-Written in milestone 4 of [spec 1](spec.md), before any code. Spec 2 builds it; this page
+Written in milestone 4 of [spec 1](spec-1.md), before any code. Spec 2 builds it; this page
 is what the code and its tests are checked against.
 
 What the app is and why: `../flint-cloud/docs/mobile-approver.md`. The decisions this page

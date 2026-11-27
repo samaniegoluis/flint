@@ -4,33 +4,19 @@ Everything beyond the current [`spec.md`](spec.md). Specs stay small, each miles
 in something to see, and the next spec is drawn from here once the current one ships.
 Nothing here is decided until a spec takes it.
 
-## Spec 2 · The app, on cfire 0.12.7
+## Spec 3 · Pairing and the relay (tentative)
 
-Starts once `main` runs cfire 0.12.7 and has been merged here (DM-002). 0.12.7 adds what
-0.12.2 lacked for iOS: `InfoPlist`, `Entitlements`, `ProvisioningProfile`, `SignIdentity`,
-`IosMin`, `Frameworks`, `Resources` on `build.Executable`, and device install and launch
-through `devicectl`. Check each against Flint before relying on it; gaps go to
-[`cfire-upstream-ios.md`](cfire-upstream-ios.md).
+Waits for `main`'s milestone 78 (spec v19, D-155): `flint-vault-server` on cfire's
+`http.Server`, the prerequisite of the WebSocket relay (DM-013), with the `cfire-upstream.md`
+entries it reruns on 0.12.7 (CF-137, CF-138, CF-140, CF-141 and the other thread, socket,
+HTTP and WebSocket ones). Drawn from *Later* once spec 2 ships and that milestone has been
+merged here; it likely pulls these:
 
-- **The page in the simulator.** `src/drivers/mobile/main.cf`, an `ext:webui` app that
-  serves spec 1's page with the design's assets, `NSFaceIDUsageDescription` in its
-  Info.plist, one RPC round trip (the app's version from the core). Open question: whether
-  the app is a target in the root `build.cf` or a nested one: `cfire test` links the union of
-  every executable's `PkgConfig`, so an iOS-only package must not break the desktop's tests.
-- **libsodium on iOS.** The pinned 1.0.22 of `scripts/deps-macos.sh` (same SHA-256), built
-  static for `iphoneos` and `iphonesimulator`, reached through
-  `src/adapters/pkgconfig/ios-sim/` and `ios/`; the existing crypto adapter running in the
-  simulator; a device build that links.
-- **A key that signs behind Face ID, on the iPhone.** The shape of DM-005; a simulator
-  stand-in marked dev-only (the simulator has no Secure Enclave); a device build with the
-  owner's free personal team, read from outside the repo (DM-004).
-- **The page's gestures in WebKit.** Spec 1 checks the swipe down (Later) and root's
-  hold in Chromium only; in the simulator, check them with touch (WebKit has no
-  `touch-action: pan-up`, so the swipe may need touch events), and the status bar's ink
-  over root's hatch, which on a device the page cannot draw itself.
-- **The ticket against a faked relay.** The approval request and its canonical signed bytes
-  in the core (cfire tests); a `Relay` port with an in-memory fake; spec 1's flow wired
-  to it through RPC.
+| Milestone | Delivers |
+|---|---|
+| Pairing | The desktop's QR and code (B1.1–B1.3), the phone's side, the keys of protocol §2 |
+| The relay on the open server | The additive WebSocket and routes of protocol §7 |
+| The desktop's side | Sending a request to a paired phone, checking the answer (§6), the grant as today |
 
 ## Later, in no order
 
@@ -61,9 +47,6 @@ through `devicectl`. Check each against Flint before relying on it; gaps go to
   caller chain are not carried (`protocol.md` §10): drop them from the screen.
 - **Forward secrecy for the relay:** the session keys are static per pairing
   (`protocol.md` §3.1); a ratchet or periodic re-keying if that ever matters.
-- **On `main` first: `flint-vault-server` onto cfire's `http.Server`** (DM-013), with the
-  `cfire-upstream.md` entries 0.12.7 may close (CF-137, CF-138, CF-140, CF-141) checked
-  again. The relay is built on top of it, after the next merge of `main`.
 - **`shots.sh` takes a blank screenshot now and then** (milestone 4: 9 of 46 app shots in
   one full run were the empty frame, 12 KB; the same shots rendered when run alone with a
   filter). Not understood yet. Rule 9's diagnosis pass: one shot with `--enable-logging
