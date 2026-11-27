@@ -61,7 +61,8 @@ What the app does and its security model: `../flint-cloud/docs/mobile-approver.m
 | Path | What |
 |---|---|
 | `src/drivers/mobile/` | The app: `main.cf` and its own `build.cf` (from spec 2), and `ui/`, the page |
-| `src/adapters/<name>/` | iOS shims (Secure Enclave, LocalAuthentication), as `_ios.cf` files, from spec 2 |
+| `src/adapters/<name>/` | iOS shims, as `_ios.cf` files, from spec 2: `signer/` (the Secure Enclave key, milestone 6) |
+| `src/ports/signer.cf` | The `Signer` port (milestone 6), beside main's ports in the same package: a new file, nothing existing changed |
 | `src/adapters/pkgconfig/ios-sim/`, `ios/` | pkg-config files for the iOS targets (CF-031 pattern), from spec 2 |
 | `scripts/mobile/` | The branch's scripts |
 
@@ -99,7 +100,9 @@ ad-hoc signature.
 ```sh
 scripts/mobile/sim.sh              # → build/mobile/sim/home.{dark,light}.png and app.{dark,light}.log
 scripts/mobile/sim.sh --keep       # leaves the simulator booted and the app running
-(cd src/drivers/mobile && cfire build --target ios-sim)   # the bundle alone → build/mobile/FlintMobile.app
+scripts/mobile/sim.sh --check signer   # the signing key behind Face ID (milestone 6)
+(cd src/drivers/mobile && CFIRE_CXX="$PWD/../../../scripts/mobile/cxx.sh" cfire build --target ios-sim)
+                                   # the bundle alone → build/mobile/FlintMobile.app
 ```
 
 - The app has its own `build.cf` in `src/drivers/mobile/` (DM-017); the root `build.cf`
@@ -115,3 +118,28 @@ scripts/mobile/sim.sh --keep       # leaves the simulator booted and the app run
   shows as one line at the end of home, only in the app.
 - iPhone only, portrait: on an iPad it runs as an iPhone app (roadmap: an iPad layout).
 - `cfire test` has no iOS target: the core's tests run on the Mac (DM-016, DM-018).
+- Every app build goes through `scripts/mobile/cxx.sh` as `CFIRE_CXX`: it takes out the
+  quotes cfire 0.12.7 leaves around the iOS sysroot (CFI-002) and, with
+  `FLINT_MOBILE_ENTITLEMENTS`, links the simulator's entitlements (`sim.entitlements`,
+  a keychain group) into the binary, where the simulator reads them (CFI-003). A plain
+  `cfire build --target ios-sim` fails on the signer's header.
+
+**The signing key** (milestone 6). The `Signer` port (`src/ports/signer.cf`) is
+implemented on iOS only, by `src/adapters/signer/` (CFI-001): a P-256 key per pairing id,
+in the Secure Enclave on an iPhone (`.privateKeyUsage | .userPresence`: Face ID, Touch ID
+or the passcode on every signature), a software stand-in in the simulator that a device
+build does not contain (DM-020). Its signatures are raw `r ‖ s` with a low `s`
+(`signature.cf`, tested on the Mac with `cfire test src/adapters/signer`).
+
+- `sim.sh --check signer` launches the app with `FLINT_MOBILE_CHECK=signer`
+  (`src/drivers/mobile/check.cf`): it makes a key, signs protocol §5.3's bytes, signs
+  again, deletes the key, and logs each step. The script enrols the simulator's Face ID,
+  shows a matching face to the first prompt and verifies the signature with openssl
+  (`scripts/mobile/verify-signature.sh`: verifies, fails over a changed byte, low `s`),
+  then a face not recognised to the second and checks nothing was signed. Screenshots:
+  `build/mobile/sim/faceid.{asking,refused}.png`.
+- `scripts/mobile/device.sh [--check signer]`: the app on the owner's iPhone with
+  `cfire run --ios-device`, signed with what `~/.config/flint-mobile/signing.env` holds
+  (identity, provisioning profile, optionally bundle id and device; DM-004, the script's
+  header lists the names). With `--check signer` the owner approves the first prompt and
+  cancels the second; the script verifies the signature, the refusal and the delete.
