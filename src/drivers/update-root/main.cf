@@ -14,14 +14,14 @@ import "core:json"
 import "core:os"
 import "../../domain"
 import "../../application"
-import "../../adapters/crypto"
+import "../../adapters/crypto" as flint_crypto
 import "../../adapters/rootupdate"
 import "../version"
 
 // The package's folder: fixed, never taken from the caller or from argv[0].
 PACKAGE_LIB: str = "/usr/lib/flint"
 
-fn finish(o: RootOutcome) {
+fn finish(o: domain.RootOutcome) {
     if o.installed {
         eprintln("flint-update-root: Flint {o.version} installed")
     } else {
@@ -31,8 +31,8 @@ fn finish(o: RootOutcome) {
     os.exit(root_exit_code(o))
 }
 
-fn usage(message: str) -> RootOutcome {
-    return RootOutcome{ installed: false, version: "", code: ERR_USAGE, message: message, discard: false }
+fn usage(message: str) -> domain.RootOutcome {
+    return domain.RootOutcome{ installed: false, version: "", code: ERR_USAGE, message: message, discard: false }
 }
 
 fn main() {
@@ -53,18 +53,19 @@ fn main() {
     // A test package (scripts/package.sh linux --test-feed) has its local feed's key
     // compiled in; a release has none and takes Flint's key alone.
     mut key := hex.decode(UPDATE_PUBLIC_KEY_HEX) or []
-    mut prefix := UPDATE_DOWNLOAD_PREFIX
+    // CFIRE-UPSTREAM: CF-196 (`mut x := CONST` of another package infers no type)
+    mut prefix: str = UPDATE_DOWNLOAD_PREFIX
     if version.UPDATE_TEST_KEY_HEX.len() > 0 {
         key = hex.decode(version.UPDATE_TEST_KEY_HEX) or []
         prefix = update_download_prefix(version.UPDATE_TEST_FEED)
         eprintln("flint-update-root: a test package: the test feed's key")
     }
     sodium := new_sodium() or {
-        finish(RootOutcome{ installed: false, version: "", code: ERR_INTERNAL, message: "libsodium failed to initialise", discard: false })
+        finish(domain.RootOutcome{ installed: false, version: "", code: ERR_INTERNAL, message: "libsodium failed to initialise", discard: false })
         return
     }
     mut stage := new_os_root_stage()
     mut installer := new_os_package_installer()
-    req := RootUpdateRequest{ uid: uid, format: package_format(kind), installed: version.FLINT_VERSION, public_key: key, download_prefix: prefix }
+    req := application.RootUpdateRequest{ uid: uid, format: package_format(kind), installed: version.FLINT_VERSION, public_key: key, download_prefix: prefix }
     finish(root_install_update(mut stage, sodium, sodium, mut installer, req))
 }
