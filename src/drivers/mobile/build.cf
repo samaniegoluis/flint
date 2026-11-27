@@ -27,6 +27,10 @@ FlintMobile := build.Executable("FlintMobile", {
     // it calls. iOS-only, so it lives here and never in the root build.cf (Principle 8).
     Includes:        ["../../adapters/signer/native"],
     Frameworks:      ["Security"],
+    // libsodium for the crypto adapter (milestone 7): the static archive deps-ios.sh
+    // builds for the target, found through PKG_CONFIG_PATH, which sim.sh and device.sh
+    // point at src/adapters/pkgconfig/ios-sim/ or ios/ (CF-031 pattern).
+    PkgConfig:       ["libsodium"],
     InfoPlist:       {
         NSFaceIDUsageDescription: "Flint asks for Face ID before it signs an approval for your computer.",
     },

@@ -79,3 +79,26 @@ The same as `docs/cfire-upstream.md` (kinds, statuses, **At** lines with **[ran]
   `CFIRE-UPSTREAM: CFI-003`.
 - **Ideal:** for `ios-sim`, link `Entitlements` into `__TEXT,__entitlements` and sign ad
   hoc without them, as Xcode does; keep `codesign --entitlements` for `ios`.
+
+### CFI-004 · bug · `confirmed`: `PkgConfig` gives an iOS target no flags at all
+- **Seen (milestone 7) [ran, `v0.12.7`]:** the app's `build.cf` lists
+  `PkgConfig: ["libsodium"]` and `PKG_CONFIG_LIBDIR` points at a folder whose
+  `libsodium.pc` resolves (`pkg-config --cflags --libs libsodium` prints its `-I` and
+  archive). `cfire build --target ios-sim` then fails reading `sodium.h` for
+  `import cpp` (`clang AST ingestion failed for sodium.h: … 'sodium.h' file not found`);
+  with the include added by hand it compiles and fails to link (`_sodium_init`,
+  `_crypto_kx_client_session_keys`… undefined). `cfire build -v` shows no flag from
+  pkg-config on the compile and link command, only `-isysroot`, `--target` and the
+  frameworks. Milestone 6 had seen the header half of it (CFI-002's note) and reached its
+  own header through `Includes` instead; a library needs the link too.
+- **Repro:** an `ios-sim` executable whose `build.cf` has `PkgConfig: ["libsodium"]` and
+  an `import cpp "sodium.h"` calling `sodium_init()`, with a working `libsodium.pc` on
+  `PKG_CONFIG_PATH` or `PKG_CONFIG_LIBDIR`; the same project for the host target builds.
+- **Workaround:** `scripts/mobile/cxx.sh` (already `CFIRE_CXX` for CFI-002) runs
+  `pkg-config --cflags` for every call and `--libs` for the link when
+  `FLINT_MOBILE_PKGS` is set; `sim.sh` and `device.sh` set it to `libsodium`, with
+  `PKG_CONFIG_LIBDIR` at `src/adapters/pkgconfig/ios-sim` or `ios`. Tagged
+  `CFIRE-UPSTREAM: CFI-004` in `cxx.sh` and both `libsodium.pc` files.
+- **Ideal:** resolve `PkgConfig` for `ios` and `ios-sim` as for the host, into the header
+  reader, the compile and the link; per target, a `PkgConfigPath` (or the target name in
+  the lookup) so a simulator build cannot pick up the iPhone's archive.

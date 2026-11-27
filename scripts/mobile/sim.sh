@@ -6,6 +6,7 @@
 #   scripts/mobile/sim.sh            # → build/mobile/sim/home.{dark,light}.png, app.{dark,light}.log
 #   scripts/mobile/sim.sh --keep     # leave the simulator booted (and the app running)
 #   scripts/mobile/sim.sh --check signer   # milestone 6: the signing key, behind Face ID
+#   scripts/mobile/sim.sh --check crypto   # milestone 7: libsodium, against the Mac's values
 #
 # `--check signer` launches the app in its signer check mode (src/drivers/mobile/check.cf)
 # with the simulator's Face ID enrolled: it answers the first prompt with a matching face
@@ -13,6 +14,13 @@
 # with a face not recognised and checks that nothing was signed. The simulator cannot
 # tap Cancel from a script (milestone 8's question): a cancelled prompt is the iPhone's
 # check, by the owner. → build/mobile/sim/signer.log, faceid.{asking,refused}.png
+#
+# `--check crypto` launches the app in its crypto check mode (check_crypto.cf): crypto_kx
+# key pairs and session keys from fixed seeds, the Mac's sealed envelope opened, one
+# sealed for the Mac, all checked by scripts/mobile/envelope.py with the Mac's own
+# libsodium (Homebrew's). → build/mobile/sim/crypto.log
+#
+# Every build first runs deps-ios.sh (libsodium for the simulator, kept once built).
 #
 # $FLINT_SIM picks the simulator, by name or UDID (default: iPhone 17). One this script
 # booted is shut down at the end unless --keep; one already booted is left as it was.
@@ -32,7 +40,7 @@ while [[ $# -gt 0 ]]; do
     *) echo "sim: unknown argument $1" >&2; exit 2 ;;
   esac
 done
-[[ -z "$check" || "$check" == signer ]] || { echo "sim: unknown check '$check'" >&2; exit 2; }
+[[ -z "$check" || "$check" == signer || "$check" == crypto ]] || { echo "sim: unknown check '$check'" >&2; exit 2; }
 mkdir -p "$out"
 
 say() { echo "sim: $*"; }
@@ -42,12 +50,16 @@ fail() { echo "sim: $*" >&2; exit 1; }
 #    the old bundle goes so no file removed from ui/ lingers in it.
 "$root/scripts/version.sh" --write >/dev/null
 want="$(sed -n 's/^FLINT_VERSION: str = "\(.*\)"$/\1/p' "$root/src/drivers/version/version.cf")"
-#    cxx.sh works around cfire's quoted iOS sysroot (CFI-002) and links the
-#    simulator's entitlements, its keychain group, into the binary (CFI-003).
+#    cxx.sh works around cfire's quoted iOS sysroot (CFI-002), links the simulator's
+#    entitlements, its keychain group, into the binary (CFI-003), and adds libsodium's
+#    flags from pkgconfig/ios-sim, which cfire leaves out for iOS (CFI-004).
+"$root/scripts/mobile/deps-ios.sh" | grep -v '(built)$' || true
 rm -rf "$app"
 (cd "$root/src/drivers/mobile" &&
   CFIRE_CXX="$root/scripts/mobile/cxx.sh" \
   FLINT_MOBILE_ENTITLEMENTS="$root/src/drivers/mobile/sim.entitlements" \
+  FLINT_MOBILE_PKGS=libsodium PKG_CONFIG_PATH="" \
+  PKG_CONFIG_LIBDIR="$root/src/adapters/pkgconfig/ios-sim" \
   cfire build --target ios-sim) | tail -1
 [[ -d "$app" ]] || fail "no $app after the build"
 otool -s __TEXT __entitlements "$app/FlintMobile" | grep -q "Contents of" \
@@ -83,6 +95,30 @@ trap cleanup EXIT
 xcrun simctl status_bar "$udid" override --time 10:21 --batteryState charged --batteryLevel 100 \
   --cellularBars 4 --wifiBars 3 >/dev/null
 xcrun simctl install "$udid" "$app"
+
+# The crypto check (milestone 7), in place of the screenshots.
+if [[ "$check" == crypto ]]; then
+  log="$out/crypto.log"
+  rm -f "$log"
+  xcrun simctl ui "$udid" appearance light
+  SIMCTL_CHILD_FLINT_MOBILE_CHECK=crypto \
+    xcrun simctl launch --console-pty --terminate-running-process "$udid" "$bundle_id" >"$log" 2>&1 &
+  console=$!
+  for _ in $(seq 1 80); do
+    grep -q "flint-mobile: crypto check done\|crypto check failed" "$log" 2>/dev/null && break
+    sleep 0.5
+  done
+  kill "$console" 2>/dev/null || true
+  wait "$console" 2>/dev/null || true
+  console=
+  xcrun simctl status_bar "$udid" clear
+  if ! grep -q "flint-mobile: crypto check done" "$log"; then
+    say "crypto: the check did not finish (40 s); the app's log:"; sed 's/^/  /' "$log" >&2; exit 1
+  fi
+  say "crypto: $(sed -n 's/^flint-mobile: crypto \(libsodium .*\)$/\1/p' "$log" | tr -d '\r' | head -1) in the app"
+  python3 -I "$root/scripts/mobile/envelope.py" verify "$log" || exit 1
+  exit 0
+fi
 
 # The signer check (milestone 6), in place of the screenshots.
 if [[ "$check" == signer ]]; then

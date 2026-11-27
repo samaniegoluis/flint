@@ -1,0 +1,80 @@
+package flint_crypto
+
+import "core:encoding/hex"
+
+// The keys the seeds 00..1f (phone) and 20..3f (desktop) give, computed on the Mac
+// through Homebrew's libsodium 1.0.22 by scripts/mobile/envelope.py (not by this adapter).
+KX_PHONE_PUBLIC: str = "0e0216223f147143d32615a91189c288c1728cba3cc5f9f621b1026e03d83129"
+KX_DESKTOP_PUBLIC: str = "99f4674ecc87c0b8e712f192b8f49e7442a9376b4875967ababa28471019a93e"
+KX_PHONE_RX: str = "59f8af2a2061b2e35fd1cbfb708efd27a85c9924e6b83932e8a67c901a9998cb"
+KX_PHONE_TX: str = "17821f6861b0f9ac897981c01cca46b711a0afd09010d3694895333903865af2"
+
+fn kx_seed(from: u8) -> []byte {
+    mut s := make([]byte, KX_SEED_LEN)
+    for i in 0..KX_SEED_LEN {
+        s[i] = from + u8(i)
+    }
+    return s
+}
+
+test "kx seed key pairs and session keys match the Mac's vectors" {
+    c := try new_sodium()
+    phone := try c.kx_seed_keypair(kx_seed(0))
+    desk := try c.kx_seed_keypair(kx_seed(32))
+    assert_eq(hex.encode(phone.public_key), KX_PHONE_PUBLIC)
+    assert_eq(hex.encode(desk.public_key), KX_DESKTOP_PUBLIC)
+    p := try c.kx_client_session_keys(phone, desk.public_key)
+    d := try c.kx_server_session_keys(desk, phone.public_key)
+    assert_eq(hex.encode(p.rx), KX_PHONE_RX)
+    assert_eq(hex.encode(p.tx), KX_PHONE_TX)
+    assert(p.rx == d.tx)
+    assert(p.tx == d.rx)
+    assert(p.rx != p.tx)
+}
+
+test "fresh kx key pairs differ and agree on session keys" {
+    c := try new_sodium()
+    a := c.kx_keypair()
+    b := c.kx_keypair()
+    assert(a.public_key != b.public_key)
+    ka := try c.kx_client_session_keys(a, b.public_key)
+    kb := try c.kx_server_session_keys(b, a.public_key)
+    assert(ka.tx == kb.rx)
+    assert(ka.rx == kb.tx)
+}
+
+test "kx refuses wrong lengths and an all-zero public key" {
+    c := try new_sodium()
+    mut refused := 0
+    c.kx_seed_keypair(make([]byte, 16)) or { refused += 1 }
+    me := try c.kx_seed_keypair(kx_seed(0))
+    c.kx_client_session_keys(me, make([]byte, 31)) or { refused += 1 }
+    c.kx_server_session_keys(me, make([]byte, 32)) or { refused += 1 }
+    assert_eq(refused, 3)
+}
+
+test "pad fills to whole blocks and unpad gives the message back" {
+    c := try new_sodium()
+    msg: []byte = [byte(123), byte(125)]
+    p := try c.pad(msg, 512)
+    assert_eq(p.len(), 512)
+    back := try c.unpad(p, 512)
+    assert(back == msg)
+    full := make([]byte, 512)
+    p2 := try c.pad(full, 512)
+    assert_eq(p2.len(), 1024)
+    empty: []byte = []
+    p3 := try c.pad(empty, 512)
+    assert_eq(p3.len(), 512)
+    back3 := try c.unpad(p3, 512)
+    assert_eq(back3.len(), 0)
+}
+
+test "unpad refuses a buffer with no padding or a broken length" {
+    c := try new_sodium()
+    mut refused := 0
+    c.unpad(make([]byte, 512), 512) or { refused += 1 }
+    c.unpad(make([]byte, 100), 512) or { refused += 1 }
+    c.unpad(make([]byte, 0), 512) or { refused += 1 }
+    assert_eq(refused, 3)
+}

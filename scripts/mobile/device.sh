@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The app on the owner's iPhone (milestone 6): build for `ios`, sign, install and launch
+# The app on the owner's iPhone (milestones 6 and 7): build for `ios`, sign, install and launch
 # with `cfire run --ios-device` (xcrun devicectl), the app's console on this terminal
 # and in build/mobile/device/app.log. Needs the iPhone plugged in (or paired over
 # Wi-Fi), in developer mode, and trusted.
@@ -8,6 +8,9 @@
 #   scripts/mobile/device.sh --check signer   # the signing key in the Secure Enclave:
 #       approve the first Face ID prompt, Cancel the second; the signature is then
 #       verified with openssl here (verify-signature.sh)
+#   scripts/mobile/device.sh --check crypto   # milestone 7: libsodium built for iphoneos,
+#       run once: no prompt; its values are checked here with the Mac's libsodium
+#       (envelope.py), as sim.sh --check crypto does
 #
 # Signing details never enter the repo (DM-004, Principle 4): they are read from
 # ~/.config/flint-mobile/signing.env ($FLINT_SIGNING_ENV to read another), a file of
@@ -31,7 +34,7 @@ while [[ $# -gt 0 ]]; do
     *) echo "device: unknown argument $1" >&2; exit 2 ;;
   esac
 done
-[[ -z "$check" || "$check" == signer ]] || { echo "device: unknown check '$check'" >&2; exit 2; }
+[[ -z "$check" || "$check" == signer || "$check" == crypto ]] || { echo "device: unknown check '$check'" >&2; exit 2; }
 
 fail() { echo "device: $*" >&2; exit 1; }
 [[ -f "$env_file" ]] || fail "no $env_file: write it first (see the top of this script); signing details stay outside the repo (DM-004)"
@@ -43,6 +46,7 @@ source "$env_file"
 
 mkdir -p "$out"
 "$root/scripts/version.sh" --write >/dev/null
+"$root/scripts/mobile/deps-ios.sh" | grep -v '(built)$' || true
 rm -rf "$root/build/mobile/FlintMobile.app"
 
 run=(cfire run --ios-device --sign "$FLINT_SIGN_IDENTITY" --provisioning-profile "$FLINT_PROVISIONING_PROFILE")
@@ -53,10 +57,14 @@ run=(cfire run --ios-device --sign "$FLINT_SIGN_IDENTITY" --provisioning-profile
 log="$out/app.log"
 echo "device: building, signing and launching on the iPhone (Ctrl-C ends it)"
 [[ "$check" == signer ]] && echo "device: on the phone, approve the first prompt, then Cancel the second"
-# cxx.sh: cfire's quoted iOS sysroot (CFI-002). No FLINT_MOBILE_ENTITLEMENTS: a device
-# build's entitlements come from the provisioning profile.
+[[ "$check" == crypto ]] && echo "device: nothing to answer on the phone; Ctrl-C once 'crypto check done' shows"
+# cxx.sh: cfire's quoted iOS sysroot (CFI-002) and libsodium's flags from pkgconfig/ios,
+# the iPhone's archive (CFI-004). No FLINT_MOBILE_ENTITLEMENTS: a device build's
+# entitlements come from the provisioning profile.
 status=0
-(cd "$root/src/drivers/mobile" && CFIRE_CXX="$root/scripts/mobile/cxx.sh" "${run[@]}") 2>&1 \
+(cd "$root/src/drivers/mobile" && CFIRE_CXX="$root/scripts/mobile/cxx.sh" \
+  FLINT_MOBILE_PKGS=libsodium PKG_CONFIG_PATH="" PKG_CONFIG_LIBDIR="$root/src/adapters/pkgconfig/ios" \
+  "${run[@]}") 2>&1 \
   | tee "$log" | grep --line-buffered -v "PREFER-ENUM" || status=$?
 
 if [[ "$check" == signer ]]; then
@@ -67,5 +75,9 @@ if [[ "$check" == signer ]]; then
     || fail "the cancelled prompt was not refused: $(grep '^flint-mobile: signer' "$log" | tail -2 | tr '\n' ' ')"
   grep -q "^flint-mobile: signer check done" "$log" || fail "the check did not finish (delete)"
   echo "device: Secure Enclave key, Face ID allowed → signature verified, cancelled → refused, key deleted"
+fi
+if [[ "$check" == crypto ]]; then
+  python3 -I "$root/scripts/mobile/envelope.py" verify "$log" || exit 1
+  echo "device: libsodium $(sed -n 's/^flint-mobile: crypto libsodium //p' "$log" | tr -d '\r' | head -1) on the iPhone agrees with the Mac"
 fi
 exit $status
