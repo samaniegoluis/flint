@@ -221,7 +221,7 @@ test "an allow signs the approval of what the phone showed, and the desktop acce
     s := new_fake_mobile_signer(false)
     r := new_test_relay([test_request("9f2c4e81a7d03b56", 1)], false)
     phone_ensure_keys(s, r) or { assert(false) }
-    res := phone_answer(s, FakeCrypto{ derive_calls: 0 }, r, "9f2c4e81a7d03b56", true, "1h", T_NOW) or err {
+    res := phone_answer(s, FakeCrypto{ derive_calls: 0 }, r, "9f2c4e81a7d03b56", true, "1h", "en", T_NOW) or err {
         println("answer: {err.message()}")
         assert(false)
         return
@@ -254,12 +254,29 @@ test "an allow signs the approval of what the phone showed, and the desktop acce
     assert((phone_request(r, "9f2c4e81a7d03b56", T_NOW) or none) == none)
 }
 
+test "in Spanish the Face ID prompt is Spanish and the signed bytes are the same" {
+    en := new_fake_mobile_signer(false)
+    r1 := new_test_relay([test_request("9f2c4e81a7d03b56", 1)], false)
+    phone_ensure_keys(en, r1) or { assert(false) }
+    phone_answer(en, FakeCrypto{ derive_calls: 0 }, r1, "9f2c4e81a7d03b56", true, "1h", "en", T_NOW) or { assert(false) }
+    es := new_fake_mobile_signer(false)
+    r2 := new_test_relay([test_request("9f2c4e81a7d03b56", 1)], false)
+    phone_ensure_keys(es, r2) or { assert(false) }
+    phone_answer(es, FakeCrypto{ derive_calls: 0 }, r2, "9f2c4e81a7d03b56", true, "1h", "es", T_NOW) or { assert(false) }
+    reasons := es.log.with_lock(|mut l: MobileSignerLog| -> []str {
+        return l.reasons
+    })
+    assert_eq(reasons[0], "Permitir git pull --ff-only en prod-api-01 por 1 hora")
+    // The language is the prompt's only: what is signed does not change (Principle 3).
+    assert_eq(hex.encode(signed_of(es)[0]), hex.encode(signed_of(en)[0]))
+}
+
 test "a tampered answer is refused with bad_signature, and the request still waits" {
     s := new_fake_mobile_signer(false)
     r := new_test_relay([test_request("9f2c4e81a7d03b56", 1)], true)
     phone_ensure_keys(s, r) or { assert(false) }
     mut got := ""
-    phone_answer(s, FakeCrypto{ derive_calls: 0 }, r, "9f2c4e81a7d03b56", true, "1h", T_NOW) or err {
+    phone_answer(s, FakeCrypto{ derive_calls: 0 }, r, "9f2c4e81a7d03b56", true, "1h", "en", T_NOW) or err {
         got = err.message()
     }
     assert_eq(got, domain.MOBILE_ERR_BAD_SIGNATURE)
@@ -276,7 +293,7 @@ test "an answer signed for another device is refused" {
         d.approvals[0].device = "0000000000000000000000000000000f"
     })
     mut got := ""
-    phone_answer(s, FakeCrypto{ derive_calls: 0 }, r, "9f2c4e81a7d03b56", true, "1h", T_NOW) or err {
+    phone_answer(s, FakeCrypto{ derive_calls: 0 }, r, "9f2c4e81a7d03b56", true, "1h", "en", T_NOW) or err {
         got = err.message()
     }
     assert_eq(got, domain.MOBILE_ERR_BAD_SIGNATURE)
@@ -287,7 +304,7 @@ test "a cancelled Face ID sends nothing" {
     r := new_test_relay([test_request("9f2c4e81a7d03b56", 1)], false)
     phone_ensure_keys(s, r) or { assert(false) }
     mut got := ""
-    phone_answer(s, FakeCrypto{ derive_calls: 0 }, r, "9f2c4e81a7d03b56", true, "1h", T_NOW) or err {
+    phone_answer(s, FakeCrypto{ derive_calls: 0 }, r, "9f2c4e81a7d03b56", true, "1h", "en", T_NOW) or err {
         got = err.message()
     }
     assert_eq(got, PHONE_CANCELLED)
@@ -300,7 +317,7 @@ test "a duration the request did not offer never reaches Face ID" {
     req.durations = ["once", "15m"]
     r := new_test_relay([req], false)
     mut got := ""
-    phone_answer(s, FakeCrypto{ derive_calls: 0 }, r, "9f2c4e81a7d03b56", true, "4h", T_NOW) or err {
+    phone_answer(s, FakeCrypto{ derive_calls: 0 }, r, "9f2c4e81a7d03b56", true, "4h", "en", T_NOW) or err {
         got = err.message()
     }
     assert_eq(got, domain.MOBILE_ERR_BAD_DURATION)
@@ -311,7 +328,7 @@ test "a duration the request did not offer never reaches Face ID" {
 test "a deny is unsigned and asks for no face" {
     s := new_fake_mobile_signer(true)
     r := new_test_relay([test_request("9f2c4e81a7d03b56", 1)], false)
-    res := phone_answer(s, FakeCrypto{ derive_calls: 0 }, r, "9f2c4e81a7d03b56", false, "", T_NOW) or err {
+    res := phone_answer(s, FakeCrypto{ derive_calls: 0 }, r, "9f2c4e81a7d03b56", false, "", "en", T_NOW) or err {
         println("deny: {err.message()}")
         assert(false)
         return
@@ -326,9 +343,9 @@ test "an answer to a request no longer waiting is closed" {
     s := new_fake_mobile_signer(false)
     r := new_test_relay([test_request("9f2c4e81a7d03b56", 1)], false)
     phone_ensure_keys(s, r) or { assert(false) }
-    phone_answer(s, FakeCrypto{ derive_calls: 0 }, r, "9f2c4e81a7d03b56", true, "once", T_NOW) or { assert(false) }
+    phone_answer(s, FakeCrypto{ derive_calls: 0 }, r, "9f2c4e81a7d03b56", true, "once", "en", T_NOW) or { assert(false) }
     mut got := ""
-    phone_answer(s, FakeCrypto{ derive_calls: 0 }, r, "9f2c4e81a7d03b56", true, "once", T_NOW) or err {
+    phone_answer(s, FakeCrypto{ derive_calls: 0 }, r, "9f2c4e81a7d03b56", true, "once", "en", T_NOW) or err {
         got = err.message()
     }
     assert_eq(got, domain.MOBILE_ERR_CLOSED)
@@ -338,7 +355,7 @@ test "the desktop refuses a replayed nonce even with a valid signature" {
     s := new_fake_mobile_signer(false)
     r := new_test_relay([test_request("9f2c4e81a7d03b56", 1)], false)
     phone_ensure_keys(s, r) or { assert(false) }
-    phone_answer(s, FakeCrypto{ derive_calls: 0 }, r, "9f2c4e81a7d03b56", true, "once", T_NOW) or { assert(false) }
+    phone_answer(s, FakeCrypto{ derive_calls: 0 }, r, "9f2c4e81a7d03b56", true, "once", "en", T_NOW) or { assert(false) }
     first := sent_of(r)[0]
     // The same signed answer, sent again by whoever kept it.
     again := r.relay_answer(MACHINE, first) or domain.mobile_refused("", "transport")

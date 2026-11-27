@@ -184,10 +184,24 @@ fn phone_command_text(argv: []str) -> str {
 
 // What the system's Face ID prompt says when the phone signs an allow: the command, the
 // host and how long, as the ticket shows them (the prompt is the last thing the owner
-// reads before the signature, Principle 2).
-fn mobile_sign_reason(r: MobileRequest, duration: str) -> str {
+// reads before the signature, Principle 2), in the app's language: "es" or English
+// (milestone 10, DM-027). iOS draws this prompt, not the page, so its words cannot come
+// from the page's catalog: the core builds them from the request it signs.
+fn mobile_sign_reason(r: MobileRequest, duration: str, lang: str) -> str {
     cmd := phone_command_text(r.argv)
-    mut what := if r.kind == "read" { "Allow {cmd}" } else if r.root { "Allow {cmd} as root on {r.host}" } else { "Allow {cmd} on {r.host}" }
+    if lang == "es" {
+        what := if r.kind == "read" { "Permitir {cmd}" } else if r.root { "Permitir {cmd} como root en {r.host}" } else { "Permitir {cmd} en {r.host}" }
+        if duration == "once" {
+            return what + ", una vez"
+        }
+        if duration == "lock" {
+            return what + " hasta que se bloquee la bóveda"
+        }
+        words := if duration == "15m" { "15 minutos" } else if duration == "2m" { "2 minutos" } else if duration == "5m" { "5 minutos" }
+            else if duration == "1h" { "1 hora" } else if duration == "4h" { "4 horas" } else { duration }
+        return what + " por " + words
+    }
+    what := if r.kind == "read" { "Allow {cmd}" } else if r.root { "Allow {cmd} as root on {r.host}" } else { "Allow {cmd} on {r.host}" }
     if duration == "once" {
         return what + ", once"
     }

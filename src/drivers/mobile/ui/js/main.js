@@ -279,6 +279,7 @@ async function answer(allow) {
     const word = code.split(/[\s(]/)[0];
     const notice = word === 'cancelled' ? null
       : { text: t(has(`error.${word}`) ? `error.${word}` : 'error.unknown'), until: backend.now() + TOAST_MS };
+    if (notice) note(`notice ${word} ${notice.text}`);
     set({ screen: GONE.has(code) ? null : { ...sc, phase: 'choose', hold: 0 }, notice });
   }
   await refresh();
@@ -484,7 +485,7 @@ async function boot() {
   // Development only: ?go= walks the flow to a screen, for the screenshots (dev.js).
   if (params.has('go')) await (await import('./dev.js')).go(params.get('go'), actions);
   document.body.dataset.ready = '1';
-  await backend.ready();
+  await backend.ready(lang);
 }
 
 boot().catch((err) => {

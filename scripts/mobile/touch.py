@@ -34,6 +34,7 @@ request, 2 min, the 2 s hold → Face ID → root allowed for 2 minutes (result-
 `flow-tamper`: the fake relay
 changes the duration on the way, the desktop refuses it (bad_signature), the ticket is
 still there and nothing ran. → result-flow.<theme>.png, ticket-refused.<theme>.png.
+Both check the words the core gives Face ID's prompt, in the page's language.
 The desktop's side of the check is in the log for verify-flow.py.
 
 Every step prints a `diag:` line with its time (rule 9).
@@ -168,6 +169,15 @@ if mode in ("flow", "flow-tamper"):
     step = screen(rf"ticket faceid {REQ}", 5)
     check(True, "Allow leads to Face ID")
     check("sheet" not in step, "only iOS's Face ID prompt shows, not the page's sheet", step.get("sheet"))
+    # The words the core gives the system's prompt, in the language the page chose
+    # (milestone 10): the simulator's prompt shows only "Face ID", so the app logs them.
+    lang = next((n.split()[1] for n in notes() if n.startswith("language ")), "?")
+    end = time.monotonic() + 3
+    while time.monotonic() < end and not app_lines("flow reason"):
+        time.sleep(0.1)
+    reason = next(iter(app_lines("flow reason")), "")
+    want = "Permitir git pull --ff-only en prod-api-01 por 1 hora" if lang == "es" else "Allow git pull --ff-only on prod-api-01 for 1 hour"
+    check(reason == f"flow reason {want}", f"the Face ID prompt's words, in the page's language ({lang})", reason)
     face_until(rf"^answer (allowed|refused) {REQ}")
     if mode == "flow":
         got = wait_note(rf"^answer allowed {REQ}", 5)
@@ -212,6 +222,10 @@ if mode in ("flow", "flow-tamper"):
         check(" bad_signature " in got, "a tampered answer is refused: bad_signature", got)
         left = re.search(r"left (-?\d+)s", got)
         check(bool(left) and 0 < int(left.group(1)) <= 252, "the ticket still has its time left (under 4:12)", got)
+        got = wait_note(r"^notice ", 5, "the refusal's words")
+        words = {"es": "La computadora no pudo verificar la firma, así que nada cambió."}.get(
+            lang, "The computer could not verify the signature, so nothing changed.")
+        check(got == f"notice bad_signature {words}", f"the refusal says why, in the page's language ({lang})", got)
         screen(rf"ticket choose {REQ}", 5)
         check(True, "the ticket is still there to answer")
         time.sleep(0.8)

@@ -47,12 +47,11 @@ likely pulls these:
   ran before and what arrives now (DM-014), and the log's *open Flint there* when the
   machine is off. B5.3's host address and
   caller chain are not carried (`protocol.md` §10): drop them from the screen.
-- **The app in English and Spanish** (owner, 2026-11-26), like the desktop (main's spec
-  v17): the device's language, Spanish for Spanish and English for every other one, by
-  the desktop's rules (`language_of_locale`) and the same shape of catalog. Two parts:
-  (1) the page's strings out of the views into an en/es catalog, with screenshots in
-  both languages; now spec 2's milestone 10 (DM-019); (2) choosing the language in Settings, with the Settings
-  screen (B8.2), after a Claude Design pass adds the choice to it.
+- **Choosing the app's language in Settings** (owner, 2026-11-26; DM-019): the device's
+  language decides since milestone 10, like the desktop's *system*; a choice of English,
+  Spanish or the system's comes with the Settings screen (B8.2), after a Claude Design
+  pass adds it there. The core then takes the setting in place of the device's tag
+  (`domain.app_language`, as the desktop does), for the page and the Face ID prompt.
 - **An iPad layout of its own**, never a stretched iPhone page (owner, 2026-11-26): the
   same screens arranged for a large screen (the rail as a sidebar, home and the ticket
   side by side), in `app.css` by size plus a view that composes the existing ones; the

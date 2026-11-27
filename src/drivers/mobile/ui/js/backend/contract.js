@@ -118,7 +118,7 @@ export const CALLS = Object.freeze([
   'now',       // () → number, sync
   'version',   // () → string | null: the app's version, from the core (null in the browser)
   'language',  // () → string | null: the device's language tag, from the core (null in the browser)
-  'ready',     // () → void: the page has drawn home (the app logs it, sim.sh waits for it)
+  'ready',     // (language) → void: the page has drawn home in that language (the app logs it, sim.sh waits for it)
 ]);
 
 /** Durations a ticket offers, in order; `label` is the catalog key of the words the

@@ -1,0 +1,19 @@
+package main
+
+// The device's language (milestone 10, DM-019): the first of iOS's preferred
+// languages ("es-MX"), read once at start through the desktop's own shim, which asks
+// CoreFoundation and so works on iOS unchanged (src/adapters/uievents/native,
+// put on the include path by this folder's build.cf). The app language it stands for
+// is the desktop's rule, `domain.language_of_locale`: "es" for Spanish, "en" otherwise.
+
+// CFIRE-UPSTREAM: CF-191
+import cpp "flint_language.hpp"
+
+fn device_language_tag() -> str {
+    mut tag := ""
+    // CFIRE-UPSTREAM: CF-191
+    cpp {
+        tag = flint_language::preferred();
+    }
+    return tag
+}

@@ -30,11 +30,14 @@ What the app does and its security model: `../flint-cloud/docs/mobile-approver.m
   the next merge; never written twice.
 - **Which checks a milestone runs** (owner, 2026-11-26): the app's own always
   (`sim.sh`, `flow.sh`, `shots.sh`, `node --check`), plus a root `cfire build` to show it
-  still builds the desktop's targets only (Principle 8). The full `scripts/test.sh` only
-  when the milestone's diff touches code outside the app's paths (`git diff mobile HEAD
-  -- . ':!docs/mobile' ':!src/drivers/mobile' ':!scripts/mobile'` is not empty: shared
-  `domain/`, `application/`, `ports/`, `adapters/`, the server or the desktop). No full run
-  at a spec's end just because it ended.
+  still builds the desktop's targets only (Principle 8). A file only the app uses inside a
+  shared package (`domain/mobile_*.cf`, `application/mobile*.cf`, the ports and adapters
+  only the app calls: `relay`, `signer`, `approval_verifier`) needs `cfire test` of its
+  packages and that root `cfire build`, nothing more: the desktop does not call it, and
+  the build shows the package still compiles for it (owner, 2026-11-27). The full
+  `scripts/test.sh` only when the diff touches a file the desktop, the CLI or the server
+  uses (a shared file not only the app's, the server, the desktop); `main` runs every
+  check anyway when the app reaches it. No full run at a spec's end just because it ended.
 - **Additive changes only** to the server (`src/drivers/vault-server/` and what it uses)
   and to the desktop: new routes, files, settings. Nothing existing reshaped.
 - **No Apple account in the repo:** no team id, Apple ID or certificate name in code,
@@ -66,6 +69,8 @@ What the app does and its security model: `../flint-cloud/docs/mobile-approver.m
 | `src/ports/relay.cf`, `approval_verifier.cf` | The `Relay` and `ApprovalVerifier` ports (milestone 9): new files |
 | `src/domain/mobile_approval.cf`, `mobile_view.cf` | The protocol's messages, the approval's canonical bytes (§5, Principle 3), the desktop's checks (§6 steps 2–4) and the page's shapes (milestone 9) |
 | `src/application/mobile.cf` | The phone's use cases (`phone_*`) and the desktop's check of an answer (`desk_check_answer`, §6) |
+| `src/drivers/mobile/ui/i18n/` | The page's catalogs, `en.json` and `es.json` (milestone 10); `ui/js/i18n.js` reads them |
+| `src/drivers/mobile/es.lproj/` | The Face ID usage description in Spanish, for iOS (milestone 10) |
 | `src/adapters/relay/` | The fake relay: spec 1's flow scenario as paired desktops, in memory (DM-025) |
 | `src/adapters/crypto/kx.cf` | `crypto_kx` and `sodium_pad` on the desktop's `Sodium` (milestone 7, DM-021): additive, tested on the Mac with the rest of the adapter |
 | `src/adapters/pkgconfig/ios-sim/`, `ios/` | pkg-config files for the iOS targets (CF-031 pattern): `libsodium.pc`, the archive of `build/deps/ios-sim-arm64` or `ios-arm64` (milestone 7) |
@@ -98,6 +103,32 @@ scripts/mobile/flow.sh             # the approval flow clicked through by a scri
   last step at Face ID (`ui/js/dev.js`, development only): `shots.sh` uses them.
 - `shots.sh` and `flow.sh` need a headless Chromium: `$FLINT_CHROMIUM`, or the newest one
   in the Playwright cache. `flow.sh` also needs Node 22+ (its own WebSocket).
+
+**The app in English and Spanish** (milestone 10). Every string the page shows comes from
+`ui/i18n/en.json` or `es.json`, in the desktop's shape (main's `ui/src/i18n`): flat keys
+by area, `{parameters}`, plural forms `key.one` / `key.other` chosen by `count`; a key
+missing in Spanish reads the English one. `ui/js/i18n.js` gives `t()` for text and
+`th()` for markup (the text escaped, a line break as `<br>`, parameters as given).
+
+```sh
+node scripts/mobile/i18n-check.mjs        # same keys and {parameters} in both, every key used, no English left in the views
+FLINT_LANG=es scripts/mobile/flow.sh      # the flow in Spanish: the catalog's words, and no English sentence left on screen
+FLINT_LANG=es scripts/mobile/shots.sh     # → build/mobile/shots/<screen>.<theme>.es.app.png
+scripts/mobile/sim.sh --lang es-MX        # the simulator in that language for the run (home.<theme>.es-MX.png), then put back
+```
+
+- The language: `?lang=en|es` in the browser; inside the app the device's, which the
+  core reads at start (`src/drivers/mobile/language.cf`, the desktop's CF-191 shim) and
+  turns into `es` or `en` by `domain.language_of_locale`; Spanish for Spanish, English
+  for every other one. Choosing it in Settings waits for the Settings screen (roadmap).
+- `sim.sh` checks that the core's and the page's language are the one the device's stands
+  for (`language es (device es-MX)`, `page ready (es)`), with or without `--lang`; the
+  flow checks also check the Face ID prompt's words and the refusal's in that language.
+- A refused answer says why in B3.6's toast, in the catalog's words for its code
+  (`error.<code>`); a cancelled Face ID says nothing.
+- The Face ID prompt's words are the core's (`domain.mobile_sign_reason`, in `en` or
+  `es`), never the page's (DM-027); `es.lproj/InfoPlist.strings` holds the usage
+  description iOS shows in Spanish.
 
 **The app, in the simulator** (spec 2). No Apple account: the simulator takes cfire's
 ad-hoc signature.

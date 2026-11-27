@@ -118,10 +118,11 @@ fn phone_request[R: ports.Relay](r: R, id: str, now: i64) -> domain.PhoneRequest
 
 // The owner's answer to request `id`. An allow is signed (§5): the bytes are built from
 // the request as the phone shows it, the command's hash computed here from its argv,
-// never taken from the desktop; the Signer asks for Face ID with `mobile_sign_reason`.
+// never taken from the desktop; the Signer asks for Face ID with `mobile_sign_reason`, in
+// the app's language `lang` ("es" or English, milestone 10).
 // Fails with PHONE_CANCELLED when the owner cancels, or with the desktop's error code
 // (`answered.error`, §4) when it refuses the answer.
-fn phone_answer[S: ports.Signer, C: ports.Crypto, R: ports.Relay](s: S, c: C, r: R, id: str, allow: bool, duration: str, now: i64) -> domain.PhoneAnswerResult! {
+fn phone_answer[S: ports.Signer, C: ports.Crypto, R: ports.Relay](s: S, c: C, r: R, id: str, allow: bool, duration: str, lang: str, now: i64) -> domain.PhoneAnswerResult! {
     found := try phone_find(r, id, now)
     f := found or {
         return error(domain.MOBILE_ERR_CLOSED)
@@ -137,7 +138,7 @@ fn phone_answer[S: ports.Signer, C: ports.Crypto, R: ports.Relay](s: S, c: C, r:
         }
         hash := try mobile_command_hash(c, req.argv)
         msg := try domain.approval_bytes(domain.mobile_approval(f.machine, f.device, req, duration, hash, nonce))
-        sig := s.signer_sign(f.machine, msg, domain.mobile_sign_reason(req, duration)) or err {
+        sig := s.signer_sign(f.machine, msg, domain.mobile_sign_reason(req, duration, lang)) or err {
             if err.message().starts_with(ports.SIGNER_CANCELLED) {
                 return error(PHONE_CANCELLED)
             }
