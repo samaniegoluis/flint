@@ -1,0 +1,370 @@
+package application
+
+// Flint mobile's use cases against fakes of the Signer, the Relay and the verifier:
+// the approval signed is the one the desktop rebuilds, a changed answer is refused, a
+// cancelled Face ID sends nothing. The signature here is not ECDSA: the fake signer's
+// "signature" is a digest of the message, which the fake verifier recomputes; the real
+// ones are checked in the simulator (sim.sh --check flow).
+
+import "core:sync"
+import "core:encoding/base64"
+import "core:encoding/hex"
+import "../domain"
+import "../ports"
+
+fn fake_sig(msg: []byte) -> []byte {
+    c := FakeCrypto{ derive_calls: 0 }
+    a := c.digest(msg, 32) or []
+    mut out := a
+    for b in a {
+        out.push(b ^ 0x5a)
+    }
+    return out
+}
+
+type MobileSignerLog struct {
+    keys: []str
+    signed: [][]byte
+    reasons: []str
+}
+
+type FakeMobileSigner struct {
+    cancel: bool
+    log: sync.Mutex[MobileSignerLog]
+}
+
+fn new_fake_mobile_signer(cancel: bool) -> FakeMobileSigner {
+    return FakeMobileSigner{ cancel: cancel, log: make(sync.Mutex[MobileSignerLog], MobileSignerLog{ keys: [], signed: [], reasons: [] }) }
+}
+
+fn fake_public_key(pairing: str) -> []byte {
+    mut k: []byte = [0x04]
+    for i in 0..64 {
+        k.push(u8((i + pairing.len()) % 256))
+    }
+    return k
+}
+
+fn (self: FakeMobileSigner) signer_kind() -> str {
+    return ports.SIGNER_SIMULATOR
+}
+
+fn (self: FakeMobileSigner) signer_create(pairing: str) -> []byte! {
+    self.log.with_lock(|mut l: MobileSignerLog| {
+        l.keys.push(pairing)
+    })
+    return fake_public_key(pairing)
+}
+
+fn (self: FakeMobileSigner) signer_public_key(pairing: str) -> []byte! {
+    has := self.log.with_lock(|mut l: MobileSignerLog| -> bool {
+        return domain.str_in(l.keys, pairing)
+    })
+    if !has {
+        return []
+    }
+    return fake_public_key(pairing)
+}
+
+fn (self: FakeMobileSigner) signer_sign(pairing: str, message: []byte, reason: str) -> []byte! {
+    self.log.with_lock(|mut l: MobileSignerLog| {
+        l.reasons.push(reason)
+    })
+    if self.cancel {
+        return error(ports.SIGNER_CANCELLED)
+    }
+    self.log.with_lock(|mut l: MobileSignerLog| {
+        l.signed.push(message)
+    })
+    return fake_sig(message)
+}
+
+fn (self: FakeMobileSigner) signer_delete(pairing: str) -> void! {
+}
+
+type FakeVerifier struct {
+    tag: i32
+}
+
+fn (self: FakeVerifier) approval_verify(public_key: []byte, message: []byte, sig: []byte) -> bool {
+    return public_key.len() == 65 && hex.encode(fake_sig(message)) == hex.encode(sig)
+}
+
+// A desktop with one machine and the requests the test gives it.
+type TestDesk struct {
+    approvals: []domain.DeskApproval
+    key: []byte
+    // The relay changes the duration on the way (a tampered answer).
+    tamper: bool
+    sent: []domain.MobileAnswer
+    grants: []domain.MobileGrant
+    recent: []domain.MobileLine
+    rebuilt: [][]byte
+}
+
+type TestRelay struct {
+    desk: sync.Mutex[TestDesk]
+}
+
+MACHINE: str = "5d1a9e0c7b3f42e8a6c1d0f9b2e4a7c3"
+DEVICE: str = "c0ffee11d2e34f56a7b8c9d0e1f2a3b4"
+T_NOW: i64 = 1795689700000
+
+fn test_request(id: str, asked: i64) -> domain.MobileRequest {
+    return domain.MobileRequest{
+        id: id, kind: "exec", caller: "Claude Code", argv: ["git", "pull", "--ff-only"],
+        host: "prod-api-01", jump: "bastion", user: "luis", root: false, has_password: false,
+        asked: asked, expires: 1795689960000, nonce: "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+        durations: ["once", "15m", "1h", "4h", "lock"],
+    }
+}
+
+fn new_test_relay(reqs: []domain.MobileRequest, tamper: bool) -> TestRelay {
+    mut aps: []domain.DeskApproval = []
+    for r in reqs {
+        aps.push(domain.DeskApproval{ machine: MACHINE, device: DEVICE, request: r, pending: true, nonce_used: false })
+    }
+    return TestRelay{ desk: make(sync.Mutex[TestDesk], TestDesk{ approvals: aps, key: [], tamper: tamper, sent: [],
+        grants: [], recent: [], rebuilt: [] }) }
+}
+
+fn (self: TestRelay) relay_peers() -> []domain.MobilePeer! {
+    return [domain.MobilePeer{ machine: MACHINE, device: DEVICE, colour: "mac", online: true, last_seen: 0 }]
+}
+
+fn (self: TestRelay) relay_hello(machine: str) -> domain.MobileHello! {
+    return domain.MobileHello{ name: "MacBook Pro", os: "macOS 15", os_family: "macos", battery: true, flint: "0.37.0", key_id: "", now: T_NOW }
+}
+
+fn (self: TestRelay) relay_state(machine: str) -> domain.MobileState! {
+    return self.desk.with_lock(|mut d: TestDesk| -> domain.MobileState {
+        mut pending: []domain.MobileRequest = []
+        for ap in d.approvals {
+            if ap.pending {
+                pending.push(ap.request)
+            }
+        }
+        return domain.MobileState{ now: T_NOW, state: if pending.len() > 0 { "wait" } else { "work" }, lock_wait_since: 0,
+            pending: pending, desk_waits: 0, grants: d.grants, recent: d.recent }
+    })
+}
+
+fn (self: TestRelay) relay_answer(machine: str, answer: domain.MobileAnswer) -> domain.MobileAnswered! {
+    return self.desk.with_lock(|mut d: TestDesk| -> domain.MobileAnswered {
+        mut ans := answer
+        if d.tamper && ans.allow {
+            ans.duration = "4h"
+        }
+        d.sent.push(ans)
+        for i, ap in d.approvals {
+            if ap.request.id != ans.request {
+                continue
+            }
+            policy := domain.DeskPolicy{ phone_approvals: true, sudo_periods: true, locked: false }
+            chk := desk_check_answer(FakeCrypto{ derive_calls: 0 }, FakeVerifier{ tag: 0 }, ap, policy, d.key, ans, T_NOW)
+            d.rebuilt.push(chk.message)
+            if chk.code.len() > 0 {
+                return domain.mobile_refused(ans.request, chk.code)
+            }
+            d.approvals[i].pending = false
+            d.approvals[i].nonce_used = true
+            g := if ans.allow { domain.mobile_grant_for(ap, ans.duration, "g-1", T_NOW) } else { domain.mobile_no_grant() }
+            if g.id.len() > 0 {
+                d.grants.push(g)
+            }
+            return domain.MobileAnswered{ request: ans.request, ok: true, grant: g, error: "" }
+        }
+        return domain.mobile_refused(ans.request, domain.MOBILE_ERR_CLOSED)
+    })
+}
+
+fn (self: TestRelay) relay_pair(machine: str, device: str, sign_key: []byte) -> void! {
+    self.desk.with_lock(|mut d: TestDesk| {
+        d.key = sign_key
+    })
+}
+
+fn (self: TestRelay) relay_wait(timeout_ms: i64) -> []str {
+    return []
+}
+
+fn add_line(r: TestRelay, l: domain.MobileLine) {
+    r.desk.with_lock(|mut d: TestDesk| {
+        d.recent.insert(0, l)
+    })
+}
+
+fn sent_of(r: TestRelay) -> []domain.MobileAnswer {
+    return r.desk.with_lock(|mut d: TestDesk| -> []domain.MobileAnswer {
+        return d.sent
+    })
+}
+
+fn signed_of(s: FakeMobileSigner) -> [][]byte {
+    return s.log.with_lock(|mut l: MobileSignerLog| -> [][]byte {
+        return l.signed
+    })
+}
+
+test "the phone makes a key per machine once, and hands its public half over" {
+    s := new_fake_mobile_signer(false)
+    r := new_test_relay([], false)
+    assert_eq(phone_ensure_keys(s, r) or -1, 1)
+    assert_eq(phone_ensure_keys(s, r) or -1, 0)
+    key := r.desk.with_lock(|mut d: TestDesk| -> []byte {
+        return d.key
+    })
+    assert_eq(hex.encode(key), hex.encode(fake_public_key(MACHINE)))
+}
+
+test "an allow signs the approval of what the phone showed, and the desktop accepts it" {
+    s := new_fake_mobile_signer(false)
+    r := new_test_relay([test_request("9f2c4e81a7d03b56", 1)], false)
+    phone_ensure_keys(s, r) or { assert(false) }
+    res := phone_answer(s, FakeCrypto{ derive_calls: 0 }, r, "9f2c4e81a7d03b56", true, "1h", T_NOW) or err {
+        println("answer: {err.message()}")
+        assert(false)
+        return
+    }
+    assert_eq(res.request.id, "9f2c4e81a7d03b56")
+    g := res.grant or {
+        assert(false)
+        return
+    }
+    assert_eq(g.duration, "1h")
+    assert_eq(g.ends_at, T_NOW + 3600000)
+    signed := signed_of(s)
+    assert_eq(signed.len(), 1)
+    // The bytes signed are §5.2's for this request, built from what the phone shows.
+    hash := mobile_command_hash(FakeCrypto{ derive_calls: 0 }, ["git", "pull", "--ff-only"]) or []
+    nonce := base64.decode("AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8") or []
+    want := domain.approval_bytes(domain.mobile_approval(MACHINE, DEVICE, test_request("9f2c4e81a7d03b56", 1), "1h", hash, nonce)) or []
+    assert_eq(signed[0].len(), 248)
+    assert_eq(hex.encode(signed[0]), hex.encode(want))
+    // The desktop rebuilt the same bytes from its own approval.
+    rebuilt := r.desk.with_lock(|mut d: TestDesk| -> [][]byte {
+        return d.rebuilt
+    })
+    assert_eq(hex.encode(rebuilt[0]), hex.encode(want))
+    reasons := s.log.with_lock(|mut l: MobileSignerLog| -> []str {
+        return l.reasons
+    })
+    assert_eq(reasons[0], "Allow git pull --ff-only on prod-api-01 for 1 hour")
+    // Answered: it no longer waits.
+    assert((phone_request(r, "9f2c4e81a7d03b56", T_NOW) or none) == none)
+}
+
+test "a tampered answer is refused with bad_signature, and the request still waits" {
+    s := new_fake_mobile_signer(false)
+    r := new_test_relay([test_request("9f2c4e81a7d03b56", 1)], true)
+    phone_ensure_keys(s, r) or { assert(false) }
+    mut got := ""
+    phone_answer(s, FakeCrypto{ derive_calls: 0 }, r, "9f2c4e81a7d03b56", true, "1h", T_NOW) or err {
+        got = err.message()
+    }
+    assert_eq(got, domain.MOBILE_ERR_BAD_SIGNATURE)
+    still := phone_request(r, "9f2c4e81a7d03b56", T_NOW) or none
+    assert(still != none)
+}
+
+test "an answer signed for another device is refused" {
+    s := new_fake_mobile_signer(false)
+    r := new_test_relay([test_request("9f2c4e81a7d03b56", 1)], false)
+    phone_ensure_keys(s, r) or { assert(false) }
+    // The desktop's approval names another phone: its rebuilt bytes differ.
+    r.desk.with_lock(|mut d: TestDesk| {
+        d.approvals[0].device = "0000000000000000000000000000000f"
+    })
+    mut got := ""
+    phone_answer(s, FakeCrypto{ derive_calls: 0 }, r, "9f2c4e81a7d03b56", true, "1h", T_NOW) or err {
+        got = err.message()
+    }
+    assert_eq(got, domain.MOBILE_ERR_BAD_SIGNATURE)
+}
+
+test "a cancelled Face ID sends nothing" {
+    s := new_fake_mobile_signer(true)
+    r := new_test_relay([test_request("9f2c4e81a7d03b56", 1)], false)
+    phone_ensure_keys(s, r) or { assert(false) }
+    mut got := ""
+    phone_answer(s, FakeCrypto{ derive_calls: 0 }, r, "9f2c4e81a7d03b56", true, "1h", T_NOW) or err {
+        got = err.message()
+    }
+    assert_eq(got, PHONE_CANCELLED)
+    assert_eq(sent_of(r).len(), 0)
+}
+
+test "a duration the request did not offer never reaches Face ID" {
+    s := new_fake_mobile_signer(false)
+    mut req := test_request("9f2c4e81a7d03b56", 1)
+    req.durations = ["once", "15m"]
+    r := new_test_relay([req], false)
+    mut got := ""
+    phone_answer(s, FakeCrypto{ derive_calls: 0 }, r, "9f2c4e81a7d03b56", true, "4h", T_NOW) or err {
+        got = err.message()
+    }
+    assert_eq(got, domain.MOBILE_ERR_BAD_DURATION)
+    assert_eq(signed_of(s).len(), 0)
+    assert_eq(sent_of(r).len(), 0)
+}
+
+test "a deny is unsigned and asks for no face" {
+    s := new_fake_mobile_signer(true)
+    r := new_test_relay([test_request("9f2c4e81a7d03b56", 1)], false)
+    res := phone_answer(s, FakeCrypto{ derive_calls: 0 }, r, "9f2c4e81a7d03b56", false, "", T_NOW) or err {
+        println("deny: {err.message()}")
+        assert(false)
+        return
+    }
+    assert(res.grant == none)
+    sent := sent_of(r)
+    assert_eq(sent[0].sig, "")
+    assert(!sent[0].allow)
+}
+
+test "an answer to a request no longer waiting is closed" {
+    s := new_fake_mobile_signer(false)
+    r := new_test_relay([test_request("9f2c4e81a7d03b56", 1)], false)
+    phone_ensure_keys(s, r) or { assert(false) }
+    phone_answer(s, FakeCrypto{ derive_calls: 0 }, r, "9f2c4e81a7d03b56", true, "once", T_NOW) or { assert(false) }
+    mut got := ""
+    phone_answer(s, FakeCrypto{ derive_calls: 0 }, r, "9f2c4e81a7d03b56", true, "once", T_NOW) or err {
+        got = err.message()
+    }
+    assert_eq(got, domain.MOBILE_ERR_CLOSED)
+}
+
+test "the desktop refuses a replayed nonce even with a valid signature" {
+    s := new_fake_mobile_signer(false)
+    r := new_test_relay([test_request("9f2c4e81a7d03b56", 1)], false)
+    phone_ensure_keys(s, r) or { assert(false) }
+    phone_answer(s, FakeCrypto{ derive_calls: 0 }, r, "9f2c4e81a7d03b56", true, "once", T_NOW) or { assert(false) }
+    first := sent_of(r)[0]
+    // The same signed answer, sent again by whoever kept it.
+    again := r.relay_answer(MACHINE, first) or domain.mobile_refused("", "transport")
+    assert(!again.ok)
+    assert_eq(again.error, domain.MOBILE_ERR_CLOSED)
+}
+
+test "pending requests come in the order they were asked" {
+    r := new_test_relay([test_request("b", 20), test_request("a", 10), test_request("c", 30)], false)
+    p := phone_pending(r, T_NOW) or []
+    assert_eq(p.len(), 3)
+    assert_eq(p[0].id, "a")
+    assert_eq(p[1].id, "b")
+    assert_eq(p[2].id, "c")
+    assert_eq(p[0].machine, MACHINE)
+}
+
+test "the line a request allowed ran is reported once" {
+    r := new_test_relay([], false)
+    add_line(r, domain.MobileLine{ id: 1, at: T_NOW, caller: "c", host: "h", jump: "", command: "ls", root: false,
+        outcome: "allowed", running: false, exit: 0, took: 1, waited: 0, grant: "", grant_duration: "", request: "r1", event: "" })
+    mut watch: []str = ["r1", "r2"]
+    ran := phone_ran(r, MACHINE, mut watch, T_NOW) or []
+    assert_eq(ran.len(), 1)
+    assert_eq(ran[0].request_id, "r1")
+    assert_eq(watch.len(), 1)
+    assert_eq(watch[0], "r2")
+    assert_eq((phone_ran(r, MACHINE, mut watch, T_NOW) or []).len(), 0)
+}

@@ -1,0 +1,10 @@
+package ports
+
+// Checks a phone's approval signature (docs/mobile/protocol.md §5.2, §6 step 5): ECDSA
+// P-256 with SHA-256, raw `r ‖ s` with a low `s`, against the device's public key
+// (65 bytes, X9.63). The one exception to main's Principle 4, for this check only
+// (DM-005: OpenSSL on the desktop; DM-023: Security.framework for the app's fake
+// relay). Never signs: the private key is the phone's (Signer).
+type ApprovalVerifier interface {
+    approval_verify(public_key: []byte, message: []byte, sig: []byte) -> bool
+}
