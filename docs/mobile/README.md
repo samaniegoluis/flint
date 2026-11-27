@@ -16,9 +16,18 @@ What the app does and its security model: `../flint-cloud/docs/mobile-approver.m
 - **Main's state files are never edited here:** `docs/spec.md`, `docs/build-log.md`,
   `docs/decisions.md`, `docs/cfire-upstream.md`, `ROADMAP.md`, `CLAUDE.md`, `CHANGELOG.md`.
   The branch keeps its own, below.
-- **Staying in step with `main`:** when the owner says "integrate main", `git merge main`
-  (never rebase), resolve conflicts, build, run the tests, report. A fix `main` needs is
-  made on `main` and arrives with the next merge; never written twice.
+- **A sibling project (DM-015):** its own spec, roadmap, decisions and findings, here; the
+  Lean flow treats `mobile` as its `main`. The agent's router for it:
+  [`.claude/rules/mobile.md`](../../.claude/rules/mobile.md).
+- **A branch per spec and per milestone:** `mobile-spec-N`, `mobile-mNN`, from `mobile`,
+  merged back with `--no-ff` (not `mobile/…`: git cannot hold both).
+- **Staying in step with `main`:** when the owner says "integrate main", with no
+  `mobile-*` branch open, `git merge main` (never rebase), resolve conflicts, build,
+  report. The full `scripts/test.sh` runs only when the merged tree differs from `main`'s
+  outside the branch's own paths (`git diff main HEAD -- . ':!docs/mobile'
+  ':!src/drivers/mobile' ':!scripts/mobile'`); otherwise main already ran it. The
+  branch's own checks always run. A fix `main` needs is made on `main` and arrives with
+  the next merge; never written twice.
 - **Additive changes only** to the server (`src/drivers/vault-server/` and what it uses)
   and to the desktop: new routes, files, settings. Nothing existing reshaped.
 - **No Apple account in the repo:** no team id, Apple ID or certificate name in code,
