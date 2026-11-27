@@ -5,6 +5,14 @@
 #
 #   scripts/mobile/sim.sh            # → build/mobile/sim/home.{dark,light}.png, app.{dark,light}.log
 #   scripts/mobile/sim.sh --keep     # leave the simulator booted (and the app running)
+#   scripts/mobile/sim.sh --check signer   # milestone 6: the signing key, behind Face ID
+#
+# `--check signer` launches the app in its signer check mode (src/drivers/mobile/check.cf)
+# with the simulator's Face ID enrolled: it answers the first prompt with a matching face
+# and checks the signature with openssl (verify-signature.sh), then answers the second
+# with a face not recognised and checks that nothing was signed. The simulator cannot
+# tap Cancel from a script (milestone 8's question): a cancelled prompt is the iPhone's
+# check, by the owner. → build/mobile/sim/signer.log, faceid.{asking,refused}.png
 #
 # $FLINT_SIM picks the simulator, by name or UDID (default: iPhone 17). One this script
 # booted is shut down at the end unless --keep; one already booted is left as it was.
@@ -16,7 +24,15 @@ out="$root/build/mobile/sim"
 app="$root/build/mobile/FlintMobile.app"
 bundle_id="dev.flint.mobile"
 keep=0
-[[ "${1:-}" == "--keep" ]] && keep=1
+check=""
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --keep) keep=1; shift ;;
+    --check) check="${2:-}"; shift 2 ;;
+    *) echo "sim: unknown argument $1" >&2; exit 2 ;;
+  esac
+done
+[[ -z "$check" || "$check" == signer ]] || { echo "sim: unknown check '$check'" >&2; exit 2; }
 mkdir -p "$out"
 
 say() { echo "sim: $*"; }
@@ -26,9 +42,16 @@ fail() { echo "sim: $*" >&2; exit 1; }
 #    the old bundle goes so no file removed from ui/ lingers in it.
 "$root/scripts/version.sh" --write >/dev/null
 want="$(sed -n 's/^FLINT_VERSION: str = "\(.*\)"$/\1/p' "$root/src/drivers/version/version.cf")"
+#    cxx.sh works around cfire's quoted iOS sysroot (CFI-002) and links the
+#    simulator's entitlements, its keychain group, into the binary (CFI-003).
 rm -rf "$app"
-(cd "$root/src/drivers/mobile" && cfire build --target ios-sim) | tail -1
+(cd "$root/src/drivers/mobile" &&
+  CFIRE_CXX="$root/scripts/mobile/cxx.sh" \
+  FLINT_MOBILE_ENTITLEMENTS="$root/src/drivers/mobile/sim.entitlements" \
+  cfire build --target ios-sim) | tail -1
 [[ -d "$app" ]] || fail "no $app after the build"
+otool -s __TEXT __entitlements "$app/FlintMobile" | grep -q "Contents of" \
+  || fail "the app has no entitlements section (cxx.sh, CFI-003)"
 
 # 2. The simulator: by UDID, or the first available device with that name.
 sim="${FLINT_SIM:-iPhone 17}"
@@ -60,6 +83,81 @@ trap cleanup EXIT
 xcrun simctl status_bar "$udid" override --time 10:21 --batteryState charged --batteryLevel 100 \
   --cellularBars 4 --wifiBars 3 >/dev/null
 xcrun simctl install "$udid" "$app"
+
+# The signer check (milestone 6), in place of the screenshots.
+if [[ "$check" == signer ]]; then
+  log="$out/signer.log"
+  rm -f "$log"
+  bio() { xcrun simctl spawn "$udid" notifyutil "$@"; }
+  # Enrol Face ID, and wait until the simulator says it is.
+  for _ in $(seq 1 20); do
+    bio -s com.apple.BiometricKit.enrollmentChanged 1 >/dev/null
+    bio -p com.apple.BiometricKit.enrollmentChanged >/dev/null
+    bio -g com.apple.BiometricKit.enrollmentChanged | grep -q ' 1$' && break
+    sleep 0.5
+  done
+  bio -g com.apple.BiometricKit.enrollmentChanged | grep -q ' 1$' || fail "Face ID did not enrol in the simulator"
+  # Waits up to $2 seconds for a line in the log.
+  wait_line() {
+    for _ in $(seq 1 $(( $2 * 2 ))); do
+      grep -q "$1" "$log" 2>/dev/null && return 0
+      sleep 0.5
+    done
+    return 1
+  }
+  # Face ID is shown a face only once it is scanning: coreauthd logs `will start
+  # matching` then. Sent before (a cold boot brings the prompt up slowly), the face is
+  # lost and the prompt waits for ever.
+  scans="$out/signer.coreauthd.log"
+  xcrun simctl spawn "$udid" log stream --style compact \
+    --predicate 'process == "coreauthd" AND eventMessage CONTAINS "will start matching"' >"$scans" 2>&1 &
+  streamer=$!
+  wait_scan() {  # <how many scans so far> <seconds>
+    for _ in $(seq 1 $(( $2 * 2 ))); do
+      (( $(grep -c "MechanismPearl.*will start matching" "$scans" 2>/dev/null || true) > $1 )) && return 0
+      sleep 0.5
+    done
+    return 1
+  }
+  xcrun simctl ui "$udid" appearance light
+  SIMCTL_CHILD_FLINT_MOBILE_CHECK=signer \
+    xcrun simctl launch --console-pty --terminate-running-process "$udid" "$bundle_id" >"$log" 2>&1 &
+  console=$!
+  status=0
+  if ! wait_line "flint-mobile: signer asking: allow" 40; then
+    say "signer: the check never asked (40 s); the app's log:"; sed 's/^/  /' "$log" >&2; exit 1
+  fi
+  wait_scan 0 30 || { say "signer: Face ID never started scanning (30 s)" >&2; exit 1; }
+  xcrun simctl io "$udid" screenshot "$out/faceid.asking.png" >/dev/null 2>&1
+  bio -p com.apple.BiometricKit_Sim.pearl.match >/dev/null
+  if ! wait_line "flint-mobile: signer signature" 15; then
+    say "signer: no signature after a matching face; the app's log:"; sed 's/^/  /' "$log" >&2; exit 1
+  fi
+  kind="$(sed -n 's/^flint-mobile: signer kind //p' "$log" | tr -d '\r' | head -1)"
+  [[ "$kind" == simulator ]] || { say "signer: kind '$kind', want the simulator's stand-in" >&2; status=1; }
+  "$root/scripts/mobile/verify-signature.sh" "$log" "$out/signer" || status=1
+  # The second prompt: a face not recognised signs nothing.
+  wait_line "flint-mobile: signer asking: refuse" 10 || { say "signer: the second prompt never came" >&2; exit 1; }
+  wait_scan 1 30 || { say "signer: Face ID never scanned for the second prompt (30 s)" >&2; exit 1; }
+  bio -p com.apple.BiometricKit_Sim.pearl.nomatch >/dev/null
+  sleep 4
+  xcrun simctl io "$udid" screenshot "$out/faceid.refused.png" >/dev/null 2>&1
+  if grep -q "still signed\|check failed" "$log"; then
+    say "signer: $(grep "still signed\|check failed" "$log" | head -1)" >&2
+    status=1
+  elif [[ "$(grep -c '^flint-mobile: signer signature' "$log")" != 1 ]]; then
+    say "signer: a second signature after a face not recognised" >&2
+    status=1
+  else
+    say "signer: a face not recognised signed nothing (the prompt stays up: $out/faceid.refused.png)"
+  fi
+  kill "$console" "$streamer" 2>/dev/null || true
+  wait "$console" "$streamer" 2>/dev/null || true
+  console=
+  xcrun simctl status_bar "$udid" clear
+  (( status == 0 )) && say "signer: kind simulator, key made, Face ID allowed → signature verified; refused → nothing signed"
+  exit $status
+fi
 
 # 3. Each theme: launch with the console on a file, wait until the page says it has
 #    drawn home (the page_ready call), then the screenshot.

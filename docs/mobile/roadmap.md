@@ -66,3 +66,8 @@ likely pulls these:
   --v=1` and the server's log, to see whether the modules load before the virtual-time
   budget ends; likely the one-threaded `http.server` under Chromium's parallel requests.
   Until then, check each app shot's size before comparing.
+- **Taps in the simulator from a script** (milestone 6): `simctl` cannot tap, so
+  `sim.sh --check signer` refuses with a face not recognised and leaves *Cancel* to the
+  iPhone (DM-020). Milestone 8 needs scripted touch anyway; the tool it picks (AXe, idb,
+  or XCTest's UI runner) should also tap the Face ID sheet's *Cancel*, and the signer
+  check then expects `signer_cancelled` in the simulator too.

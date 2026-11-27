@@ -13,7 +13,7 @@ import "core:build"
 FlintMobile := build.Executable("FlintMobile", {
     Entry:           "main.cf",
     Subsystem:       "gui",
-    Targets:         ["ios-sim"],
+    Targets:         ["ios-sim", "ios"],
     OutDir:          "../../../build/mobile",
     AppName:         "Flint",
     BundleId:        "dev.flint.mobile",
@@ -23,6 +23,10 @@ FlintMobile := build.Executable("FlintMobile", {
     // The page of spec 1. Its ui/assets link to docs/mobile/design/assets is followed,
     // so the bundle holds a copy of the design's one set of assets (DM-003).
     Resources:       ["ui"],
+    // The signing key's shim (adapters/signer, CFI-001): its header, and the framework
+    // it calls. iOS-only, so it lives here and never in the root build.cf (Principle 8).
+    Includes:        ["../../adapters/signer/native"],
+    Frameworks:      ["Security"],
     InfoPlist:       {
         NSFaceIDUsageDescription: "Flint asks for Face ID before it signs an approval for your computer.",
     },

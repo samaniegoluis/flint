@@ -3,12 +3,14 @@ package main
 // Flint mobile: composition root. It opens the web view on the page of spec 1 (ui/,
 // copied into the bundle by build.cf's Resources and served from there by webui's
 // default folders) and binds the calls the page makes to the core. Milestone 5: the
-// app's version, and the page telling the app it has drawn home. The rest of
+// app's version, and the page telling the app it has drawn home. Milestone 6: the
+// signing key (adapters/signer) and its check mode (check.cf). The rest of
 // contract.js's calls come with milestone 9.
 
 import "ext:webui"
 import "core:json"
 import "../version"
+import "../../adapters/signer"
 
 type AppVersion struct {
     version: str `json:"version"`
@@ -20,12 +22,25 @@ fn version_json() -> str! {
 
 fn main() {
     mut app := make(webui.App, "Flint", 390, 844)
+    keys := signer.new_apple_signer()
+    mode := check_mode()
     // scripts/mobile/sim.sh reads these lines from the app's console.
     eprintln("flint-mobile: version {version.FLINT_VERSION}")
-    app.bind_raw("app_version") |params| { return version_json() }
-    app.bind_raw("page_ready") |params| {
-        eprintln("flint-mobile: page ready")
-        return "{\}"
+    async.scope(workers: 4) |scope| {
+        app.bind_raw("app_version") |params| { return version_json() }
+        app.bind_raw("page_ready") |params| {
+            eprintln("flint-mobile: page ready")
+            // A check runs once the page is up, off the UI thread: signing waits for
+            // the owner's answer to the system's prompt.
+            if mode == "signer" {
+                scope.spawn || {
+                    run_signer_check(keys)
+                }
+            } else if mode.len() > 0 {
+                eprintln("flint-mobile: unknown check '{mode}'")
+            }
+            return "{\}"
+        }
+        app.run()
     }
-    app.run()
 }

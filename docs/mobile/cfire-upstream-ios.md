@@ -17,4 +17,65 @@ The same as `docs/cfire-upstream.md` (kinds, statuses, **At** lines with **[ran]
 
 ## Entries
 
-None yet.
+### CFI-001 · missing · `confirmed`: no key the hardware holds and that asks for the owner on each use
+- **Seen (milestone 6) [ran, `v0.12.7`, iOS 27 simulator; compiled for `ios`]:** the
+  phone's signing key (DM-005, DM-012) is a P-256 key made in the Secure Enclave with an
+  access control of `.privateKeyUsage | .userPresence`: the hardware signs and asks for
+  Face ID, Touch ID or the passcode itself. `core:keychain` has `set`, `get` and
+  `delete_password` (generic passwords) and `authenticate_biometric(reason,
+  allow_passcode)` (a yes/no LocalAuthentication prompt); nothing makes a key, signs
+  with it, or returns its public half, so a yes/no prompt before a software key (what
+  DM-005 rejected) is all it offers.
+- **Repro:** make a P-256 key bound to biometrics and sign with it from pure `.cf`: no
+  call exists (`cfire inspect core:keychain`).
+- **Workaround:** `src/adapters/signer/native/flint_signer.hpp` calls Security.framework
+  (`SecKeyCreateRandomKey` with `kSecAttrTokenIDSecureEnclave` and a
+  `SecAccessControl`, `SecItemCopyMatching` for the reference only,
+  `SecKeyCreateSignature` with `kSecKeyAlgorithmECDSASignatureMessageX962SHA256`,
+  `SecKeyCopyExternalRepresentation` for the public key), behind
+  `src/adapters/signer/signer_ios.cf`, tagged `CFIRE-UPSTREAM: CFI-001`. The prompt's
+  text goes through `kSecUseOperationPrompt`, deprecated for `LAContext.localizedReason`
+  (an Objective-C object a C++ header cannot make without the runtime) but honoured.
+- **Ideal:** a `core:keychain` (or `core:crypto/secure_enclave`) key handle:
+  `create_key(tag, { algorithm: "p256", secure_enclave: true, access: ["user_presence"] })`,
+  `key.public_key() -> []byte` (X9.63), `key.sign(msg, reason) -> []byte!` with a typed
+  error for a cancelled prompt, `delete_key(tag)`; a software fallback in the simulator,
+  named as such.
+
+### CFI-002 · bug · `confirmed`: `import cpp` on an iOS target finds no SDK header: the sysroot reaches clang in quotes
+- **Seen (milestone 6) [ran, `v0.12.7`]:** `cfire build --target ios-sim` of the app, once
+  `signer_ios.cf` imports a header that includes `<TargetConditionals.h>`, fails with
+  `clang AST ingestion failed for flint_signer.hpp: … no such sysroot directory:
+  '"/Applications/Xcode.app/…/iPhoneSimulator27.2.sdk"'` and `'TargetConditionals.h'
+  file not found`. `src/buildsys.hpp:281-284` pushes the sysroot into `plan.cflags` as
+  `"\"" + sysroot + "\""`, ready for a shell; `src/clang_bridge.hpp`'s
+  `build_ast_cmd` then `shell_quote`s every flag, so clang gets the quotes as part of the
+  path. The compile and link steps, which paste the flags unquoted into a shell command,
+  are not affected. A header-free `ext:webui` app (milestone 5) never hit it.
+- **Repro:** an `ios-sim` executable with `import cpp "x.hpp"`, where `x.hpp` includes
+  `<TargetConditionals.h>` (or any SDK header). A `-isysroot<sdk>` from `PkgConfig` does
+  not help: a nested `build.cf`'s `PkgConfig` does not reach the header's flags.
+- **Workaround:** `scripts/mobile/cxx.sh`, set as `CFIRE_CXX` by `sim.sh` and `device.sh`,
+  strips quotes that wrap a whole argument before calling `clang++`. Tagged
+  `CFIRE-UPSTREAM: CFI-002`.
+- **Ideal:** keep flags unquoted in the plan and quote them once where a shell command is
+  built (as `clang_bridge` already does).
+
+### CFI-003 · bug · `confirmed`: an `ios-sim` app signed with `--entitlements` does not launch
+- **Seen (milestone 6) [ran, `v0.12.7`, iOS 27 simulator]:** the simulator's keychain
+  answers `errSecMissingEntitlement` (-34018) to an app without a keychain group. Built
+  with `--entitlements sim.entitlements` (`keychain-access-groups` only, or with
+  `application-identifier` too), cfire signs them in (`codesign --force --sign -
+  --entitlements …`) and `xcrun simctl launch` fails: `FBSOpenApplicationServiceErrorDomain
+  code=3, Process failed to launch`. The same app without them launches. Xcode puts a
+  simulator app's entitlements in the binary's `__TEXT,__entitlements` section at link
+  time instead, and signs ad hoc without them; built that way the app launches and the
+  keychain works.
+- **Repro:** an `ios-sim` webui app with an `Entitlements` plist holding
+  `keychain-access-groups`, installed and launched with `simctl`.
+- **Workaround:** `scripts/mobile/cxx.sh` adds `-Wl,-sectcreate,__TEXT,__entitlements,<file>`
+  to the link when `FLINT_MOBILE_ENTITLEMENTS` is set (sim.sh sets it to
+  `src/drivers/mobile/sim.entitlements`); `sim.sh` checks the section is there. Tagged
+  `CFIRE-UPSTREAM: CFI-003`.
+- **Ideal:** for `ios-sim`, link `Entitlements` into `__TEXT,__entitlements` and sign ad
+  hoc without them, as Xcode does; keep `codesign --entitlements` for `ios`.
