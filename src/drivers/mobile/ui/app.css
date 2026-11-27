@@ -69,3 +69,7 @@ body.fx {
 /* B3.6's toast, under the status bar. */
 .app-toast { position: fixed; top: calc(var(--safe-top) + 4px); }
 .B .hold { touch-action: none; }
+
+/* The app's version (milestone 5): one quiet line at the end of home, in the design's
+   mono and faint ink. */
+.app-version { margin: 20px 0 0; padding: 0 20px; font-size: 11px; letter-spacing: .02em; }

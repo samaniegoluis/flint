@@ -53,7 +53,7 @@ What the app does and its security model: `../flint-cloud/docs/mobile-approver.m
 
 | Path | What |
 |---|---|
-| `src/drivers/mobile/` | The app: `main.cf` (from spec 2) and `ui/`, the page |
+| `src/drivers/mobile/` | The app: `main.cf` and its own `build.cf` (from spec 2), and `ui/`, the page |
 | `src/adapters/<name>/` | iOS shims (Secure Enclave, LocalAuthentication), as `_ios.cf` files, from spec 2 |
 | `src/adapters/pkgconfig/ios-sim/`, `ios/` | pkg-config files for the iOS targets (CF-031 pattern), from spec 2 |
 | `scripts/mobile/` | The branch's scripts |
@@ -86,4 +86,25 @@ scripts/mobile/flow.sh             # the approval flow clicked through by a scri
 - `shots.sh` and `flow.sh` need a headless Chromium: `$FLINT_CHROMIUM`, or the newest one
   in the Playwright cache. `flow.sh` also needs Node 22+ (its own WebSocket).
 
-**The app, in the simulator:** spec 2.
+**The app, in the simulator** (spec 2). No Apple account: the simulator takes cfire's
+ad-hoc signature.
+
+```sh
+scripts/mobile/sim.sh              # → build/mobile/sim/home.{dark,light}.png and app.{dark,light}.log
+scripts/mobile/sim.sh --keep       # leaves the simulator booted and the app running
+(cd src/drivers/mobile && cfire build --target ios-sim)   # the bundle alone → build/mobile/FlintMobile.app
+```
+
+- The app has its own `build.cf` in `src/drivers/mobile/` (DM-017); the root `build.cf`
+  knows nothing of it, so the desktop's `cfire build` and `cfire test` stay as they were.
+- `sim.sh` writes the version (`scripts/version.sh --write`), builds, boots
+  `$FLINT_SIM` (a name or UDID; default iPhone 17) headless, pins the status bar to
+  10:21, installs, and launches once per theme with the app's console in the log. It
+  waits for `flint-mobile: page ready` (the page's `page_ready` call after home is
+  drawn), takes the screenshot and checks that the version the app logged is
+  `version.cf`'s. A simulator it booted is shut down at the end.
+- Inside the app the page's data is still the fake's; `version()` and `ready()` go to the
+  core (`backend/index.js`) until milestone 9's `rpc.js` takes every call. The version
+  shows as one line at the end of home, only in the app.
+- iPhone only, portrait: on an iPad it runs as an iPhone app (roadmap: an iPad layout).
+- `cfire test` has no iOS target: the core's tests run on the Mac (DM-016, DM-018).

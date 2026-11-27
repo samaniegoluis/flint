@@ -345,8 +345,8 @@ app.addEventListener('pointerup', (e) => {
 
 async function boot() {
   await loadSprite('assets/icons.svg');
-  const [machines, queue] = await Promise.all([backend.machines(), backend.pending()]);
-  set({ machines, queue });
+  const [machines, queue, version] = await Promise.all([backend.machines(), backend.pending(), backend.version()]);
+  set({ machines, queue, version });
   // Start on the first machine that waits for you, else the first one.
   const first = machines.find((m) => m.state === 'wait') ?? machines[0];
   await select(params.get('machine') ?? first.id);
@@ -355,6 +355,7 @@ async function boot() {
   // Development only: ?go= walks the flow to a screen, for the screenshots (dev.js).
   if (params.has('go')) await (await import('./dev.js')).go(params.get('go'), actions);
   document.body.dataset.ready = '1';
+  await backend.ready();
 }
 
 boot().catch((err) => {

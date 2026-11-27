@@ -80,6 +80,12 @@ function toastView(t, now) {
   return html`<div class="toast app-toast" role="status">${icon('clock', 'i i-s accent-t')}<span class="grow">Still waiting on <b>${t.machine}</b> · ${clock((t.expiresAt - now) / 1000)} left</span><button class="btn btn-ghost sm" data-request="${t.requestId}" data-key="toast-answer" style="padding: 0 4px; height: 28px">Answer</button></div>`;
 }
 
+// The app's version, from the core: one quiet line at the end of home (milestone 5).
+// The browser has none, so spec 1's screens are unchanged there.
+function versionLine(v) {
+  return v ? html`<p class="mono faint app-version">Flint ${v}</p>` : '';
+}
+
 const where = (m) => (m.os === 'macOS' ? 'the Mac' : m.name);
 
 export function homeView(s, now) {
@@ -92,5 +98,6 @@ export function homeView(s, now) {
     ${pending.map((p) => pendingPane(p, now, s.later.has(p.id) && where(m)))}
     ${grantsPane(grants, now, !pending.length)}
     ${activityPane(m, recent, !pending.length && !grants.length)}
+    ${versionLine(s.version)}
     ${dock(pending, now)}`;
 }

@@ -1,0 +1,29 @@
+package build
+
+import "core:build"
+
+// Flint mobile, the iOS companion app (docs/mobile/). Its own build.cf, nested here
+// (DM-015, DM-017): the root build.cf and `cfire test` never link anything for iOS
+// (Principle 8). Build from this folder: `cfire build --target ios-sim`, or
+// scripts/mobile/sim.sh, which also writes src/drivers/version/version.cf first.
+//
+// iPhone only, portrait: on an iPad it runs as an iPhone app until it has a layout of
+// its own (roadmap). No Version: build.cf takes literals only, and the version the app
+// shows comes from the core (version.cf), not from Info.plist.
+FlintMobile := build.Executable("FlintMobile", {
+    Entry:           "main.cf",
+    Subsystem:       "gui",
+    Targets:         ["ios-sim"],
+    OutDir:          "../../../build/mobile",
+    AppName:         "Flint",
+    BundleId:        "dev.flint.mobile",
+    IosMin:          "17.0",
+    IosDeviceFamily: ["iphone"],
+    IosOrientations: ["UIInterfaceOrientationPortrait"],
+    // The page of spec 1. Its ui/assets link to docs/mobile/design/assets is followed,
+    // so the bundle holds a copy of the design's one set of assets (DM-003).
+    Resources:       ["ui"],
+    InfoPlist:       {
+        NSFaceIDUsageDescription: "Flint asks for Face ID before it signs an approval for your computer.",
+    },
+})

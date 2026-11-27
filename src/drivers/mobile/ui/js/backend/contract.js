@@ -115,6 +115,8 @@ export const CALLS = Object.freeze([
   'answer',    // (id, Answer) → AnswerResult
   'onEvent',   // (fn: (BackendEvent) → void) → unsubscribe
   'now',       // () → number, sync
+  'version',   // () → string | null: the app's version, from the core (null in the browser)
+  'ready',     // () → void: the page has drawn home (the app logs it, sim.sh waits for it)
 ]);
 
 /** Durations a ticket offers, in order, with the words the design uses. */
