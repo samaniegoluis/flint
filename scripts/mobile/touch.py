@@ -19,8 +19,19 @@ The run, B3.5 and B4.1 under a finger:
   4. tap the toast → the ticket again; Deny → denied; Back → the Mac's home
   5. tap forge → its root request → the root ticket (screenshot: ticket-root.<theme>.png)
   6. hold 1 s and let go: the fill passed half, nothing else happens
-  7. 2 min, then hold 2.5 s: the hold completes → Face ID → root allowed for 2 minutes
+  7. 2 min, then hold 2.5 s: the hold completes → Face ID (since milestone 9 the core
+     signs: the simulator's enrolled face answers it) → root allowed for 2 minutes
      (screenshot: result-root.<theme>.png)
+
+    touch.py <udid> <app log> <out dir> <theme> flow|flow-tamper
+
+The approval flow on the core (milestone 9), with the app in that check mode: home →
+the Mac's request → 1 h → Allow → the system's Face ID, answered with a matching face →
+`flow`: allowed, and the command's line arrives (`ran`); `flow-tamper`: the fake relay
+changes the duration on the way, the desktop refuses it (bad_signature), the ticket is
+still there and nothing ran. → result-flow.<theme>.png, ticket-refused.<theme>.png.
+The desktop's side of the check is in the log for verify-flow.py.
+
 Every step prints a `diag:` line with its time (rule 9).
 """
 
@@ -31,6 +42,14 @@ import sys
 import time
 
 udid, log_path, out, theme = sys.argv[1:5]
+mode = sys.argv[5] if len(sys.argv) > 5 else "touch"
+
+# The fake relay's scenario (src/adapters/relay/fake.cf): the Mac and its request are
+# protocol §5.3's ids.
+MAC = "5d1a9e0c7b3f42e8a6c1d0f9b2e4a7c3"
+FORGE = "a3c94f1e0b2d47c6958e1f0a7b3d2c64"
+REQ = "9f2c4e81a7d03b56"
+ROOT_REQ = "4b7a19c2e05d83f1"
 t0 = time.monotonic()
 failures = []
 
@@ -83,7 +102,7 @@ def since():
 
 
 def screen(pattern, timeout=10.0):
-    """Waits for the screen `pattern` (e.g. 'ticket choose req-1'); returns its targets."""
+    """Waits for the screen `pattern` (e.g. 'ticket choose <id>'); returns its targets."""
     line = wait_note(rf"^screen {pattern} \{{", timeout, f"the screen {pattern}")
     return json.loads(line[line.index("{"):])
 
@@ -101,21 +120,91 @@ def tap(targets, name):
     axe("tap", "-x", x, "-y", y)
 
 
+def app_lines(pattern):
+    """The app's own `flint-mobile: <pattern>` lines (not the page's notes)."""
+    with open(log_path, errors="replace") as f:
+        return [m.group(1).rstrip("\r") for m in re.finditer(rf"^flint-mobile: ({pattern}.*)$", f.read(), re.M)]
+
+
+def face_until(pattern, tries=20):
+    """Answers the system's Face ID prompt with the enrolled face until the page notes
+    `pattern`. A face sent before the prompt scans is lost (milestone 8), so it is sent
+    again each second; one sent with no prompt up does nothing."""
+    global seen
+    rx = re.compile(pattern)
+    for i in range(tries):
+        subprocess.run(["xcrun", "simctl", "spawn", udid, "notifyutil", "-p", "com.apple.BiometricKit_Sim.pearl.match"],
+                       capture_output=True)
+        end = time.monotonic() + 1.0
+        while time.monotonic() < end:
+            for n in since():
+                if rx.search(n):
+                    diag(f"Face ID answered after {i + 1} face(s)")
+                    return
+            time.sleep(0.1)
+    raise SystemExit(f"touch: no /{pattern}/ after {tries} faces; the last notes:\n    " + "\n    ".join(notes()[-8:]))
+
+
 def shot(name):
     path = f"{out}/{name}.{theme}.png"
     subprocess.run(["xcrun", "simctl", "io", udid, "screenshot", path], capture_output=True)
     diag(f"screenshot {path}")
 
 
-print(f"touch ({theme}):", flush=True)
+print(f"{mode} ({theme}):", flush=True)
+
+if mode in ("flow", "flow-tamper"):
+    home = screen(rf"home {MAC}", 30)
+    diag("home on the Mac")
+    tap(home, f"request:{REQ}")
+    ticket = screen(rf"ticket choose {REQ}", 5)
+    tap(ticket, "duration:1h")
+    time.sleep(0.4)
+    tap(ticket, "action:allow")
+    step = screen(rf"ticket faceid {REQ}", 5)
+    check(True, "Allow leads to Face ID")
+    check("sheet" not in step, "only iOS's Face ID prompt shows, not the page's sheet", step.get("sheet"))
+    face_until(rf"^answer (allowed|refused) {REQ}")
+    if mode == "flow":
+        got = wait_note(rf"^answer allowed {REQ}", 5)
+        mins = re.search(r"grant (-?\d+)m", got)
+        check(bool(mins) and 58 <= int(mins.group(1)) <= 60, "the grant ends in an hour, on the phone's clock", got)
+        screen(rf"result allowed {REQ}", 10)
+        check(True, "allowed after Face ID: the desktop accepted the signature")
+        time.sleep(0.8)
+        shot("result-flow")
+        end = time.monotonic() + 5
+        while time.monotonic() < end and not app_lines(f"flow ran {REQ}"):
+            time.sleep(0.1)
+        check(bool(app_lines(f"flow ran {REQ}")), "the command's line arrives (ran)")
+        check(app_lines("flow desk verdict") == ["flow desk verdict ok"], "the desktop's verdict: ok",
+              ", ".join(app_lines("flow desk verdict")))
+    else:
+        got = wait_note(rf"^answer refused {REQ}", 5)
+        check(" bad_signature " in got, "a tampered answer is refused: bad_signature", got)
+        left = re.search(r"left (-?\d+)s", got)
+        check(bool(left) and 0 < int(left.group(1)) <= 252, "the ticket still has its time left (under 4:12)", got)
+        screen(rf"ticket choose {REQ}", 5)
+        check(True, "the ticket is still there to answer")
+        time.sleep(0.8)
+        shot("ticket-refused")
+        time.sleep(1.0)
+        check(not app_lines("flow ran"), "nothing ran", ", ".join(app_lines("flow ran")))
+        check(app_lines("flow desk verdict") == ["flow desk verdict bad_signature"],
+              "the desktop's verdict: bad_signature", ", ".join(app_lines("flow desk verdict")))
+    if failures:
+        print(f"{mode} ({theme}): {len(failures)} check(s) failed", flush=True)
+        sys.exit(1)
+    print(f"{mode} ({theme}): all checks passed", flush=True)
+    sys.exit(0)
 
 # 1. Home → the Mac's ticket.
-home = screen(r"home mac", 30)
+home = screen(rf"home {MAC}", 30)
 diag("home on the Mac")
-x, y = centre(home["request:req-1"])
-diag(f"press request:req-1 1.1 s at {x},{y}")
+x, y = centre(home[f"request:{REQ}"])
+diag(f"press request:{REQ} 1.1 s at {x},{y}")
 axe("touch", "-x", x, "-y", y, "--down", "--up", "--delay", 1.1)
-ticket = screen(r"ticket choose req-1", 5)
+ticket = screen(rf"ticket choose {REQ}", 5)
 check(True, "a press across the clock's redraw still opens the ticket")
 check(any(n == "pointerdown touch" for n in notes()), "WebKit reports the finger as a touch pointer")
 x, _ = centre(ticket["view"])
@@ -134,23 +223,23 @@ diag(f"pull 360 pt from {x},{top}")
 axe("swipe", "--start-x", x, "--start-y", top, "--end-x", x, "--end-y", top + 360, "--duration", 0.6, "--delta", 20)
 got = wait_note(r"^swipe |^pointercancel", 5, "the long pull's end")
 check(got.startswith("swipe later"), "a long pull down is Later", got)
-toast = screen(r"home mac toast")
-check("toast:req-1" in toast, "Later: B3.6's toast on the Mac's home", ",".join(toast))
+toast = screen(rf"home {MAC} toast")
+check(f"toast:{REQ}" in toast, "Later: B3.6's toast on the Mac's home", ",".join(toast))
 
 # 4. The toast reopens it; Deny; Back.
-tap(toast, "toast:req-1")
-ticket = screen(r"ticket choose req-1")
+tap(toast, f"toast:{REQ}")
+ticket = screen(rf"ticket choose {REQ}")
 tap(ticket, "action:deny")
-denied = screen(r"result denied req-1")
+denied = screen(rf"result denied {REQ}")
 check(True, "tap Deny: denied")
 tap(denied, "action:back")
-home = screen(r"home mac")
+home = screen(rf"home {MAC}")
 
 # 5. forge's root ticket.
-tap(home, "machine:forge")
-forge = screen(r"home forge")
-tap(forge, "request:req-2")
-root = screen(r"ticket choose req-2 root")
+tap(home, f"machine:{FORGE}")
+forge = screen(rf"home {FORGE}")
+tap(forge, f"request:{ROOT_REQ}")
+root = screen(rf"ticket choose {ROOT_REQ} root")
 time.sleep(0.8)  # the hatch and the fonts
 shot("ticket-root")
 
@@ -174,9 +263,11 @@ diag(f"hold 2.5 s at {hx},{hy}")
 axe("touch", "-x", hx, "-y", hy, "--down", "--up", "--delay", 2.5)
 got = wait_note(r"^hold complete|^pointercancel", 5, "the hold's end")
 check(got == "hold complete", "a 2 s hold completes", got)
-screen(r"ticket faceid req-2 root", 5)
+step = screen(rf"ticket faceid {ROOT_REQ} root", 5)
 check(True, "the hold leads to Face ID")
-screen(r"result allowed req-2 root", 10)
+check("sheet" not in step, "only iOS's Face ID prompt shows, not the page's sheet", step.get("sheet"))
+face_until(rf"^answer (allowed|refused) {ROOT_REQ}")
+screen(rf"result allowed {ROOT_REQ} root", 10)
 check(True, "root allowed after Face ID")
 time.sleep(0.8)
 shot("result-root")

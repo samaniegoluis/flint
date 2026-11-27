@@ -115,3 +115,20 @@ The same as `docs/cfire-upstream.md` (kinds, statuses, **At** lines with **[ran]
 - **Workaround:** none (nothing needs it yet; roadmap: the status bar on iOS 17–25).
 - **Ideal:** `fn (mut app: App) set_status_bar_style(style: StatusBarStyle)` as CF-252
   plans, callable from a bound handler so the page can ask for it per screen.
+
+### CFI-006 · missing · `confirmed`: no ECDSA P-256 verification in the standard library
+- **Seen (milestone 9) [ran, `v0.12.7`, iOS 27 simulator; compiled for `ios`]:** the app's
+  fake relay checks a phone's approval signature as the desktop will (protocol §6 step 5:
+  ECDSA P-256 with SHA-256 over the approval bytes, raw `r ‖ s`, low `s`, against a
+  65-byte X9.63 public key). `core:crypto/sha256` has SHA-256 and random bytes;
+  `cfire_stdlib_list` has no ECDSA, no P-256 and no public-key verification of any kind.
+- **Repro:** verify protocol §5.3's signature (its test public key, `r`, `s`, the 248
+  bytes) from pure `.cf`: no call exists.
+- **Workaround:** `src/adapters/signer/native/flint_verifier.hpp` (`SecKeyCreateWithData`,
+  `SecKeyVerifySignature` with `kSecKeyAlgorithmECDSASignatureMessageX962SHA256`) behind
+  `src/adapters/signer/verifier_ios.cf`, tagged `CFIRE-UPSTREAM: CFI-006`; `r ‖ s` → DER in
+  pure cfire (`signature.cf`). The desktop will need the same on macOS, Linux and Windows
+  through OpenSSL (DM-005).
+- **Ideal:** `core:crypto/ecdsa` (or `core:crypto/p256`): `verify_p256_sha256(public_key:
+  []byte, message: []byte, sig: []byte, encoding: "raw" | "der") -> bool` on every target,
+  and `normalize_low_s(sig) -> []byte`; signing stays the platform key store's (CFI-001).

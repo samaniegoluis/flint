@@ -126,3 +126,51 @@ fn der_to_raw_low_s(der: []byte) -> []byte! {
     }
     return out
 }
+
+// One 32-byte big-endian integer as a minimal DER INTEGER.
+fn der_int_of(v: []byte) -> []byte {
+    mut start: usize = 0
+    for start < 31 && v[start] == 0 {
+        start += 1
+    }
+    mut body: []byte = []
+    if (v[start] & 0x80) != 0 {
+        body.push(0)
+    }
+    for i in start..32 {
+        body.push(v[i])
+    }
+    mut out: []byte = [0x02, u8(body.len())]
+    for b in body {
+        out.push(b)
+    }
+    return out
+}
+
+/// The protocol's raw `r ‖ s` (64 bytes) as the X9.62 DER that Security.framework
+/// verifies, for the desktop's side of the check (docs/mobile/protocol.md §6 step 5).
+/// Refused: a wrong length, `r` or `s` zero or not below n, and a high `s` (§5.2: one
+/// approval has one valid signature encoding).
+fn raw_to_der_low_s(raw: []byte) -> []byte! {
+    if raw.len() != 64 {
+        return error("signature: not 64 bytes")
+    }
+    r := raw[0..32]
+    s := raw[32..64]
+    if is_zero(r) || is_zero(s) || !greater(P256_N, r) || !greater(P256_N, s) {
+        return error("signature: r or s out of range")
+    }
+    if greater(s, P256_HALF_N) {
+        return error("signature: high s")
+    }
+    ri := der_int_of(r)
+    si := der_int_of(s)
+    mut out: []byte = [0x30, u8(ri.len() + si.len())]
+    for b in ri {
+        out.push(b)
+    }
+    for b in si {
+        out.push(b)
+    }
+    return out
+}

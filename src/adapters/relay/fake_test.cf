@@ -1,0 +1,110 @@
+package relay
+
+import "core:sync"
+import "core:time"
+import "../../domain"
+
+// A check that accepts everything and records the durations it saw.
+fn accepting(seen: sync.Mutex[[]str]) -> fn(domain.DeskApproval, domain.DeskPolicy, []byte, domain.MobileAnswer, i64) -> str {
+    return |ap: domain.DeskApproval, p: domain.DeskPolicy, key: []byte, a: domain.MobileAnswer, now: i64| -> str {
+        seen.with_lock(|mut s: []str| {
+            s.push(a.duration)
+        })
+        return domain.desk_precheck(ap, p, a, now)
+    }
+}
+
+fn refusing(code: str) -> fn(domain.DeskApproval, domain.DeskPolicy, []byte, domain.MobileAnswer, i64) -> str {
+    return |ap: domain.DeskApproval, p: domain.DeskPolicy, key: []byte, a: domain.MobileAnswer, now: i64| -> str {
+        return code
+    }
+}
+
+fn allow_1h() -> domain.MobileAnswer {
+    return domain.MobileAnswer{ request: FAKE_REQUEST, allow: true, duration: "1h", sig: "x" }
+}
+
+test "the scenario is spec 1's flow, the Mac's request §5.3's" {
+    seen := make(sync.Mutex[[]str], [])
+    r := new_fake_relay(accepting(seen), false)
+    peers := r.relay_peers() or []
+    assert_eq(peers.len(), 4)
+    assert(!peers[3].online)
+    st := r.relay_state(FAKE_MAC) or { assert(false); return }
+    assert_eq(st.state, "wait")
+    assert_eq(st.pending.len(), 1)
+    req := st.pending[0]
+    assert_eq(req.id, "9f2c4e81a7d03b56")
+    assert_eq(req.nonce, "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8")
+    assert_eq(peers[0].machine, "5d1a9e0c7b3f42e8a6c1d0f9b2e4a7c3")
+    assert_eq(peers[0].device, "c0ffee11d2e34f56a7b8c9d0e1f2a3b4")
+    forge := r.relay_state(FAKE_FORGE) or { assert(false); return }
+    assert(forge.pending[0].root)
+    assert_eq(forge.pending[0].durations.len(), 4)
+}
+
+test "an allow opens a grant, and the command's line arrives a moment later" {
+    seen := make(sync.Mutex[[]str], [])
+    r := new_fake_relay(accepting(seen), false)
+    r.relay_pair(FAKE_MAC, FAKE_DEVICE, [4]) or { assert(false) }
+    got := r.relay_answer(FAKE_MAC, allow_1h()) or { assert(false); return }
+    assert(got.ok)
+    assert_eq(got.grant.duration, "1h")
+    st := r.relay_state(FAKE_MAC) or { assert(false); return }
+    assert_eq(st.pending.len(), 0)
+    assert_eq(st.state, "work")
+    assert_eq(st.grants[0].id, got.grant.id)
+    assert(st.recent[0].request != FAKE_REQUEST)
+    changed := r.relay_wait(2000)
+    assert(domain.str_in(changed, FAKE_MAC))
+    mut ran := r.relay_state(FAKE_MAC) or { assert(false); return }
+    if ran.recent[0].request != FAKE_REQUEST {
+        time.sleep_ms(700)
+        ran = r.relay_state(FAKE_MAC) or { assert(false); return }
+    }
+    assert_eq(ran.recent[0].request, FAKE_REQUEST)
+    assert_eq(ran.recent[0].outcome, "allowed")
+    assert_eq(ran.recent[0].grant_duration, "1h")
+    // Answered once: a second answer is closed.
+    again := r.relay_answer(FAKE_MAC, allow_1h()) or { assert(false); return }
+    assert_eq(again.error, domain.MOBILE_ERR_CLOSED)
+}
+
+test "a refused answer changes nothing" {
+    r := new_fake_relay(refusing(domain.MOBILE_ERR_BAD_SIGNATURE), false)
+    got := r.relay_answer(FAKE_MAC, allow_1h()) or { assert(false); return }
+    assert(!got.ok)
+    assert_eq(got.error, domain.MOBILE_ERR_BAD_SIGNATURE)
+    st := r.relay_state(FAKE_MAC) or { assert(false); return }
+    assert_eq(st.pending.len(), 1)
+    assert_eq(st.grants.len(), 1)
+}
+
+test "tamper changes an allow's duration on the way" {
+    seen := make(sync.Mutex[[]str], [])
+    r := new_fake_relay(accepting(seen), true)
+    r.relay_answer(FAKE_MAC, allow_1h()) or { assert(false) }
+    durations := seen.get()
+    assert_eq(durations.len(), 1)
+    assert_eq(durations[0], "4h")
+}
+
+test "a deny leaves a denied line and no grant" {
+    seen := make(sync.Mutex[[]str], [])
+    r := new_fake_relay(accepting(seen), false)
+    got := r.relay_answer(FAKE_FORGE, domain.MobileAnswer{ request: FAKE_ROOT_REQUEST, allow: false, duration: "", sig: "" }) or { assert(false); return }
+    assert(got.ok)
+    assert_eq(got.grant.id, "")
+    st := r.relay_state(FAKE_FORGE) or { assert(false); return }
+    assert_eq(st.recent[0].outcome, "denied")
+    assert_eq(st.recent[0].command, "sudo -- systemctl restart nginx")
+}
+
+test "pairing an unknown machine or another device is refused" {
+    seen := make(sync.Mutex[[]str], [])
+    r := new_fake_relay(accepting(seen), false)
+    mut failed := 0
+    r.relay_pair("nope", FAKE_DEVICE, [4]) or { failed += 1 }
+    r.relay_pair(FAKE_MAC, "other", [4]) or { failed += 1 }
+    assert_eq(failed, 2)
+}

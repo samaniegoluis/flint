@@ -1,0 +1,18 @@
+package flint_crypto
+
+// Flint mobile's command hash (docs/mobile/protocol.md §5.2) through libsodium, the one
+// the app and the desktop compute with `ports.Crypto.digest`: BLAKE2b-256 of the domain's
+// preimage, against §5.3's worked example (computed when that page was written, and
+// again by Python's hashlib).
+
+import "core:encoding/hex"
+import "../../domain"
+
+test "the command hash of git pull --ff-only is §5.3's" {
+    c := new_sodium() or {
+        assert(false)
+        return
+    }
+    h := c.digest(domain.command_preimage(["git", "pull", "--ff-only"]), 32) or []
+    assert_eq(hex.encode(h), "ae7280d020f247f2e9bc89c2cdaa15bf662e4361ff217c22613c639db03c665d")
+}

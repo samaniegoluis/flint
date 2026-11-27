@@ -1,7 +1,10 @@
 // The ticket: a normal command (B3.2, B3.2a–e), its Face ID step (B3.3), the root
 // ticket with its hold (B4.1) and root's Face ID step (B4.1b). Only draws.
 //
-// t = { request, machine, duration, phase: 'choose'|'faceid', hold: 0..1, index, total }
+// t = { request, machine, duration, phase: 'choose'|'faceid', hold: 0..1, index, total, sheet }
+//
+// `sheet`: draw the design's Face ID sheet during the step. Only in the browser, where
+// the step is faked (faceid.js); inside the app iOS shows its own prompt (rpc.js).
 
 import { html, icon, clock } from '../dom.js';
 import { DURATIONS, commandText, duration } from '../backend/contract.js';
@@ -67,7 +70,7 @@ function normal(t, now) {
         : html`<button class="btn btn-primary" style="height: 58px; border-radius: 29px; margin: 0 12px" data-action="allow" data-key="allow">${icon('faceid')}${ALLOW_LABEL[t.duration]}</button>`}
       <button class="deny" data-action="deny" data-key="deny"${busy ? html` style="opacity: .4" disabled` : ''}>Deny</button>
     </div>
-  </div>${busy ? faceid : ''}`;
+  </div>${busy && t.sheet ? faceid : ''}`;
 }
 
 function root(t, now) {
@@ -99,7 +102,7 @@ function root(t, now) {
       <button class="hold danger" data-action="hold" data-key="hold" aria-label="Hold 2 seconds to run as root"${busy ? html` disabled` : ''}><span class="fill" style="width: ${(fill * 100).toFixed(1)}%"></span><span class="lbl"${ink}>${icon('faceid')}${busy ? ROOT_LABEL[t.duration] : 'Hold 2 s to run as root'}</span></button>
       <button class="deny" data-action="deny" data-key="deny"${busy ? html` style="opacity: .4" disabled` : ''}>Deny</button>
     </div>
-  </div>${busy ? faceid : ''}`;
+  </div>${busy && t.sheet ? faceid : ''}`;
 }
 
 export function ticketView(t, now) {

@@ -13,7 +13,10 @@ package main
 
 import "core:os"
 import "core:encoding/hex"
+import "core:encoding/base64"
 import "../../adapters/signer"
+import "../../application"
+import "../../domain"
 import "../../ports"
 
 // The approval of docs/mobile/protocol.md §5.3, its 248 bytes as hex: the worked
@@ -96,4 +99,17 @@ fn signer_check_cleanup[S: ports.Signer](s: S) {
     }
     say("signer deleted")
     say("signer check done")
+}
+
+// The `flow` and `flow-tamper` checks (milestone 9): the desktop's side of an allow as
+// the fake relay checked it, for scripts/mobile/verify-signature.sh: the bytes it
+// rebuilt from its own approval (the scenario's invented request), the device's public
+// key, the signature, and the verdict.
+fn log_desk_check(chk: application.DeskCheck, key: []byte, ans: domain.MobileAnswer) {
+    sig := base64.decode(ans.sig) or []
+    say("flow desk duration {ans.duration}")
+    say("flow desk message {hex.encode(chk.message)}")
+    say("flow desk public key {hex.encode(key)}")
+    say("flow desk signature {hex.encode(sig)}")
+    say("flow desk verdict {if chk.code.len() == 0 { "ok" } else { chk.code }}")
 }

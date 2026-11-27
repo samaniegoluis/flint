@@ -8,6 +8,8 @@
 #   scripts/mobile/sim.sh --check signer   # milestone 6: the signing key, behind Face ID
 #   scripts/mobile/sim.sh --check crypto   # milestone 7: libsodium, against the Mac's values
 #   scripts/mobile/sim.sh --check touch    # milestone 8: the page's gestures under a finger
+#   scripts/mobile/sim.sh --check flow     # milestone 9: the approval flow on the core
+#   scripts/mobile/sim.sh --check flow-tamper   # milestone 9: a tampered answer refused
 #
 # `--check signer` launches the app in its signer check mode (src/drivers/mobile/check.cf)
 # with the simulator's Face ID enrolled: it answers the first prompt with a matching face
@@ -24,8 +26,18 @@
 # `--check touch` launches the app in its touch check mode in each theme and runs
 # scripts/mobile/touch.py: real touches through AXe (`brew install cameroncooke/axe/axe`)
 # on what the page notes it shows: a pull down that springs back, one that is Later,
-# root's hold let go at 1 s and held 2 s. → build/mobile/sim/touch.{dark,light}.log,
+# root's hold let go at 1 s and held 2 s, then Face ID (the core signs since milestone 9;
+# the simulator's enrolled face answers). → build/mobile/sim/touch.{dark,light}.log,
 # ticket-root.{dark,light}.png, result-root.{dark,light}.png
+#
+# `--check flow` and `--check flow-tamper` launch the app in that check mode (light
+# theme) and run touch.py's flow: the Mac's request, 1 h, Allow, the system's Face ID
+# answered with the enrolled face. flow: allowed, the command's line arrives, and
+# verify-flow.py checks with openssl that the signature verifies over the desktop's
+# rebuilt bytes, which are §5.3's but for the expiry. flow-tamper: the fake relay turns
+# 1 h into 4 h on the way; refused with bad_signature, the ticket stays, nothing runs,
+# and the signature verifies over the 1 h the phone signed, not the 4 h the desktop saw.
+# → build/mobile/sim/flow.log, result-flow.light.png; flow-tamper.log, ticket-refused.light.png
 #
 # Every build first runs deps-ios.sh (libsodium for the simulator, kept once built).
 #
@@ -47,9 +59,12 @@ while [[ $# -gt 0 ]]; do
     *) echo "sim: unknown argument $1" >&2; exit 2 ;;
   esac
 done
-[[ -z "$check" || "$check" == signer || "$check" == crypto || "$check" == touch ]] || { echo "sim: unknown check '$check'" >&2; exit 2; }
+case "$check" in
+  ""|signer|crypto|touch|flow|flow-tamper) ;;
+  *) echo "sim: unknown check '$check'" >&2; exit 2 ;;
+esac
 mkdir -p "$out"
-if [[ "$check" == touch || "$check" == signer ]]; then
+if [[ "$check" == touch || "$check" == signer || "$check" == flow* ]]; then
   command -v axe >/dev/null || { echo "sim: --check $check taps with AXe: brew install cameroncooke/axe/axe" >&2; exit 2; }
 fi
 
@@ -106,6 +121,41 @@ xcrun simctl status_bar "$udid" override --time 10:21 --batteryState charged --b
   --cellularBars 4 --wifiBars 3 >/dev/null
 xcrun simctl install "$udid" "$app"
 
+bio() { xcrun simctl spawn "$udid" notifyutil "$@"; }
+# Enrols Face ID, and waits until the simulator says it is.
+enrol_face() {
+  for _ in $(seq 1 20); do
+    bio -s com.apple.BiometricKit.enrollmentChanged 1 >/dev/null
+    bio -p com.apple.BiometricKit.enrollmentChanged >/dev/null
+    bio -g com.apple.BiometricKit.enrollmentChanged | grep -q ' 1$' && break
+    sleep 0.5
+  done
+  bio -g com.apple.BiometricKit.enrollmentChanged | grep -q ' 1$' || fail "Face ID did not enrol in the simulator"
+}
+
+# The flow checks (milestone 9), in place of the screenshots.
+if [[ "$check" == flow* ]]; then
+  enrol_face
+  log="$out/$check.log"
+  rm -f "$log"
+  xcrun simctl ui "$udid" appearance light
+  SIMCTL_CHILD_FLINT_MOBILE_CHECK="$check" \
+    xcrun simctl launch --console-pty --terminate-running-process "$udid" "$bundle_id" >"$log" 2>&1 &
+  console=$!
+  status=0
+  python3 -I "$root/scripts/mobile/touch.py" "$udid" "$log" "$out" light "$check" || status=1
+  kill "$console" 2>/dev/null || true
+  wait "$console" 2>/dev/null || true
+  console=
+  xcrun simctl status_bar "$udid" clear
+  if (( status == 0 )); then
+    python3 -I "$root/scripts/mobile/verify-flow.py" "$check" "$log" "$out" || status=1
+  else
+    say "$check: the app's last lines:"; grep '^flint-mobile: \(flow\|signing\)' "$log" | tail -12 | sed 's/^/  /' >&2
+  fi
+  exit $status
+fi
+
 # The crypto check (milestone 7), in place of the screenshots.
 if [[ "$check" == crypto ]]; then
   log="$out/crypto.log"
@@ -132,6 +182,7 @@ fi
 
 # The touch check (milestone 8), in place of the screenshots: each theme, a fresh app.
 if [[ "$check" == touch ]]; then
+  enrol_face
   status=0
   for theme in dark light; do
     log="$out/touch.$theme.log"
@@ -153,15 +204,7 @@ fi
 if [[ "$check" == signer ]]; then
   log="$out/signer.log"
   rm -f "$log"
-  bio() { xcrun simctl spawn "$udid" notifyutil "$@"; }
-  # Enrol Face ID, and wait until the simulator says it is.
-  for _ in $(seq 1 20); do
-    bio -s com.apple.BiometricKit.enrollmentChanged 1 >/dev/null
-    bio -p com.apple.BiometricKit.enrollmentChanged >/dev/null
-    bio -g com.apple.BiometricKit.enrollmentChanged | grep -q ' 1$' && break
-    sleep 0.5
-  done
-  bio -g com.apple.BiometricKit.enrollmentChanged | grep -q ' 1$' || fail "Face ID did not enrol in the simulator"
+  enrol_face
   # Waits up to $2 seconds for a line in the log.
   wait_line() {
     for _ in $(seq 1 $(( $2 * 2 ))); do

@@ -7,12 +7,20 @@ package main
 // signing key (adapters/signer) and its check mode (check.cf). Milestone 7: libsodium
 // through the crypto adapter, and its check mode (check_crypto.cf). Milestone 8: the
 // touch check mode, where the page notes its screens and targets for sim.sh's taps
-// (`page_note`). The rest of contract.js's calls come with milestone 9.
+// (`page_note`). Milestone 9: every call of contract.js, on the core (application's
+// phone_* use cases) over the fake relay (adapters/relay), whose desktop checks each
+// answer with application.desk_check_answer (mobile.cf); the `flow` check modes.
 
 import "ext:webui"
 import "core:json"
+import "core:sync"
+import "core:time"
 import "../version"
 import "../../adapters/signer"
+import "../../adapters/relay"
+import "../../adapters/crypto" as flint_crypto
+import "../../application"
+import "../../domain"
 
 type AppVersion struct {
     version: str `json:"version"`
@@ -25,6 +33,24 @@ type PageNote struct {
     text: str `json:"text"`
 }
 
+type IdReq struct {
+    id: str `json:"id"`
+}
+
+type AnswerReq struct {
+    id: str `json:"id"`
+    allow: bool `json:"allow"`
+    duration: str `json:"duration"`
+}
+
+// contract.js's `BackendEvent`, sent as `mobile:event`.
+type BackendEvent struct {
+    kind: str `json:"type"`
+    machine: str `json:"machine"`
+    request_id: str `json:"requestId"`
+    line: domain.PhoneLine? `json:"line"`
+}
+
 fn version_json(mode: str) -> str! {
     return json.stringify(AppVersion{ version: version.FLINT_VERSION, check: mode })
 }
@@ -32,16 +58,41 @@ fn version_json(mode: str) -> str! {
 fn main() {
     mut app := make(webui.App, "Flint", 390, 844)
     keys := signer.new_apple_signer()
+    verifier := signer.new_apple_verifier()
+    sodium := flint_crypto.new_sodium() or err {
+        eprintln("flint-mobile: libsodium did not start: {err.message()}")
+        return
+    }
     mode := check_mode()
+    flow_check := mode == "flow" || mode == "flow-tamper"
+    // The fake relay plays the desktops; their check of an answer is the core's (§6).
+    // In a flow check it logs what it checked, for sim.sh's openssl: invented data, the
+    // device's public key and the signature; never a private key (Principle 2).
+    links := relay.new_fake_relay(|ap: domain.DeskApproval, policy: domain.DeskPolicy, key: []byte, ans: domain.MobileAnswer, now: i64| -> str {
+        chk := application.desk_check_answer(sodium, verifier, ap, policy, key, ans, now)
+        if flow_check && ans.allow {
+            log_desk_check(chk, key, ans)
+        }
+        return chk.code
+    }, mode == "flow-tamper")
+    // Requests this phone allowed whose command has not run yet (contract.js's `ran`).
+    watch := make(sync.Mutex[[]str], [])
     // scripts/mobile/sim.sh reads these lines from the app's console.
     eprintln("flint-mobile: version {version.FLINT_VERSION}")
+    mut made: i64 = -1
+    match application.phone_ensure_keys(keys, links) {
+        Ok(n) => { made = n },
+        Err(e) => { eprintln("flint-mobile: signing keys: {e.message()}") },
+    }
+    if flow_check {
+        say("flow keys made {made}, kind {keys.signer_kind()}")
+    }
     async.scope(workers: 4) |scope| {
         app.bind_raw("app_version") |params| { return version_json(mode) }
-        // The touch check (milestone 8): what the page shows and where its targets
-        // are, for scripts/mobile/touch.py to tap. Nothing secret: screen names, ids,
-        // rectangles.
+        // The touch and flow checks: what the page shows and where its targets are, for
+        // scripts/mobile/touch.py to tap. Nothing secret: screen names, ids, rectangles.
         app.bind_raw("page_note") |params| {
-            if mode == "touch" {
+            if mode == "touch" || flow_check {
                 note := try json.parse[PageNote](params)
                 eprintln("flint-mobile: touch {note.text}")
             }
@@ -59,10 +110,71 @@ fn main() {
                 scope.spawn || {
                     run_crypto_check()
                 }
-            } else if mode.len() > 0 && mode != "touch" {
+            } else if mode.len() > 0 && mode != "touch" && !flow_check {
                 eprintln("flint-mobile: unknown check '{mode}'")
             }
             return "{\}"
+        }
+
+        // contract.js, on the core.
+        app.bind_raw("mobile_machines") |params| {
+            return json.stringify(try application.phone_machines(links, time.now().unix_millis()))
+        }
+        app.bind_raw("mobile_machine") |params| {
+            req := try json.parse[IdReq](params)
+            return json.stringify(try application.phone_detail(links, req.id, time.now().unix_millis()))
+        }
+        app.bind_raw("mobile_pending") |params| {
+            return json.stringify(try application.phone_pending(links, time.now().unix_millis()))
+        }
+        app.bind_raw("mobile_request") |params| {
+            req := try json.parse[IdReq](params)
+            found := try application.phone_request(links, req.id, time.now().unix_millis())
+            if r := found {
+                return json.stringify(r)
+            }
+            return "null"
+        }
+        // On a worker: an allow blocks while the system asks for Face ID. A refusal
+        // rejects the call with its code alone (contract.js `AnswerResult`).
+        app.bind_async[AnswerReq]("mobile_answer") |req| {
+            res := application.phone_answer(keys, sodium, links, req.id, req.allow, req.duration, time.now().unix_millis()) or err {
+                if flow_check {
+                    say("flow answered {req.id} refused {err.message()}")
+                }
+                return error(err.message())
+            }
+            if req.allow {
+                watch.with_lock(|mut w: []str| {
+                    w.push(req.id)
+                })
+            }
+            if flow_check {
+                say("flow answered {req.id} ok {if req.allow { "allowed " + req.duration } else { "denied" }}")
+            }
+            return res
+        }
+
+        // The relay's new states, as the page's events.
+        scope.spawn || {
+            for {
+                changed := links.relay_wait(1000)
+                if changed.len() == 0 {
+                    continue
+                }
+                for m in changed {
+                    ran := watch.with_lock(|mut w: []str| -> []application.PhoneRan {
+                        return application.phone_ran(links, m, mut w, time.now().unix_millis()) or []
+                    })
+                    for r in ran {
+                        app.emit("mobile:event", BackendEvent{ kind: "ran", machine: r.machine, request_id: r.request_id, line: r.line })
+                        if flow_check {
+                            say("flow ran {r.request_id}")
+                        }
+                    }
+                }
+                app.emit("mobile:event", BackendEvent{ kind: "changed", machine: "", request_id: "", line: none })
+            }
         }
         app.run()
     }
