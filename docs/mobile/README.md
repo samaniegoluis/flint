@@ -63,6 +63,10 @@ What the app does and its security model: `../flint-cloud/docs/mobile-approver.m
 | `src/drivers/mobile/` | The app: `main.cf` and its own `build.cf` (from spec 2), and `ui/`, the page |
 | `src/adapters/<name>/` | iOS shims, as `_ios.cf` files, from spec 2: `signer/` (the Secure Enclave key, milestone 6) |
 | `src/ports/signer.cf` | The `Signer` port (milestone 6), beside main's ports in the same package: a new file, nothing existing changed |
+| `src/ports/relay.cf`, `approval_verifier.cf` | The `Relay` and `ApprovalVerifier` ports (milestone 9): new files |
+| `src/domain/mobile_approval.cf`, `mobile_view.cf` | The protocol's messages, the approval's canonical bytes (§5, Principle 3), the desktop's checks (§6 steps 2–4) and the page's shapes (milestone 9) |
+| `src/application/mobile.cf` | The phone's use cases (`phone_*`) and the desktop's check of an answer (`desk_check_answer`, §6) |
+| `src/adapters/relay/` | The fake relay: spec 1's flow scenario as paired desktops, in memory (DM-025) |
 | `src/adapters/crypto/kx.cf` | `crypto_kx` and `sodium_pad` on the desktop's `Sodium` (milestone 7, DM-021): additive, tested on the Mac with the rest of the adapter |
 | `src/adapters/pkgconfig/ios-sim/`, `ios/` | pkg-config files for the iOS targets (CF-031 pattern): `libsodium.pc`, the archive of `build/deps/ios-sim-arm64` or `ios-arm64` (milestone 7) |
 | `scripts/mobile/` | The branch's scripts |
@@ -84,12 +88,12 @@ scripts/mobile/flow.sh             # the approval flow clicked through by a scri
 - `ui/assets` is a link to `docs/mobile/design/assets` (DM-003): the page uses the design's
   stylesheets, fonts and icon sprite in place.
 - All data comes from `ui/js/backend/`: `contract.js` holds the calls and the shapes the
-  views get, `fake.js` implements them over canned data, `index.js` picks one. Spec 2 adds
-  `rpc.js` (the core's `ext:webui` bindings, same names) for the app; the fake stays for
-  the browser. `?scenario=flow` (default: a request on the Mac and a root one on forge) or
-  `home` (milestone 2's data).
-- Face ID is faked in the page (`ui/js/faceid.js`); in spec 2 the key's use inside
-  `answer()` asks for it and that module goes.
+  views get, `fake.js` implements them over canned data, `rpc.js` over the core's
+  `ext:webui` bindings (`mobile_*`, milestone 9), `index.js` picks one: the core inside
+  the app, the fake in the browser. `?scenario=flow` (default: a request on the Mac and a
+  root one on forge) or `home` (milestone 2's data).
+- In the browser Face ID is faked in the page (`ui/js/faceid.js`); inside the app the
+  core asks for it when it signs, inside `answer()` (`signsWithFaceId`).
 - `?go=open:req-1,dur:1h,allow` walks the flow to a screen and `&freeze=faceid` stops its
   last step at Face ID (`ui/js/dev.js`, development only): `shots.sh` uses them.
 - `shots.sh` and `flow.sh` need a headless Chromium: `$FLINT_CHROMIUM`, or the newest one
@@ -104,6 +108,8 @@ scripts/mobile/sim.sh --keep       # leaves the simulator booted and the app run
 scripts/mobile/sim.sh --check signer   # the signing key behind Face ID (milestone 6)
 scripts/mobile/sim.sh --check crypto   # libsodium in the app, against the Mac's (milestone 7)
 scripts/mobile/sim.sh --check touch    # the page's gestures under real touches (milestone 8)
+scripts/mobile/sim.sh --check flow     # the approval flow on the core, signed and checked (milestone 9)
+scripts/mobile/sim.sh --check flow-tamper   # the same with the answer changed on the way: refused
 scripts/mobile/deps-ios.sh         # libsodium for the simulator and the iPhone (sim.sh runs it)
 (cd src/drivers/mobile && CFIRE_CXX="$PWD/../../../scripts/mobile/cxx.sh" FLINT_MOBILE_PKGS=libsodium \
    PKG_CONFIG_PATH= PKG_CONFIG_LIBDIR="$PWD/../../adapters/pkgconfig/ios-sim" cfire build --target ios-sim)
@@ -118,9 +124,9 @@ scripts/mobile/deps-ios.sh         # libsodium for the simulator and the iPhone 
   waits for `flint-mobile: page ready` (the page's `page_ready` call after home is
   drawn), takes the screenshot and checks that the version the app logged is
   `version.cf`'s. A simulator it booted is shut down at the end.
-- Inside the app the page's data is still the fake's; `version()` and `ready()` go to the
-  core (`backend/index.js`) until milestone 9's `rpc.js` takes every call. The version
-  shows as one line at the end of home, only in the app.
+- Inside the app every call goes to the core (`backend/rpc.js`, milestone 9), over the
+  fake relay's machines. The version shows as one line at the end of home, only in the
+  app.
 - iPhone only, portrait: on an iPad it runs as an iPhone app (roadmap: an iPad layout).
 - `cfire test` has no iOS target: the core's tests run on the Mac (DM-016, DM-018).
 - Every app build goes through `scripts/mobile/cxx.sh` as `CFIRE_CXX`: it takes out the
@@ -190,3 +196,33 @@ handling is what is checked. `sim.sh --check touch` and `--check signer` need it
   of the ticket was taken by the scroll view (`pointercancel`, no `pointerup`), and the
   once-a-second redraw lost a tap whose node it replaced under the finger (no `touchend`,
   no `click`). The status bar's ink needed nothing on iOS 27 (DM-022).
+
+**The ticket against a faked relay** (milestone 9). The app runs spec 1's flow on the
+core: `main.cf` binds contract.js's calls (`mobile_machines`, `mobile_machine`,
+`mobile_pending`, `mobile_request`, `mobile_answer`, events as `mobile:event`) to
+`application.phone_*` over the fake relay (`adapters/relay`), which plays the paired
+desktops with spec 1's scenario; the Mac's request carries protocol §5.3's machine,
+device, request id, command and nonce. An Allow builds the approval's bytes from what
+the ticket showed (`domain.approval_bytes`, the command hash through libsodium), signs
+them behind Face ID (milestone 6's key, one per machine, made at start), and the fake's
+desktop checks the answer with `application.desk_check_answer` (§6), whose signature
+check is Security.framework in the app (DM-023). `cfire test` covers each layer on the
+Mac: `src/domain` (§5.3's 248 bytes field by field, §6's codes in order),
+`src/application` (signed what was shown, tampered, replayed, cancelled), `src/adapters/relay`,
+`src/adapters/crypto` (§5.3's command hash) and `src/adapters/signer` (r ‖ s ↔ DER).
+
+- `sim.sh --check flow` (light theme): `touch.py`'s flow taps the Mac's request, 1 h and
+  Allow, answers the system's Face ID with the enrolled face, and checks the result, the
+  grant's hour on the phone's clock, the command's line (`ran`) and the desktop's verdict.
+  `verify-flow.py` then checks, with openssl and no code of the app's, that the desktop's
+  rebuilt bytes are §5.3's but for the expiry and that the signature verifies over them.
+  → `build/mobile/sim/flow.log`, `result-flow.light.png`.
+- `sim.sh --check flow-tamper`: the fake relay turns 1 h into 4 h on the way; the answer
+  is refused (`bad_signature`), the ticket stays with its time, nothing runs, and the
+  signature verifies over the 1 h the phone signed, not the 4 h the desktop saw.
+  → `flow-tamper.log`, `ticket-refused.light.png`.
+- `scripts/mobile/device.sh --check flow`: the same flow on the iPhone, by hand; Ctrl-C
+  once `flow ran` shows, and the script checks the Secure Enclave signed it and runs
+  `verify-flow.py`.
+- In the flow checks only, the app logs the desktop's side (the scenario's invented
+  bytes, the public key, the signature). Times are the wall clock (DM-025).

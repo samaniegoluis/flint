@@ -36,9 +36,9 @@ if (framed) {
   document.documentElement.style.setProperty('--sim-safe-bottom', '34px');
 }
 
-// ---------- The touch check (milestone 8) ----------
+// ---------- The touch and flow checks (milestones 8 and 9) ----------
 
-// In the app's touch check, the page notes each screen it shows, with the rectangles
+// In the app's touch and flow checks, the page notes each screen it shows, with the rectangles
 // of what can be tapped (CSS px = points), and what the gestures did, so
 // scripts/mobile/touch.py can touch them and check the outcome. Off everywhere else.
 let touchNotes = false;
@@ -183,8 +183,7 @@ export const actions = {
     const sc = state.screen;
     if (sc?.name !== 'ticket' || sc.phase !== 'choose' || sc.request.root) return;
     set({ screen: { ...sc, phase: 'faceid' } });
-    if (await verify()) await answer(true);
-    else set({ screen: { ...state.screen, phase: 'choose' } });
+    await allowAfterFaceId();
   },
 
   // Root: the 2-second hold is complete, then Face ID (B4.1b).
@@ -192,8 +191,7 @@ export const actions = {
     const sc = state.screen;
     if (sc?.name !== 'ticket' || sc.phase !== 'choose' || !sc.request.root) return;
     set({ screen: { ...sc, phase: 'faceid', hold: 1 } });
-    if (await verify()) await answer(true);
-    else set({ screen: { ...state.screen, phase: 'choose', hold: 0 } });
+    await allowAfterFaceId();
   },
 
   // A tap is enough to say no: no Face ID (B4.2).
@@ -228,16 +226,34 @@ export const actions = {
   },
 };
 
+// Inside the app the core asks for Face ID itself when it signs (rpc.js); in the
+// browser the page shows the step for a moment (faceid.js).
+async function allowAfterFaceId() {
+  if (backend.signsWithFaceId || (await verify())) await answer(true);
+  else set({ screen: { ...state.screen, phase: 'choose', hold: 0 } });
+}
+
+// Refusals after which the request is gone: the desktop already answered or denied it.
+const GONE = new Set(['closed', 'expired']);
+
 async function answer(allow) {
   const sc = state.screen;
   try {
     const res = await backend.answer(sc.request.id, allow ? { allow, duration: sc.duration } : { allow });
     state.later.delete(sc.request.id);
+    // The flow check reads how long the grant has left and how long the ticket had, on
+    // the page's clock: a time from another clock shows as 0:00 (milestone 9).
+    const left = res.grant?.endsAt ? Math.round((res.grant.endsAt - backend.now()) / 60_000) : 0;
+    note(`answer ${allow ? 'allowed' : 'denied'} ${sc.request.id} grant ${left}m`);
     set({ screen: { name: 'result', allow, request: res.request, grant: res.grant, duration: sc.duration, line: null, at: backend.now() } });
   } catch (err) {
-    // It ran out while Face ID was up: Flint has already denied it.
+    const code = err?.message ?? String(err);
+    note(`answer refused ${sc.request.id} ${code} left ${Math.round((sc.request.expiresAt - backend.now()) / 1000)}s`);
     console.error(err);
-    set({ screen: null });
+    // Face ID cancelled, or the desktop refused the answer and changed nothing: the
+    // ticket is still there to answer again. Gone (it ran out while Face ID was up,
+    // or was answered at the desk): it closes. The refusal's own screen comes later.
+    set({ screen: GONE.has(code) ? null : { ...sc, phase: 'choose', hold: 0 } });
   }
   await refresh();
 }
@@ -415,7 +431,8 @@ addEventListener('pointercancel', (e) => note(`pointercancel ${e.pointerType}`),
 // ---------- Start ----------
 
 async function boot() {
-  touchNotes = (await checkMode()) === 'touch';
+  const mode = await checkMode();
+  touchNotes = mode === 'touch' || mode === 'flow' || mode === 'flow-tamper';
   await loadSprite('assets/icons.svg');
   const [machines, queue, version] = await Promise.all([backend.machines(), backend.pending(), backend.version()]);
   set({ machines, queue, version });

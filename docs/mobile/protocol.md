@@ -324,8 +324,9 @@ A **Line** (one activity entry):
 ```
 
 `error` is one of `closed` (answered at the desk, withdrawn or already answered),
-`expired`, `desk_only`, `no_password`, `periods_off`, `not_allowed` (phone approvals off on
-this machine), `bad_signature`, `locked`. The phone shows the result screen from this
+`expired`, `desk_only`, `no_password`, `periods_off`, `bad_duration` (a duration the
+request did not offer, DM-024), `not_allowed` (phone approvals off on this machine),
+`bad_signature`, `locked`. The phone shows the result screen from this
 reply, not from its own guess: the end time it shows is the grant's real `expires`.
 
 **`log_page`**: the answer to a `log_query`.
@@ -524,7 +525,8 @@ An `allow` makes a grant only after every step below, in order; the first that f
    its deadline → else `expired`.
 4. Its kind reaches the phone (DM-011) → else `desk_only`; for `sudo`, Flint has the
    password → else `no_password`; a `2m`/`5m`/`15m` needs *Allow sudo for a while* on →
-   else `periods_off`. The duration is one the request offered.
+   else `periods_off`. The duration is one the request offered → else `bad_duration`
+   (DM-024).
 5. **Rebuild the approval bytes from the desktop's own approval** (its argv, host, jump,
    user, deadline and the nonce it made for this device) plus the answer's `duration`, and
    verify `sig` with this device's `S` → else `bad_signature`.
@@ -535,6 +537,10 @@ An `allow` makes a grant only after every step below, in order; the first that f
 7. Send `answered` with the grant, and a new `state`.
 
 A deny skips 5 and 6: it sets the approval to denied, as the window's Deny does.
+
+Spec 2 implements this check in the core: steps 2–4 in `domain.desk_precheck`, step 5 in
+`application.desk_check_answer`, which spec 2's fake relay runs (DM-025); a locked vault
+is checked right after step 2. Step 1 belongs to the relay.
 
 The vault being locked closes nothing by itself: the approval stays pending and the
 `state` says `lock` (D-134), and an answer that arrives then gets `locked`.

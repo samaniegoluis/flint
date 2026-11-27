@@ -96,7 +96,8 @@
  *
  * @typedef {object} AnswerResult   From `answered` (§4). A refused answer rejects the
  *   call with one of its codes: closed, expired, desk_only, no_password, periods_off,
- *   not_allowed, bad_signature, locked; Face ID refused rejects with 'cancelled'.
+ *   bad_duration, not_allowed, bad_signature, locked; Face ID refused rejects with
+ *   'cancelled'.
  * @property {Request} request   as it was answered
  * @property {Grant|null} grant  the grant it opened; null for once and for a deny
  *

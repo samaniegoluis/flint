@@ -136,13 +136,19 @@ fn fake_scenario(t0: i64) -> []FakeMachine {
 fn new_fake_relay(check: fn(domain.DeskApproval, domain.DeskPolicy, []byte, domain.MobileAnswer, i64) -> str, tamper: bool) -> FakeRelay {
     return FakeRelay{
         desks: make(sync.Mutex[FakeDesks], FakeDesks{
-            machines: fake_scenario(time.now_ms()),
+            machines: fake_scenario(wall_ms()),
             // Approve from this phone and Allow sudo for a while are on; the vaults open.
             policy: domain.DeskPolicy{ phone_approvals: true, sudo_periods: true, locked: false },
             due: [], changed: [], seq: 0, tamper: tamper,
         }),
         check: check,
     }
+}
+
+// The desktop's wall clock, Unix ms, which the protocol's times are in (`time.now_ms()`
+// is a monotonic clock: right for a deadline, not for a time the page shows).
+fn wall_ms() -> i64 {
+    return time.now().unix_millis()
 }
 
 fn find_machine(d: FakeDesks, id: str) -> i64 {
@@ -232,7 +238,7 @@ fn (self: FakeRelay) relay_hello(machine: str) -> domain.MobileHello! {
             return none
         }
         mut h := d.machines[usize(i)].hello
-        h.now = time.now_ms()
+        h.now = wall_ms()
         return h
     })
     if h := found {
@@ -242,7 +248,7 @@ fn (self: FakeRelay) relay_hello(machine: str) -> domain.MobileHello! {
 }
 
 fn (self: FakeRelay) relay_state(machine: str) -> domain.MobileState! {
-    now := time.now_ms()
+    now := wall_ms()
     found := self.desks.with_lock(|mut d: FakeDesks| -> domain.MobileState? {
         advance(mut d, now)
         i := find_machine(d, machine)
@@ -266,7 +272,7 @@ fn (self: FakeRelay) relay_state(machine: str) -> domain.MobileState! {
 }
 
 fn (self: FakeRelay) relay_answer(machine: str, answer: domain.MobileAnswer) -> domain.MobileAnswered! {
-    now := time.now_ms()
+    now := wall_ms()
     check := self.check
     return self.desks.with_lock(|mut d: FakeDesks| -> domain.MobileAnswered {
         advance(mut d, now)
@@ -337,7 +343,7 @@ fn (self: FakeRelay) relay_wait(timeout_ms: i64) -> []str {
     deadline := time.now_ms() + timeout_ms
     for {
         changed := self.desks.with_lock(|mut d: FakeDesks| -> []str {
-            advance(mut d, time.now_ms())
+            advance(mut d, wall_ms())
             out := d.changed
             d.changed = []
             return out

@@ -11,6 +11,9 @@
 #   scripts/mobile/device.sh --check crypto   # milestone 7: libsodium built for iphoneos,
 #       run once: no prompt; its values are checked here with the Mac's libsodium
 #       (envelope.py), as sim.sh --check crypto does
+#   scripts/mobile/device.sh --check flow     # milestone 9: the approval flow on the core,
+#       by hand: open the MacBook Pro's request, pick 1 h, Allow, Face ID; once it says
+#       allowed, Ctrl-C: the desktop's side is checked here (verify-flow.py)
 #
 # Signing details never enter the repo (DM-004, Principle 4): they are read from
 # ~/.config/flint-mobile/signing.env ($FLINT_SIGNING_ENV to read another), a file of
@@ -34,7 +37,7 @@ while [[ $# -gt 0 ]]; do
     *) echo "device: unknown argument $1" >&2; exit 2 ;;
   esac
 done
-[[ -z "$check" || "$check" == signer || "$check" == crypto ]] || { echo "device: unknown check '$check'" >&2; exit 2; }
+[[ -z "$check" || "$check" == signer || "$check" == crypto || "$check" == flow ]] || { echo "device: unknown check '$check'" >&2; exit 2; }
 
 fail() { echo "device: $*" >&2; exit 1; }
 [[ -f "$env_file" ]] || fail "no $env_file: write it first (see the top of this script); signing details stay outside the repo (DM-004)"
@@ -58,14 +61,21 @@ log="$out/app.log"
 echo "device: building, signing and launching on the iPhone (Ctrl-C ends it)"
 [[ "$check" == signer ]] && echo "device: on the phone, approve the first prompt, then Cancel the second"
 [[ "$check" == crypto ]] && echo "device: nothing to answer on the phone; Ctrl-C once 'crypto check done' shows"
+[[ "$check" == flow ]] && echo "device: on the phone, MacBook Pro's request → 1 h → Allow → Face ID; Ctrl-C once 'flow ran' shows"
 # cxx.sh: cfire's quoted iOS sysroot (CFI-002) and libsodium's flags from pkgconfig/ios,
 # the iPhone's archive (CFI-004). No FLINT_MOBILE_ENTITLEMENTS: a device build's
 # entitlements come from the provisioning profile.
 status=0
+# Ctrl-C ends the app's console, not this script: the checks below still run. A trap
+# with a body (not '') leaves the children's SIGINT as it is.
+trap 'echo' INT
 (cd "$root/src/drivers/mobile" && CFIRE_CXX="$root/scripts/mobile/cxx.sh" \
   FLINT_MOBILE_PKGS=libsodium PKG_CONFIG_PATH="" PKG_CONFIG_LIBDIR="$root/src/adapters/pkgconfig/ios" \
   "${run[@]}") 2>&1 \
   | tee "$log" | grep --line-buffered -v "PREFER-ENUM" || status=$?
+trap - INT
+# Ended by Ctrl-C after a check: its own verdict below decides.
+[[ -n "$check" ]] && status=0
 
 if [[ "$check" == signer ]]; then
   kind="$(sed -n 's/^flint-mobile: signer kind //p' "$log" | tr -d '\r' | head -1)"
@@ -79,5 +89,12 @@ fi
 if [[ "$check" == crypto ]]; then
   python3 -I "$root/scripts/mobile/envelope.py" verify "$log" || exit 1
   echo "device: libsodium $(sed -n 's/^flint-mobile: crypto libsodium //p' "$log" | tr -d '\r' | head -1) on the iPhone agrees with the Mac"
+fi
+if [[ "$check" == flow ]]; then
+  kind="$(sed -n 's/^flint-mobile: flow keys made [-0-9]*, kind //p' "$log" | tr -d '\r' | head -1)"
+  [[ "$kind" == secure-enclave ]] || fail "signer kind '$kind', want secure-enclave"
+  grep -q "^flint-mobile: flow ran 9f2c4e81a7d03b56" "$log" || fail "the Mac's request did not run: $(grep '^flint-mobile: flow' "$log" | tail -3 | tr '\n' ' ')"
+  python3 -I "$root/scripts/mobile/verify-flow.py" flow "$log" "$out" || exit 1
+  echo "device: allowed on the iPhone, signed in the Secure Enclave, the desktop's bytes are §5.3's, openssl verifies"
 fi
 exit $status

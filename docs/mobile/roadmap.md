@@ -81,3 +81,20 @@ likely pulls these:
   check only. When the relay carries messages (spec 3), they move into the core beside
   milestone 9's approval bytes, tested on the Mac against `envelope.py`'s vectors, and the
   check calls them.
+- **A refused answer's own screen** (milestone 9): when the desktop refuses an answer
+  that leaves the request waiting (`bad_signature`, `periods_off`, `no_password`,
+  `not_allowed`, `locked`, `bad_duration`), the page goes back to the ticket and says
+  nothing; `closed` and `expired` close it. The design has no screen for them: a prompt
+  for the Claude Design chat, then the words in M10's catalog.
+- **Cancel on the page, under a finger** (milestone 9): a cancelled Face ID returns the
+  ticket to its choice (`cancelled`, main.js), checked in `application` with a fake
+  signer and on the iPhone by hand; `sim.sh --check flow` does not tap the system
+  alert's Cancel as `--check signer` does. Worth adding with the refusal screen.
+- **The desktop's verifier** (milestone 9): `application.desk_check_answer` is the §6
+  check the desktop will run; on the desktop its `ApprovalVerifier` is OpenSSL (DM-005),
+  an adapter that spec 3's "desktop's side" adds, tested against §5.3's signature. The
+  app's Security.framework verifier (DM-023) goes with the fake relay.
+- **Each pairing's own id for the signing key** (milestone 9): with no pairing yet, the
+  app makes one key per fake machine under the machine id. Pairing (spec 3) keys it by
+  the pairing id (§2, DM-005) and stores the device id and colour on the phone, which
+  the fake relay holds today (`MobilePeer`).
