@@ -148,3 +148,24 @@ The same as `docs/cfire-upstream.md` (kinds, statuses, **At** lines with **[ran]
 - **Ideal:** with no connected device, `--ios-device` takes a paired one (or the one
   `--device` names) and opens its tunnel itself, as Xcode does, failing only if that
   does not come up.
+
+### CFI-008 · missing · `confirmed`: no TLS on iOS, so no `wss://` (nor `https://`) from the app
+- **Seen (milestone 11) [ran, `v0.12.7`, iOS 27 simulator; compiled and signed for
+  `ios`]:** cfire's TLS (`core/net/tls.hpp`) loads OpenSSL at run time with `dlopen`,
+  from Homebrew's paths and then `libssl.3.dylib`/`libssl.dylib`. iOS has none of them,
+  and an app may load no dylib outside its bundle. `websocket.connect("wss://…",
+  verify_peer: false)` from the app fails at once with "OpenSSL library (libssl/libcrypto)
+  not available on system". `ws://` from the same app connects to the Mac's loopback and
+  holds. The device build links `_dlopen` and no OpenSSL, so it fails the same way. The
+  relay is reached only as `wss://` behind the proxy (protocol §7.1), so the app cannot
+  reach it through `core:net`. The same goes for `http.get("https://…")`.
+- **Repro:** `scripts/mobile/sim.sh --check ws` (`src/drivers/mobile/check_ws.cf`): its
+  `tls` probe against a local self-signed `wss://` echo server logs `ws tls connect:
+  failed after …ms: OpenSSL library (libssl/libcrypto) not available on system`.
+- **Workaround:** none yet. Milestone 14 picks one: a shim over `URLSessionWebSocketTask`
+  (the system's TLS and trust store, headers allowed) in an `_ios.cf` adapter, or the
+  page's own `WebSocket` (WebKit's TLS) carrying what the core seals.
+- **Ideal:** on Apple targets, TLS through the system (Network.framework or
+  `URLSession`'s, with the system trust store) in place of `dlopen`ing OpenSSL, or
+  OpenSSL linked statically when a target asks for it, so `core:net`'s `https://` and
+  `wss://` work on iOS as on the desktop.

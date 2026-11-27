@@ -78,7 +78,8 @@ What the app does and its security model: `../flint-cloud/docs/mobile-approver.m
 | `src/adapters/relay/` | The fake relay: spec 1's flow scenario as paired desktops, in memory (DM-025) |
 | `src/adapters/crypto/kx.cf` | `crypto_kx` and `sodium_pad` on the desktop's `Sodium` (milestone 7, DM-021): additive, tested on the Mac with the rest of the adapter |
 | `src/adapters/pkgconfig/ios-sim/`, `ios/` | pkg-config files for the iOS targets (CF-031 pattern): `libsodium.pc`, the archive of `build/deps/ios-sim-arm64` or `ios-arm64` (milestone 7) |
-| `scripts/mobile/` | The branch's scripts |
+| `src/application/vaultserver/relay.cf`, `src/drivers/vault-server/relay_ws.cf` | The relay on the server: the upgrade's admission and the socket (milestone 11: an echo; DM-036) |
+| `scripts/mobile/` | The branch's scripts; `repros/`, cfire repros in the shape of `tools/cfire-repros/` |
 
 ## How to run
 
@@ -265,3 +266,32 @@ Mac: `src/domain` (§5.3's 248 bytes field by field, §6's codes in order),
   `verify-flow.py`.
 - In the flow checks only, the app logs the desktop's side (the scenario's invented
   bytes, the public key, the signature). Times are the wall clock (DM-025).
+
+**The relay's WebSocket on the server** (milestone 11, DM-036). `flint-vault-server`
+serves a `Router`: `GET /v1/relay/ws` with `Upgrade: websocket` is admitted by the gate
+and the vault token (`Authorization: Bearer …`) before the 101 (401, 429; 400 for
+another method), and every other request reaches the plain handler as before. Until
+milestone 13 the socket echoes each text message (at most 64 KB, else close 1009) and
+closes after 60 s idle; the log gets one line at the 101 and one at the close, counts
+only. At most 32 sockets at once (DM-031).
+
+```sh
+scripts/mobile/relay-ws-e2e.sh                 # the real binary: echo, two sockets, cap, 401s, vault routes beside it
+(cd scripts/mobile/repros/router-ws && cfire test .)   # the shape: Router.ws + Router.all keeps every plain reply
+FLINT_RELAY_TOKEN=… scripts/mobile/ws-client.py ws://127.0.0.1:8787/v1/relay/ws echo hi
+scripts/mobile/sim.sh --check ws               # cfire's client in the app: ws://, wss://, the relay
+```
+
+- `ws-client.py` is a small client on Python's standard library that sends the token at
+  the upgrade, which cfire's client cannot (CF-213 in main's `docs/cfire-upstream.md`).
+  The token comes from `$FLINT_RELAY_TOKEN`, never the command line.
+- `sim.sh --check ws` runs `check_ws.cf` against three servers on the Mac's loopback: an
+  echo server with no token (`ws-echo-server.py`), the same under TLS with a throwaway
+  self-signed certificate, and `flint-vault-server`. Found on cfire 0.12.7: `ws://`
+  connects and holds; `wss://` fails, because cfire's TLS `dlopen`s OpenSSL, which iOS
+  has none of (CFI-008); the relay refuses the client with 401 (no `Authorization`,
+  CF-213). The script asserts the first and the third and reports the second as it is.
+- So the app's relay client cannot be `core:net/websocket` on 0.12.7. Milestone 14
+  chooses between a shim over `URLSessionWebSocketTask` (an `_ios.cf` adapter, the
+  system's TLS, headers allowed) and the page's own `WebSocket` carrying what the core
+  seals. It also chooses how the desktop's client sends its token while CF-213 is open.

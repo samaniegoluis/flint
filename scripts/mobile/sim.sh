@@ -10,6 +10,7 @@
 #   scripts/mobile/sim.sh --check touch    # milestone 8: the page's gestures under a finger
 #   scripts/mobile/sim.sh --check flow     # milestone 9: the approval flow on the core
 #   scripts/mobile/sim.sh --check flow-tamper   # milestone 9: a tampered answer refused
+#   scripts/mobile/sim.sh --check ws       # milestone 11: cfire's WebSocket client from iOS
 #   scripts/mobile/sim.sh --lang es-MX     # milestone 10: the device in that language for the run
 #                                          # (home.<theme>.<tag>.png; Spanish shown for es*, English otherwise)
 #
@@ -66,7 +67,7 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 case "$check" in
-  ""|signer|crypto|touch|flow|flow-tamper) ;;
+  ""|signer|crypto|touch|flow|flow-tamper|ws) ;;
   *) echo "sim: unknown check '$check'" >&2; exit 2 ;;
 esac
 [[ -z "$lang" || "$lang" =~ ^[A-Za-z]{2,3}([-_][A-Za-z0-9]+)*$ ]] || { echo "sim: --lang takes a language tag (es-MX, fr)" >&2; exit 2; }
@@ -182,6 +183,66 @@ if [[ "$check" == flow* ]]; then
     say "$check: the app's last lines:"; grep '^flint-mobile: \(flow\|signing\)' "$log" | tail -12 | sed 's/^/  /' >&2
   fi
   exit $status
+fi
+
+# The WebSocket check (milestone 11), in place of the screenshots: the app's cfire client
+# against an echo server on the Mac's loopback (which the simulator shares), the same under
+# TLS with a throwaway self-signed certificate, and flint-vault-server's relay route,
+# which must refuse it (no Authorization, CF-213). check_ws.cf logs each step.
+if [[ "$check" == ws ]]; then
+  log="$out/ws.log"
+  rm -f "$log"
+  wtmp="$(mktemp -d "${TMPDIR:-/tmp}/flint-sim-ws.XXXXXX")"
+  wpids=()
+  ws_cleanup() {
+    for p in "${wpids[@]+"${wpids[@]}"}"; do kill "$p" 2>/dev/null || true; wait "$p" 2>/dev/null || true; done
+    rm -rf "$wtmp"; cleanup
+  }
+  trap ws_cleanup EXIT
+  free_port() { python3 -I -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])'; }
+  openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 1 -subj /CN=127.0.0.1 \
+    -keyout "$wtmp/key.pem" -out "$wtmp/cert.pem" 2>/dev/null
+  p_plain="$(free_port)"; p_tls="$(free_port)"; p_relay="$(free_port)"
+  python3 -I "$root/scripts/mobile/ws-echo-server.py" "$p_plain" >"$wtmp/plain.log" 2>&1 & wpids+=($!)
+  python3 -I "$root/scripts/mobile/ws-echo-server.py" "$p_tls" --cert "$wtmp/cert.pem" --key "$wtmp/key.pem" >"$wtmp/tls.log" 2>&1 & wpids+=($!)
+  (cd "$root" && source scripts/env.sh && cfire build flint-vault-server >/dev/null 2>&1) || fail "ws: flint-vault-server did not build"
+  FLINT_VAULT_TOKEN="$(python3 -I -c 'import secrets; print(secrets.token_hex(32))')" \
+    FLINT_VAULT_LISTEN="127.0.0.1:$p_relay" FLINT_VAULT_DATA="$wtmp/data" \
+    "$root/build/flint-vault-server" serve >"$wtmp/relay.log" 2>&1 & wpids+=($!)
+  for _ in $(seq 50); do
+    grep -qs listening "$wtmp/plain.log" && grep -qs listening "$wtmp/tls.log" && grep -qs listening "$wtmp/relay.log" && break
+    sleep 0.1
+  done
+  xcrun simctl ui "$udid" appearance light
+  SIMCTL_CHILD_FLINT_MOBILE_CHECK=ws \
+    SIMCTL_CHILD_FLINT_MOBILE_WS_URL="ws://127.0.0.1:$p_plain/v1/relay/ws" \
+    SIMCTL_CHILD_FLINT_MOBILE_WSS_URL="wss://127.0.0.1:$p_tls/v1/relay/ws" \
+    SIMCTL_CHILD_FLINT_MOBILE_RELAY_URL="ws://127.0.0.1:$p_relay/v1/relay/ws" \
+    xcrun simctl launch --console-pty --terminate-running-process "$udid" "$bundle_id" >"$log" 2>&1 &
+  console=$!
+  for _ in $(seq 1 80); do
+    grep -q "flint-mobile: ws check done" "$log" 2>/dev/null && break
+    sleep 0.5
+  done
+  kill "$console" 2>/dev/null || true
+  wait "$console" 2>/dev/null || true
+  console=
+  xcrun simctl status_bar "$udid" clear
+  grep -q "flint-mobile: ws check done" "$log" || { say "ws: the check did not finish (40 s); the app's log:"; sed 's/^/  /' "$log" >&2; exit 1; }
+  grep '^flint-mobile: ws ' "$log" | tr -d '\r' | sed 's/^flint-mobile: /  /'
+  status=0
+  grep -q "ws plain recv 2: probe 2 from plain" "$log" && grep -q "ws plain held: .*open true" "$log" \
+    && say "ws: plain ws:// connects and holds" || { say "ws: plain ws:// did not hold" >&2; status=1; }
+  grep -q "ws relay connect: failed" "$log" && grep -q " 401 " "$wtmp/relay.log" \
+    && say "ws: the relay refused cfire's client at the upgrade (401: no Authorization, CF-213)" \
+    || { say "ws: the relay did not refuse the client" >&2; status=1; }
+  # TLS from iOS (CFI-008): cfire's TLS loads OpenSSL with dlopen from the Mac's paths.
+  if grep -q "ws tls recv 2: probe 2 from tls" "$log"; then
+    say "ws: wss:// connects and holds"
+  else
+    say "ws: wss:// fails on iOS: $(sed -n 's/^flint-mobile: ws tls connect: //p' "$log" | tr -d '\r' | head -1)"
+  fi
+  exit "$status"
 fi
 
 # The crypto check (milestone 7), in place of the screenshots.
