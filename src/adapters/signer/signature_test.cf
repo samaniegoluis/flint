@@ -1,0 +1,50 @@
+package signer
+
+import "core:encoding/hex"
+
+// The signature of docs/mobile/protocol.md §5.3 (its test key, never a real one).
+SIG_R: str = "c3bb52a98968a2f6632577c8854d53d1e2bcb0ee370c3591928093ba11be1d69"
+SIG_S: str = "4d60a8de0c7badf1317c807eaea1d95338b2c9378121d0805b2763e8a880c482"
+// n - SIG_S: the same signature with a high s.
+SIG_HIGH_S: str = "b29f5720f384520fce837f81515e26ac8434317625f5ce04989266da53e260cf"
+
+fn raw(der_hex: str) -> str {
+    der := hex.decode(der_hex) or err {
+        return "bad hex"
+    }
+    out := der_to_raw_low_s(der) or err {
+        return "error"
+    }
+    return hex.encode(out)
+}
+
+test "the worked example's DER signature becomes r ‖ s" {
+    der := "3045022100" + SIG_R + "0220" + SIG_S
+    assert_eq(raw(der), SIG_R + SIG_S)
+}
+
+test "a high s is replaced by n - s" {
+    der := "3046022100" + SIG_R + "022100" + SIG_HIGH_S
+    assert_eq(raw(der), SIG_R + SIG_S)
+}
+
+test "a short integer is padded to 32 bytes" {
+    der := "3025020101" + "0220" + SIG_S
+    assert_eq(raw(der), "0000000000000000000000000000000000000000000000000000000000000001" + SIG_S)
+    assert_eq(raw(der).len(), 128)
+}
+
+test "malformed DER is refused" {
+    good := "3045022100" + SIG_R + "0220" + SIG_S
+    // Not a sequence; a wrong length; a trailing byte.
+    assert_eq(raw("31" + good[2..]), "error")
+    assert_eq(raw("3046" + good[4..]), "error")
+    assert_eq(raw("3046" + good[4..] + "00"), "error")
+    // A negative r (no 0x00 before a top bit); a non-minimal s; a missing s.
+    assert_eq(raw("30440220" + SIG_R + "0220" + SIG_S), "error")
+    assert_eq(raw("3046022100" + SIG_R + "022100" + SIG_S), "error")
+    assert_eq(raw("3023022100" + SIG_R), "error")
+    // r = 0; r = n.
+    assert_eq(raw("3025020100" + "0220" + SIG_S), "error")
+    assert_eq(raw("3046022100ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc6325510220" + SIG_S), "error")
+}

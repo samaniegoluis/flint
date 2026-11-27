@@ -1,0 +1,128 @@
+package signer
+
+// The signature's encoding, in pure cfire so `cfire test` checks it on the Mac
+// (DM-016): Security.framework returns an X9.62 DER `SEQUENCE { INTEGER r, INTEGER s }`,
+// the protocol sends raw `r ‖ s` (64 bytes) with a low `s` (docs/mobile/protocol.md §5.2).
+
+// The order n of P-256, big-endian.
+P256_N: []byte = [
+    0xff, 0xff, 0xff, 0xff, 0x00, 0x00, 0x00, 0x00, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+    0xbc, 0xe6, 0xfa, 0xad, 0xa7, 0x17, 0x9e, 0x84, 0xf3, 0xb9, 0xca, 0xc2, 0xfc, 0x63, 0x25, 0x51,
+]
+
+// n / 2, rounded down: an `s` above it is high.
+P256_HALF_N: []byte = [
+    0x7f, 0xff, 0xff, 0xff, 0x80, 0x00, 0x00, 0x00, 0x7f, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+    0xde, 0x73, 0x7d, 0x56, 0xd3, 0x8b, 0xcf, 0x42, 0x79, 0xdc, 0xe5, 0x61, 0x7e, 0x31, 0x92, 0xa8,
+]
+
+// One DER INTEGER at `at`, as 32 big-endian bytes; `next` is where the next element starts.
+type DerInt struct {
+    value: []byte
+    next: usize
+}
+
+fn der_int(der: []byte, at: usize) -> DerInt! {
+    if at + 2 > der.len() || der[at] != 0x02 {
+        return error("signature: not a DER integer")
+    }
+    n := usize(der[at + 1])
+    start := at + 2
+    if n == 0 || n > 33 || start + n > der.len() {
+        return error("signature: bad DER integer length")
+    }
+    // A positive integer: a leading 0x00 only when the next byte has its top bit set.
+    if (der[start] & 0x80) != 0 {
+        return error("signature: negative DER integer")
+    }
+    mut skip: usize = 0
+    if n > 1 && der[start] == 0x00 {
+        if (der[start + 1] & 0x80) == 0 {
+            return error("signature: DER integer not minimal")
+        }
+        skip = 1
+    }
+    digits := n - skip
+    if digits > 32 {
+        return error("signature: DER integer over 32 bytes")
+    }
+    mut out: []byte = []
+    for _ in 0..(32 - digits) {
+        out.push(0)
+    }
+    for i in (start + skip)..(start + n) {
+        out.push(der[i])
+    }
+    return DerInt{ value: out, next: start + n }
+}
+
+// a > b, both 32 bytes big-endian.
+fn greater(a: []byte, b: []byte) -> bool {
+    for i in 0..32 {
+        if a[i] != b[i] {
+            return a[i] > b[i]
+        }
+    }
+    return false
+}
+
+// n - s, both 32 bytes big-endian, s < n.
+fn order_minus(s: []byte) -> []byte {
+    mut out: []byte = []
+    for _ in 0..32 {
+        out.push(0)
+    }
+    mut borrow: i32 = 0
+    for j in 0..32 {
+        k := usize(31 - j)
+        mut d: i32 = i32(P256_N[k]) - i32(s[k]) - borrow
+        if d < 0 {
+            d = d + 256
+            borrow = 1
+        } else {
+            borrow = 0
+        }
+        out[k] = u8(d)
+    }
+    return out
+}
+
+fn is_zero(v: []byte) -> bool {
+    for b in v {
+        if b != 0 {
+            return false
+        }
+    }
+    return true
+}
+
+/// An X9.62 DER ECDSA P-256 signature as raw `r ‖ s`, with `s` replaced by `n - s`
+/// when it is high, so one approval has one valid encoding.
+fn der_to_raw_low_s(der: []byte) -> []byte! {
+    if der.len() < 8 || der[0] != 0x30 {
+        return error("signature: not a DER sequence")
+    }
+    // Short-form length only: a P-256 signature is at most 72 bytes.
+    if (der[1] & 0x80) != 0 || usize(der[1]) + 2 != der.len() {
+        return error("signature: bad DER sequence length")
+    }
+    r := try der_int(der, 2)
+    s := try der_int(der, r.next)
+    if s.next != der.len() {
+        return error("signature: trailing bytes")
+    }
+    if is_zero(r.value) || is_zero(s.value) || !greater(P256_N, r.value) || !greater(P256_N, s.value) {
+        return error("signature: r or s out of range")
+    }
+    mut out: []byte = r.value
+    if greater(s.value, P256_HALF_N) {
+        for b in order_minus(s.value) {
+            out.push(b)
+        }
+    } else {
+        for b in s.value {
+            out.push(b)
+        }
+    }
+    return out
+}
