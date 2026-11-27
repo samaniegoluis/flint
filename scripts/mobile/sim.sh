@@ -49,7 +49,7 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 out="$root/build/mobile/sim"
 app="$root/build/mobile/FlintMobile.app"
-bundle_id="dev.flint.mobile"
+bundle_id="engineer.samaniego.flint.dev"
 keep=0
 check=""
 while [[ $# -gt 0 ]]; do

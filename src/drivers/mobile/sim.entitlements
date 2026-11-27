@@ -9,7 +9,7 @@
 <dict>
     <key>keychain-access-groups</key>
     <array>
-        <string>dev.flint.mobile</string>
+        <string>engineer.samaniego.flint.dev</string>
     </array>
 </dict>
 </plist>

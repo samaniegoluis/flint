@@ -21,7 +21,7 @@
 #
 #   FLINT_SIGN_IDENTITY="Apple Development: …"        # `security find-identity -p codesigning -v`
 #   FLINT_PROVISIONING_PROFILE="/path/to/….mobileprovision"   # its entitlements are used
-#   FLINT_BUNDLE_ID="…"      # optional: the id the profile is for, if not dev.flint.mobile
+#   FLINT_BUNDLE_ID="…"      # optional: the id the profile is for, if not engineer.samaniego.flint.dev
 #   FLINT_DEVICE="…"         # optional: the iPhone's name or UDID (`xcrun devicectl list devices`)
 #
 # Nothing from that file is printed by this script.
