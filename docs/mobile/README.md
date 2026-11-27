@@ -103,6 +103,7 @@ scripts/mobile/sim.sh              # → build/mobile/sim/home.{dark,light}.png 
 scripts/mobile/sim.sh --keep       # leaves the simulator booted and the app running
 scripts/mobile/sim.sh --check signer   # the signing key behind Face ID (milestone 6)
 scripts/mobile/sim.sh --check crypto   # libsodium in the app, against the Mac's (milestone 7)
+scripts/mobile/sim.sh --check touch    # the page's gestures under real touches (milestone 8)
 scripts/mobile/deps-ios.sh         # libsodium for the simulator and the iPhone (sim.sh runs it)
 (cd src/drivers/mobile && CFIRE_CXX="$PWD/../../../scripts/mobile/cxx.sh" FLINT_MOBILE_PKGS=libsodium \
    PKG_CONFIG_PATH= PKG_CONFIG_LIBDIR="$PWD/../../adapters/pkgconfig/ios-sim" cfire build --target ios-sim)
@@ -142,7 +143,8 @@ build does not contain (DM-020). Its signatures are raw `r ‖ s` with a low `s`
   again, deletes the key, and logs each step. The script enrols the simulator's Face ID,
   shows a matching face to the first prompt and verifies the signature with openssl
   (`scripts/mobile/verify-signature.sh`: verifies, fails over a changed byte, low `s`),
-  then a face not recognised to the second and checks nothing was signed. Screenshots:
+  then a face not recognised to the second, taps the alert's *Cancel* (AXe, milestone 8)
+  and checks nothing was signed and the refusal is `signer_cancelled`. Screenshots:
   `build/mobile/sim/faceid.{asking,refused}.png`.
 - `scripts/mobile/device.sh [--check signer]`: the app on the owner's iPhone with
   `cfire run --ios-device`, signed with what `~/.config/flint-mobile/signing.env` holds
@@ -166,3 +168,25 @@ adapter (`adapters/crypto`), which gained `crypto_kx` and `sodium_pad` (DM-021).
   printed the values the check and `kx_test.cf` hold.
 - `scripts/mobile/device.sh --check crypto`: the same on the iPhone, nothing to answer on
   the phone; the script verifies the log the same way.
+
+**Touch in the simulator** (milestone 8). Real touches come from
+[AXe](https://github.com/cameroncooke/AXe) (`brew install cameroncooke/axe/axe`; DM-022):
+HID events into a headless simulator, the path a finger takes, so WebKit's own touch
+handling is what is checked. `sim.sh --check touch` and `--check signer` need it.
+
+- `sim.sh --check touch` launches the app with `FLINT_MOBILE_CHECK=touch` in each theme.
+  The page then notes each screen it shows, with the rectangles of what can be tapped,
+  and what each gesture did (`page_note`, `flint-mobile: touch …` lines); nothing is
+  noted in any other launch. `scripts/mobile/touch.py` reads the notes and touches:
+  a 1.1 s press on a request across the clock's redraw, a short pull down (springs back),
+  a long one (Later, B3.6's toast), the toast, Deny, Back, forge's root request, root's
+  hold let go at 1 s (the fill near half, nothing else) and held 2.5 s (Face ID, root
+  for 2 minutes). Each step prints a `diag:` line. Screenshots:
+  `build/mobile/sim/ticket-root.{dark,light}.png`, `result-root.{dark,light}.png`.
+- `scripts/mobile/find-label.py <udid> <label>` finds a system alert's button by its
+  label (the Face ID alert is outside the app's accessibility tree, so `axe tap --label`
+  cannot see it; `axe describe-ui --point` can).
+- What WebKit does differently from Chromium, fixed in `main.js`: a pull down at the top
+  of the ticket was taken by the scroll view (`pointercancel`, no `pointerup`), and the
+  once-a-second redraw lost a tap whose node it replaced under the finger (no `touchend`,
+  no `click`). The status bar's ink needed nothing on iOS 27 (DM-022).
