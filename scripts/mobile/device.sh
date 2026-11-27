@@ -47,13 +47,28 @@ source "$env_file"
 [[ -n "$FLINT_SIGN_IDENTITY" ]] || fail "FLINT_SIGN_IDENTITY is not set in $env_file"
 [[ -f "$FLINT_PROVISIONING_PROFILE" ]] || fail "FLINT_PROVISIONING_PROFILE in $env_file is not a file"
 
-# The iPhone must be reachable before anything is built: over Wi-Fi devicectl sees a
-# paired iPhone only while it is unlocked and on the same network (USB works locked).
-reach="$(xcrun devicectl list devices 2>/dev/null | grep ' physical' | grep -E 'available|connected' || true)"
-[[ -n "$FLINT_DEVICE" ]] && reach="$(grep -F -- "$FLINT_DEVICE" <<<"$reach" || true)"
-[[ -n "$reach" ]] || fail "no iPhone reachable (xcrun devicectl list devices): unlock it and keep it on the same Wi-Fi as this Mac, or connect it by USB, then run this again"
-
+# The iPhone must be reachable before anything is built. cfire's --ios-device takes a
+# device only with its tunnel up (devicectl's tunnelState "connected"); over Wi-Fi a
+# paired iPhone stays "disconnected" until something asks it for anything, so ask it
+# for its details first, which opens the tunnel, then read the state.
+devices() {  # the paired physical devices: udid, tunnel state, name; one per line
+  local j="$out/devices.json"
+  xcrun devicectl list devices --json-output "$j" >/dev/null 2>&1 || return 0
+  python3 -I -c '
+import json, sys
+for d in json.load(open(sys.argv[1]))["result"]["devices"]:
+    if d.get("hardwareProperties", {}).get("reality") == "physical":
+        c = d.get("connectionProperties", {})
+        print(d["hardwareProperties"].get("udid", ""), c.get("tunnelState", ""), d["deviceProperties"].get("name", ""), sep="\t")' "$j"
+}
 mkdir -p "$out"
+phone="$(devices | { if [[ -n "$FLINT_DEVICE" ]]; then grep -F -- "$FLINT_DEVICE"; else cat; fi; } | head -1 || true)"
+[[ -n "$phone" ]] || fail "no paired iPhone (xcrun devicectl list devices): pair it with this Mac first"
+udid="${phone%%$'\t'*}"
+xcrun devicectl device info details --device "$udid" >/dev/null 2>&1 || true
+devices | grep -F -- "$udid" | grep -q $'\tconnected\t' \
+  || fail "the iPhone is paired but not reachable: unlock it and keep it on the same Wi-Fi as this Mac, or connect it by USB, then run this again"
+
 "$root/scripts/version.sh" --write >/dev/null
 "$root/scripts/mobile/deps-ios.sh" | grep -v '(built)$' || true
 rm -rf "$root/build/mobile/FlintMobile.app"
