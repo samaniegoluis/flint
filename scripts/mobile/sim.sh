@@ -52,7 +52,8 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 out="$root/build/mobile/sim"
 app="$root/build/mobile/FlintMobile.app"
-bundle_id="engineer.samaniego.flint.dev"
+# A development build: the .dev id, never the release one in build.cf (DM-029).
+bundle_id="engineer.samaniego.flint.mobile.dev"
 keep=0
 check=""
 lang=""
@@ -91,8 +92,10 @@ rm -rf "$app"
   FLINT_MOBILE_ENTITLEMENTS="$root/src/drivers/mobile/sim.entitlements" \
   FLINT_MOBILE_PKGS=libsodium PKG_CONFIG_PATH="" \
   PKG_CONFIG_LIBDIR="$root/src/adapters/pkgconfig/ios-sim" \
-  cfire build --target ios-sim) | tail -1
+  cfire build --target ios-sim --bundle-id "$bundle_id") | tail -1
 [[ -d "$app" ]] || fail "no $app after the build"
+[[ "$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")" == "$bundle_id" ]] \
+  || fail "the app's bundle id is not $bundle_id (cfire build --bundle-id)"
 otool -s __TEXT __entitlements "$app/FlintMobile" | grep -q "Contents of" \
   || fail "the app has no entitlements section (cxx.sh, CFI-003)"
 

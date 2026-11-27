@@ -2,14 +2,14 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!-- The simulator build's entitlements (milestone 6): a keychain group, so the signing
      key's dev-only stand-in can live in the simulator's keychain. No team: the build is
-     ad-hoc signed, and scripts/mobile/cxx.sh links this file into the binary's
+     a development build (engineer.samaniego.flint.mobile.dev, DM-029), ad-hoc signed, and scripts/mobile/cxx.sh links this file into the binary's
      __TEXT,__entitlements section, where the simulator reads it (CFI-003). A device
      build takes its entitlements from the provisioning profile instead. -->
 <plist version="1.0">
 <dict>
     <key>keychain-access-groups</key>
     <array>
-        <string>engineer.samaniego.flint.dev</string>
+        <string>engineer.samaniego.flint.mobile.dev</string>
     </array>
 </dict>
 </plist>

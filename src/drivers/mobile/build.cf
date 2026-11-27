@@ -16,7 +16,9 @@ FlintMobile := build.Executable("FlintMobile", {
     Targets:         ["ios-sim", "ios"],
     OutDir:          "../../../build/mobile",
     AppName:         "Flint",
-    BundleId:        "engineer.samaniego.flint.dev",
+    // The release id (DM-029, main's D-158). Development builds override it with
+    // --bundle-id engineer.samaniego.flint.mobile.dev: sim.sh and device.sh always do.
+    BundleId:        "engineer.samaniego.flint.mobile",
     IosMin:          "17.0",
     IosDeviceFamily: ["iphone"],
     IosOrientations: ["UIInterfaceOrientationPortrait"],

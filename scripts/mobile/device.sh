@@ -21,7 +21,8 @@
 #
 #   FLINT_SIGN_IDENTITY="Apple Development: …"        # `security find-identity -p codesigning -v`
 #   FLINT_PROVISIONING_PROFILE="/path/to/….mobileprovision"   # its entitlements are used
-#   FLINT_BUNDLE_ID="…"      # optional: the id the profile is for, if not engineer.samaniego.flint.dev
+#   FLINT_BUNDLE_ID="…"      # optional: the id the profile is for, if not engineer.samaniego.flint.mobile.dev
+#                            # (a development build; never the release id in build.cf, DM-029)
 #   FLINT_DEVICE="…"         # optional: the iPhone's name or UDID (`xcrun devicectl list devices`)
 #
 # Nothing from that file is printed by this script.
@@ -74,7 +75,7 @@ devices | grep -F -- "$udid" | grep -q $'\tconnected\t' \
 rm -rf "$root/build/mobile/FlintMobile.app"
 
 run=(cfire run --ios-device --sign "$FLINT_SIGN_IDENTITY" --provisioning-profile "$FLINT_PROVISIONING_PROFILE")
-[[ -n "$FLINT_BUNDLE_ID" ]] && run+=(--bundle-id "$FLINT_BUNDLE_ID")
+run+=(--bundle-id "${FLINT_BUNDLE_ID:-engineer.samaniego.flint.mobile.dev}")
 [[ -n "$FLINT_DEVICE" ]] && run+=(--device "$FLINT_DEVICE")
 [[ -n "$check" ]] && run+=(-- "--check=$check")
 

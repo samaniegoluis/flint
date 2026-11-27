@@ -44,8 +44,22 @@ inline const char* kind() {
 #endif
 }
 
+// The key's tag is `<bundle id>.signing.<pairing>`, the running app's own bundle id
+// (DM-029): the development build (engineer.samaniego.flint.mobile.dev) and the release
+// one (engineer.samaniego.flint.mobile) name their keys apart, as their keychains
+// already are. The release id stands in if the bundle has none.
+inline std::string bundle_id() {
+    CFBundleRef bundle = CFBundleGetMainBundle();
+    CFStringRef id = bundle != nullptr ? CFBundleGetIdentifier(bundle) : nullptr;
+    char buf[256];
+    if (id != nullptr && CFStringGetCString(id, buf, sizeof buf, kCFStringEncodingUTF8) && buf[0] != '\0') {
+        return std::string(buf);
+    }
+    return "engineer.samaniego.flint.mobile";
+}
+
 inline CFDataRef tag_of(const std::string& pairing) {
-    const std::string tag = "engineer.samaniego.flint.dev.signing." + pairing;
+    const std::string tag = bundle_id() + ".signing." + pairing;
     return CFDataCreate(nullptr, reinterpret_cast<const UInt8*>(tag.data()), static_cast<CFIndex>(tag.size()));
 }
 
