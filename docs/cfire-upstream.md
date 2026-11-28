@@ -38,7 +38,8 @@ Linux and the Windows VM below each entry when they differ). **Resolved:** CF-21
 object per unit for the whole workspace, in its `.cfire/obj`, so every suite and binary
 shares `domain`'s objects). **Still open:** 098 and 137-141, 146 as before (fixed), 112, 142,
 208-212, 214, 216, 217 (its repro now uses `struct Point {`: `pub` is cfire from `v0.13.0`),
-218, 220, 221; CF-219 by reading the source (`src/buildsys.hpp`, the prune still matches
+218, 220, 221 (CF-218, CF-219 and CF-220's workarounds in `scripts/package.sh` re-checked: two
+package runs in a row, the second compiled nothing in both formats); CF-219 by reading the source (`src/buildsys.hpp`, the prune still matches
 `u_{id}_` as a prefix, now keeping 8). **New:** CF-222 (another package's names used bare
 pass `pub` and count as unused), CF-223 (an `import cpp` called a duplicate unused import
 that the package needs), CF-224 (`pub` required on a `main` type, then called redundant), CF-225 (`cfire fix` renames
@@ -4226,3 +4227,31 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
 - **Ideal:** the runner's id names its suite (`__test_main_<entry>`), as every other unit is
   named by its file, or the prune keeps what any target's last link used.
 
+
+### CF-227 · bug · `confirmed`: the precompiled header gets `CFIRE_APP_ICON_PATH` unquoted, the compile quoted, and a GUI build can fail on it
+- **Seen (milestone 86) [ran, `v0.13.1`, Docker Linux, `flint-package-deb` image]:**
+  `scripts/linux/selfupdate-test.sh` built its first test package (0.90.0, `.deb` and
+  `.rpm`) and then failed building the second (0.90.1 `.deb`): `error building target
+  'native' for executable 'Flint': ... error: definition of macro 'CFIRE_APP_ICON_PATH'
+  differs between the precompiled header ('assets/app-icon/Flint.icns') and the command
+  line ('"assets/app-icon/Flint.icns"')`. The two `scripts/package.sh linux` runs just before
+  it passed. [read] cfire adds `-DCFIRE_APP_ICON_PATH="<path>"` to a GUI executable's flags
+  (`src/buildsys.hpp:1732`); the compile command shell-quotes that flag
+  (`build_compile_cflags_with`, `src/buildsys.hpp:2226`), so the macro is the string
+  literal, but `ensure_composite_pch` appends every flag raw (`src/build/pch.hpp:697`), so
+  the shell strips the quotes and the PCH holds the bare path. The same code is in
+  `v0.12.7` (`pch.hpp:697`, `buildsys.hpp:1606`, `2092`): not a regression. Both compile
+  paths retry without the PCH on a failure (`buildsys.hpp:2377`, `2535`), which usually
+  hides it; why that build did not retry is not known.
+- **The diagnosis pass [ran, the same test again with `CFIRE_VERBOSE=1`]:** all four test
+  packages built and every check passed (0 failed on Ubuntu 24.04, Debian 13, Fedora 43),
+  and the log holds 317 `note: precompiled header compilation failed for <unit>; retrying
+  without PCH`: **every unit of every GUI build is compiled twice**, once with the PCH, which
+  fails, and once without. So the bug costs every build of the app (the release's packages,
+  `scripts/build-gui.sh`), and once in two runs it failed a build outright.
+- **Repro:** `CFIRE_VERBOSE=1` on any GUI executable with an icon (`scripts/package.sh linux`
+  passes it into the container since milestone 86): the `retrying without PCH` notes, one per
+  unit.
+- **Workaround:** none in Flint (the retry is cfire's own; a failed build is run again).
+- **Ideal:** the PCH command quotes its flags as the compile command does (one helper for
+  both), so the macro is the same string in both and the PCH is used for GUI units.

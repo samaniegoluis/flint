@@ -99,7 +99,7 @@ if [[ "$system" == linux ]]; then
     fi
     docker run --rm --platform linux/amd64 -e FLINT_VERSION="$version" \
       -e FLINT_BUILD_TEST_FEED="${FLINT_BUILD_TEST_FEED:-}" -e FLINT_BUILD_TEST_KEY="${FLINT_BUILD_TEST_KEY:-}" \
-      -e OWNER="$(id -u):$(id -g)" -e CHOWN_CACHE="$chown_cache" \
+      -e OWNER="$(id -u):$(id -g)" -e CHOWN_CACHE="$chown_cache" -e CFIRE_VERBOSE \
       -v "$root:/src:ro" -v "$cache:/cache" -v "$root/dist:/out" \
       "$image" bash -c '
         set -euo pipefail
