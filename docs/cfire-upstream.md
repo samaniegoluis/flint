@@ -3927,3 +3927,186 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
   while `body(port)` runs, then stops it (forever in `serve`, the test's body in tests).
 - **Ideal:** an escaping closure captures by value (`[=]`, or a move of each capture), as
   `async.scope`'s tasks do; or `cfire/ESCAPING-CAPTURE-REF` when it cannot.
+
+### CF-213 · missing · `confirmed`: `websocket.connect` sends no header of the caller's, has no deadline, and hides the refusal's status
+- **Seen (mobile milestone 11) [ran, `v0.12.7`, macOS, iOS 27 simulator]:** the relay's
+  WebSocket on `flint-vault-server` (`GET /v1/relay/ws`, the mobile branch's spec 3)
+  takes the vault token in `Authorization` at the upgrade, as every vault route does, and
+  refuses with 401 before the 101. `websocket.connect(url, verify_peer)` writes only
+  `Host`, `Upgrade`, `Connection`, `Sec-WebSocket-Key` and `Sec-WebSocket-Version`: no
+  way to add `Authorization` (or `Sec-WebSocket-Protocol`, `User-Agent`). The desktop's
+  relay client cannot authenticate the way the server does. Also, `connect` calls
+  `connect_tcp` with no timeout and reads the handshake with none, so a server that
+  accepts and stays silent holds the caller for good. And a refusal comes back as "server
+  did not return 101 Switching Protocols", with no status: a client cannot tell 401
+  (its token) from 429 (wait), 503 (busy) or a proxy's 502.
+- **Repro:** `scripts/mobile/repros/router-ws/` on the `mobile` branch: a `Router.ws`
+  route behind a middleware that wants `Authorization`. `websocket.connect` to it fails
+  with that message, and no argument makes it send the header. In short:
+  `websocket.connect("ws://127.0.0.1:<port>/ws")` against a server answering
+  `HTTP/1.1 401` gives `Err("websocket handshake failed: server did not return 101 …")`.
+- **Workaround:** none in the core yet. The branch's scripted checks write the upgrade by
+  hand (`scripts/mobile/ws-client.py`, `relay_ws_test.cf`). The desktop's client
+  (mobile milestone 14) needs a header, a shim, or a token sent in the first frame.
+- **Ideal:** `websocket.connect(url, headers: map[str]str = {}, verify_peer: bool = true,
+  timeout_ms: i64 = 30000)`, as `http.request` takes them, and an error that carries the
+  status line, or a `websocket.HandshakeError{status, headers, body}`.
+
+### CF-214 · bug · `confirmed`: a double-quoted string that spans lines passes Sema, then the backend rejects it
+- **Seen (milestone 77) [ran, `v0.12.7`, macOS]:** `flint agent-guide` prints a few pages
+  of Markdown, full of backticks. A raw string (`` `…` ``) cannot hold a backtick, and a
+  double-quoted string with a newline inside is accepted by the checker and then fails
+  with `internal compiler error: C++ backend rejected generated code for a pure .cf file
+  that Sema accepted (cfire/INTERNAL-BACKEND-ERROR)` (the backend: `expected expression`).
+- **Repro:** `tools/cfire-repros/cf-214/`: `s := "a` + newline + `b"`, then
+  `assert_eq(s.len(), usize(3))`.
+- **Workaround:** the guide's hand-written text is an array of one-line double-quoted
+  strings joined with `\n` (`md_lines` in `src/drivers/clicmd/agent_guide.cf`). No native
+  code.
+- **Ideal:** either a double-quoted string may span lines (lowered to a C++ string with
+  `\n`), or Sema rejects it with its own code; and a raw string form that can hold a
+  backtick (a longer fence, as Markdown's ``` `` ``` or Rust's `r#"…"#`).
+
+### CF-216 · bug · `confirmed`: `core:build` documents `build.Library`, and the manifest rejects it
+- **Seen (milestone 83) [ran, `v0.12.7`, macOS]:** looking for a way to compile Flint's
+  `domain` once for every suite (CF-215), `cfire_stdlib_lookup core:build` lists
+  `build.Library` ("a static or shared C/C++/cfire library target with `Sources`, …") and
+  `build.Target` as what it returns. A `build.cf` that declares one fails:
+  `build.cf:6: unknown build manifest builder 'build.Library' (cfire/INVALID-BUILD-VALUE)`,
+  for `cfire build` and for every suite of `cfire test .`.
+- **Repro:** `tools/cfire-repros/cf-216/`: `build.Library("core", { Sources: ["core/core.cf"] })`
+  and one test calling `core.add`.
+- **Workaround:** none; nothing in Flint depends on it.
+- **Ideal:** `build.Library` works as documented, and a suite whose package is in a
+  declared library links its object instead of compiling the package again (CF-215); or
+  the documentation drops it until it does.
+
+### CF-217 · bug · `confirmed`: a test file that does not parse is skipped, and `cfire test` passes
+- **Seen (milestone 83) [ran, `v0.12.7`, macOS]:** a scratch suite written with `pub fn`
+  and `struct Point {` (not cfire) printed `✓ No test suites found in .` and exited 0.
+  Suite discovery (`src/cli/build_commands.cpp`, `parse_source`) drops a file whose parse
+  fails (`if (!ast) continue;`) before any diagnostic is printed. A suite whose only test
+  file has a syntax error disappears from `cfire test src`, and a CI run stays green.
+  (When another file of the package still parses, the build reports the error, so
+  Flint's suites have not hit it.)
+- **Repro:** `tools/cfire-repros/cf-217/`: `repro_test.cf` with `pub fn f()`.
+- **Workaround:** none needed in Flint today; `scripts/check-times.sh` counts each suite's
+  tests, so a suite that vanishes shows as a row with none.
+- **Ideal:** discovery reports the parse error with its location and the run fails, as
+  `cfire test repro_test.cf` does.
+
+### CF-218 · bug · `confirmed`: the runtime's and local headers' fingerprints are their mtimes, so a reinstall or a fresh checkout recompiles everything
+- **Seen (milestone 83) [ran, `v0.12.7`, GitHub's ubuntu-24.04 runners]:** the release's
+  Linux jobs kept their build between runs (`actions/cache`, the same `/cache/work` path,
+  the same image). The second run restored 300 MB and still compiled every unit: the `.rpm`
+  took 23 min against 18 cold, the `.deb` 32 against 31.5. `runtime_headers_fingerprint`
+  (`src/build/pch.hpp`) hashes each runtime header's path, **mtime** and size, and that
+  fingerprint is fed into every object's hash (`rt` in `src/buildsys.hpp`, `shard-obj-v2`)
+  and every PCH key. The image installs the runtime with `cp -R`, which dates each header
+  at the image's build, and the image is built in every run: a new fingerprint each time,
+  every object renamed. `compiler_binary_fingerprint` is the same (`file_fingerprint_string`:
+  path, mtime, size), and so are **the workspace's own C++ headers** (`local_cpp_hdr_fp` in
+  `src/buildsys.hpp`: every `import cpp` header found locally, as path, mtime and size, fed
+  into every unit as `cpp_hdr`). With the runtime fixed, the next run still compiled all
+  284 objects: a fresh checkout dates every file at the checkout, `rsync -a` carried those
+  dates into the cache, and Flint's adapter headers (`flint_ssh.hpp`, …) changed every
+  unit's hash.
+- **Repro:** install cfire's runtime, build a workspace, `touch` every header under the
+  runtime (same content), build again: every unit compiles again.
+- **Workaround:** every install copies the runtime with `cp -Rp`, keeping the release
+  archive's mtimes (`scripts/linux/package-tools.sh`, `scripts/linux/Dockerfile`,
+  `scripts/install-cfire.sh`); the tree is copied into a kept cache by content
+  (`rsync -rlpcD`, no `-t`), so an unchanged header keeps the cached copy's mtime
+  (`scripts/package.sh`, `scripts/linux/inside.sh`).
+- **Ideal:** fingerprint the runtime and the compiler by content (a hash of the headers,
+  or of the release's version and build id) rather than by mtime, as the units already are.
+
+### CF-215 · gap · `confirmed`: every suite compiles its own copy of a package it imports
+- **Seen (milestone 83) [ran, `v0.12.7`, macOS]:** `scripts/test.sh` runs 20 suites, one
+  per package folder with tests; each compiles `domain` (and `ports`, `application` where
+  imported) again into its own `.cfire/obj`, named with the suite's prefix
+  (`fonts_test_test__u_domain__access_….o`). Between the `fonts` and `keychain` suites all
+  32 shared units are byte-identical once the source paths are normalised: the generated
+  C++ embeds paths relative to the suite (`src/adapters/fonts/./../../domain/access.cf`, in
+  `#line` and in `cfire::index_at(…)`), the object folder is the entry's own
+  (`cf_parent / ".cfire" / "obj"`, `src/buildsys.hpp`), and each unit's hash includes its own
+  path (`feed("unit_path", …)`). So nothing is shared.
+- **Cost (Mac, 11 cores, `docs/check-times.md`):** the 20 suites take 1293 s cold and
+  106 s warm. The smallest adapter suites (`clilink` 6 tests, `fonts` 4, `keychain` 6) take
+  ~32 s cold each, almost all of it the shared base; across the 17 suites other than
+  `domain`, `application` and `drivers/*` that is ~8-9 min of the 21.5 min. Docker: 3.8 GB
+  of `.cfire` across 34 folders, domain's copies more than half the objects. A change in
+  `domain` compiles it again in every suite. (Zorin, the VM and Docker numbers in
+  `docs/check-times.md`.)
+- **Repro:** `tools/cfire-repros/cf-215/`: two suites (`a`, `b`) import one package (`core`);
+  `check.sh` prints `COPIES: core compiled 2 times`, `SHARED` when fixed.
+- **Workaround:** none in Flint without merging suites (which would lose a suite per
+  package); milestones 84 and 85 cut what runs instead.
+- **Ideal:** a workspace-level object cache keyed by the unit's content, with source paths
+  in the generated C++ made relative to the workspace (`src/domain/access.cf`) so the same
+  package lowers to the same units in every suite; or `build.Library` (CF-216) for a
+  package the suites link.
+
+### CF-219 · bug · `confirmed`: pruning a unit's old objects deletes another unit's live object
+- **Seen (milestone 83) [ran, `v0.12.7`, GitHub's ubuntu-24.04 runner, Fedora 43 image]:**
+  with the release's build cache kept (CF-218 worked around), a build that compiled a few
+  units again failed to link:
+  `clang++: error: no such file or directory: '/cache/work/src/drivers/gui/.cfire/obj/main__u_domain__update_5fapply_035f58cad47d3931.o'`.
+  After compiling the dirty units, `src/buildsys.hpp` prunes each unit's stale objects by
+  the prefix `{stem}__u_{id}_`, keeping the three newest by mtime and never the unit's own
+  live object. Unit ids escape `_` as `_5f`, so `domain/update.cf`'s prefix
+  `main__u_domain__update_` also matches `update_5fapply_…` and `update_5fpackage_…`: their
+  live objects count as `update`'s stale ones, and once more than three gather, the oldest
+  is deleted, while the link still lists it. It needs a kept cache (old versions pile up)
+  and a partial rebuild, so a cold build never hits it; the build after it compiles the
+  missing unit and passes. Any package with `x.cf` beside `x_y.cf` qualifies (Flint:
+  `domain/update`, `update_apply`, `update_package`; `rdp`, `rdp_type`; and in a test build
+  every `x.cf` beside `x_test.cf`).
+- **Repro:** a package with `update.cf` and `update_apply.cf`; build; change
+  `update_apply.cf` four times, building each time (four stale objects under `update`'s
+  prefix); then change only `update.cf` and build: `update_apply`'s live object is deleted
+  and the link fails.
+- **Workaround:** `scripts/package.sh` keeps one object per unit (the newest, matched by the
+  name less its 16-hex hash) before and after the build, so no prefix ever counts more
+  than three.
+- **Ideal:** match a unit's objects exactly (`{stem}__u_{id}_` followed by 16 hex digits and
+  `.o`), or keep a manifest of the live objects per target and prune against it.
+
+### CF-220 · bug · `confirmed`: a package's generated header follows the folder's listing order, so the same code recompiles everything
+- **Seen (milestone 83) [ran, `v0.12.7`, GitHub's ubuntu-24.04 runners and Docker]:**
+  with CF-218 and CF-219 worked around, the release's kept build cache still compiled
+  every unit in one of the two Linux jobs, now one, now the other, with the compiler, the
+  runtime, the local headers and the system packages all unchanged. The diagnostics showed
+  the generated `pkg_domain.hpp` changed with its size the same. The loader lists an
+  imported package's `.cf` files with `std::filesystem::directory_iterator` and does not
+  sort them (`src/build/package_loader.hpp`, `pkg_dir = target;`; still so at `v0.13.1`), and
+  the declarations are emitted in that order. On Linux the listing order is the order the
+  entries were made, which a restored cache and rsync change between runs; every unit
+  includes the header, so every unit compiles again. The Mac (APFS lists by name) never
+  sees it.
+- **Repro [ran, Docker]:** the same tree copied twice, once with files made in name order
+  and once in reverse; `cfire build FlintUpdateRoot` in each: `pkg_domain.hpp` differs
+  (`struct CallerProc, Caller, …` against another order). Re-made in name order, the two
+  are identical once their folder paths are normalised.
+- **Workaround:** `scripts/package.sh` re-makes every source folder in name order after the
+  copy (`mv` into a new folder, deepest first; mtimes kept, CF-218).
+- **Ideal:** sort a package's files (and anything else read from a directory listing) before
+  generating code, so the output depends on the code only.
+
+### CF-221 · gap · `confirmed`: `cfire test --no-cache` also turns off the binary cache, so a test can't be re-run without compiling it again
+- **Seen (milestone 83) [ran, `v0.12.7`, macOS and the Windows VM]:** `--no-cache` is
+  documented as bypassing the content-hashed test cache (`(cached) PASS`), but it also sets
+  `g_no_binary_cache` (`src/cli/common_args.hpp:149`), so the suite's binary is linked again
+  every time. With sharding the per-unit objects still help, so only the link is paid. Under
+  `--no-shard` with `--release` (Windows, CF-207) no object is kept at all
+  (`use_persistent_obj` needs DevDebug, `src/buildsys.hpp:1860`), and the binary cache is
+  all there is. On the VM, `scripts/check-times.sh`'s warm suites therefore took 50-330 s
+  each, the same as cold, against 1-3 s on the Mac, Docker and Zorin.
+- **Repro [ran, macOS]:** a one-file test (`import "core:json"`, one struct, one test), with
+  `CFIRE_CACHE_DIR` set to an empty folder: `cfire test --release --no-shard x_test.cf`
+  5.7 s, then `(cached) PASS` 0.0 s, then with `--no-cache` 1.7 s and 1.9 s (compiled
+  again), then with only `<cache>/test` removed 0.1 s (the binary restored).
+- **Workaround:** none in Flint yet. To time a suite's run without paying its build, remove
+  the test cache's entry instead of passing `--no-cache` (milestone 84 measures that way).
+- **Ideal:** `--no-cache` skips only the test-result cache, as its help says, and a separate
+  flag (`--no-binary-cache`) turns off the binary's.

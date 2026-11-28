@@ -3,7 +3,8 @@
 # container: build, tests, CLI end-to-end and the desktop app under Xvfb.
 #
 # FLINT_LINUX_STEPS picks the steps after the build (comma-separated: tests, cli, gui,
-# serve, server, sync; default all; `repros` runs tools/cfire-repros/run.sh, only when named). FLINT_LINUX_SUITES narrows `tests` to some suites (space-separated
+# serve, server, sync; default all; `repros` runs tools/cfire-repros/run.sh, only when named;
+# `times` alone runs scripts/check-times.sh cold and warm instead of the build). FLINT_LINUX_SUITES narrows `tests` to some suites (space-separated
 # paths, default src). FLINT_LINUX_REPEAT="<run> <N>" makes the `gui` step run one
 # gui-e2e run N times with scripts/repeat.sh instead (CLAUDE.md rule 9).
 set -euo pipefail
@@ -11,15 +12,16 @@ steps=",${FLINT_LINUX_STEPS:-tests,cli,gui,serve,server,sync},"
 want() { [[ "$steps" == *",$1,"* ]]; }
 # The working tree lives in linux-check.sh's cache volume (~/cache), with cfire's user
 # cache beside it, so a run compiles only what changed since the last one. rsync
-# mirrors /src into it, keeping each file's mtime (cfire compares an object's mtime
-# with its source's), deleting what /src no longer has, and leaving the .cfire/ and
+# mirrors /src into it by content (-c, no -t): a file unchanged since the last run keeps
+# its mtime there, as cfire fingerprints local C++ headers by mtime (CF-218); it deletes
+# what /src no longer has, and leaves the .cfire/ and
 # build/ folders, which /src never sends. Exit 24 (a file vanished while copied: the
 # editor writing into the tree) is not an error.
 cache="$HOME/cache"
 mkdir -p "$cache/work" "$cache/cfire"
 export CFIRE_CACHE_DIR="$cache/cfire"
 rc=0
-rsync -a --delete --exclude=/site/node_modules --exclude=/ui/node_modules --exclude=/.git \
+rsync -rlpcD --delete --exclude=/site/node_modules --exclude=/ui/node_modules --exclude=/.git \
   --exclude=build/ --exclude=.cfire/ /src/ "$cache/work/" || rc=$?
 [[ $rc == 0 || $rc == 24 ]] || { echo "inside.sh: rsync failed ($rc)" >&2; exit "$rc"; }
 echo "== cache volume: $(du -sh "$cache" | cut -f1) ($(find "$cache/work" -type d -name .cfire | wc -l) .cfire folders)"
@@ -31,6 +33,14 @@ if want repros; then
 echo "== cfire repros"
 tools/cfire-repros/run.sh
 [[ "$steps" == ",repros," ]] && exit 0
+fi
+# Check times (milestone 83, D-161): scripts/check-times.sh cold then warm, when named
+# alone (FLINT_LINUX_STEPS=times); it builds what it times. The sections are printed and
+# kept in the volume (~/cache/work/build/check-times).
+if [[ "$steps" == ",times," ]]; then
+echo "== check times, cold then warm"
+dbus-run-session -- bash -c "printf flint-test | gnome-keyring-daemon --unlock --components=secrets >/dev/null && export PATH=\$PATH:/usr/sbin FLINT_TEST_PRIVATE_DBUS=1 && scripts/check-times.sh --cold --label docker; scripts/check-times.sh --label docker"
+exit 0
 fi
 echo "== build flint"
 cfire build

@@ -7,6 +7,8 @@
 #   scripts/package.sh windows    # → dist/Flint-<version>-windows-x86_64.zip (windows/package.sh, MSYS2 CLANG64)
 #   scripts/package.sh linux      # → dist/flint_<version>_amd64.deb, dist/flint-<version>.x86_64.rpm
 #   scripts/package.sh linux deb  # one of the two
+#   FLINT_PACKAGE_CACHE=~/.cache/flint-package scripts/package.sh linux deb
+#                                 # its build cache in <folder>/deb, not a named volume
 #   FLINT_BUILD_TEST_FEED=http://127.0.0.1:8123/manifest.json FLINT_BUILD_TEST_KEY=<hex> \
 #     scripts/package.sh linux deb --test-feed   # → dist/flint-testfeed_<version>_amd64.deb
 #
@@ -82,24 +84,88 @@ if [[ "$system" == linux ]]; then
     # cache otherwise, and the run below would not find it.
     docker build --load --platform linux/amd64 --target "$f" -t "$image" \
       -f scripts/linux/package.Dockerfile scripts/linux
-    # The tree is copied into a cache volume of its own (with cfire's cache), so a
-    # second build compiles only what changed and the checkout never gets Linux's
-    # .cfire/ or build/ folders; the version comes from the host's git.
+    # The tree is copied into a cache of its own (with cfire's cache), so a second
+    # build compiles only what changed and the checkout never gets Linux's .cfire/ or
+    # build/ folders; the version comes from the host's git. The cache is a named
+    # volume, or with FLINT_PACKAGE_CACHE a folder per format under it, which the
+    # release workflow keeps between runs (milestone 83, D-161).
+    cache="flint-package-$f-cache" chown_cache=0
+    if [[ -n "${FLINT_PACKAGE_CACHE:-}" ]]; then
+      FLINT_PACKAGE_CACHE="${FLINT_PACKAGE_CACHE/#\~/$HOME}"
+      mkdir -p "$FLINT_PACKAGE_CACHE/$f"
+      cache="$(cd "$FLINT_PACKAGE_CACHE/$f" && pwd)"
+      echo "package: $f's build cache in $cache ($(du -sh "$cache" | cut -f1))"
+      chown_cache=1
+    fi
     docker run --rm --platform linux/amd64 -e FLINT_VERSION="$version" \
       -e FLINT_BUILD_TEST_FEED="${FLINT_BUILD_TEST_FEED:-}" -e FLINT_BUILD_TEST_KEY="${FLINT_BUILD_TEST_KEY:-}" \
-      -e OWNER="$(id -u):$(id -g)" \
-      -v "$root:/src:ro" -v "flint-package-$f-cache:/cache" -v "$root/dist:/out" \
+      -e OWNER="$(id -u):$(id -g)" -e CHOWN_CACHE="$chown_cache" \
+      -v "$root:/src:ro" -v "$cache:/cache" -v "$root/dist:/out" \
       "$image" bash -c '
         set -euo pipefail
         mkdir -p /cache/work /cache/cfire
         rc=0
-        rsync -a --delete --exclude=/site/node_modules --exclude=/ui/node_modules \
+        # By content (-c), keeping no times (no -t): a file the same as the cached copy keeps
+        # the cached copy'"'"'s mtime, and only a changed one gets a new one. cfire fingerprints
+        # local C++ headers by mtime (CF-218), and a fresh checkout dates every file now.
+        rsync -rlpcD --delete --exclude=/site/node_modules --exclude=/ui/node_modules \
           --exclude=/.git --exclude=/dist --exclude=build/ --exclude=.cfire/ /src/ /cache/work/ || rc=$?
         [[ $rc == 0 || $rc == 24 ]] || exit "$rc"
+        # Each source folder listed in name order: cfire reads an imported package'"'"'s files
+        # in the order the folder lists them and generates its header in that order
+        # (CF-220), and on Linux that order is the order the entries were made, which a
+        # restored cache and rsync change from run to run. Moved into a new folder in name
+        # order, deepest first; mv keeps every file'"'"'s mtime (CF-218).
+        find /cache/work/src -name .cfire -prune -o -type d -print | LC_ALL=C sort -r | while IFS= read -r d; do
+          t="$d.sorting"; mkdir "$t"
+          ls -A "$d" | LC_ALL=C sort | while IFS= read -r e; do mv "$d/$e" "$t/"; done
+          rmdir "$d"; mv "$t" "$d"
+        done
         export CFIRE_CACHE_DIR=/cache/cfire
         mkdir -p /tmp/out
+        # What the cache held and what the build compiled again, per folder: an object is
+        # named by a hash of its inputs, so a new file is a unit compiled (milestone 83).
+        objs() { find /cache/work -path "*/.cfire/obj/*.o" "$@" | sed "s#/\.cfire/obj/.*##; s#^/cache/work/##" | sort | uniq -c | tr "\n" " "; }
+        echo "package: cache before: $(objs) ($(du -sh /cache | cut -f1))"
+        echo "package: $(clang --version | head -1); cfire runtime $(ls -d "$(dirname "$(command -v cfire)")"/../share/cfire* 2>/dev/null | head -1)"
+        # One object per unit, the newest, before and after the build: cfire prunes a unit'"'"'s
+        # old objects by a name prefix that also matches longer units (domain/update'"'"'s
+        # matches update_apply'"'"'s), and with more than three it deleted an object the link
+        # still needed (CF-219). The exact unit is the name less its 16-hex hash.
+        prune_objs() {
+          find /cache/work -path "*/.cfire/obj/*.o" -printf "%T@ %p\n" | sort -rn \
+            | awk "{ k = \$2; sub(/_[0-9a-f]{16}\\.o\$/, \"\", k); if (seen[k]++) print \$2 }" | xargs -r rm -f
+        }
+        prune_objs
+        touch /tmp/build-start
         /cache/work/scripts/linux/package-inside.sh '"$f"' /cache/work /tmp/out
-        for p in /tmp/out/*; do install -m 644 "$p" /out/; chown "$OWNER" "/out/$(basename "$p")"; done'
+        prune_objs
+        echo "package: compiled: $(objs -newer /tmp/build-start)"
+        echo "package: reused: $(objs ! -newer /tmp/build-start)"
+        # What cfire hashes into every object, kept in the cache and compared with the run
+        # before: the compiler, the runtime and the local headers (by mtime, CF-218), and
+        # every generated C++ file (milestone 83: why a kept cache still compiled all).
+        mkdir -p /cache/diag
+        cc="$(readlink -f "$(command -v clang++)")"
+        { echo "compiler $cc $(stat -c "%Y %s" "$cc")"
+          echo "runtime $(find /usr/local/share/cfire/runtime -name "*.h*" -printf "%P %T@ %s\n" | sort | sha256sum | cut -c1-16)"
+          find /cache/work/src -name "*.hpp" -printf "header %P %T@ %s\n" | sort
+          # The system: its packages (a newer -devel brings headers with new mtimes) and
+          # the -I folders pkg-config gives, whose headers cfire also fingerprints.
+          if command -v rpm >/dev/null; then rpm -qa --qf "pkg %{NAME} %{VERSION}-%{RELEASE}\n"; else dpkg-query -W -f "pkg \${Package} \${Version}\n"; fi | sort
+          (cd /cache/work && . scripts/env.sh && pkg-config --cflags $(grep -E "^\s*PkgConfig:" build.cf | grep -oE "\"[^\"]+\"" | tr -d "\"" | sort -u)) | tr " " "\n" | sed -n "s/^-I/cflags -I/p" | sort -u
+          find /cache/work/src -path "*/.cfire/gen/*" -type f -exec sha256sum {} + | awk "{print \"gen\", \$2, substr(\$1,1,16)}" | sort
+        } > /cache/diag/now.txt || true
+        if [[ -f /cache/diag/before.txt ]]; then
+          echo "package: inputs changed since the cached run: $(diff /cache/diag/before.txt /cache/diag/now.txt | grep -c "^>") lines"
+          diff /cache/diag/before.txt /cache/diag/now.txt | grep "^[<>] \(compiler\|runtime\|header\|pkg\|cflags\)" | head -30 | sed "s/^/package:   /" || true
+          diff /cache/diag/before.txt /cache/diag/now.txt | grep "^> gen" | awk "{print \$3}" | sed "s#/\.cfire/gen/.*##" | sort | uniq -c | sed "s/^/package:   gen changed /" || true
+          diff /cache/diag/before.txt /cache/diag/now.txt | grep "^> gen" | head -8 | sed "s/^/package:   /" || true
+        fi
+        mv /cache/diag/now.txt /cache/diag/before.txt
+        for p in /tmp/out/*; do install -m 644 "$p" /out/; chown "$OWNER" "/out/$(basename "$p")"; done
+        # A folder of the host'"'"'s: its owner can read and keep it (actions/cache).
+        if [[ $CHOWN_CACHE == 1 ]]; then chown -R "$OWNER" /cache; fi'
   done
   for f in $formats; do
     name=flint
