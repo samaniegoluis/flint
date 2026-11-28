@@ -10,6 +10,7 @@
 #   scripts/mobile/sim.sh --check touch    # milestone 8: the page's gestures under a finger
 #   scripts/mobile/sim.sh --check flow     # milestone 9: the approval flow on the core
 #   scripts/mobile/sim.sh --check flow-tamper   # milestone 9: a tampered answer refused
+#   scripts/mobile/sim.sh --check flow-cancel   # milestone 12: Face ID cancelled, then Allow again
 #   scripts/mobile/sim.sh --check ws       # milestone 11: cfire's WebSocket client from iOS
 #   scripts/mobile/sim.sh --lang es-MX     # milestone 10: the device in that language for the run
 #                                          # (home.<theme>.<tag>.png; Spanish shown for es*, English otherwise)
@@ -42,6 +43,9 @@
 # 1 h into 4 h on the way; refused with bad_signature, the ticket stays, nothing runs,
 # and the signature verifies over the 1 h the phone signed, not the 4 h the desktop saw.
 # → build/mobile/sim/flow.log, result-flow.light.png; flow-tamper.log, ticket-refused.light.png
+# `--check flow-cancel`: Allow, a face not recognised, the alert's Cancel (find-label.py),
+# the ticket back to its choice, Allow again, Face ID asked again, allowed. The flow checks
+# stream coreauthd into <check>.coreauthd.log, where touch.py counts each Face ID scan.
 #
 # Every build first runs deps-ios.sh (libsodium for the simulator, kept once built).
 #
