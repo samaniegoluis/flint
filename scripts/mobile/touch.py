@@ -41,6 +41,7 @@ Every step prints a `diag:` line with its time (rule 9).
 """
 
 import json
+import os
 import re
 import subprocess
 import sys
@@ -157,6 +158,132 @@ def shot(name):
 
 
 print(f"{mode} ({theme}):", flush=True)
+
+def scans():
+    """How many times coreauthd has started matching a face: one per Face ID prompt (and
+    per Try Face ID Again). sim.sh streams it into <out>/<mode>.coreauthd.log."""
+    try:
+        with open(f"{out}/{mode}.coreauthd.log", errors="replace") as f:
+            return len(re.findall(r"MechanismPearl.*will start matching", f.read()))
+    except FileNotFoundError:
+        return 0
+
+
+def wait_scans(more_than, timeout):
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        if scans() > more_than:
+            return True
+        time.sleep(0.2)
+    return False
+
+
+def bio(name):
+    subprocess.run(["xcrun", "simctl", "spawn", udid, "notifyutil", "-p", f"com.apple.BiometricKit_Sim.pearl.{name}"],
+                   capture_output=True)
+
+
+def find_label(label, seconds):
+    r = subprocess.run([sys.executable, "-I", f"{os.path.dirname(os.path.abspath(__file__))}/find-label.py", udid, label, str(seconds)],
+                       capture_output=True, text=True)
+    return tuple(map(int, r.stdout.split())) if r.returncode == 0 and r.stdout.strip() else None
+
+
+if mode == "flow-cancel":
+    # Milestone 12: Allow → Face ID → the system alert's Cancel → the ticket back to its
+    # choice → Allow again → Face ID asked again → allowed. Every step a diag: line.
+    home = screen(rf"home {MAC}", 30)
+    diag("home on the Mac")
+    tap(home, f"request:{REQ}")
+    ticket = screen(rf"ticket choose {REQ}", 5)
+    tap(ticket, "duration:1h")
+    time.sleep(0.4)
+    tap(ticket, "action:allow")
+    screen(rf"ticket faceid {REQ}", 5)
+    end = time.monotonic() + 5
+    while time.monotonic() < end and not app_lines(f"flow answer start {REQ} allow"):
+        time.sleep(0.1)
+    check(len(app_lines(f"flow answer start {REQ} allow")) == 1, "Allow calls the core")
+    calls = 1
+    # The first prompt after a cold boot can outlast iOS's own 5 s to come up: coreauthd
+    # logs "UI activation timed out" and the answer is refused (signer_unavailable),
+    # with the ticket back to its choice. That is iOS's, known (roadmap); it is named
+    # by coreauthd's own line and Allow is tapped again, once. Any other refusal fails.
+    end = time.monotonic() + 30
+    while time.monotonic() < end and scans() == 0 and not any(n.startswith(f"answer refused {REQ}") for n in since()):
+        time.sleep(0.2)
+    if scans() == 0:
+        refused = next((n for n in since() if n.startswith(f"answer refused {REQ}")), "")
+        with open(f"{out}/{mode}.coreauthd.log", errors="replace") as f:
+            timed_out = "UI activation timed out" in f.read()
+        if not (refused and timed_out):
+            raise SystemExit(f"touch: no Face ID scan in 30 s, and not iOS's cold start: {refused or 'no refusal'}")
+        diag(f"iOS's cold start: coreauthd's UI activation timed out; {refused}")
+        again = screen(rf"ticket choose {REQ}", 5)
+        tap(again, "action:allow")
+        calls += 1
+        screen(rf"ticket faceid {REQ}", 5)
+    check(wait_scans(0, 30), "Face ID scans (the first prompt)", f"scans {scans()}")
+    diag(f"Face ID scanning ({scans()} scan(s)); a face not recognised until the alert's Cancel shows")
+    at = None
+    for sent in range(1, 5):
+        bio("nomatch")
+        at = find_label("Cancel", 3)
+        if at:
+            break
+    if not at:
+        shot("cancel-missing")
+        raise SystemExit("touch: no Cancel on the screen after a face not recognised")
+    diag(f"the alert came after {sent} face(s) not recognised; Cancel at {at[0]},{at[1]}")
+    shot("faceid-alert")
+    axe("tap", "-x", at[0], "-y", at[1])
+    diag("tapped Cancel")
+    got = wait_note(rf"^answer refused {REQ}", 10, "the cancel's refusal")
+    check(" cancelled " in got, "the cancel reaches the page as 'cancelled'", got)
+    back = screen(rf"ticket choose {REQ}", 5)
+    check(True, "the ticket is back to its choice")
+    check(not any(n.startswith("notice ") for n in since()), "a cancel says nothing (no notice)")
+    check(any(l.startswith(f"flow answered {REQ} refused") for l in app_lines("flow answered")),
+          "the core refused it (cancelled)", ", ".join(app_lines("flow answered")))
+    diag(f"after the cancel: {since()[-4:]} scans {scans()}")
+    time.sleep(0.8)
+    shot("ticket-cancelled")
+    # Allow again: the same ticket, a new prompt.
+    first = scans()
+    tap(back, "action:allow")
+    try:
+        screen(rf"ticket faceid {REQ}", 5)
+        check(True, "Allow again leads to Face ID")
+    except SystemExit as e:
+        check(False, "Allow again leads to Face ID", str(e))
+    diag(f"page after the second Allow: {since()[-4:]}")
+    end = time.monotonic() + 5
+    while time.monotonic() < end and len(app_lines(f"flow answer start {REQ} allow")) < calls + 1:
+        time.sleep(0.1)
+    check(len(app_lines(f"flow answer start {REQ} allow")) == calls + 1, "the second Allow calls the core",
+          f"{len(app_lines(f'flow answer start {REQ} allow'))} call(s)")
+    asked = wait_scans(first, 30)
+    check(asked, "Face ID is asked again", f"scans {first} → {scans()}")
+    diag(f"scans {first} → {scans()}")
+    if asked:
+        face_until(rf"^answer (allowed|refused) {REQ}")
+        got = wait_note(rf"^answer allowed {REQ}", 5)
+        check(True, "allowed after the second Face ID")
+        screen(rf"result allowed {REQ}", 10)
+        time.sleep(0.8)
+        shot("result-cancel")
+        end = time.monotonic() + 3
+        while time.monotonic() < end and not app_lines("flow desk verdict"):
+            time.sleep(0.1)
+        check(app_lines("flow desk verdict") == ["flow desk verdict ok"], "the desktop's verdict: ok, once",
+              ", ".join(app_lines("flow desk verdict")))
+    else:
+        shot("ticket-again")
+    if failures:
+        print(f"{mode} ({theme}): {len(failures)} check(s) failed", flush=True)
+        sys.exit(1)
+    print(f"{mode} ({theme}): all checks passed", flush=True)
+    sys.exit(0)
 
 if mode in ("flow", "flow-tamper"):
     home = screen(rf"home {MAC}", 30)

@@ -8,7 +8,8 @@ Nothing here is decided until a spec takes it.
 
 Pulled into [`spec.md`](spec.md) (spec 3, milestones 11–17, DM-030): pairing, the relay
 on the open server, the desktop's side, the envelope in the core, the desktop's verifier,
-each pairing's own id for the signing key, and Cancel on the page under a finger.
+each pairing's own id for the signing key, and Cancel on the page under a finger
+(milestone 12: not reproduced, see below).
 
 ## Later, in no order
 
@@ -60,6 +61,21 @@ each pairing's own id for the signing key, and Cancel on the page under a finger
   iOS more than its own 5 s to bring up, coreauthd's `UI activation timed out`, was
   handled by moving Face ID's answer out of the touch check into the flow check, once
   per run; `mobile-touch-flaky`.)
+- **Cancel, then Allow did not ask again: not reproduced** (milestone 12, rule 9). Seen
+  twice by hand on 2026-11-27 (the build at c0242b45, iPhone 18 Pro, outside sim.sh, no
+  notes: which element was tapped, and whether the request had run out, are unknown).
+  One diagnosis pass with the timeline on (`sim.sh --check flow-cancel`, iPhone 17 and
+  iPhone 18 Pro): after the system alert's Cancel the page is back at `choose` with
+  Allow enabled, the second tap reaches the core (`flow answer start` twice), coreauthd
+  scans again and the answer is allowed. The cancel path in `main.js` is the same in
+  c0242b45 but for the notice. flow-cancel stays as the guard; if it is seen again,
+  read its notes (`click`, `allow`, `answer start`) and the coreauthd log first.
+- **A cold boot's Face ID reads as "not available"** (milestone 12): the first prompt
+  after a fresh boot that iOS fails to bring up in 5 s (coreauthd: `UI activation timed
+  out`, LA -1000) is refused `signer_unavailable`, and the notice says *Face ID isn't
+  available on this phone right now* although a second tap works. Seen in the simulator
+  only; whether an iPhone does it is unknown. Possibly a code (and words) of its own,
+  *Face ID did not come up, try again*, with the shim keeping -1000 apart.
 - **The status bar's ink on iOS 17–25** (milestone 8): on iOS 27 the status bar turns its
   ink to the content under it by itself (white over root's hatch in both themes, dark on
   a light home), so the app sets nothing. Earlier iOS follows the system's appearance

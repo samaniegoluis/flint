@@ -73,7 +73,7 @@ fn main() {
         return
     }
     mode := check_mode()
-    flow_check := mode == "flow" || mode == "flow-tamper"
+    flow_check := mode == "flow" || mode == "flow-tamper" || mode == "flow-cancel"
     // The fake relay plays the desktops; their check of an answer is the core's (§6).
     // In a flow check it logs what it checked, for sim.sh's openssl: invented data, the
     // device's public key and the signature; never a private key (Principle 2).
@@ -158,6 +158,10 @@ fn main() {
         // On a worker: an allow blocks while the system asks for Face ID. A refusal
         // rejects the call with its code alone (contract.js `AnswerResult`).
         app.bind_async[AnswerReq]("mobile_answer") |req| {
+            // The flow checks' timeline (rule 9, milestone 12): the call reached the core.
+            if flow_check {
+                say("flow answer start {req.id} {if req.allow { "allow " + req.duration } else { "deny" }}")
+            }
             // The flow check: the words the Face ID prompt is given, in the device's
             // language (milestone 10). The simulator's prompt does not show them.
             if flow_check && req.allow {

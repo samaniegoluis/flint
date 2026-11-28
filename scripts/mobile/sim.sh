@@ -10,6 +10,7 @@
 #   scripts/mobile/sim.sh --check touch    # milestone 8: the page's gestures under a finger
 #   scripts/mobile/sim.sh --check flow     # milestone 9: the approval flow on the core
 #   scripts/mobile/sim.sh --check flow-tamper   # milestone 9: a tampered answer refused
+#   scripts/mobile/sim.sh --check flow-cancel   # milestone 12: Face ID cancelled, then Allow again
 #   scripts/mobile/sim.sh --check ws       # milestone 11: cfire's WebSocket client from iOS
 #   scripts/mobile/sim.sh --lang es-MX     # milestone 10: the device in that language for the run
 #                                          # (home.<theme>.<tag>.png; Spanish shown for es*, English otherwise)
@@ -42,6 +43,9 @@
 # 1 h into 4 h on the way; refused with bad_signature, the ticket stays, nothing runs,
 # and the signature verifies over the 1 h the phone signed, not the 4 h the desktop saw.
 # → build/mobile/sim/flow.log, result-flow.light.png; flow-tamper.log, ticket-refused.light.png
+# `--check flow-cancel`: Allow, a face not recognised, the alert's Cancel (find-label.py),
+# the ticket back to its choice, Allow again, Face ID asked again, allowed. The flow checks
+# stream coreauthd into <check>.coreauthd.log, where touch.py counts each Face ID scan.
 #
 # Every build first runs deps-ios.sh (libsodium for the simulator, kept once built).
 #
@@ -67,7 +71,7 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 case "$check" in
-  ""|signer|crypto|touch|flow|flow-tamper|ws) ;;
+  ""|signer|crypto|touch|flow|flow-tamper|flow-cancel|ws) ;;
   *) echo "sim: unknown check '$check'" >&2; exit 2 ;;
 esac
 [[ -z "$lang" || "$lang" =~ ^[A-Za-z]{2,3}([-_][A-Za-z0-9]+)*$ ]] || { echo "sim: --lang takes a language tag (es-MX, fr)" >&2; exit 2; }
@@ -168,11 +172,17 @@ if [[ "$check" == flow* ]]; then
   log="$out/$check.log"
   rm -f "$log"
   xcrun simctl ui "$udid" appearance light
+  # Each Face ID prompt's scan, for touch.py (flow-cancel counts them: rule 9's timeline).
+  scans="$out/$check.coreauthd.log"
+  xcrun simctl spawn "$udid" log stream --style compact --level debug \
+    --predicate 'process == "coreauthd" OR process == "LocalAuthenticationUIService"' >"$scans" 2>&1 &
+  streamer=$!
   SIMCTL_CHILD_FLINT_MOBILE_CHECK="$check" \
     xcrun simctl launch --console-pty --terminate-running-process "$udid" "$bundle_id" >"$log" 2>&1 &
   console=$!
   status=0
   python3 -I "$root/scripts/mobile/touch.py" "$udid" "$log" "$out" light "$check" || status=1
+  kill "$streamer" 2>/dev/null || true
   kill "$console" 2>/dev/null || true
   wait "$console" 2>/dev/null || true
   console=
