@@ -1,0 +1,7 @@
+package s10
+
+import "../core"
+
+test "suite 10" {
+    assert_eq(core.add(10, 1), i64(11))
+}

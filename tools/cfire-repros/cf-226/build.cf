@@ -1,0 +1,8 @@
+package build
+
+import "core:build"
+
+// CF-226: ten suites share one object folder; their runners are one unit id.
+X := build.Executable("x", {
+    Entry: "s01/s01_test.cf",
+})

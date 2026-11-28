@@ -42,7 +42,8 @@ shares `domain`'s objects). **Still open:** 098 and 137-141, 146 as before (fixe
 `u_{id}_` as a prefix, now keeping 8). **New:** CF-222 (another package's names used bare
 pass `pub` and count as unused), CF-223 (an `import cpp` called a duplicate unused import
 that the package needs), CF-224 (`pub` required on a `main` type, then called redundant), CF-225 (`cfire fix` renames
-a write-only variable's declaration and not its writes).
+a write-only variable's declaration and not its writes), CF-226 (every suite's test runner
+is the same unit, `__test_main`, so with more than 8 suites a warm run compiles them again).
 What the move took in Flint: `pub` on 1,095 declarations (`cfire fix --only
 cfire/PRIVATE-SYMBOL`, read line by line), 1,573 bare globals and 2,428 bare calls of other
 packages qualified (CF-222), and every unused-symbol warning answered (milestone 86 in
@@ -3859,6 +3860,7 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
   fail the build.
 
 ### CF-207 · bug · `confirmed`: on Windows, a sharded build's link command is longer than `cmd.exe` takes
+- **At `v0.13.1` [ran, Windows VM]:** open. `cfire.exe build flint` without the shim: 488 s, then "The command line is too long."; `src/buildsys.hpp` still has no response file. The shim stays.
 - **Seen (the move to `v0.12.7`, Windows VM) [ran, `v0.12.7`, MSYS2 CLANG64]:** `cfire
   build` of each of Flint's executables ends with "The command line is too long." then
   "error building target 'native' for executable 'flint': compilation failed", after
@@ -4172,7 +4174,7 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
   uses it (`cpp.flint_db::Db` fields). `cfire fix --only cfire/UNUSED-IMPORT` removes the
   five, and the build fails: `pkg_vault.hpp:149: use of undeclared identifier 'flint_db'`.
 - **Repro:** in Flint at milestone 86, delete `import cpp "flint_db.hpp"` from
-  `src/adapters/vault/sqlcipher.cf` and run `cfire build FlintCli`. (A minimal one needs a
+  `src/adapters/vault/sqlcipher.cf` and run `cfire build flint`. (A minimal one needs a
   header on a pkg-config include path, as Flint's are.)
 - **Workaround:** the five imports stay, with their warnings.
 - **Ideal:** an `import cpp` whose names a file uses (types included) is never unused;
@@ -4204,4 +4206,23 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
 - **Workaround:** the write-only variable removed by hand (`f() or {}`).
 - **Ideal:** the fix renames every occurrence (or removes a write-only variable with its
   writes), and an assignment to an undeclared name is a sema error.
+
+### CF-226 · bug · `confirmed`: every suite's test runner is one unit, `__test_main`, and the prune keeps 8
+- **Seen (milestone 86) [ran, `v0.13.1`, macOS]:** `scripts/check-times.sh` warm, right
+  after a cold run with nothing changed: the small suites took 6-8 s (1.1 s on `v0.12.7`),
+  `src/application` 117.7 s (2.8 s), `src/drivers/clicmd` 107.3 s (1.8 s). The workspace's
+  `.cfire/obj` held 9 objects named `u___test_main_<hash>.o` for Flint's 20 suites. The
+  sharded test build gives every suite's runner (the unit with all its tests) the same id
+  (`.id = "__test_main"`, `src/codegen/declarations.hpp:1101`), and after a build with dirty
+  units the prune keeps the 8 newest objects under `u_{id}_` (`src/buildsys.hpp`, CF-219's
+  loop). So each suite that compiles anything deletes another suite's runner, the next run
+  of that suite compiles it again (the biggest suites' runners are most of their cost), and
+  with more than 8 suites a run is never warm. Object reuse across suites (CF-215) is what
+  put every runner in one folder.
+- **Repro:** `tools/cfire-repros/cf-226/`: ten suites importing one package, `cfire test
+  --no-cache .` twice with nothing changed: `RECOMPILED: 9 of 10 runners compiled again`.
+- **Workaround:** none yet (milestone 84, caches kept, is where Flint would keep the runners
+  aside and put them back before each suite).
+- **Ideal:** the runner's id names its suite (`__test_main_<entry>`), as every other unit is
+  named by its file, or the prune keeps what any target's last link used.
 
