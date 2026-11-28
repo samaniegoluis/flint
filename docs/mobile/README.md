@@ -146,6 +146,7 @@ scripts/mobile/sim.sh --check crypto   # libsodium in the app, against the Mac's
 scripts/mobile/sim.sh --check touch    # the page's gestures under real touches (milestone 8)
 scripts/mobile/sim.sh --check flow     # the approval flow on the core, signed and checked (milestone 9)
 scripts/mobile/sim.sh --check flow-tamper   # the same with the answer changed on the way: refused
+scripts/mobile/sim.sh --check flow-cancel   # Face ID cancelled, then Allow again: asked again, allowed (milestone 12)
 scripts/mobile/deps-ios.sh         # libsodium for the simulator and the iPhone (sim.sh runs it)
 (cd src/drivers/mobile && CFIRE_CXX="$PWD/../../../scripts/mobile/cxx.sh" FLINT_MOBILE_PKGS=libsodium \
    PKG_CONFIG_PATH= PKG_CONFIG_LIBDIR="$PWD/../../adapters/pkgconfig/ios-sim" cfire build --target ios-sim)
@@ -261,6 +262,18 @@ Mac: `src/domain` (§5.3's 248 bytes field by field, §6's codes in order),
   is refused (`bad_signature`), the ticket stays with its time, nothing runs, and the
   signature verifies over the 1 h the phone signed, not the 4 h the desktop saw.
   → `flow-tamper.log`, `ticket-refused.light.png`.
+- `sim.sh --check flow-cancel` (milestone 12): Allow, a face not recognised, the system
+  alert's *Cancel* tapped (`find-label.py`), the ticket back to its choice with no notice
+  and the core's refusal `cancelled`, Allow again, a new Face ID scan, allowed and the
+  desktop's verdict once; `verify-flow.py` checks the signature as `flow`'s. In the flow
+  checks the page also notes each click, the Allow it took and its call to the core, the
+  core logs `flow answer start`, and sim.sh streams coreauthd and
+  LocalAuthenticationUIService into `<check>.coreauthd.log`, from which `touch.py` counts
+  each scan. A first prompt that iOS fails to bring up within its own 5 s after a cold
+  boot (coreauthd's `UI activation timed out`, refused `signer_unavailable`) is named
+  from that log and Allow is tapped again, once.
+  → `flow-cancel.log`, `faceid-alert.light.png`, `ticket-cancelled.light.png`,
+  `result-cancel.light.png`.
 - `scripts/mobile/device.sh --check flow`: the same flow on the iPhone, by hand; Ctrl-C
   once `flow ran` shows, and the script checks the Secure Enclave signed it and runs
   `verify-flow.py`.
