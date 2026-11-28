@@ -192,7 +192,7 @@ function preprocessorOses(lines) {
   return res;
 }
 
-const DECL_START = /^(?:pub\s+)?(?:fn|type|test|fuzz|bench|mut|const)\b|^[A-Za-z_]\w*\s*(?::(?!:)|:=)/;
+const DECL_START = /^(?:pub\s+)?(?:fn|type|test|fuzz|bench|mut|const)\b|^(?:pub\s+)?[A-Za-z_]\w*\s*(?::(?!:)|:=)/;
 const OS_BRANCH = /\bos_name\(\)|\bos\.name\(\)|#\s*if/;
 
 function declName(code) {
@@ -205,7 +205,7 @@ function declName(code) {
   if ((m = /^(?:pub\s+)?type\s+([A-Za-z_]\w*)/.exec(code))) return { kind: 'type', name: m[1] };
   if ((m = /^(test|fuzz|bench)\s+"((?:\\.|[^"\\])*)"/.exec(code))) return { kind: 'test', name: `${m[1]} "${m[2]}"` };
   if ((m = /^(?:pub\s+)?(?:mut|const)\s+([A-Za-z_]\w*)/.exec(code))) return { kind: 'global', name: m[1] };
-  if ((m = /^([A-Za-z_]\w*)\s*(?::|:=)/.exec(code))) return { kind: 'global', name: m[1] };
+  if ((m = /^(?:pub\s+)?([A-Za-z_]\w*)\s*(?::|:=)/.exec(code))) return { kind: 'global', name: m[1] };
   return { kind: 'other', name: code.slice(0, 40) };
 }
 
@@ -687,7 +687,7 @@ function render(result, { why }) {
 // is a change from the base commit and the checks it must (and must not) ask for, per
 // system. A miss found in real use becomes a case here (docs/checks.md, "Misses").
 const FIXTURE = {
-  'src/domain/ssh.cf': 'package domain\n\n// Ports.\nfn parse_port(s: str) -> i64 {\n    return 22\n}\n\nfn unused_helper() -> i64 {\n    return 1\n}\n\ntype Host struct {\n    alias: str\n}\n\nfn (self: Host) label() -> str {\n    return self.alias\n}\n',
+  'src/domain/ssh.cf': 'package domain\n\npub DEFAULT_PORT: i64 = 22\n\n// Ports.\nfn parse_port(s: str) -> i64 {\n    return 22\n}\n\nfn unused_helper() -> i64 {\n    return 1\n}\n\ntype Host struct {\n    alias: str\n}\n\nfn (self: Host) label() -> str {\n    return self.alias\n}\n',
   'src/domain/ssh_test.cf': 'package domain\n\ntest "port" {\n    assert(parse_port("x") == 22)\n}\n',
   'src/domain/vault.cf': 'package domain\n\nVAULT_SALT_LEN: usize = 16\n',
   'src/ports/ports.cf': 'package ports\n\nimport "../domain"\n\ntype Ssh interface {\n    dial(h: domain.Host) -> void!\n}\n',
@@ -696,7 +696,7 @@ const FIXTURE = {
   'src/adapters/ssh/native/flint_ssh.hpp': '#pragma once\n// libssh glue.\n#if defined(_WIN32)\ninline int flint_sock() { return 1; }\n#else\ninline int flint_sock() { return 2; }\n#endif\ninline int flint_shared() { return 3; }\n',
   'src/adapters/vault/migrations.cf': 'package vault\n\nfn migrations() -> i64 {\n    return 1\n}\n',
   'src/adapters/vault/store_test.cf': 'package vault\n\ntest "store" {\n    assert(migrations() == 1)\n}\n',
-  'src/application/hosts.cf': 'package application\n\nimport "../domain"\nimport "../ports"\n\nfn host_port(s: str) -> i64 {\n    return domain.parse_port(s)\n}\n\nfn host_label(h: domain.Host) -> str {\n    return h.alias\n}\n',
+  'src/application/hosts.cf': 'package application\n\nimport "../domain"\nimport "../ports"\n\nfn host_port(s: str) -> i64 {\n    return domain.parse_port(s)\n}\n\nfn host_label(h: domain.Host) -> str {\n    return h.alias\n}\n\nfn default_port() -> i64 {\n    return domain.DEFAULT_PORT\n}\n',
   'src/application/hosts_test.cf': 'package application\n\ntest "hosts" {\n    assert(host_port("1") == 22)\n}\n',
   'src/drivers/clicmd/commands.cf': 'package clicmd\n\nimport "../../application"\n\nfn cmd_host_ls() -> str {\n    return "No hosts yet."\n}\n\nfn cmd_port(s: str) -> i64 {\n    return application.host_port(s)\n}\n',
   'src/drivers/clicmd/sync_commands.cf': 'package clicmd\n\nfn cmd_sync() -> str {\n    return "synced"\n}\n',
@@ -730,6 +730,11 @@ const CASES = [
     change: { 'src/domain/ssh.cf': (t) => t.replace('return 22', 'return 2222') },
     want: { mac: ['suite:src/domain', 'suite:src/application', 'suite:src/drivers/clicmd', 'build', 'e2e:cli'] },
     not: { mac: ['suite:src/adapters/ssh', 'suite:src/adapters/vault', 'gui:tunnels', 'e2e:sync'] }, none: ['linux', 'windows'],
+  },
+  {
+    name: 'a pub global reaches the packages that use it (milestone 86: `pub NAME:` was not a declaration)',
+    change: { 'src/domain/ssh.cf': (t) => t.replace('pub DEFAULT_PORT: i64 = 22', 'pub DEFAULT_PORT: i64 = 2222') },
+    want: { mac: ['suite:src/domain', 'suite:src/application', 'build'] }, not: { mac: ['suite:src/drivers/clicmd'] },
   },
   {
     name: 'a domain function nobody calls runs its own suite and the build only',
