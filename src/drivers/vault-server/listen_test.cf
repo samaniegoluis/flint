@@ -231,11 +231,11 @@ test "a reply carries its version, vault id and waits as headers" {
     assert_eq(to_http_response(json_reply(405, "method_not_allowed", "x")).header("allow"), "GET, PUT")
 }
 
-test "the limits are explicit: deadlines add up to 60 s, the cap is the server's, no WebSocket" {
+test "the limits are explicit: deadlines add up to 60 s, the cap is the server's, the relay's few WebSockets" {
     l := server_limits(1234)
     assert_eq(i64(l.header_timeout_ms) + i64(l.body_timeout_ms), i64(60000))
     assert_eq(l.max_body_bytes, usize(1234))
-    assert_eq(l.max_websockets, usize(0))
+    assert_eq(l.max_websockets, vaultserver.RELAY_WEBSOCKETS_MAX)
     assert(l.max_connections > 0 && l.max_pending > 0)
 }
 

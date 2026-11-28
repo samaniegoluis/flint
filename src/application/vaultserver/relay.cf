@@ -1,0 +1,46 @@
+package vaultserver
+
+// The relay's WebSocket on the server (mobile milestone 11, protocol §7.1): the upgrade
+// to `GET /v1/relay/ws` is admitted by the same gate and token as every vault route,
+// before the 101, so a refused client never holds a socket. Milestone 11 only echoes
+// what an admitted end sends; the relay itself is milestone 13's. New beside the vault
+// routes, which it never reaches (spec 3's Principle 5).
+
+import "../../domain"
+import "../../ports"
+
+RELAY_WS_PATH: str = "/v1/relay/ws"
+// The largest message an end may send (protocol §7.3); a larger one closes the socket.
+RELAY_MESSAGE_MAX: usize = 65536
+// The WebSockets open at once (DM-031: a small number). Over it a client gets 503.
+RELAY_WEBSOCKETS_MAX: usize = 32
+
+// Whether a request asks to upgrade to the relay's WebSocket: the route the driver hands
+// to `admit_relay_upgrade` before any vault route. `upgrade` is the header's value.
+fn is_relay_upgrade(path: str, upgrade: str) -> bool {
+    return path == RELAY_WS_PATH && upgrade.trim().to_lower() == "websocket"
+}
+
+// The gate and the token at the upgrade, as `serve_vault_request` does them: a reply
+// with status 0 admits it; otherwise the reply to send instead of the 101 (400 for a
+// method other than GET, 429, 401). Never a token in the reply or its note.
+fn admit_relay_upgrade[C: ports.Crypto](crypto: C, mut gate: domain.ServerGate, cfg: ServerConfig, req: ServerRequest, now_ms: i64) -> ServerReply {
+    if req.method != "GET" {
+        return json_reply(400, "bad_upgrade", "a WebSocket upgrade is a GET")
+    }
+    wait_ms := gate.gate_admit(req.client, now_ms)
+    if wait_ms > 0 {
+        mut r := json_reply(429, "too_many_requests", "wait before trying again")
+        r.retry_after_s = (wait_ms + 999) / 1000
+        return r
+    }
+    if !token_matches(crypto, cfg, req.authorization) {
+        locked := gate.gate_bad_token(req.client, now_ms)
+        mut r := json_reply(401, "unauthorized", "a valid bearer token is required")
+        if locked {
+            r.note = "unauthorized, client locked out"
+        }
+        return r
+    }
+    return ServerReply{ status: 0, note: "relay" }
+}

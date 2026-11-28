@@ -1,0 +1,71 @@
+package main
+
+// The relay's WebSocket on the HTTP server (mobile milestone 11): `GET /v1/relay/ws`
+// joins the plain handler through a `Router` (spec 3's Principle 5): `Router.ws` takes
+// the upgrade on a thread of its own, a middleware admits it with the gate and the token
+// before the 101, and `Router.all` hands every other request to `handle_request`
+// unchanged (scripts/mobile/repros/router-ws shows the shape keeps every reply). The
+// router is built in `serve_while`'s frame: its closures capture by reference (CF-212),
+// so a function that built and returned it would leave them reading a dead frame. Until
+// milestone 13 the socket only echoes.
+
+import "core:net/http"
+import "core:net/websocket"
+import "core:sync"
+import "core:time"
+import "../../ports"
+import "../../application/vaultserver"
+
+// How long an echo socket may sit idle before the server closes it (milestone 13
+// replaces it with §7.1's pings).
+RELAY_IDLE_MS: i32 = 60000
+
+// The middleware: for an upgrade to the relay, the gate and the token under the lock;
+// `none` lets the router go on (the 101, or the plain handler for anything else). A
+// refusal is logged as `handle_request` logs a reply, never a header's value.
+fn relay_upgrade_refusal[C: ports.Crypto](crypto: C, cfg: vaultserver.ServerConfig, trust_proxy: bool, state: sync.Mutex[ServerState], req: http.Request) -> http.Response? {
+    if !vaultserver.is_relay_upgrade(req.path, req.header("upgrade")) {
+        return none
+    }
+    client := client_of(req.remote_addr, req, trust_proxy)
+    sreq := to_server_request(req, client)
+    reply := state.with_lock(|mut st: ServerState| -> vaultserver.ServerReply {
+        return vaultserver.admit_relay_upgrade(crypto, mut st.gate, cfg, sreq, time.now_ms())
+    })
+    if reply.status == 0 {
+        return none
+    }
+    mut tail := ""
+    if reply.note.len() > 0 {
+        tail = " " + reply.note
+    }
+    log_line("{client} {loggable(req.method)} {loggable(req.path)} {reply.status} 0ms{tail}")
+    return to_http_response(reply)
+}
+
+// One admitted socket, on its own thread: each text message sent back as it came, until
+// the end closes, goes idle or sends more than RELAY_MESSAGE_MAX. Two lines on stderr,
+// at the 101 and at the end, with counts only: never a message (Principle 13).
+fn relay_echo(req: http.Request, trust_proxy: bool, mut ws: websocket.Conn) {
+    client := client_of(req.remote_addr, req, trust_proxy)
+    started := time.now_ms()
+    log_line("{client} GET {vaultserver.RELAY_WS_PATH} 101 relay")
+    ws.set_timeout_ms(RELAY_IDLE_MS)
+    mut count := 0
+    mut why := "closed"
+    for {
+        msg := ws.recv_text() or err {
+            break
+        }
+        if msg.len() > vaultserver.RELAY_MESSAGE_MAX {
+            why = "message too large"
+            ws.close(1009, "message too large")
+            break
+        }
+        count += 1
+        ws.send_text(msg) or err {
+            break
+        }
+    }
+    log_line("{client} relay socket {why} after {time.now_ms() - started}ms, {count} messages")
+}

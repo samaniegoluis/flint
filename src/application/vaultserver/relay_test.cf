@@ -1,0 +1,49 @@
+package vaultserver
+
+// The relay's upgrade (mobile milestone 11): the gate and the token before the 101.
+
+fn upgrade_rq(method: str, auth: str) -> ServerRequest {
+    return ServerRequest{ method: method, path: RELAY_WS_PATH, client: "10.0.0.9", authorization: auth, if_match: "", if_none_match: "", vault_id: "", body: "" }
+}
+
+test "only an upgrade to the relay's path is the relay's" {
+    assert(is_relay_upgrade(RELAY_WS_PATH, "websocket"))
+    assert(is_relay_upgrade(RELAY_WS_PATH, " WebSocket "))
+    assert(!is_relay_upgrade(RELAY_WS_PATH, ""))
+    assert(!is_relay_upgrade(RELAY_WS_PATH, "h2c"))
+    assert(!is_relay_upgrade(SERVER_VAULT_PATH, "websocket"))
+    assert(!is_relay_upgrade("/v1/relay/ws/x", "websocket"))
+}
+
+test "the vault token admits the upgrade" {
+    crypto := TestCrypto{ seed: 1 }
+    mut gate := new_server_gate()
+    r := admit_relay_upgrade(crypto, mut gate, test_config(), upgrade_rq("GET", "Bearer " + TOKEN), 1000)
+    assert_eq(r.status, i32(0))
+}
+
+test "no token, a wrong one or another method is refused before the 101, the token never in the reply" {
+    crypto := TestCrypto{ seed: 1 }
+    cfg := test_config()
+    mut gate := new_server_gate()
+    for auth in ["", "Bearer ", "Bearer wrong", "Basic " + TOKEN, TOKEN] {
+        r := admit_relay_upgrade(crypto, mut gate, cfg, upgrade_rq("GET", auth), 1000)
+        assert_eq(r.status, i32(401))
+        assert(!r.body.contains(TOKEN))
+    }
+    assert_eq(admit_relay_upgrade(crypto, mut gate, cfg, upgrade_rq("POST", "Bearer " + TOKEN), 1000).status, i32(400))
+}
+
+test "bad tokens at the upgrade lock the client out of the vault routes too, and back" {
+    crypto := TestCrypto{ seed: 1 }
+    cfg := test_config()
+    mut store := new_mem_store()
+    mut gate := new_server_gate()
+    for i in 0..GATE_BAD_MAX {
+        _ = admit_relay_upgrade(crypto, mut gate, cfg, upgrade_rq("GET", "Bearer nope"), 1000)
+    }
+    assert_eq(admit_relay_upgrade(crypto, mut gate, cfg, upgrade_rq("GET", "Bearer " + TOKEN), 2000).status, i32(429))
+    mut vault := rq("GET", "", "")
+    vault.client = "10.0.0.9"
+    assert_eq(serve_vault_request(crypto, mut store, mut gate, cfg, vault, 2000, 2000).status, i32(429))
+}

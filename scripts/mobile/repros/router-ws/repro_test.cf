@@ -1,0 +1,174 @@
+package main
+
+// Milestone 11: a WebSocket route joins a server that serves through one plain handler,
+// with nothing the plain handler answers changed. `Router.ws` takes the upgrade first
+// (on a thread of its own), a middleware checks the token before the 101, and
+// `Router.all("*path", plain)` hands every other request, whatever its method or path,
+// to the plain handler as it came: its 405 and `Allow`, its 404, its view of the path.
+// Each test asserts the shape works on cfire 0.12.7; PASS means it does.
+
+import "core:net"
+import "core:net/http"
+import "core:net/websocket"
+
+// The plain handler, as flint-vault-server's: GET and PUT only, its own 405 and Allow.
+fn plain(req: http.Request) -> http.Response {
+    if req.method != "GET" && req.method != "PUT" {
+        mut r := http.Response.text(405, "plain 405")
+        r.set_header("Allow", "GET, PUT")
+        return r
+    }
+    if req.path != "/v1/vault" {
+        return http.Response.text(404, "plain 404 {req.path}")
+    }
+    return http.Response.text(200, "plain {req.method} {req.path} q={req.raw_query}")
+}
+
+fn upgrade_refused(req: http.Request) -> http.Response? {
+    if req.path == "/v1/relay/ws" && req.header("upgrade").to_lower() == "websocket" {
+        if req.header("authorization") != "Bearer good" && req.raw_query != "open" {
+            mut r := http.Response.text(401, "no")
+            r.set_header("WWW-Authenticate", "Bearer")
+            return r
+        }
+    }
+    return none
+}
+
+fn start(routed: bool) -> http.HttpServer! {
+    mut srv := try make(http.Server, 0, host: "127.0.0.1")
+    srv.set_limits(http.ServerLimits{ keepalive_timeout_ms: 0, max_websockets: 4 })
+    if !routed {
+        srv.serve_in_background(plain)
+        return srv
+    }
+    mut r := make(http.Router)
+    r.use(|mut req: http.Request| -> http.Response? {
+        return upgrade_refused(req)
+    })
+    r.ws("/v1/relay/ws", |req: http.Request, mut ws: websocket.Conn| {
+        for {
+            msg := ws.recv_text() or err {
+                return
+            }
+            ws.send_text("echo " + msg) or err {
+                return
+            }
+        }
+    })
+    r.all("*path", plain)
+    srv.serve_in_background(r)
+    return srv
+}
+
+fn raw(port: u16, text: str) -> str {
+    mut c := net.connect("127.0.0.1", port) or err {
+        return "connect failed"
+    }
+    c.set_timeout_ms(3000)
+    _ = c.write_text(text) or err {
+        return "write failed"
+    }
+    mut got := ""
+    for {
+        chunk := c.read_text(65536) or err {
+            break
+        }
+        if chunk.len() == 0 {
+            break
+        }
+        got += chunk
+        if got.starts_with("HTTP/1.1 101") && got.contains("\r\n\r\n") {
+            break
+        }
+    }
+    return got
+}
+
+// The status line, the Allow header and the body: what a client sees of a reply.
+fn seen(reply: str) -> str {
+    lines := reply.split("\r\n")
+    mut allow := ""
+    for l in lines {
+        if l.to_lower().starts_with("allow:") {
+            allow = str(l)
+        }
+    }
+    parts := reply.split("\r\n\r\n")
+    mut body := ""
+    if parts.len() > 1 {
+        body = str(parts[1])
+    }
+    return "{lines[0]} | {allow} | {body}"
+}
+
+fn ask(port: u16, method: str, path: str) -> str {
+    return seen(raw(port, "{method} {path} HTTP/1.1\r\nHost: x\r\n\r\n"))
+}
+
+UPGRADE: str = "Upgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n"
+
+test "every plain request gets what the plain handler alone gives" {
+    mut alone := try start(false)
+    mut routed := try start(true)
+    for m in ["GET", "PUT", "POST", "DELETE", "PATCH", "HEAD", "OPTIONS", "BREW"] {
+        for p in ["/v1/vault", "/v1/vault?x=1&y", "/", "/v1/relay/ws", "/v1/relay/ws/extra", "/nope//a"] {
+            assert_eq(ask(routed.port(), m, p), ask(alone.port(), m, p))
+        }
+    }
+    assert(ask(routed.port(), "POST", "/v1/vault").to_lower().contains("allow: get, put"))
+    alone.stop()
+    routed.stop()
+}
+
+test "an upgrade elsewhere reaches the plain handler" {
+    mut alone := try start(false)
+    mut routed := try start(true)
+    req := "GET /v1/vault HTTP/1.1\r\nHost: x\r\n" + UPGRADE + "\r\n"
+    assert_eq(seen(raw(routed.port(), req)), seen(raw(alone.port(), req)))
+    alone.stop()
+    routed.stop()
+}
+
+test "an upgrade with no token or a wrong one is refused before the 101" {
+    mut srv := try start(true)
+    none_given := raw(srv.port(), "GET /v1/relay/ws HTTP/1.1\r\nHost: x\r\n" + UPGRADE + "\r\n")
+    assert(none_given.starts_with("HTTP/1.1 401"))
+    wrong := raw(srv.port(), "GET /v1/relay/ws HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer bad\r\n" + UPGRADE + "\r\n")
+    assert(wrong.starts_with("HTTP/1.1 401"))
+    srv.stop()
+}
+
+test "an upgrade with the token switches and echoes" {
+    mut srv := try start(true)
+    got := raw(srv.port(), "GET /v1/relay/ws HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer good\r\n" + UPGRADE + "\r\n")
+    assert(got.starts_with("HTTP/1.1 101"))
+    srv.stop()
+}
+
+test "cfire's client is refused at the upgrade, with no status to tell why" {
+    mut srv := try start(true)
+    // cfire's client sends no Authorization (CF-213), so the token check refuses it, and
+    // its error says only that no 101 came back.
+    refused := match websocket.connect("ws://127.0.0.1:{srv.port()}/v1/relay/ws") {
+        Ok(c) => "connected",
+        Err(e) => e.message(),
+    }
+    assert(refused.contains("101"))
+    srv.stop()
+}
+
+test "two sockets echo at once while a GET is answered" {
+    mut srv := try start(true)
+    // the token check let through for this test only, by the client's own path variant
+    mut a := try websocket.connect("ws://127.0.0.1:{srv.port()}/v1/relay/ws?open")
+    mut b := try websocket.connect("ws://127.0.0.1:{srv.port()}/v1/relay/ws?open")
+    try a.send_text("one")
+    try b.send_text("two")
+    assert(ask(srv.port(), "GET", "/v1/vault").starts_with("HTTP/1.1 200"))
+    assert_eq(try b.recv_text(), "echo two")
+    assert_eq(try a.recv_text(), "echo one")
+    a.close()
+    b.close()
+    srv.stop()
+}

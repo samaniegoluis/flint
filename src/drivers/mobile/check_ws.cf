@@ -1,0 +1,64 @@
+package main
+
+// The `ws` check mode (milestone 11): whether cfire 0.12.7's WebSocket client
+// (`core:net/websocket`) builds into the app and holds a connection from iOS. Each URL
+// comes from the environment (sim.sh starts the servers on the Mac's loopback, which
+// the simulator shares; device.sh would name the Mac's address):
+//
+// - FLINT_MOBILE_WS_URL: `ws://`, an echo server that needs no token. Connect, send,
+//   wait, send again on the same socket: it holds.
+// - FLINT_MOBILE_WSS_URL: `wss://`, the same server under TLS with a self-signed
+//   certificate (`verify_peer: false`): whether cfire's TLS works on iOS at all.
+// - FLINT_MOBILE_RELAY_URL: flint-vault-server's `/v1/relay/ws`, which wants the token
+//   in `Authorization` at the upgrade; cfire's client cannot send one (CF-213), so it
+//   must be refused, and the line shows what the client can tell of why.
+//
+// One `flint-mobile: ws <label> <step>: <value>` line per step; `ws check done` at the
+// end. Nothing secret: the servers are the check's own, with no token.
+
+import "core:net/websocket"
+import "core:os"
+import "core:time"
+
+WS_HOLD_MS: i64 = 3000
+
+fn ws_say(label: str, step: str, value: str) {
+    say("ws {label} {step}: {value}")
+}
+
+fn ws_probe(label: str, url: str, verify_peer: bool) {
+    if url.len() == 0 {
+        ws_say(label, "skipped", "no url")
+        return
+    }
+    started := time.now_ms()
+    mut conn := websocket.connect(url, verify_peer: verify_peer) or err {
+        ws_say(label, "connect", "failed after {time.now_ms() - started}ms: {err.message()}")
+        return
+    }
+    ws_say(label, "connect", "ok in {time.now_ms() - started}ms")
+    conn.set_timeout_ms(5000)
+    for i in 1..=2 {
+        conn.send_text("probe {i} from {label}") or err {
+            ws_say(label, "send {i}", "failed: {err.message()}")
+            return
+        }
+        got := conn.recv_text() or err {
+            ws_say(label, "recv {i}", "failed: {err.message()}")
+            return
+        }
+        ws_say(label, "recv {i}", got)
+        if i == 1 {
+            time.sleep_ms(WS_HOLD_MS)
+        }
+    }
+    ws_say(label, "held", "{time.now_ms() - started}ms, open {conn.is_open()}")
+    conn.close()
+}
+
+fn run_ws_check() {
+    ws_probe("plain", (os.getenv("FLINT_MOBILE_WS_URL") or ""), true)
+    ws_probe("tls", (os.getenv("FLINT_MOBILE_WSS_URL") or ""), false)
+    ws_probe("relay", (os.getenv("FLINT_MOBILE_RELAY_URL") or ""), true)
+    say("ws check done")
+}
