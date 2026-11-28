@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Checks the `flow` and `flow-tamper` runs' signatures outside the app (milestone 9).
 
-    verify-flow.py flow|flow-tamper <app log> <out dir>
+    verify-flow.py flow|flow-tamper|flow-cancel <app log> <out dir>
 
 The app's fake relay logs the desktop's side of the allow (`flint-mobile: flow desk …`):
 the approval bytes it rebuilt from its own request, the phone's public key, the
@@ -83,7 +83,7 @@ EXP = slice(len(ref) - 36 - 8, len(ref) - 36)
 print(f"verify-flow ({mode}):", flush=True)
 check(len(pub) == 65 and len(sig) == 64, "a 65-byte public key and a 64-byte r ‖ s")
 check(0 < int.from_bytes(sig[32:], "big") <= N // 2, "s is low")
-if mode == "flow":
+if mode in ("flow", "flow-cancel"):
     check(duration == "1h" and verdict == "ok", f"the desktop saw 1h and said ok (saw {duration}, said {verdict})")
     check(len(msg) == 248 and msg[:EXP.start] == ref[:EXP.start] and msg[EXP.stop:] == ref[EXP.stop:],
           "the bytes are §5.3's, field by field, but for the expiry")

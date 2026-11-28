@@ -67,7 +67,7 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 case "$check" in
-  ""|signer|crypto|touch|flow|flow-tamper|ws) ;;
+  ""|signer|crypto|touch|flow|flow-tamper|flow-cancel|ws) ;;
   *) echo "sim: unknown check '$check'" >&2; exit 2 ;;
 esac
 [[ -z "$lang" || "$lang" =~ ^[A-Za-z]{2,3}([-_][A-Za-z0-9]+)*$ ]] || { echo "sim: --lang takes a language tag (es-MX, fr)" >&2; exit 2; }
@@ -168,11 +168,17 @@ if [[ "$check" == flow* ]]; then
   log="$out/$check.log"
   rm -f "$log"
   xcrun simctl ui "$udid" appearance light
+  # Each Face ID prompt's scan, for touch.py (flow-cancel counts them: rule 9's timeline).
+  scans="$out/$check.coreauthd.log"
+  xcrun simctl spawn "$udid" log stream --style compact --level debug \
+    --predicate 'process == "coreauthd" OR process == "LocalAuthenticationUIService"' >"$scans" 2>&1 &
+  streamer=$!
   SIMCTL_CHILD_FLINT_MOBILE_CHECK="$check" \
     xcrun simctl launch --console-pty --terminate-running-process "$udid" "$bundle_id" >"$log" 2>&1 &
   console=$!
   status=0
   python3 -I "$root/scripts/mobile/touch.py" "$udid" "$log" "$out" light "$check" || status=1
+  kill "$streamer" 2>/dev/null || true
   kill "$console" 2>/dev/null || true
   wait "$console" 2>/dev/null || true
   console=

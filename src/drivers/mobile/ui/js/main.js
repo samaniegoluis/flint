@@ -202,6 +202,7 @@ export const actions = {
   // A normal command: a tap, then Face ID (B3.3).
   async allow() {
     const sc = state.screen;
+    note(`allow ${sc?.name ?? '-'} ${sc?.phase ?? '-'}`);
     if (sc?.name !== 'ticket' || sc.phase !== 'choose' || sc.request.root) return;
     set({ screen: { ...sc, phase: 'faceid' } });
     await allowAfterFaceId();
@@ -259,6 +260,7 @@ const GONE = new Set(['closed', 'expired']);
 
 async function answer(allow) {
   const sc = state.screen;
+  note(`answer start ${sc.request.id} ${allow ? 'allow' : 'deny'}`);
   try {
     const res = await backend.answer(sc.request.id, allow ? { allow, duration: sc.duration } : { allow });
     state.later.delete(sc.request.id);
@@ -460,12 +462,13 @@ const under = (e) => {
 };
 addEventListener('pointerdown', (e) => note(`pointerdown ${e.pointerType} ${under(e)}`), true);
 addEventListener('pointercancel', (e) => note(`pointercancel ${e.pointerType} scroll ${Math.round(layer.scrollTop)}`), true);
+addEventListener('click', (e) => note(`click ${under(e)}`), true);
 
 // ---------- Start ----------
 
 async function boot() {
   const mode = await checkMode();
-  touchNotes = mode === 'touch' || mode === 'flow' || mode === 'flow-tamper';
+  touchNotes = mode === 'touch' || mode?.startsWith('flow');
   // The language: ?lang= in the browser (shots.sh, flow.sh), else the device's, which
   // the core reads in the app (milestone 10), else the browser's. Spanish for Spanish,
   // English for every other one (languageOf, the desktop's rule).
