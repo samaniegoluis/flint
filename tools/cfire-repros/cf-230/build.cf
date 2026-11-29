@@ -1,0 +1,8 @@
+package build
+
+import "core:build"
+
+// CF-230: fs.remove and a read-only file on Windows
+X := build.Executable("x", {
+    Entry: "repro_test.cf",
+})

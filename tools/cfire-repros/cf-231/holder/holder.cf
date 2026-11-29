@@ -1,0 +1,27 @@
+package holder
+
+import "core:fs"
+
+pub type Opener interface {
+    mut start(path: str) -> void!
+    held() -> bool
+}
+
+pub type Holder struct {
+    file: fs.File
+}
+
+pub fn new_holder() -> Holder {
+    return Holder{}
+}
+
+fn (mut self: Holder) start(path: str) -> void! {
+    if self.file.is_open() {
+        return error("already open")
+    }
+    self.file = try fs.open(path, fs.OpenMode::Write)
+}
+
+fn (self: Holder) held() -> bool {
+    return self.file.is_open()
+}

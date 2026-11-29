@@ -8,7 +8,7 @@ package ports
 
 import "../domain"
 
-type Relay interface {
+pub type Relay interface {
     // The machines this phone is paired with, and whether each is online.
     relay_peers() -> []domain.MobilePeer!
     // A machine's last `hello` and `state` (§4).

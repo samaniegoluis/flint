@@ -1,0 +1,9 @@
+package main
+
+fn j(parts: []str) -> str {
+    return parts.join(",")
+}
+
+test "join a read-only parameter" {
+    assert_eq(j(["a", "b"]), "a,b")
+}

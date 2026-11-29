@@ -11,13 +11,13 @@ Security.framework.
 
 ## 1. Install cfire
 
-Flint is built against cfire's release `v0.12.7`. cfire's installer downloads that
+Flint is built against cfire's release `v0.13.3`. cfire's installer downloads that
 release's archive for your system and checks it against the release's `SHA256SUMS.txt`:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/gsandoval/cfire/v0.12.7/docs/install.sh \
-  | sh -s -- --version v0.12.7
-cfire --version     # cfire 0.12.7 (ad846a3, …)
+curl -fsSL https://raw.githubusercontent.com/gsandoval/cfire/v0.13.3/docs/install.sh \
+  | sh -s -- --version v0.13.3
+cfire --version     # cfire 0.13.3 (5339f19, …)
 ```
 
 `scripts/install-cfire.sh` in Flint's repository does the same with the checksums kept in
@@ -173,6 +173,17 @@ command, every exit code, `--json` output, and that the CLI never caches a vault
 also checks that no password, key or passphrase appears in any output, and that no
 hostname, user, label or note appears in clear text in the vault files. It sets
 `FLINT_APP=off`, so a locked vault never starts your installed Flint.
+
+It runs in named sections, each timed in its output. To run only some of them (with
+whatever they need run first, and the leak checks always):
+
+```sh
+FLINT_CLI_E2E_ONLY=__list__ scripts/cli-e2e.sh      # the section names
+FLINT_CLI_E2E_ONLY=tunnels,files scripts/cli-e2e.sh
+```
+
+`scripts/sync-e2e.sh` (two machines and a vault server on loopback) takes
+`FLINT_SYNC_E2E_ONLY` the same way.
 
 The page's own unit tests (keyboard map, host tree, the palette's search) run with Vitest:
 

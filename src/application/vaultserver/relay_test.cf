@@ -17,7 +17,7 @@ test "only an upgrade to the relay's path is the relay's" {
 
 test "the vault token admits the upgrade" {
     crypto := TestCrypto{ seed: 1 }
-    mut gate := new_server_gate()
+    mut gate := domain.new_server_gate()
     r := admit_relay_upgrade(crypto, mut gate, test_config(), upgrade_rq("GET", "Bearer " + TOKEN), 1000)
     assert_eq(r.status, i32(0))
 }
@@ -25,7 +25,7 @@ test "the vault token admits the upgrade" {
 test "no token, a wrong one or another method is refused before the 101, the token never in the reply" {
     crypto := TestCrypto{ seed: 1 }
     cfg := test_config()
-    mut gate := new_server_gate()
+    mut gate := domain.new_server_gate()
     for auth in ["", "Bearer ", "Bearer wrong", "Basic " + TOKEN, TOKEN] {
         r := admit_relay_upgrade(crypto, mut gate, cfg, upgrade_rq("GET", auth), 1000)
         assert_eq(r.status, i32(401))
@@ -38,8 +38,8 @@ test "bad tokens at the upgrade lock the client out of the vault routes too, and
     crypto := TestCrypto{ seed: 1 }
     cfg := test_config()
     mut store := new_mem_store()
-    mut gate := new_server_gate()
-    for i in 0..GATE_BAD_MAX {
+    mut gate := domain.new_server_gate()
+    for _ in 0..domain.GATE_BAD_MAX {
         _ = admit_relay_upgrade(crypto, mut gate, cfg, upgrade_rq("GET", "Bearer nope"), 1000)
     }
     assert_eq(admit_relay_upgrade(crypto, mut gate, cfg, upgrade_rq("GET", "Bearer " + TOKEN), 2000).status, i32(429))

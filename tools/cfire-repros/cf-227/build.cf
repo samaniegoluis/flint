@@ -1,0 +1,10 @@
+package build
+
+import "core:build"
+
+// CF-227: an executable with an icon gets -DCFIRE_APP_ICON_PATH="<path>"; the compile
+// quotes it, the precompiled header's command does not.
+X := build.Executable("x", {
+    Entry: "main.cf",
+    Icon:  "icon.png",
+})

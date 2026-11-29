@@ -20,6 +20,8 @@ package vault
 // change since prepare (`sqlite3_total_changes`), and the person tries again.
 
 import "core:fs"
+import "core:os"
+import "core:time"
 import "core:encoding/hex"
 import cpp "flint_fs.hpp"
 import cpp "sqlite3.h"
@@ -40,18 +42,12 @@ fn (self: CipherDb) total_changes() -> i64 {
 
 // The permission bits of `path` (0600 when it cannot be read).
 fn file_mode(path: str) -> i64 {
-    mut mode: i64 = 384
-    // CFIRE-UPSTREAM: CF-099
-    cpp {
-        flint_fs::Entry e;
-        std::string err;
-        if (flint_fs::native_stat_path(path, true, e, err) == flint_fs::OK) mode = e.mode;
-    }
-    return mode
+    info := fs.stat(path) or fs.FileInfo{ mode: 384 }
+    return i64(info.mode)
 }
 
 // Sets `path`'s permission bits, then flushes `path`'s folder, so a rename into it
-// survives a power cut.
+// survives a power cut. core:fs has no chmod and opens no folder to flush (CF-099).
 fn set_mode_and_sync(path: str, mode: i64, sync_dir: str) -> void! {
     mut rc: i32 = 0
     mut reason := ""
@@ -63,7 +59,7 @@ fn set_mode_and_sync(path: str, mode: i64, sync_dir: str) -> void! {
         reason = err;
     }
     if rc != 0 {
-        return error(coded(ERR_IO, "cannot finish {path}: {reason}"))
+        return error(domain.coded(domain.ERR_IO, "cannot finish {path}: {reason}"))
     }
 }
 
@@ -77,50 +73,45 @@ fn sync_folder(dir: str) -> void! {
         reason = err;
     }
     if rc != 0 {
-        return error(coded(ERR_IO, "cannot flush {dir}: {reason}"))
+        return error(domain.coded(domain.ERR_IO, "cannot flush {dir}: {reason}"))
     }
 }
 
 fn on_windows() -> bool {
-    mut w := false
-    cpp {
-        w = flint_fs::WINDOWS;
-    }
-    return w
+    return os.name() == "windows"
 }
 
-// The copy renamed over a file no connection holds (Windows), retried for a moment.
+// The copy renamed over a file no connection holds, tried for up to a second on
+// Windows: an antivirus or the search indexer may hold a file just written for a
+// moment (milestone 40). POSIX renames over an open file, so one try.
 fn replace_closed(from: str, to: str) -> void! {
-    mut rc: i32 = 0
-    mut reason := ""
-    // CFIRE-UPSTREAM: CF-099
-    cpp {
-        std::string err;
-        rc = flint_fs::rename_retrying(from, to, err);
-        reason = err;
+    mut tries := 1
+    if on_windows() {
+        tries = 10
     }
-    if rc != 0 {
-        return error(reason)
+    mut last := ""
+    for i in 0..tries {
+        fs.rename(from, to) or err {
+            last = err.message()
+            if i + 1 < tries {
+                time.sleep_ms(100)
+            }
+            continue
+        }
+        return
     }
+    return error(last)
 }
 
 // Creates an empty file at `path`, 0600, failing if one is there.
 fn create_empty_private(path: str) -> void! {
     if fs.exists(path) {
-        // str(): a view here lowers like the C function of that name (CFIRE-UPSTREAM: CF-158)
-        _ = fs.remove(str(path))
+        _ = fs.remove(path)
     }
-    mut rc: i32 = 0
-    mut reason := ""
-    // CFIRE-UPSTREAM: CF-099
-    cpp {
-        std::string err;
-        rc = flint_fs::append_file(path, "", err);
-        reason = err;
+    mut f := fs.create_new(path, 0o600) or err {
+        return error(domain.coded(domain.ERR_IO, "cannot create {path}: {err.message()}"))
     }
-    if rc != 0 {
-        return error(coded(ERR_IO, "cannot create {path}: {reason}"))
-    }
+    f.close()
 }
 
 // Copies every page of the database open in `src` into the new file `dest`, keyed
@@ -154,15 +145,13 @@ fn export_rekeyed(src: CipherDb, dest: str, key: []byte, salt: []byte) -> void! 
         }
     }
     if rc != 0 {
-        // str(): a view here lowers like the C function of that name (CFIRE-UPSTREAM: CF-158)
-        _ = fs.remove(str(dest))
-        return error(coded(ERR_IO, "cannot write the re-keyed copy: {reason}"))
+        _ = fs.remove(dest)
+        return error(domain.coded(domain.ERR_IO, "cannot write the re-keyed copy: {reason}"))
     }
     // The copy must open with the new key before anything relies on it.
     mut check := open_cipher_db(dest, key, salt, false) or err {
-        // str(): a view here lowers like the C function of that name (CFIRE-UPSTREAM: CF-158)
-        _ = fs.remove(str(dest))
-        return error(coded(ERR_IO, "the re-keyed copy does not open: {err.message()}"))
+        _ = fs.remove(dest)
+        return error(domain.coded(domain.ERR_IO, "the re-keyed copy does not open: {err.message()}"))
     }
     check.close_db()
 }
@@ -191,7 +180,7 @@ fn write_secret_rows(db: CipherDb, secrets: domain.VaultSecrets) -> void! {
     keys := try count_rows(db, "ssh_keys")
     creds := try count_rows(db, "credentials")
     if hosts != i64(secrets.hosts.len()) || keys != i64(secrets.keys.len()) || creds != i64(secrets.creds.len()) {
-        return error(coded(ERR_CONFLICT, "the vault changed while its password was being changed; try again"))
+        return error(domain.coded(domain.ERR_CONFLICT, "the vault changed while its password was being changed; try again"))
     }
     for h in secrets.hosts {
         try db.run_sql("UPDATE hosts SET password = ?2, sudo_password = ?3 WHERE id = ?1;", [sql_text(h.id), sql_blob(h.password), sql_blob(h.sudo_password)])
@@ -214,7 +203,7 @@ fn (self: CipherDb) require_one_change(id: str) -> void! {
         n = static_cast<int64_t>(sqlite3_changes64(self.handle));
     }
     if n != 1 {
-        return error(coded(ERR_CONFLICT, "the vault changed while its password was being changed; try again"))
+        return error(domain.coded(domain.ERR_CONFLICT, "the vault changed while its password was being changed; try again"))
     }
 }
 
@@ -245,7 +234,7 @@ fn (mut self: SqlVaultStore) vault_rekey_commit(path: str, page_key: []byte, sal
     try self.require_open()
     src := path + REKEY_SUFFIX
     if !fs.exists(src) || self.conn().total_changes() != self.rekey_mark || (self.act().is_open() && self.act().total_changes() != self.act_rekey_mark) {
-        return error(coded(ERR_CONFLICT, "the vault changed while its password was being changed; try again"))
+        return error(domain.coded(domain.ERR_CONFLICT, "the vault changed while its password was being changed; try again"))
     }
     if on_windows() {
         // Windows cannot rename over an open file: the old connection closes first. The
@@ -256,7 +245,7 @@ fn (mut self: SqlVaultStore) vault_rekey_commit(path: str, page_key: []byte, sal
         self.handle = none
         replace_closed(src, path) or err {
             self.vault_detach()
-            return error(coded(ERR_LOCKED, "cannot put the new vault in place ({err.message()}); the vault is unchanged and locked: unlock it with the current master password"))
+            return error(domain.coded(domain.ERR_LOCKED, "cannot put the new vault in place ({err.message()}); the vault is unchanged and locked: unlock it with the current master password"))
         }
         self.adopt(try open_cipher_db(path, page_key, salt, false), page_key, salt)
         return
@@ -265,9 +254,8 @@ fn (mut self: SqlVaultStore) vault_rekey_commit(path: str, page_key: []byte, sal
     // changed and the store keeps working on the old vault. The old connection then
     // holds a file no longer in the folder, and is closed. (Windows cannot rename over
     // an open file: it closes first, above.)
-    // str(): a view here lowers like the C function of that name (CFIRE-UPSTREAM: CF-158)
-    fs.rename(str(src), str(path)) or err {
-        return error(coded(ERR_IO, "cannot put the new vault in place: {err.message()}"))
+    fs.rename(src, str(path)) or err {
+        return error(domain.coded(domain.ERR_IO, "cannot put the new vault in place: {err.message()}"))
     }
     dir := fs.dirname(path)
     if dir.len() > 0 {
@@ -288,13 +276,13 @@ fn (mut self: SqlVaultStore) activity_rekey_commit(key: []byte) -> void! {
         // file, which the next unlock takes (activity.cf); until then no activity.
         self.activity_close()
         replace_closed(src, path) or err {
-            return error(coded(ERR_IO, "cannot put the new activity file in place: {err.message()}"))
+            return error(domain.coded(domain.ERR_IO, "cannot put the new activity file in place: {err.message()}"))
         }
     } else {
         // As the vault: renamed first, so a failure leaves the old file open and the
         // copy beside it, which the next unlock takes (activity.cf).
         fs.rename(src, path) or err {
-            return error(coded(ERR_IO, "cannot put the new activity file in place: {err.message()}"))
+            return error(domain.coded(domain.ERR_IO, "cannot put the new activity file in place: {err.message()}"))
         }
         _ = sync_folder(self.act_dir)
         self.activity_close()

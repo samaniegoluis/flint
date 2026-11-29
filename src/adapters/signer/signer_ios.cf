@@ -9,12 +9,12 @@ import cpp "flint_signer.hpp"
 import "core:keychain"
 import "../../ports"
 
-type AppleSigner struct {
+pub type AppleSigner struct {
     // Unused: a struct needs a field.
     tag: i32
 }
 
-fn new_apple_signer() -> AppleSigner {
+pub fn new_apple_signer() -> AppleSigner {
     return AppleSigner{ tag: 0 }
 }
 

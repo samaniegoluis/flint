@@ -6,6 +6,7 @@
 #
 #   scripts/linux-check.sh                                          # everything
 #   FLINT_LINUX_STEPS=serve scripts/linux-check.sh                  # the build, then serve-e2e only
+#   FLINT_LINUX_STEPS=cli FLINT_CLI_E2E_ONLY=tunnels scripts/linux-check.sh   # one cli-e2e section (milestone 89)
 #   FLINT_LINUX_STEPS=tests FLINT_LINUX_SUITES=src/adapters/ssh scripts/linux-check.sh
 #   FLINT_LINUX_STEPS=gui FLINT_LINUX_REPEAT="rdp 10" scripts/linux-check.sh   # rule 9
 #
@@ -37,4 +38,4 @@ if [[ "${FLINT_LINUX_COLD:-}" == 1 ]]; then
 fi
 caps=()
 [[ "${FLINT_RDP_BLACKHOLE:-}" == 1 ]] && caps=(--cap-add NET_ADMIN)
-docker run --rm --user root ${caps[@]+"${caps[@]}"} -e FLINT_E2E_VIM -e FLINT_E2E_ONLY -e FLINT_LINUX_REPEAT -e FLINT_LINUX_STEPS -e FLINT_LINUX_SUITES -e FLINT_RDP_BLACKHOLE -e FLINT_RDP_TEST_HOST -e FLINT_RDP_TEST_USER -e FLINT_RDP_TEST_PASSWORD -v "$root:/src:ro" -v "$volume:/home/flint/cache" "$image" bash /src/scripts/linux/root.sh
+docker run --rm --user root ${caps[@]+"${caps[@]}"} -e FLINT_E2E_VIM -e FLINT_E2E_ONLY -e FLINT_CLI_E2E_ONLY -e FLINT_SYNC_E2E_ONLY -e FLINT_LINUX_REPEAT -e FLINT_LINUX_STEPS -e FLINT_LINUX_SUITES -e FLINT_RDP_BLACKHOLE -e FLINT_RDP_TEST_HOST -e FLINT_RDP_TEST_USER -e FLINT_RDP_TEST_PASSWORD -v "$root:/src:ro" -v "$volume:/home/flint/cache" "$image" bash /src/scripts/linux/root.sh

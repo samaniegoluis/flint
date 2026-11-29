@@ -1,0 +1,42 @@
+package main
+
+// CF-229: an optional fs.File field. `if mut f := h.file` copies the optional (File is
+// move-only: "implicitly-deleted copy constructor") and `h.file = none` is ambiguous.
+
+import "core:fs"
+
+type Holder struct {
+    file: fs.File?
+}
+
+fn (mut h: Holder) start(p: str) -> void! {
+    h.file = try fs.open(p, fs.OpenMode::Write)
+}
+
+fn (mut h: Holder) put(data: str) -> void! {
+    if mut f := h.file {
+        _ = try f.write_text(data)
+        return
+    }
+    return error("not open")
+}
+
+fn (mut h: Holder) finish() -> void! {
+    if mut f := h.file {
+        try f.sync()
+        f.close()
+    }
+    h.file = none
+}
+
+test "a File kept in a struct between calls (LocalFs)" {
+    p := "/tmp/cf229-held"
+    mut h := Holder{ file: none }
+    h.start(p) or { panic("open") }
+    h.put("one ") or { panic("put") }
+    h.put("two") or { panic("put") }
+    h.finish() or { panic("finish") }
+    got := fs.read_text(p) or ""
+    assert_eq(got, "one two")
+    fs.remove(p) or {}
+}

@@ -36,6 +36,8 @@ The same as `docs/cfire-upstream.md` (kinds, statuses, **At** lines with **[ran]
   `src/adapters/signer/signer_ios.cf`, tagged `CFIRE-UPSTREAM: CFI-001`. The prompt's
   text goes through `kSecUseOperationPrompt`, deprecated for `LAContext.localizedReason`
   (an Objective-C object a C++ header cannot make without the runtime) but honoured.
+- **At `v0.13.3` (the branch's move, 2026-11-29) [read]:** unchanged: nothing between
+  `v0.12.7` and `v0.13.3` touches `core:keychain` or a key the hardware holds.
 - **Ideal:** a `core:keychain` (or `core:crypto/secure_enclave`) key handle:
   `create_key(tag, { algorithm: "p256", secure_enclave: true, access: ["user_presence"] })`,
   `key.public_key() -> []byte` (X9.63), `key.sign(msg, reason) -> []byte!` with a typed
@@ -58,6 +60,9 @@ The same as `docs/cfire-upstream.md` (kinds, statuses, **At** lines with **[ran]
 - **Workaround:** `scripts/mobile/cxx.sh`, set as `CFIRE_CXX` by `sim.sh` and `device.sh`,
   strips quotes that wrap a whole argument before calling `clang++`. Tagged
   `CFIRE-UPSTREAM: CFI-002`.
+- **At `v0.13.3` (the branch's move, 2026-11-29) [ran]:** unchanged. `cfire build
+  --target ios-sim` of the app without `cxx.sh` fails with `'TargetConditionals.h' file
+  not found` from `flint_signer.hpp`; `cxx.sh` stays.
 - **Ideal:** keep flags unquoted in the plan and quote them once where a shell command is
   built (as `clang_bridge` already does).
 
@@ -77,6 +82,8 @@ The same as `docs/cfire-upstream.md` (kinds, statuses, **At** lines with **[ran]
   to the link when `FLINT_MOBILE_ENTITLEMENTS` is set (sim.sh sets it to
   `src/drivers/mobile/sim.entitlements`); `sim.sh` checks the section is there. Tagged
   `CFIRE-UPSTREAM: CFI-003`.
+- **At `v0.13.3` (the branch's move, 2026-11-29) [read]:** unchanged: nothing between
+  `v0.12.7` and `v0.13.3` touches how an `ios-sim` bundle is signed or its entitlements.
 - **Ideal:** for `ios-sim`, link `Entitlements` into `__TEXT,__entitlements` and sign ad
   hoc without them, as Xcode does; keep `codesign --entitlements` for `ios`.
 
@@ -99,6 +106,8 @@ The same as `docs/cfire-upstream.md` (kinds, statuses, **At** lines with **[ran]
   `FLINT_MOBILE_PKGS` is set; `sim.sh` and `device.sh` set it to `libsodium`, with
   `PKG_CONFIG_LIBDIR` at `src/adapters/pkgconfig/ios-sim` or `ios`. Tagged
   `CFIRE-UPSTREAM: CFI-004` in `cxx.sh` and both `libsodium.pc` files.
+- **At `v0.13.3` (the branch's move, 2026-11-29) [read]:** unchanged: nothing between
+  `v0.12.7` and `v0.13.3` touches `PkgConfig`'s flags for an iOS target.
 - **Ideal:** resolve `PkgConfig` for `ios` and `ios-sim` as for the host, into the header
   reader, the compile and the link; per target, a `PkgConfigPath` (or the target name in
   the lookup) so a simulator build cannot pick up the iPhone's archive.
@@ -113,6 +122,8 @@ The same as `docs/cfire-upstream.md` (kinds, statuses, **At** lines with **[ran]
   iOS 27, whose status bar inks itself from the content under it; iOS 17–25 would need it.
 - **Repro:** call `app.set_status_bar_style(...)` on an `ext:webui` app: no such method.
 - **Workaround:** none (nothing needs it yet; roadmap: the status bar on iOS 17–25).
+- **At `v0.13.3` (the branch's move, 2026-11-29) [read]:** unchanged: nothing between
+  `v0.12.7` and `v0.13.3` touches `ext:webui`'s iOS status bar (one line in `macos_ios.hpp`, the reload's guard).
 - **Ideal:** `fn (mut app: App) set_status_bar_style(style: StatusBarStyle)` as CF-252
   plans, callable from a bound handler so the page can ask for it per screen.
 
@@ -129,6 +140,8 @@ The same as `docs/cfire-upstream.md` (kinds, statuses, **At** lines with **[ran]
   `src/adapters/signer/verifier_ios.cf`, tagged `CFIRE-UPSTREAM: CFI-006`; `r ‖ s` → DER in
   pure cfire (`signature.cf`). The desktop will need the same on macOS, Linux and Windows
   through OpenSSL (DM-005).
+- **At `v0.13.3` (the branch's move, 2026-11-29) [read]:** unchanged: nothing between
+  `v0.12.7` and `v0.13.3` touches ECDSA or P-256 in the standard library.
 - **Ideal:** `core:crypto/ecdsa` (or `core:crypto/p256`): `verify_p256_sha256(public_key:
   []byte, message: []byte, sig: []byte, encoding: "raw" | "der") -> bool` on every target,
   and `normalize_low_s(sig) -> []byte`; signing stays the platform key store's (CFI-001).
@@ -145,6 +158,8 @@ The same as `docs/cfire-upstream.md` (kinds, statuses, **At** lines with **[ran]
   device info details --device <udid>`, then the same `cfire run`: it builds and launches.
 - **Workaround:** `scripts/mobile/device.sh` asks the paired iPhone for its details first,
   then checks `tunnelState` is `connected` before it builds.
+- **At `v0.13.3` (the branch's move, 2026-11-29) [read]:** unchanged: nothing between
+  `v0.12.7` and `v0.13.3` touches `cfire run --ios-device`'s device lookup.
 - **Ideal:** with no connected device, `--ios-device` takes a paired one (or the one
   `--device` names) and opens its tunnel itself, as Xcode does, failing only if that
   does not come up.
@@ -165,6 +180,9 @@ The same as `docs/cfire-upstream.md` (kinds, statuses, **At** lines with **[ran]
 - **Workaround:** none yet. Milestone 14 picks one: a shim over `URLSessionWebSocketTask`
   (the system's TLS and trust store, headers allowed) in an `_ios.cf` adapter, or the
   page's own `WebSocket` (WebKit's TLS) carrying what the core seals.
+- **At `v0.13.3` (the branch's move, 2026-11-29) [ran]:** unchanged: `sim.sh --check
+  ws` logs the same `OpenSSL library (libssl/libcrypto) not available on system` for
+  `wss://`, and `ws://` connects and holds.
 - **Ideal:** on Apple targets, TLS through the system (Network.framework or
   `URLSession`'s, with the system trust store) in place of `dlopen`ing OpenSSL, or
   OpenSSL linked statically when a target asks for it, so `core:net`'s `https://` and

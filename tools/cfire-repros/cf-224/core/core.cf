@@ -1,0 +1,10 @@
+package core
+
+pub type Sink interface {
+    mut put(n: i64)
+}
+
+pub fn run[S: Sink](mut s: S) {
+    s.put(1)
+    s.put(2)
+}

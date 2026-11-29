@@ -1,0 +1,9 @@
+package keychain
+
+pub type OsKeychain struct {
+    name: str
+}
+
+pub fn new_os_keychain() -> OsKeychain {
+    return OsKeychain{name: "os"}
+}

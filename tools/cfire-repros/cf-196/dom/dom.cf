@@ -1,0 +1,5 @@
+package dom
+
+pub DIRS: []str = [".cache", ".cache/flint"]
+
+pub DIAL_MS: i64 = 5000

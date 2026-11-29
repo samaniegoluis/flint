@@ -2,6 +2,13 @@
 # End-to-end run of the `flint` CLI against throwaway vaults.
 #
 #   scripts/cli-e2e.sh            # builds, then runs every check
+#   FLINT_CLI_E2E_ONLY=ssh,files scripts/cli-e2e.sh
+#                                 # those sections and what they need (milestone 89)
+#   FLINT_CLI_E2E_ONLY=__list__ scripts/cli-e2e.sh   # the section names
+#
+# Each section prints its seconds as it ends, and the run ends with all of them on one
+# line. `leaks` runs in every choice: it checks the whole run's output and files.
+# section_needs below says what each section needs; scripts/e2e-sections.sh runs them.
 #
 # Checks exit codes, --json output, the keychain cache, and that no secret value
 # (passwords, private key, passphrase) and no host metadata ever appears in CLI
@@ -15,6 +22,27 @@
 set -o pipefail  # no -u: macOS bash 3.2 treats an empty array as unset
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
+
+# The sections (milestone 89), and what each needs run before it to stand alone: the
+# vault and its hosts, or the ssh vault with its hosts `local` and `inner`.
+. "$root/scripts/e2e-sections.sh"
+section_needs() {
+  case "$1" in
+    hosts|lock|merge) echo vault ;;
+    keys|vaults) echo hosts ;;
+    rename) echo vaults ;;
+    ssh-auth|ssh-names|ssh-command|ssh-changed-key|ssh-tty|ssh-password|files|tokens|tunnels) echo ssh ;;
+    ssh-test) echo ssh-auth ;;
+    sudo) echo ssh-command ;;
+    files-relay|rdp) echo files ;;
+    rdp-audio) echo rdp ;;
+  esac
+}
+CLI_SECTIONS="guide vault hosts keys lock vaults rename passwd merge keychain-off no-import ssh ssh-auth ssh-test ssh-names ssh-command sudo ssh-changed-key ssh-tty ssh-password files files-relay tokens tunnels rdp rdp-audio update-apply json leaks"
+# The names are checked before the build and the sshds; __list__ prints them.
+if [[ "${FLINT_CLI_E2E_ONLY:-}" == __list__ ]]; then sections_init cli-e2e "$CLI_SECTIONS" __list__; fi
+(sections_init cli-e2e "$CLI_SECTIONS" "${FLINT_CLI_E2E_ONLY:-}" leaks >/dev/null) || exit 2
+
 if [[ -z "${FLINT_TEST_SSH_PORT:-}" ]]; then
   FLINT_TEST_CMD="$root/scripts/cli-e2e.sh" exec "$root/scripts/test.sh"
 fi
@@ -33,6 +61,8 @@ export FLINT_CONFIG_DIR="$tmp/config"
 export FLINT_APP=off
 all_out="$tmp/all-output"
 : > "$all_out"
+# The pseudo-terminal helper the connect checks import (ssh-command, sudo, ssh-tty).
+cp "$root/scripts/ptyhost.py" "$tmp/"
 failures=0
 checks=0
 
@@ -40,6 +70,8 @@ MASTER="correct horse battery staple"
 HOST_PW="e2e-host-password-91f3"
 CRED_PW="e2e-cred-password-77ab"
 PASSPHRASE="e2e-key-passphrase-5c2d"
+# vault passwd's new password, and the merge's (each section stands alone).
+NEW_MASTER="gravel onion tundra quartz"
 
 cleanup() {
   [[ -n "${fwd_pid:-}" ]] && kill "$fwd_pid" 2>/dev/null
@@ -92,8 +124,10 @@ case "$(uname -s)" in
   *) npath() { printf '%s' "$1"; } ;;
 esac
 is_json() { python3 -c 'import json,sys; json.loads(sys.stdin.read())' 2>/dev/null; }
+sections_init cli-e2e "$CLI_SECTIONS" "${FLINT_CLI_E2E_ONLY:-}" leaks
 
-echo "== agent guide (milestone 77)"
+
+if section guide "agent guide (milestone 77)"; then
 expect 0 "flint agent-guide prints the guide" "" -- agent-guide
 check "it is Markdown with the reference and the exit codes" '[[ "$out" == "# Flint for AI agents"* && "$out" == *"### Exit codes"* && "$out" == *'"'"'`flint exec <alias> --sudo -- <command> [args]`'"'"'* ]]'
 check "it ends offering a skill that points back to it" '[[ "$out" == *"Run \`flint agent-guide\` for the commands"* ]]'
@@ -108,8 +142,9 @@ if FLINT_BIN="$flint" "$root/scripts/agent-guide-docs.sh" --check; then
 else
   failures=$((failures + 1)); echo "FAIL  the docs site's agent guide differs: run scripts/agent-guide-docs.sh"
 fi
+fi # guide
 
-echo "== vault lifecycle"
+if section vault "vault lifecycle"; then
 vault="$tmp/home.flint"
 expect 0 "vault create" "$MASTER"$'\n' -- --json vault create "$vault" --name "Home Lab" --master-stdin
 check "create prints JSON" '[[ "$(echo "$out" | json_get "d[\"name\"]")" == "Home Lab" ]]'
@@ -125,8 +160,9 @@ expect 0 "vault list" "" -- --json vault list
 check "vault list marks the current vault" '[[ "$(echo "$out" | json_get "d[0][\"current\"]")" == "True" ]]'
 expect 0 "vault status" "" -- --json vault status
 check "status shows lock state" '[[ "$(echo "$out" | json_get "d[\"cached\"]")" == "$cached" ]]'
+fi # vault
 
-echo "== groups and hosts"
+if section hosts "groups and hosts"; then
 expect 0 "group add" "$MI" -- group add "e2e-group-marker/proxmox" "${M[@]}"
 expect 4 "group add twice is a conflict" "$MI" -- group add "E2E-GROUP-MARKER/Proxmox" "${M[@]}"
 expect 0 "host add bastion" "$MI" -- --json host add bastion --hostname bastion.e2e-hostname-marker.example --user e2e-user-marker --tag edge "${M[@]}"
@@ -157,8 +193,9 @@ expect 4 "removing a jump host in use is refused" "$MI" -- host rm bastion "${M[
 expect 4 "removing a non-empty group is refused" "$MI" -- group rm e2e-group-marker "${M[@]}"
 expect 0 "group list" "$MI" -- --json group list "${M[@]}"
 check "group list has 3 groups" '[[ "$(echo "$out" | json_get "len(d)")" == "3" ]]'
+fi # hosts
 
-echo "== keys and credentials"
+if section keys "keys and credentials"; then
 ssh-keygen -q -t ed25519 -N "$PASSPHRASE" -C e2e -f "$tmp/id_e2e"
 key_body="$(sed -n 2p "$tmp/id_e2e")"
 expect 7 "an encrypted key without its passphrase is refused" "$MI" -- key add laptop --file "$tmp/id_e2e" "${M[@]}"
@@ -178,8 +215,9 @@ expect 0 "cred list (text)" "$MI" -- cred list "${M[@]}"
 expect 0 "key rename" "$MI" -- key rename deploy deploy-2 "${M[@]}"
 expect 0 "cred follows the renamed key" "$MI" -- --json cred show domain "${M[@]}"
 check "cred key is deploy-2" '[[ "$(echo "$out" | json_get "d[\"key\"]")" == "deploy-2" ]]'
+fi # keys
 
-echo "== lock, unlock, wrong password"
+if section lock "lock, unlock, wrong password"; then
 expect 0 "vault lock" "" -- vault lock
 expect 5 "a locked vault with no terminal fails with locked" "" -- host list
 expect 6 "a wrong master password fails with wrong_password" "wrong password here"$'\n' -- host list --master-stdin
@@ -193,8 +231,9 @@ check "the CLI never caches the key (D-042)" '[[ "$cached" == "False" ]]'
 expect 2 "vault unlock takes no master password: Flint asks for it" "$MASTER"$'\n' -- vault unlock --master-stdin
 expect 5 "vault unlock with Flint not running: locked" "" -- vault unlock
 check "it says to open Flint" '[[ "$err" == *"open Flint"* ]]'
+fi # lock
 
-echo "== several vaults"
+if section vaults "several vaults"; then
 work="$tmp/work.flint"
 expect 0 "second vault" "$MASTER"$'\n' -- vault create "$work" --master-stdin
 expect 0 "the new vault is current" "$MI" -- --json host list "${M[@]}"
@@ -209,8 +248,9 @@ expect 0 "vault forget" "" -- vault forget work
 check "the forgotten vault file still exists" '[[ -f "$work" ]]'
 expect 0 "vault open adds it back" "$MASTER"$'\n' -- --json vault open "$work" --master-stdin
 check "opened vault reports its name" '[[ "$(echo "$out" | json_get "d[\"name\"]")" == "work" ]]'
+fi # vaults
 
-echo "== vault rename and a moved vault"
+if section rename "vault rename and a moved vault"; then
 expect 0 "vault rename" "$MI" -- --json vault rename "Work Two" "${M[@]}"
 check "rename reports the new name" '[[ "$(echo "$out" | json_get "d[\"name\"]")" == "Work Two" ]]'
 expect 0 "vault rename (text)" "$MI" -- vault rename "Work Three" "${M[@]}"
@@ -230,10 +270,10 @@ check "the moved vault replaced its stale entry" '[[ "$(echo "$out" | json_get "
 mv "$moved" "$work"
 expect 0 "the vault is back where it was" "$MI" -- vault open "$work" "${M[@]}"
 expect 0 "and renamed back" "$MI" -- vault rename work "${M[@]}"
+fi # rename
 
-echo "== vault passwd (milestone 40)"
+if section passwd "vault passwd (milestone 40)"; then
 pw="$tmp/pw.flint"
-NEW_MASTER="gravel onion tundra quartz"
 expect 0 "a vault for passwd" "$MASTER"$'\n' -- vault create "$pw" --name "PW" --master-stdin
 expect 0 "a host with a password in it" "$MASTER"$'\n'"$HOST_PW"$'\n' -- --vault "$pw" host add pw-host --hostname 10.9.9.9 --password-stdin --master-stdin
 pw_id() { python3 -c 'import json,sys; print([v["id"] for v in json.load(open(sys.argv[1]))["vaults"] if v["path"]==sys.argv[2]][0])' "$FLINT_CONFIG_DIR/vaults.json" "$pw"; }
@@ -257,8 +297,9 @@ expect 0 "a weak new password is taken, with a warning" "$NEW_MASTER"$'\n'"monke
 check "the warning says a remote vault needs Strong" '[[ "$err" == *"too weak for a remote vault"* && "$out" == *"Strength: Weak (1 of 4)."* ]]'
 expect 0 "and back to a strong one" "monkey2026"$'\n'"$NEW_MASTER"$'\n' -- --vault "$pw" vault passwd --master-stdin --new-master-stdin
 expect 0 "it still opens" "$NEW_MASTER"$'\n' -- --vault "$pw" vault status --master-stdin
+fi # passwd
 
-echo "== vault merge: a cloud folder's conflict copy (milestone 41)"
+if section merge "vault merge: a cloud folder's conflict copy (milestone 41)"; then
 mg="$tmp/mg.flint"
 mgc="$tmp/mg (conflict copy).flint"
 expect 0 "a vault to merge into" "$MASTER"$'\n' -- vault create "$mg" --name "MG" --master-stdin
@@ -294,19 +335,22 @@ check "it says it is another vault" '[[ "$err" == *"is another vault"* ]]'
 expect 0 "every merged secret opens (passwd re-seals them all)" "$MASTER"$'\n'"$NEW_MASTER"$'\n' -- --vault "$mg" vault passwd --master-stdin --new-master-stdin
 expect 6 "a copy under the old password does not open" "$NEW_MASTER"$'\n' -- --vault "$mg" vault merge "$mgc" --master-stdin
 check "it says why it may not" '[[ "$err" == *"its password was changed on another machine"* ]]'
+fi # merge
 
-echo "== keychain turned off"
+if section keychain-off "keychain turned off"; then
 off="$tmp/off.flint"
 FLINT_KEYCHAIN=off expect 0 "create with the keychain off" "$MASTER"$'\n' -- --json vault create "$off" --master-stdin
 check "nothing cached with the keychain off" '[[ "$(echo "$out" | json_get "d[\"cached\"]")" == "False" ]]'
 FLINT_KEYCHAIN=off expect 5 "keychain off and no password: locked" "" -- --vault "$off" host list
 FLINT_KEYCHAIN=off expect 0 "keychain off with --master-stdin works" "$MASTER"$'\n' -- --vault "$off" host list --master-stdin
+fi # keychain-off
 
-echo "== no import"
+if section no-import "no import"; then
 expect 2 "the Tether importer is gone (milestone 24)" "" -- import tether "$tmp/old.tether"
 check "it is an unknown command" '[[ "$err" == *"unknown command '"'"'import'"'"'"* ]]'
+fi # no-import
 
-echo "== ssh: exec, jump hosts, known hosts"
+if section ssh "ssh: exec, jump hosts, known hosts"; then
 P="$FLINT_TEST_SSH_PORT"; P2="$FLINT_TEST_SSH_PORT2"; P3=$((P2 + 1))
 sv="$tmp/ssh.flint"
 test_key_body="$(sed -n 2p "$FLINT_TEST_SSH_KEY")"
@@ -335,8 +379,9 @@ expect 14 "exec past --exec-timeout fails with timeout" "$SMI" -- exec local --e
 expect 0 "known-host list" "$SMI" -- --json known-host list "${SM[@]}"
 check "both hosts are known" '[[ "$(echo "$out" | json_get "len(d)")" == "2" ]]'
 check "known hosts name their host" '[[ "$(echo "$out" | json_get "d[0][\"host\"]")" == "local" ]]'
+fi # ssh
 
-echo "== ssh: auth and network failures"
+if section ssh-auth "ssh: auth and network failures"; then
 expect 0 "host add with no key" "$SMI" -- host add bare --hostname 127.0.0.1 --port "$P" --user "$USER" "${SM[@]}"
 if [[ $windows == 1 ]]; then
   # No agent reachable on Windows yet (ROADMAP §7, "SSH agent auth on Windows"); the
@@ -356,8 +401,9 @@ expect 2 "exec without -- is a usage error" "$SMI" -- exec local "${SM[@]}"
 expect 2 "connect without an alias is a usage error" "" -- connect
 expect 7 "a bad --timeout is invalid" "$SMI" -- exec local --timeout 0 "${SM[@]}" -- true
 expect 3 "exec on an unknown alias is not_found" "$SMI" -- exec nope "${SM[@]}" -- true
+fi # ssh-auth
 
-echo "== ssh: host test"
+if section ssh-test "ssh: host test"; then
 expect 0 "host test on a known host" "$SMI" -- host test local "${SM[@]}"
 check "host test says the connection works" '[[ "$out" == "Connection to '"'"'local'"'"' works: $USER@127.0.0.1:$P, host key verified, logged in ("*" ms)." ]]'
 expect 0 "host test --json through a jump host" "$SMI" -- --json host test inner "${SM[@]}"
@@ -368,8 +414,9 @@ check "host test reports auth as JSON" '[[ "$(echo "$err" | json_get "d[\"error\
 expect 13 "host test on a closed port fails with network" "$SMI" -- host test dead --timeout 3 "${SM[@]}"
 expect 3 "host test on an unknown alias is not_found" "$SMI" -- host test nope "${SM[@]}"
 expect 2 "host test takes no remote command" "$SMI" -- host test local "${SM[@]}" -- true
+fi # ssh-test
 
-echo "== ssh: a hostname with several addresses"
+if section ssh-names "ssh: a hostname with several addresses"; then
 # The test sshd listens on 127.0.0.1 only. `localhost` resolves to ::1 first on Debian
 # (and 127.0.0.1 first on macOS): Flint tries each address in turn, as ssh does.
 expect 0 "host add by name" "$SMI" -- host add byname --hostname localhost --port "$P" --user "$USER" --key tkey "${SM[@]}"
@@ -382,8 +429,9 @@ check "the error says the name did not resolve" '[[ "$err" == *"cannot resolve n
 expect 0 "known-host rm by name" "$SMI" -- known-host rm byname "${SM[@]}"
 expect 0 "host rm by name" "$SMI" -- host rm byname "${SM[@]}"
 expect 0 "host rm nowhere" "$SMI" -- host rm nowhere "${SM[@]}"
+fi # ssh-names
 
-echo "== ssh: initial command"
+if section ssh-command "ssh: initial command"; then
 expect 0 "host edit --command --no-keep-shell" "$SMI" -- --json host edit local --command 'echo cmd-$((40+2))' --no-keep-shell "${SM[@]}"
 check "--json shows the command" '[[ "$(echo "$out" | json_get "d[\"command\"]")" == '"'"'echo cmd-$((40+2))'"'"' ]]'
 check "--json shows keep_shell off" '[[ "$(echo "$out" | json_get "d[\"keep_shell\"]")" == "False" ]]'
@@ -393,8 +441,9 @@ expect 0 "exec ignores the initial command" "$SMI" -- exec local "${SM[@]}" -- e
 check "exec ran only its own command" '[[ "$out" == "just-exec" ]]'
 expect 2 "--keep-shell and --no-keep-shell together are a usage error" "$SMI" -- host edit local --keep-shell --no-keep-shell "${SM[@]}"
 expect 7 "a multi-line command is invalid" "$SMI" -- host edit local --command $'a\nb' "${SM[@]}"
+fi # ssh-command
 
-echo "== sudo, with the CLI on its own"
+if section sudo "sudo, with the CLI on its own"; then
 expect 0 "host edit --sudo-password-stdin" "$SMI"$'sudo-e2e-marker\n' -- --json host edit local --sudo-password-stdin "${SM[@]}"
 check "--json says the host has a sudo password, never its value" '[[ "$(echo "$out" | json_get "d[\"has_sudo_password\"]")" == "True" && "$out" != *sudo-e2e-marker* ]]'
 expect 0 "host show (text) with a sudo password" "$SMI" -- host show local "${SM[@]}"
@@ -403,7 +452,6 @@ expect 5 "exec --sudo needs Flint" "$SMI" -- exec local --sudo "${SM[@]}" -- id 
 check "it says to open Flint and runs nothing" '[[ "$err" == *"runs only through Flint"* && -z "$out" ]]'
 expect 0 "host edit --no-sudo-password" "$SMI" -- --json host edit local --no-sudo-password "${SM[@]}"
 check "the sudo password is gone" '[[ "$(echo "$out" | json_get "d[\"has_sudo_password\"]")" == "False" ]]'
-cp "$root/scripts/ptyhost.py" "$tmp/"
 cat > "$tmp/cmd_tty.py" <<'PY'
 # Waits for <wait_for> (if any), then types <typed> (if any) until <until> shows up:
 # input typed ahead is flushed when Flint enters raw mode, so it is resent.
@@ -448,8 +496,9 @@ check "--no-command skipped the initial command" '[[ "$(echo "$tty_out" | json_g
 check "--no-command ran the typed line" '[[ "$(echo "$tty_out" | json_get "d[\"out\"]")" == *"plain-42"* && "$(echo "$tty_out" | json_get "d[\"code\"]")" == "4" ]]'
 expect 0 "host edit --command \"\" clears it" "$SMI" -- --json host edit local --command "" "${SM[@]}"
 check "the command is gone" '[[ "$(echo "$out" | json_get "d[\"command\"]")" == "" ]]'
+fi # sudo
 
-echo "== ssh: a changed host key is refused"
+if section ssh-changed-key "ssh: a changed host key is refused"; then
 # A TCP forwarder on P3 that reaches whichever sshd $tmp/fwd_target names, so
 # one address can present two different host keys.
 cat > "$tmp/fwd.py" <<'PY'
@@ -487,8 +536,9 @@ expect 0 "known-host rm forgets it" "$SMI" -- known-host rm moved "${SM[@]}"
 expect 3 "known-host rm again is not_found" "$SMI" -- known-host rm moved "${SM[@]}"
 expect 0 "after rm the new key is accepted" "$SMI" -- exec moved --accept-new-host-key "${SM[@]}" -- true
 kill "$fwd_pid" 2>/dev/null; wait "$fwd_pid" 2>/dev/null; fwd_pid=""
+fi # ssh-changed-key
 
-echo "== ssh: interactive connect on a pseudo-terminal"
+if section ssh-tty "ssh: interactive connect on a pseudo-terminal"; then
 expect 0 "host add for connect" "$SMI" -- host add tty --hostname localhost --port "$P" --user "$USER" --key tkey --jump local "${SM[@]}"
 cat > "$tmp/connect_tty.py" <<'PY'
 import json, os, sys, time
@@ -544,7 +594,9 @@ check "a local resize reached the remote PTY (40x100)" '[[ "$(echo "$pty_out" | 
 check "connect exits with the remote shell status" '[[ "$(echo "$pty_out" | json_get "d[\"code\"]")" == "6" ]]'
 expect 0 "the confirmed key was recorded" "$SMI" -- --json known-host list "${SM[@]}"
 check "localhost is now a known host" '[[ "$out" == *"[localhost]:$P"* ]]'
+fi # ssh-tty
 
+if section ssh-password ""; then
 if [[ -n "${FLINT_TEST_PW_PORT:-}" ]]; then
   echo "== ssh: password and keyboard-interactive logins (root sshds, Linux check)"
   LOGIN_PW="$FLINT_TEST_LOGIN_PW"
@@ -559,8 +611,9 @@ if [[ -n "${FLINT_TEST_PW_PORT:-}" ]]; then
   SSH_AUTH_SOCK= expect 12 "a wrong stored password fails with auth" "$SMI" -- exec pw "${SM[@]}" -- true
   check "the auth error names the host password, not its value" '[[ "$err" == *"host password"* && "$err" != *"wrong-password"* ]]'
 fi
+fi # ssh-password
 
-echo "== files: flint cp (milestone 16)"
+if section files "files: flint cp (milestone 16)"; then
 cpd="$tmp/cp"; rem="$cpd/remote"; loc="$cpd/local"
 mkdir -p "$rem" "$loc/site/css"
 printf 'port=8080\n' > "$loc/app.conf"
@@ -610,7 +663,9 @@ fi
 expect 2 "no host is a usage error" "$SMI" -- cp "$loc/a" "$loc/b" "${SM[@]}"
 expect 2 "cp with one path is a usage error" "$SMI" -- cp "$loc/a" "${SM[@]}"
 expect 3 "an unknown alias is not_found" "$SMI" -- cp "$loc/app.conf" "nohost:/tmp/" "${SM[@]}"
-echo "== files: flint cp between two hosts (milestone 18)"
+fi # files
+
+if section files-relay "files: flint cp between two hosts (milestone 18)"; then
 # `local` and `inner` (reached through `local` as a jump host) are two sshds on this
 # machine, so both see the same folders: the copy still goes host → flint → host.
 mkdir -p "$rem/to"
@@ -633,8 +688,9 @@ cp "$loc/app.conf" "$rem/stale.conf"
 expect 0 "a part file a cut copy left is replaced" "$SMI" -- cp "local:$rem/stale.conf" "inner:$rem/to/" "${SM[@]}"
 check "the copy is whole and the part file is gone" 'cmp -s "$rem/stale.conf" "$rem/to/stale.conf" && [[ ! -e "$rem/to/.stale.conf.flint-part" ]]'
 check "no partial file is left anywhere" '[[ -z "$(find "$cpd" -name "*.flint-part")" ]]'
+fi # files-relay
 
-echo "== tokens, with the CLI on its own (milestone 12b)"
+if section tokens "tokens, with the CLI on its own (milestone 12b)"; then
 expect 0 "token list on a vault with none" "$SMI" -- token list "${SM[@]}"
 check "it says there are none" '[[ "$out" == "No tokens."* ]]'
 expect 0 "token list --json" "$SMI" -- --json token list "${SM[@]}"
@@ -646,8 +702,9 @@ expect 2 "an unknown --allow action is a usage error" "$SMI" -- --json token cre
 check "as a JSON error" '[[ "$(echo "$err" | json_get "d[\"error\"][\"code\"]")" == "usage" ]]'
 expect 3 "token revoke of an unknown token: not_found" "$SMI" -- token revoke nightly "${SM[@]}"
 expect 2 "an unknown token verb" "$SMI" -- token frob "${SM[@]}"
+fi # tokens
 
-echo "== tunnels, with the CLI on its own (milestone 22)"
+if section tunnels "tunnels, with the CLI on its own (milestone 22)"; then
 expect 0 "tunnel ls on a vault with none" "$SMI" -- tunnel ls "${SM[@]}"
 check "it says there are none" '[[ "$out" == "No tunnels."* ]]'
 expect 0 "tunnel add with the default destination" "$SMI" -- tunnel add local pg --local 15432 "${SM[@]}"
@@ -683,8 +740,9 @@ expect 0 "a tunnel on it" "$SMI" -- tunnel add gone t --local 1999 "${SM[@]}"
 expect 0 "host rm" "$SMI" -- host rm gone "${SM[@]}"
 expect 0 "tunnel ls --json" "$SMI" -- --json tunnel ls "${SM[@]}"
 check "its tunnel went with it" '[[ "$(echo "$out" | json_get "sorted(t[\"host\"] + \":\" + t[\"name\"] for t in d)")" == "['"'"'inner:pg'"'"', '"'"'local:e2e-tunnel-marker'"'"']" ]]'
+fi # tunnels
 
-echo "== rdp hosts (milestone 29)"
+if section rdp "rdp hosts (milestone 29)"; then
 expect 0 "host add --type rdp with a password on stdin" "$SMI$HOST_PW"$'\n' -- --json host add win --type rdp --hostname e2e-rdp-marker.example --user admin --domain E2E-DOMAIN-MARKER --password-stdin "${SM[@]}"
 check "an RDP host gets port 3389, its type and domain" '[[ "$(echo "$out" | json_get "d[\"type\"], d[\"port\"], d[\"domain\"], d[\"has_password\"]")" == "('"'"'rdp'"'"', 3389, '"'"'E2E-DOMAIN-MARKER'"'"', True)" ]]'
 expect 0 "host show of an RDP host (text)" "$SMI" -- host show win "${SM[@]}"
@@ -713,8 +771,9 @@ expect 23 "a tunnel on an RDP host is refused" "$SMI" -- tunnel add win rdp-t --
 expect 23 "host test refuses an RDP host" "$SMI" -- host test win "${SM[@]}"
 expect 23 "flint connect on an RDP host with no app serving the vault" "$SMI" -- connect win "${SM[@]}"
 check "it says the desktop opens in the Flint app" '[[ "$err" == *"'"'"'win'"'"' is an RDP host: its desktop opens in the Flint app"* ]]'
+fi # rdp
 
-echo "== rdp audio and microphone (milestone 60)"
+if section rdp-audio "rdp audio and microphone (milestone 60)"; then
 expect 0 "host show --json of an RDP host" "$SMI" -- --json host show win2 "${SM[@]}"
 check "an RDP host plays its audio here, microphone off, by default" '[[ "$(echo "$out" | json_get "d[\"audio\"], d[\"microphone\"]")" == "('"'"'local'"'"', False)" ]]'
 expect 0 "host edit --audio remote --microphone" "$SMI" -- --json host edit win2 --audio remote --microphone "${SM[@]}"
@@ -734,8 +793,9 @@ check "audio empty, microphone false" '[[ "$(echo "$out" | json_get "d[\"audio\"
 expect 0 "host rm win3" "$SMI" -- host rm win3 "${SM[@]}"
 
 expect 0 "host rm of an RDP host" "$SMI" -- host rm win2 "${SM[@]}"
+fi # rdp-audio
 
-echo "== update-apply (milestone 53)"
+if section update-apply "update-apply (milestone 53)"; then
 # The self-update's swap on real folders: a pretend installed Flint and a package
 # unpacked beside it, whose "app" is a script. Windows swaps from milestone 50 (D-118).
 if [[ "$windows" != 1 ]]; then
@@ -841,8 +901,9 @@ else
   out="$(head -1 "$ua/helper/out" 2>/dev/null)"
   check "Windows: update-apply started inside the installed folder still swaps it (step start, not swap; exit $ua_rc)" '[[ "$(echo "$out" | json_get "d[\"step\"]")" == start ]]'
 fi
+fi # update-apply
 
-echo "== every --json output parses"
+if section json "every --json output parses"; then
 expect 0 "version --json" "" -- --version --json
 check "version is JSON" 'echo "$out" | is_json'
 # The version is git's, read at build time (milestone 32): the build ran scripts/version.sh.
@@ -850,21 +911,28 @@ want_version="$("$root/scripts/version.sh")"
 check "--version --json carries the build's version ($want_version)" '[[ "$(echo "$out" | json_get "d[\"flint\"]")" == "$want_version" ]]'
 expect 0 "version" "" -- --version
 check "--version names it on its first line" '[[ "$(echo "$out" | head -1)" == "flint $want_version" ]]'
+fi # json
 
-echo "== nothing secret or identifying leaks"
+if section leaks "nothing secret or identifying leaks"; then
 for secret in "$MASTER" "$NEW_MASTER" "monkey2026" "$HOST_PW" "$CRED_PW" "$PASSPHRASE" "$key_body" "$test_key_body" "PRIVATE KEY" ${FLINT_TEST_LOGIN_PW:+"$FLINT_TEST_LOGIN_PW"}; do
+  [[ -n "$secret" ]] || continue
   check "CLI output never shows '${secret:0:24}…'" '! grep -aqF -- "$secret" "$all_out"'
 done
 for f in "$vault" "$work" "$off" "$pw" "$mg" "$mgc"; do
+  [[ -n "$f" && -f "$f" ]] || continue
   for needle in "$HOST_PW" "$CRED_PW" "$PASSPHRASE" "$key_body" "e2e-hostname-marker" "e2e-user-marker" "e2e-label-marker" "e2e-notes-marker" "e2e-group-marker" "e2e-cred-user" "10.20.30.40" "web-01" "Home Lab" "SQLite format 3" "CREATE TABLE"; do
+    [[ -n "$needle" ]] || continue
     check "$(basename "$f") has no clear-text '${needle:0:24}'" '! grep -aqF -- "$needle" "$f"'
   done
 done
-for needle in "127.0.0.1" "localhost" "$test_key_body" "inner" "e2e-tunnel-marker" "e2e-dest-marker" "e2e-rdp-marker" "E2E-DOMAIN-MARKER" "SQLite format 3"; do
+[[ -f "${sv:-}" ]] && for needle in "127.0.0.1" "localhost" "$test_key_body" "inner" "e2e-tunnel-marker" "e2e-dest-marker" "e2e-rdp-marker" "E2E-DOMAIN-MARKER" "SQLite format 3"; do
+  [[ -n "$needle" ]] || continue
   check "ssh.flint has no clear-text '${needle:0:24}'" '! grep -aqF -- "$needle" "$sv"'
 done
 check "no journal or WAL file is left next to the vault" '! ls "$tmp"/*.flint-* >/dev/null 2>&1'
+fi # leaks
 
+sections_end
 echo
 echo "cli-e2e: $((checks - failures))/$checks checks passed"
 [[ "$failures" == 0 ]]

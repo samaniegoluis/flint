@@ -5,6 +5,6 @@ package ports
 // (65 bytes, X9.63). The one exception to main's Principle 4, for this check only
 // (DM-005: OpenSSL on the desktop; DM-023: Security.framework for the app's fake
 // relay). Never signs: the private key is the phone's (Signer).
-type ApprovalVerifier interface {
+pub type ApprovalVerifier interface {
     approval_verify(public_key: []byte, message: []byte, sig: []byte) -> bool
 }

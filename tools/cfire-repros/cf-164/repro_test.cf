@@ -1,0 +1,13 @@
+package main
+
+import "core:json"
+import cpp "<chrono>"
+
+type Req struct {
+    tab: str `json:"tab"`
+}
+
+test "json.parse in a package that includes <chrono>" {
+    r := json.parse[Req](`{"tab":"x"}`) or Req{tab: "none"}
+    assert_eq(r.tab, "x")
+}

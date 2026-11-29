@@ -1,0 +1,7 @@
+package s04
+
+import "../core"
+
+test "suite 04" {
+    assert_eq(core.add(4, 1), i64(5))
+}

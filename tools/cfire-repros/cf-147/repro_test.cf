@@ -1,0 +1,25 @@
+package main
+
+type St struct {
+    now: i64
+    items: []str
+}
+
+type Clock struct {
+    state: shared[St]
+}
+
+fn (self: Clock) add() {
+    self.state.items.push("a")
+}
+
+fn (self: Clock) now_ms() -> i64 {
+    return self.state.now
+}
+
+test "fields through a shared[T] field" {
+    c := Clock{state: make(shared[St], St{now: 5, items: []})}
+    c.add()
+    assert_eq(c.now_ms(), i64(5))
+    assert_eq(c.state.items.len(), 1)
+}

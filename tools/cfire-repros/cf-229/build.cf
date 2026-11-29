@@ -1,0 +1,8 @@
+package build
+
+import "core:build"
+
+// CF-229: an optional fs.File in a struct
+X := build.Executable("x", {
+    Entry: "repro_test.cf",
+})

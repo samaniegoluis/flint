@@ -1,0 +1,11 @@
+package main
+
+fn f() -> void! {
+    return
+}
+
+test "a write-only variable" {
+    mut why := ""
+    f() or err { why = err.message() }
+    assert(true)
+}

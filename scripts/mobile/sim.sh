@@ -86,7 +86,7 @@ fail() { echo "sim: $*" >&2; exit 1; }
 # 1. Build. version.sh writes the core's version first (src/drivers/version/version.cf);
 #    the old bundle goes so no file removed from ui/ lingers in it.
 "$root/scripts/version.sh" --write >/dev/null
-want="$(sed -n 's/^FLINT_VERSION: str = "\(.*\)"$/\1/p' "$root/src/drivers/version/version.cf")"
+want="$(sed -n 's/^\(pub \)\{0,1\}FLINT_VERSION: str = "\(.*\)"$/\2/p' "$root/src/drivers/version/version.cf")"
 #    cxx.sh works around cfire's quoted iOS sysroot (CFI-002), links the simulator's
 #    entitlements, its keychain group, into the binary (CFI-003), and adds libsodium's
 #    flags from pkgconfig/ios-sim, which cfire leaves out for iOS (CFI-004).
@@ -314,10 +314,11 @@ if [[ "$check" == signer ]]; then
   }
   # Face ID is shown a face only once it is scanning: coreauthd logs `will start
   # matching` then. Sent before (a cold boot brings the prompt up slowly), the face is
-  # lost and the prompt waits for ever.
+  # lost and the prompt waits for ever. The stream takes all of coreauthd's and the
+  # prompt's lines, so a prompt that never scanned says why (rule 9, 2026-11-29).
   scans="$out/signer.coreauthd.log"
-  xcrun simctl spawn "$udid" log stream --style compact \
-    --predicate 'process == "coreauthd" AND eventMessage CONTAINS "will start matching"' >"$scans" 2>&1 &
+  xcrun simctl spawn "$udid" log stream --style compact --level debug \
+    --predicate 'process == "coreauthd" OR process == "LocalAuthenticationUIService"' >"$scans" 2>&1 &
   streamer=$!
   wait_scan() {  # <how many scans so far> <seconds>
     for _ in $(seq 1 $(( $2 * 2 ))); do
@@ -334,7 +335,8 @@ if [[ "$check" == signer ]]; then
   if ! wait_line "flint-mobile: signer asking: allow" 40; then
     say "signer: the check never asked (40 s); the app's log:"; sed 's/^/  /' "$log" >&2; exit 1
   fi
-  wait_scan 0 30 || { say "signer: Face ID never started scanning (30 s)" >&2; exit 1; }
+  wait_scan 0 30 || { say "signer: Face ID never started scanning (30 s); coreauthd:" >&2
+    grep -E "returned Error|timed out|showUI result" "$scans" | cut -c1-220 | head -5 | sed 's/^/  /' >&2; exit 1; }
   xcrun simctl io "$udid" screenshot "$out/faceid.asking.png" >/dev/null 2>&1
   bio -p com.apple.BiometricKit_Sim.pearl.match >/dev/null
   if ! wait_line "flint-mobile: signer signature" 15; then

@@ -1,0 +1,21 @@
+package main
+
+import "./dom"
+
+fn join2(a: str, b: str) -> str {
+    return a + "/" + b
+}
+
+test "a loop over another package's global slice" {
+    mut out := ""
+    for rel in dom.DIRS {
+        out += join2("h", rel) + " "
+    }
+    assert_eq(out, "h/.cache h/.cache/flint ")
+}
+
+test "a mutable copy of another package's constant" {
+    mut dial := dom.DIAL_MS
+    dial += 1
+    assert_eq(dial, i64(5001))
+}

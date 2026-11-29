@@ -1,0 +1,8 @@
+package build
+
+import "core:build"
+
+// CF-154: join on a read-only []str parameter
+X := build.Executable("x", {
+    Entry: "repro_test.cf",
+})

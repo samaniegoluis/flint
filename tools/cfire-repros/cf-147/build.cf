@@ -1,0 +1,8 @@
+package build
+
+import "core:build"
+
+// CF-147: field access through a shared[T] field
+X := build.Executable("x", {
+    Entry: "repro_test.cf",
+})

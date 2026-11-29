@@ -9,22 +9,22 @@ package vaultserver
 import "../../domain"
 import "../../ports"
 
-RELAY_WS_PATH: str = "/v1/relay/ws"
+pub RELAY_WS_PATH: str = "/v1/relay/ws"
 // The largest message an end may send (protocol §7.3); a larger one closes the socket.
-RELAY_MESSAGE_MAX: usize = 65536
+pub RELAY_MESSAGE_MAX: usize = 65536
 // The WebSockets open at once (DM-031: a small number). Over it a client gets 503.
-RELAY_WEBSOCKETS_MAX: usize = 32
+pub RELAY_WEBSOCKETS_MAX: usize = 32
 
 // Whether a request asks to upgrade to the relay's WebSocket: the route the driver hands
 // to `admit_relay_upgrade` before any vault route. `upgrade` is the header's value.
-fn is_relay_upgrade(path: str, upgrade: str) -> bool {
+pub fn is_relay_upgrade(path: str, upgrade: str) -> bool {
     return path == RELAY_WS_PATH && upgrade.trim().to_lower() == "websocket"
 }
 
 // The gate and the token at the upgrade, as `serve_vault_request` does them: a reply
 // with status 0 admits it; otherwise the reply to send instead of the 101 (400 for a
 // method other than GET, 429, 401). Never a token in the reply or its note.
-fn admit_relay_upgrade[C: ports.Crypto](crypto: C, mut gate: domain.ServerGate, cfg: ServerConfig, req: ServerRequest, now_ms: i64) -> ServerReply {
+pub fn admit_relay_upgrade[C: ports.Crypto](crypto: C, mut gate: domain.ServerGate, cfg: ServerConfig, req: ServerRequest, now_ms: i64) -> ServerReply {
     if req.method != "GET" {
         return json_reply(400, "bad_upgrade", "a WebSocket upgrade is a GET")
     }

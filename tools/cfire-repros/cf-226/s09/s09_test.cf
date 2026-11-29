@@ -1,0 +1,7 @@
+package s09
+
+import "../core"
+
+test "suite 09" {
+    assert_eq(core.add(9, 1), i64(10))
+}

@@ -1,0 +1,17 @@
+package main
+
+fn f() -> i64 {
+    keys := [1, 2]
+    mut n := 0
+    for i, k in keys {
+        n += i + k
+    }
+    for i, k in keys {
+        n += i * k
+    }
+    return i64(n)
+}
+
+test "two loops over one slice in a function" {
+    assert_eq(f(), i64(6))
+}

@@ -1,0 +1,13 @@
+package main
+
+test "two indexed loops in one block" {
+    xs := [1, 2]
+    mut n := 0
+    for i, x in xs {
+        n += i + x
+    }
+    for i, x in xs {
+        n += i * x
+    }
+    assert_eq(n, 6)
+}

@@ -27,15 +27,6 @@ RUN cmake -S /src/freerdp -B /build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_
 
 FROM debian:trixie
 
-# cfire's published Linux archive (docs/cfire-migration.md, step 4), checked against the
-# release's SHA256SUMS.txt and unpacked in install.sh's layout (bin/cfire,
-# share/cfire/runtime) without its installer. TARGETARCH picks the archive: arm64 on an
-# Apple silicon Mac's Docker, amd64 elsewhere.
-ARG CFIRE_VERSION=0.12.7
-ARG CFIRE_SHA256_ARM64=32cfee09837c69d40ae12d2dd57264926c8f64dc5918d6eb33d5f8c632b6c97c
-ARG CFIRE_SHA256_AMD64=7e2711ee16b4c6333a3e8635d0ebcd8709b14ac7f1fd9b113f4ef6a46392d0d7
-ARG TARGETARCH
-
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
         clang make git curl ca-certificates pkg-config \
         libssh-dev libcurl4-openssl-dev libsodium-dev libsqlcipher-dev libsecret-1-dev \
@@ -46,6 +37,16 @@ RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-ins
         gnome-keyring dbus python3 perl sudo openssl \
         vim gdb \
     && rm -rf /var/lib/apt/lists/*
+
+# cfire's published Linux archive (docs/cfire-migration.md, step 4), checked against the
+# release's SHA256SUMS.txt and unpacked in install.sh's layout (bin/cfire,
+# share/cfire/runtime) without its installer. TARGETARCH picks the archive: arm64 on an
+# Apple silicon Mac's Docker, amd64 elsewhere. After the packages: a new cfire then
+# rebuilds only this layer, not the apt install above (milestone 87).
+ARG CFIRE_VERSION=0.13.3
+ARG CFIRE_SHA256_ARM64=c622bdc90d4bd61d3f902ca2f3879c294d3af307dc70c94c43609de0435bcee3
+ARG CFIRE_SHA256_AMD64=01b5b2e89c420fb57b87728bc53ff00190429679cd9fba1d335c27aefe7ab218
+ARG TARGETARCH
 
 RUN case "${TARGETARCH:-$(dpkg --print-architecture)}" in \
         arm64) arch=arm64;  sum="$CFIRE_SHA256_ARM64" ;; \

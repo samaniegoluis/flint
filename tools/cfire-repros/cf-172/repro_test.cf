@@ -1,0 +1,10 @@
+package main
+
+fn digits(text: str) -> i64? {
+    return i64.parse(text).ignore_error()
+}
+
+test "ignore_error on a parse" {
+    assert(digits("x") == none)
+    assert_eq(digits("12") or 0, i64(12))
+}

@@ -12,14 +12,14 @@ KX_SEED_LEN: usize = 32
 KX_SESSION_LEN: usize = 32
 
 // A crypto_kx key pair (X25519). The secret half is the caller's to wipe.
-type KxKeyPair struct {
+pub type KxKeyPair struct {
     public_key: []byte
     secret_key: []byte
 }
 
 // One end's session keys: `rx` opens what the other end sent, `tx` seals what this
 // end sends.
-type KxSessionKeys struct {
+pub type KxSessionKeys struct {
     rx: []byte
     tx: []byte
 }

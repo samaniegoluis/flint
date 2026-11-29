@@ -7,7 +7,7 @@ package domain
 
 // One machine this phone is paired with, as the relay knows it. `device` and `colour`
 // are the pairing's, kept on the phone; spec 2's fake relay holds them.
-type MobilePeer struct {
+pub type MobilePeer struct {
     machine: str `json:"machine"`
     device: str `json:"device"`
     colour: str `json:"colour"`
@@ -16,7 +16,7 @@ type MobilePeer struct {
 }
 
 // contract.js `Machine`. 0 stands for an absent number.
-type PhoneMachine struct {
+pub type PhoneMachine struct {
     id: str `json:"id"`
     name: str `json:"name"`
     os: str `json:"os"`
@@ -29,7 +29,7 @@ type PhoneMachine struct {
 }
 
 // contract.js `Request`.
-type PhoneRequest struct {
+pub type PhoneRequest struct {
     id: str `json:"id"`
     machine: str `json:"machine"`
     kind: str `json:"kind"`
@@ -46,7 +46,7 @@ type PhoneRequest struct {
 }
 
 // contract.js `Grant`.
-type PhoneGrant struct {
+pub type PhoneGrant struct {
     id: str `json:"id"`
     caller: str `json:"caller"`
     hosts: []str `json:"hosts"`
@@ -60,7 +60,7 @@ type PhoneGrant struct {
 }
 
 // contract.js `ActivityLine`.
-type PhoneLine struct {
+pub type PhoneLine struct {
     at: i64 `json:"at"`
     command: str `json:"command"`
     host: str `json:"host"`
@@ -79,7 +79,7 @@ type PhoneLine struct {
 }
 
 // contract.js `MachineDetail`.
-type PhoneDetail struct {
+pub type PhoneDetail struct {
     pending: []PhoneRequest `json:"pending"`
     grants: []PhoneGrant `json:"grants"`
     recent: []PhoneLine `json:"recent"`
@@ -101,7 +101,7 @@ fn phone_machine_kind(h: MobileHello) -> str {
 
 // A machine as home shows it. Offline is `off` whatever its last state said: the
 // desktop never sends it (§8).
-fn phone_machine(p: MobilePeer, h: MobileHello, st: MobileState, offset: i64) -> PhoneMachine {
+pub fn phone_machine(p: MobilePeer, h: MobileHello, st: MobileState, offset: i64) -> PhoneMachine {
     mut m := PhoneMachine{ id: p.machine, name: h.name, os: h.os, kind: phone_machine_kind(h), colour: p.colour,
         state: st.state, last_seen: 0, lock_wait_since: 0, desk_waits: st.desk_waits }
     if !p.online {
@@ -114,13 +114,13 @@ fn phone_machine(p: MobilePeer, h: MobileHello, st: MobileState, offset: i64) ->
     return m
 }
 
-fn phone_request(machine: str, r: MobileRequest, offset: i64) -> PhoneRequest {
+pub fn phone_request(machine: str, r: MobileRequest, offset: i64) -> PhoneRequest {
     return PhoneRequest{ id: r.id, machine: machine, kind: r.kind, caller: r.caller, argv: r.argv, host: r.host,
         jump: r.jump, user: r.user, root: r.root, has_password: r.has_password, durations: r.durations,
         asked_at: r.asked + offset, expires_at: r.expires + offset }
 }
 
-fn phone_grant(g: MobileGrant, offset: i64) -> PhoneGrant {
+pub fn phone_grant(g: MobileGrant, offset: i64) -> PhoneGrant {
     mut a := g.approved
     if a.at > 0 {
         a.at = a.at + offset
@@ -131,7 +131,7 @@ fn phone_grant(g: MobileGrant, offset: i64) -> PhoneGrant {
 }
 
 // `ok`: allowed, ended, exit 0. `denied`: it never ran (denied, or expired at 0:00).
-fn phone_line(l: MobileLine, offset: i64, newest: bool, now: i64) -> PhoneLine {
+pub fn phone_line(l: MobileLine, offset: i64, newest: bool, now: i64) -> PhoneLine {
     at := l.at + offset
     return PhoneLine{ at: at, command: l.command, host: l.host, caller: l.caller, jump: l.jump, root: l.root,
         outcome: l.outcome, ok: l.outcome == "allowed" && !l.running && l.exit == 0, exit: l.exit,
@@ -139,7 +139,7 @@ fn phone_line(l: MobileLine, offset: i64, newest: bool, now: i64) -> PhoneLine {
         fresh: newest && now - at < PHONE_FRESH_MS, request_id: l.request }
 }
 
-fn phone_detail(machine: str, st: MobileState, offset: i64, now: i64) -> PhoneDetail {
+pub fn phone_detail(machine: str, st: MobileState, offset: i64, now: i64) -> PhoneDetail {
     mut d := PhoneDetail{ pending: [], grants: [], recent: [] }
     for r in st.pending {
         d.pending.push(phone_request(machine, r, offset))
@@ -155,7 +155,7 @@ fn phone_detail(machine: str, st: MobileState, offset: i64, now: i64) -> PhoneDe
 
 // contract.js `AnswerResult`: the request as it was answered and the grant it opened
 // (none for once and for a deny).
-type PhoneAnswerResult struct {
+pub type PhoneAnswerResult struct {
     request: PhoneRequest `json:"request"`
     grant: PhoneGrant? `json:"grant"`
 }
@@ -168,7 +168,7 @@ fn shell_safe_char(c: u8) -> bool {
 
 // The command as the page writes it (contract.js `commandText`): each argument quoted
 // only when it must be.
-fn phone_command_text(argv: []str) -> str {
+pub fn phone_command_text(argv: []str) -> str {
     mut parts: []str = []
     for a in argv {
         mut safe := a.len() > 0
@@ -187,7 +187,7 @@ fn phone_command_text(argv: []str) -> str {
 // reads before the signature, Principle 2), in the app's language: "es" or English
 // (milestone 10, DM-027). iOS draws this prompt, not the page, so its words cannot come
 // from the page's catalog: the core builds them from the request it signs.
-fn mobile_sign_reason(r: MobileRequest, duration: str, lang: str) -> str {
+pub fn mobile_sign_reason(r: MobileRequest, duration: str, lang: str) -> str {
     cmd := phone_command_text(r.argv)
     if lang == "es" {
         what := if r.kind == "read" { "Permitir {cmd}" } else if r.root { "Permitir {cmd} como root en {r.host}" } else { "Permitir {cmd} en {r.host}" }

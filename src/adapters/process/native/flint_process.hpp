@@ -12,6 +12,8 @@
 // - a per-thread capture of stdout and stderr, with no terminal and an empty stdin,
 //   for a CLI command the app runs for a client on its socket (D-038): the output
 //   goes back over the socket, and nothing reaches the app's own streams or tty.
+// Reading stdin's text and asking whether stderr is a terminal are core:os's since
+// cfire v0.13.3 (os.stdin(), os.stderr().is_tty(); milestone 88).
 #pragma once
 #include <cstdio>
 #include <cstdlib>
@@ -119,12 +121,6 @@ inline bool has_tty() {
     if (h == INVALID_HANDLE_VALUE) return false;
     ::CloseHandle(h);
     return true;
-}
-
-inline std::string read_stdin_all() {
-    if (capturing()) return "";
-    std::string data((std::istreambuf_iterator<char>(std::cin)), std::istreambuf_iterator<char>());
-    return data;
 }
 
 inline int read_console_line(const std::string& prompt, bool echo, std::string& out) {
@@ -363,12 +359,6 @@ inline bool has_tty() {
     if (fd < 0) return false;
     ::close(fd);
     return true;
-}
-
-inline std::string read_stdin_all() {
-    if (capturing()) return "";
-    std::string data((std::istreambuf_iterator<char>(std::cin)), std::istreambuf_iterator<char>());
-    return data;
 }
 
 // Prompts on /dev/tty and reads one line with echo off. Returns -1 when there is no
