@@ -529,6 +529,11 @@ export function analyze({ root, base = 'main', head = null }) {
         if (docLines && suite) { add(`suite:${suite}`, 'mac', `${c.path}: a doc comment (doc-tests)`); any = true; }
         if (!any) notes.push(`${c.path}: comments or blank lines only, no check`);
         if (c.path === 'src/domain/messages.cf') add('i18n', 'mac', c.path);
+        // An adapter on the OS through core:fs, core:os or core:process: portable cfire whose
+        // stdlib still differs on Windows (CF-230: fs.remove and a read-only file), so its
+        // suite runs on the VM too (owner, 2026-11-29, closing rule 11's trial).
+        if (any && dir.startsWith('src/adapters/') && !c.path.endsWith('_test.cf') && suite
+          && /^import\s+"core:(fs|os|process)"/m.test(neu?.header || '')) add(`suite:${suite}`, 'windows', `${c.path}: core:fs, os or process (CF-230)`);
         if (dir === 'src/drivers/clicmd' && !c.path.endsWith('_test.cf') && any) { add('site', 'mac', `${c.path}: the CLI (docs and demo, rule 5)`); add('site-demo', 'mac', `${c.path}: the CLI's demo`); }
       } else if (/\.(hpp|h)$/.test(c.path)) {
         const newText = c.isDeleted ? '' : graph.hppTexts.get(c.path) ?? '';
@@ -718,6 +723,10 @@ const FIXTURE = {
   'src/adapters/ssh/link.cf': 'package flint_ssh\n\nimport "../../domain"\nimport cpp "flint_ssh.hpp"\n\ntype SshLink struct {\n    fd: i64\n}\n\nfn (self: SshLink) dial(h: domain.Host) -> void! {\n    mut windows := false\n    cpp {\n#if defined(_WIN32)\n        windows = true;\n#endif\n    }\n    return\n}\n\nfn new_link() -> SshLink {\n    return SshLink{ fd: 0 }\n}\n',
   'src/adapters/ssh/link_test.cf': 'package flint_ssh\n\ntest "link" {\n    _ = new_link()\n}\n',
   'src/adapters/ssh/native/flint_ssh.hpp': '#pragma once\n// libssh glue.\n#if defined(_WIN32)\ninline int flint_sock() { return 1; }\n#else\ninline int flint_sock() { return 2; }\n#endif\ninline int flint_shared() { return 3; }\n',
+  'src/adapters/fonts/fonts.cf': 'package fonts\n\nfn mono() -> str {\n    return "Menlo"\n}\n',
+  'src/adapters/fonts/fonts_test.cf': 'package fonts\n\ntest "mono" {\n    assert(mono() != "")\n}\n',
+  'src/adapters/process/local_fs.cf': 'package process\n\nimport "core:fs"\n\nfn local_remove(p: str) -> bool {\n    return true\n}\n',
+  'src/adapters/process/local_fs_test.cf': 'package process\n\ntest "remove" {\n    assert(local_remove("x"))\n}\n',
   'src/adapters/vault/migrations.cf': 'package vault\n\nfn migrations() -> i64 {\n    return 1\n}\n',
   'src/adapters/vault/store_test.cf': 'package vault\n\ntest "store" {\n    assert(migrations() == 1)\n}\n',
   'src/application/hosts.cf': 'package application\n\nimport "../domain"\nimport "../ports"\n\nfn host_port(s: str) -> i64 {\n    return domain.parse_port(s)\n}\n\nfn host_label(h: domain.Host) -> str {\n    return h.alias\n}\n\nfn default_port() -> i64 {\n    return domain.DEFAULT_PORT\n}\n',
@@ -848,6 +857,17 @@ const CASES = [
     name: 'a whole e2e run takes in its sections',
     change: { 'src/drivers/clicmd/tunnel_commands.cf': (t) => t.replace('No tunnels.', 'None.'), 'src/drivers/clicmd/commands.cf': (t) => t.replace('No hosts yet.', 'No hosts.') },
     want: { mac: ['e2e:cli'] }, not: { mac: ['e2e:cli:tunnels', 'e2e:cli:rdp'] },
+  },
+  {
+    // Rule 11's trial closed (2026-11-29): core:fs differs on Windows (CF-230).
+    name: "an adapter on core:fs runs its suite on the VM too",
+    change: { 'src/adapters/process/local_fs.cf': (t) => t.replace('return true', 'return p.len() > 0') },
+    want: { mac: ['suite:src/adapters/process'], windows: ['suite:src/adapters/process'] },
+  },
+  {
+    name: 'an adapter without core:fs, os or process stays on the Mac',
+    change: { 'src/adapters/fonts/fonts.cf': (t) => t.replace('Menlo', 'Monaco') },
+    want: { mac: ['suite:src/adapters/fonts'] }, none: ['windows', 'linux'],
   },
   {
     name: 'an e2e script runs itself',

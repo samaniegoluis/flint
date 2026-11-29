@@ -36,7 +36,8 @@ scripts/checks-for-diff.sh --self-test
     or through `#include`.
   - Comments and blank lines alone run nothing; a `///` doc comment runs its suite
     (doc-tests).
-- **Systems.** A changed line under `#if defined(_WIN32)` (or `__APPLE__`, `__linux__`, an
+- **Systems.** A changed adapter file importing `core:fs`, `core:os` or `core:process`
+  runs its suite on the VM too (CF-230: the stdlib differs on Windows). A changed line under `#if defined(_WIN32)` (or `__APPLE__`, `__linux__`, an
   `#else`) counts for the systems it compiles on. A line in a declaration that branches on
   the system (`os_name()`, a `#if` in a `cpp` block) counts for all three. Other `.cf`
   code is portable and counts for the Mac only; a native header's unguarded line counts
@@ -67,13 +68,26 @@ something the change could not reach. Each one becomes a case in `--self-test` (
 | 2026-11-28 | Milestone 77's diff (`adc9c355...272f671e`) | Extra: `serve-e2e` and `sync-e2e` through `has_token`, a helper in `agent_guide_test.cf` named like a field in `clicmd/serve.cf` | A test file's declarations are seen only by its package's tests; case *a test file's helper reaches only its package's tests* |
 | 2026-11-28 | Milestone 86 (cfire `v0.13.1`: `pub` on 1,095 declarations) | Missed, by the scanner: a `pub NAME: T = …` global was not a declaration (only `pub fn`, `pub type`), so a change to one reached nothing. Nothing ran short in 86 (the pin runs the whole set); `cfire outline` lists 1,150 names at `v0.13.1` against 3,040 at `v0.12.7`, so its check no longer covers every global | `DECL_START` and the global's name take `pub`; case *a pub global reaches the packages that use it* |
 
-### The trial (milestones 85 to 88)
+### The trial (milestones 85 to 89): settled
 
-Until the owner calls it settled, each milestone's build-log line names what the script
-asked for and what was run, and any difference goes into *Misses* with its reason. The
-self-test also checks the scanner against cfire's own parser: every top-level name that
-`cfire outline --json src` reports must be one the scanner found (3040 of 3040 at
-milestone 85).
+Each milestone's build-log line named what the script asked for and what was run, and any
+difference went into *Misses* with its reason. The owner called it settled on 2026-11-29
+(rule 11 lost its *Trial* bullet). What it showed:
+
+- **Misses: two** (above), both cases in the self-test. No check failed that the script
+  had not asked for.
+- **Little of the fine rules was tried:** 86 to 88 each asked for the whole set (cfire's
+  pin, keys), so the trial's evidence for the finer choices is 85, 89 and the comparison
+  with 77 to 79 below. Milestone 88's CF-231 commit, checked alone, asks for the CLI's
+  build, which would have caught it.
+- **One rule added at its close:** a changed adapter file that imports `core:fs`, `core:os`
+  or `core:process` runs its suite on the VM too. That code is portable cfire, so it
+  counted for the Mac only, but the stdlib differs on Windows (CF-230: `fs.remove` and a
+  read-only file).
+
+The self-test also checks the scanner against cfire's own parser: every top-level name
+that `cfire outline --json src` reports must be one the scanner found (3040 of 3040 at
+milestone 85, 3021 at 89).
 
 ### Compared with what was run
 
