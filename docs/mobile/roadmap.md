@@ -122,8 +122,9 @@ each pairing's own id for the signing key, and Cancel on the page under a finger
   earlier from a copy packed to it.
 - **Main's server image on cfire 0.13.3** (found in milestone 13): main's
   `packaging/vault-server/Dockerfile` still names cfire 0.12.7 and no longer builds the
-  server; `scripts/mobile/server-image.sh` passes the Linux check's pin meanwhile. The fix
-  belongs on `main` (its three `ARG` lines) and arrives with the next integration.
+  server; `scripts/mobile/server-image.sh` passes the Linux check's pin meanwhile. Fixed on
+  `main` (05a48139, its three `ARG` lines); once the next integration brings it, the
+  script's pin passing is a no-op and can go.
 - **A switch to turn the relay off on the server** (DM-031): it is always on; an
   environment variable if a deployment ever needs it off.
 - **The desktop's *Settings → Phone* in `site/`** (DM-001): the screen ships on the branch
