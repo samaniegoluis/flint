@@ -7,7 +7,7 @@
 #
 #   tools/cfire-repros/run.sh              # every entry
 #   tools/cfire-repros/run.sh cf-137 cf-208
-# On Windows, run it with windows/bin/cfire-shim first on PATH (`--no-shard`, CF-207).
+# On Windows, from windows/bin/env.sh (cfire's release as is since v0.13.3, CF-207).
 set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 cd "$here"
