@@ -32,12 +32,12 @@ got="$("$out/p.exe")"; echo "$got"
 step "core (W-03 cwd, W-05 binary stdout, W-11 UTF-8 args, CF-010)"
 (cd argv_echo && cfire build -o "$out/argv_echo.exe" main.cf >/dev/null) || bad "argv_echo: build"
 (cd core && ARGV_ECHO="$(cygpath -m "$out/argv_echo.exe")" cfire test core_test.cf 2>&1 | tee "$out/core.log" | grep -E '^--- |\((.*)tests') || true
-grep -qE '^PASS \(' "$out/core.log" || bad "core: see $out/core.log"
+grep -qE '^(\(cached\) )?PASS \(' "$out/core.log" || bad "core: see $out/core.log"
 
 step "AF_UNIX socket file (W-14: fs.exists sees a listening socket)"
 # The test's header sits beside it; a lone test file has no build.cf for its Includes.
 (cd unix_socket && CPLUS_INCLUDE_PATH="$(cygpath -m "$PWD")" cfire test unix_socket_test.cf 2>&1 | tee "$out/w14.log" | grep -E '^--- |\((.*)tests') || true
-grep -qE '^PASS \(' "$out/w14.log" || bad "W-14: see $out/w14.log"
+grep -qE '^(\(cached\) )?PASS \(' "$out/w14.log" || bad "W-14: see $out/w14.log"
 
 step "Windows macros as names (W-18, open on v0.12.2: far, near, small)"
 # Still open: the build fails with "expected unqualified-id". A build that works means
@@ -51,7 +51,7 @@ fi
 if [[ "${FLINT_PROBE_WEBUI:-}" == 1 ]]; then
   step "webui offscreen (W-06, W-10: no SDK, no WebView2Loader.dll)"
   (cd webui && cfire test webui_test.cf 2>&1 | tee "$out/webui.log" | grep -E '^--- |\((.*)tests') || true
-  grep -qE '^PASS \(' "$out/webui.log" || bad "webui offscreen: see $out/webui.log"
+  grep -qE '^(\(cached\) )?PASS \(' "$out/webui.log" || bad "webui offscreen: see $out/webui.log"
   step "webui window (closes itself once the page saw the event)"
   (cd webui && cfire build -o "$out/webui_probe.exe" main.cf >/dev/null) || bad "webui: build"
   PROBE_AUTOQUIT=1 timeout 60 "$out/webui_probe.exe" || bad "webui window"

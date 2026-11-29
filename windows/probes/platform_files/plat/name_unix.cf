@@ -1,5 +1,5 @@
 package plat
 
-fn name() -> str {
+pub fn name() -> str {
     return "unix"
 }
