@@ -815,6 +815,408 @@ MINGW64_NT-10.0-22621 x86_64, 6 cores. Total 3158.9 s.
 | e2e | `gui-e2e selfupdate` | 67.9 | pass |  |  |  |
 | suites | **all 20** | 1953.6 | | 835 | 1194 | 0 |
 
+## cfire `v0.13.3` (milestone 87, 2026-11-29)
+
+The same checks on cfire `v0.13.3` (D-165), against milestone 86's numbers. Since
+`v0.13.3`, `--no-cache` skips only the result cache and keeps the compiled binary (CF-221
+fixed; `--no-bin-cache` drops it too), so a warm row no longer pays a link where nothing
+changed: warm rows are comparable with milestone 86's in what they run, not in what cfire
+redoes. Docker ran on `flint-linux-check` with the `v0.13.3` archive laid over (the same
+packages; the image's own rebuild was a 40+ minute apt run on a slow network). The VM still
+builds through the `--no-shard` shim (CF-207's link is fixed, CF-228 is not).
+
+| System | Cold, all | Cold, 20 suites | Warm, all | Warm, 20 suites |
+|---|--:|--:|--:|--:|
+| Mac | 1554.8 → **952.3** (−39 %) | 751.1 → **227.6** (−70 %) | 778.0 → **586.4** (−25 %) | 443.6 → **52.7** (−88 %) |
+| Zorin | 5798.7 → **5049.6** (−13 %) | 3054.8 → **2383.6** (−22 %) | 3353.2 → **1391.4** (−59 %) | 1857.9 → **147.0** (−92 %) |
+| Windows VM | 6128.9 → **5745.7** (−6 %) | 3130.4 → 3070.2 (−2 %) | 3158.9 → **1407.4** (−55 %) | 1953.6 → **184.4** (−91 %) |
+| Docker (OrbStack) | 1829.3 → **1674.5** (−8 %) | 847.1 → **671.4** (−21 %) | 1128.3 → **707.9** (−37 %) | 498.9 → **72.3** (−86 %) |
+
+How to read it:
+
+- **Warm is warm again** (CF-226 fixed: every suite's runner keeps its own object), below
+  even the `v0.12.7` baseline on the Mac (106.4 → 52.7 s) and Docker (78.6 → 72.3 s); what
+  is left warm is the e2e runs (the Mac's cli, serve and sync ~290 s, gui-e2e ~210 s), which
+  cfire does not reach (milestone 84, the e2e sections).
+- **The VM gains warm, not cold**: under the shim nothing is shared, so its cold rows
+  stay; its warm suites now find their binaries (CF-221: 1953.6 → 184.4 s).
+- **Cold** gains most on the Mac (`cfire build` 235.4 → 193.5 s); Linux's build moved less
+  (Docker 367.9 → 379.8 s, Zorin 1405.9 → 1471.2 s).
+- **Failures**: Zorin's gui-e2e terminal, vault, paste, webgl and fullscreen, as before
+  (Xvfb); the VM's `rootupdate` (3 tests off Linux), cli-e2e 522/525 and gui-e2e vault, as
+  before. New on the VM, warm only: server-e2e's "a chunked upload over the cap is 413" got
+  no answer (`000`; 3 of 3 passed alone right after: ROADMAP §7), and gui-e2e rdp's
+  "Automatic picks bitmaps" (the Windows loopback probe, ROADMAP §7's existing row). Zorin's
+  warm serve-e2e, which failed at milestone 86, passed.
+
+### Mac, cold (2026-11-29, 44701456, cfire 0.13.3)
+
+Darwin arm64, 11 cores. Total 952.3 s.
+
+| Kind | Check | Seconds | Result | Own tests | `[auto]` | Objects |
+|---|---|--:|---|--:|--:|--:|
+| suite | `src/adapters/clilink` | 1.9 | pass | 6 | 47 | 0 |
+| suite | `src/adapters/config` | 0.7 | pass | 8 | 53 | 0 |
+| suite | `src/adapters/crypto` | 1.0 | pass | 15 | 47 | 0 |
+| suite | `src/adapters/fonts` | 2.1 | pass | 4 | 47 | 0 |
+| suite | `src/adapters/ipc` | 4.4 | pass | 12 | 52 | 0 |
+| suite | `src/adapters/keychain` | 2.2 | pass | 6 | 47 | 0 |
+| suite | `src/adapters/process` | 5.0 | pass | 20 | 47 | 0 |
+| suite | `src/adapters/rdp` | 17.2 | pass | 33 | 47 | 0 |
+| suite | `src/adapters/rootupdate` | 1.5 | pass | 7 | 47 | 0 |
+| suite | `src/adapters/serverfs` | 1.9 | pass | 17 | 48 | 0 |
+| suite | `src/adapters/ssh` | 18.7 | pass | 48 | 47 | 0 |
+| suite | `src/adapters/uievents` | 30.8 | pass | 19 | 56 | 0 |
+| suite | `src/adapters/vault` | 3.8 | pass | 58 | 47 | 0 |
+| suite | `src/adapters/vaultremote` | 5.4 | pass | 10 | 50 | 0 |
+| suite | `src/application` | 2.4 | pass | 269 | 132 | 0 |
+| suite | `src/application/vaultserver` | 0.6 | pass | 22 | 51 | 0 |
+| suite | `src/domain` | 0.8 | pass | 229 | 47 | 0 |
+| suite | `src/drivers/cli` | 76.7 | pass | 4 | 115 | 0 |
+| suite | `src/drivers/clicmd` | 22.3 | pass | 32 | 114 | 0 |
+| suite | `src/drivers/vault-server` | 28.2 | pass | 16 | 53 | 0 |
+| build | `cfire build` | 193.5 | pass |  |  |  |
+| build | `scripts/build-gui.sh` | 8.1 | pass |  |  |  |
+| e2e | `cli-e2e` | 96.3 | pass |  |  |  |
+| e2e | `serve-e2e` | 97.4 | pass |  |  |  |
+| e2e | `server-e2e` | 15.1 | pass |  |  |  |
+| e2e | `sync-e2e` | 99.1 | pass |  |  |  |
+| e2e | `gui-e2e terminal` | 25.2 | pass |  |  |  |
+| e2e | `gui-e2e broadcast` | 12.4 | pass |  |  |  |
+| e2e | `gui-e2e vault` | 37.9 | pass |  |  |  |
+| e2e | `gui-e2e tunnels` | 9.0 | pass |  |  |  |
+| e2e | `gui-e2e paste` | 7.4 | pass |  |  |  |
+| e2e | `gui-e2e rdp` | 27.1 | pass |  |  |  |
+| e2e | `gui-e2e webgl` | 17.4 | pass |  |  |  |
+| e2e | `gui-e2e fullscreen` | 11.3 | pass |  |  |  |
+| e2e | `gui-e2e vim` | 6.9 | pass |  |  |  |
+| e2e | `gui-e2e clilink` | 3.4 | pass |  |  |  |
+| e2e | `gui-e2e update` | 7.4 | pass |  |  |  |
+| e2e | `gui-e2e selfupdate` | 41.6 | pass |  |  |  |
+| suites | **all 20** | 227.6 | | 835 | 1194 | 0 |
+
+### Mac, warm (2026-11-29, 44701456, cfire 0.13.3)
+
+Darwin arm64, 11 cores. Total 586.4 s.
+
+| Kind | Check | Seconds | Result | Own tests | `[auto]` | Objects |
+|---|---|--:|---|--:|--:|--:|
+| suite | `src/adapters/clilink` | 0.8 | pass | 6 | 47 | 0 |
+| suite | `src/adapters/config` | 0.8 | pass | 8 | 53 | 0 |
+| suite | `src/adapters/crypto` | 1.4 | pass | 15 | 47 | 0 |
+| suite | `src/adapters/fonts` | 0.7 | pass | 4 | 47 | 0 |
+| suite | `src/adapters/ipc` | 0.9 | pass | 12 | 52 | 0 |
+| suite | `src/adapters/keychain` | 0.7 | pass | 6 | 47 | 0 |
+| suite | `src/adapters/process` | 0.9 | pass | 20 | 47 | 0 |
+| suite | `src/adapters/rdp` | 11.4 | pass | 33 | 47 | 0 |
+| suite | `src/adapters/rootupdate` | 0.9 | pass | 7 | 47 | 0 |
+| suite | `src/adapters/serverfs` | 1.3 | pass | 17 | 48 | 0 |
+| suite | `src/adapters/ssh` | 10.2 | pass | 48 | 47 | 0 |
+| suite | `src/adapters/uievents` | 0.8 | pass | 19 | 56 | 0 |
+| suite | `src/adapters/vault` | 1.3 | pass | 58 | 47 | 0 |
+| suite | `src/adapters/vaultremote` | 4.1 | pass | 10 | 50 | 0 |
+| suite | `src/application` | 2.1 | pass | 269 | 132 | 0 |
+| suite | `src/application/vaultserver` | 0.7 | pass | 22 | 51 | 0 |
+| suite | `src/domain` | 0.8 | pass | 229 | 47 | 0 |
+| suite | `src/drivers/cli` | 2.0 | pass | 4 | 115 | 0 |
+| suite | `src/drivers/clicmd` | 2.1 | pass | 32 | 114 | 0 |
+| suite | `src/drivers/vault-server` | 8.8 | pass | 16 | 53 | 0 |
+| build | `cfire build` | 5.5 | pass |  |  |  |
+| build | `scripts/build-gui.sh` | 7.9 | pass |  |  |  |
+| e2e | `cli-e2e` | 93.5 | pass |  |  |  |
+| e2e | `serve-e2e` | 96.2 | pass |  |  |  |
+| e2e | `server-e2e` | 15.0 | pass |  |  |  |
+| e2e | `sync-e2e` | 98.4 | pass |  |  |  |
+| e2e | `gui-e2e terminal` | 25.1 | pass |  |  |  |
+| e2e | `gui-e2e broadcast` | 12.4 | pass |  |  |  |
+| e2e | `gui-e2e vault` | 37.8 | pass |  |  |  |
+| e2e | `gui-e2e tunnels` | 9.1 | pass |  |  |  |
+| e2e | `gui-e2e paste` | 9.0 | pass |  |  |  |
+| e2e | `gui-e2e rdp` | 27.1 | pass |  |  |  |
+| e2e | `gui-e2e webgl` | 17.3 | pass |  |  |  |
+| e2e | `gui-e2e fullscreen` | 11.0 | pass |  |  |  |
+| e2e | `gui-e2e vim` | 7.0 | pass |  |  |  |
+| e2e | `gui-e2e clilink` | 3.3 | pass |  |  |  |
+| e2e | `gui-e2e update` | 7.3 | pass |  |  |  |
+| e2e | `gui-e2e selfupdate` | 42.2 | pass |  |  |  |
+| suites | **all 20** | 52.7 | | 835 | 1194 | 0 |
+
+### Zorin, cold (2026-11-29, c9350b18, cfire 0.13.3)
+
+Linux x86_64, 4 cores. Total 5049.6 s.
+
+| Kind | Check | Seconds | Result | Own tests | `[auto]` | Objects |
+|---|---|--:|---|--:|--:|--:|
+| suite | `src/adapters/clilink` | 121.1 | pass | 6 | 47 | 0 |
+| suite | `src/adapters/config` | 45.0 | pass | 8 | 53 | 0 |
+| suite | `src/adapters/crypto` | 33.7 | pass | 15 | 47 | 0 |
+| suite | `src/adapters/fonts` | 22.2 | pass | 4 | 47 | 0 |
+| suite | `src/adapters/ipc` | 81.0 | pass | 12 | 52 | 0 |
+| suite | `src/adapters/keychain` | 58.1 | pass | 6 | 47 | 0 |
+| suite | `src/adapters/process` | 62.7 | pass | 20 | 47 | 0 |
+| suite | `src/adapters/rdp` | 55.3 | pass | 33 | 47 | 0 |
+| suite | `src/adapters/rootupdate` | 18.5 | pass | 7 | 47 | 0 |
+| suite | `src/adapters/serverfs` | 25.2 | pass | 17 | 48 | 0 |
+| suite | `src/adapters/ssh` | 90.6 | pass | 48 | 47 | 0 |
+| suite | `src/adapters/uievents` | 315.1 | pass | 19 | 56 | 0 |
+| suite | `src/adapters/vault` | 66.2 | pass | 58 | 47 | 0 |
+| suite | `src/adapters/vaultremote` | 41.6 | pass | 10 | 50 | 0 |
+| suite | `src/application` | 392.5 | pass | 269 | 132 | 0 |
+| suite | `src/application/vaultserver` | 1.1 | pass | 22 | 51 | 0 |
+| suite | `src/domain` | 182.9 | pass | 229 | 47 | 0 |
+| suite | `src/drivers/cli` | 395.2 | pass | 4 | 115 | 0 |
+| suite | `src/drivers/clicmd` | 318.1 | pass | 32 | 114 | 0 |
+| suite | `src/drivers/vault-server` | 57.5 | pass | 16 | 53 | 0 |
+| build | `cfire build` | 1471.2 | pass |  |  |  |
+| build | `scripts/build-gui.sh` | 62.1 | pass |  |  |  |
+| e2e | `cli-e2e` | 251.0 | pass |  |  |  |
+| e2e | `serve-e2e` | 228.5 | pass |  |  |  |
+| e2e | `server-e2e` | 16.0 | pass |  |  |  |
+| e2e | `sync-e2e` | 331.8 | pass |  |  |  |
+| e2e | `gui-e2e terminal` | 33.6 | fail |  |  |  |
+| e2e | `gui-e2e broadcast` | 13.9 | pass |  |  |  |
+| e2e | `gui-e2e vault` | 32.9 | fail |  |  |  |
+| e2e | `gui-e2e tunnels` | 10.8 | pass |  |  |  |
+| e2e | `gui-e2e paste` | 28.8 | fail |  |  |  |
+| e2e | `gui-e2e rdp` | 0.6 | pass |  |  |  |
+| e2e | `gui-e2e webgl` | 22.8 | fail |  |  |  |
+| e2e | `gui-e2e fullscreen` | 38.8 | fail |  |  |  |
+| e2e | `gui-e2e vim` | 8.9 | pass |  |  |  |
+| e2e | `gui-e2e clilink` | 4.8 | pass |  |  |  |
+| e2e | `gui-e2e update` | 7.5 | pass |  |  |  |
+| e2e | `gui-e2e selfupdate` | 43.5 | pass |  |  |  |
+| suites | **all 20** | 2383.6 | | 835 | 1194 | 0 |
+
+### Zorin, warm (2026-11-29, c9350b18, cfire 0.13.3)
+
+Linux x86_64, 4 cores. Total 1391.4 s.
+
+| Kind | Check | Seconds | Result | Own tests | `[auto]` | Objects |
+|---|---|--:|---|--:|--:|--:|
+| suite | `src/adapters/clilink` | 2.4 | pass | 6 | 47 | 0 |
+| suite | `src/adapters/config` | 2.0 | pass | 8 | 53 | 0 |
+| suite | `src/adapters/crypto` | 2.3 | pass | 15 | 47 | 0 |
+| suite | `src/adapters/fonts` | 1.7 | pass | 4 | 47 | 0 |
+| suite | `src/adapters/ipc` | 2.1 | pass | 12 | 52 | 0 |
+| suite | `src/adapters/keychain` | 1.8 | pass | 6 | 47 | 0 |
+| suite | `src/adapters/process` | 2.4 | pass | 20 | 47 | 0 |
+| suite | `src/adapters/rdp` | 13.2 | pass | 33 | 47 | 0 |
+| suite | `src/adapters/rootupdate` | 1.9 | pass | 7 | 47 | 0 |
+| suite | `src/adapters/serverfs` | 2.2 | pass | 17 | 48 | 0 |
+| suite | `src/adapters/ssh` | 16.0 | pass | 48 | 47 | 0 |
+| suite | `src/adapters/uievents` | 43.5 | pass | 19 | 56 | 0 |
+| suite | `src/adapters/vault` | 9.8 | pass | 58 | 47 | 0 |
+| suite | `src/adapters/vaultremote` | 5.4 | pass | 10 | 50 | 0 |
+| suite | `src/application` | 9.3 | pass | 269 | 132 | 0 |
+| suite | `src/application/vaultserver` | 1.3 | pass | 22 | 51 | 0 |
+| suite | `src/domain` | 3.5 | pass | 229 | 47 | 0 |
+| suite | `src/drivers/cli` | 8.2 | pass | 4 | 115 | 0 |
+| suite | `src/drivers/clicmd` | 7.2 | pass | 32 | 114 | 0 |
+| suite | `src/drivers/vault-server` | 10.8 | pass | 16 | 53 | 0 |
+| build | `cfire build` | 60.8 | pass |  |  |  |
+| build | `scripts/build-gui.sh` | 63.7 | pass |  |  |  |
+| e2e | `cli-e2e` | 256.0 | pass |  |  |  |
+| e2e | `serve-e2e` | 216.7 | pass |  |  |  |
+| e2e | `server-e2e` | 15.9 | pass |  |  |  |
+| e2e | `sync-e2e` | 321.9 | pass |  |  |  |
+| e2e | `gui-e2e terminal` | 33.7 | fail |  |  |  |
+| e2e | `gui-e2e broadcast` | 14.9 | pass |  |  |  |
+| e2e | `gui-e2e vault` | 32.8 | fail |  |  |  |
+| e2e | `gui-e2e tunnels` | 10.8 | pass |  |  |  |
+| e2e | `gui-e2e paste` | 30.9 | fail |  |  |  |
+| e2e | `gui-e2e rdp` | 0.6 | pass |  |  |  |
+| e2e | `gui-e2e webgl` | 22.8 | fail |  |  |  |
+| e2e | `gui-e2e fullscreen` | 38.9 | fail |  |  |  |
+| e2e | `gui-e2e vim` | 8.8 | pass |  |  |  |
+| e2e | `gui-e2e clilink` | 4.8 | pass |  |  |  |
+| e2e | `gui-e2e update` | 7.5 | pass |  |  |  |
+| e2e | `gui-e2e selfupdate` | 44.0 | pass |  |  |  |
+| suites | **all 20** | 147.0 | | 835 | 1194 | 0 |
+
+### Docker (OrbStack), cold (2026-11-29, f654ec04, cfire 0.13.3)
+
+Linux aarch64, 11 cores. Total 1674.5 s.
+
+| Kind | Check | Seconds | Result | Own tests | `[auto]` | Objects |
+|---|---|--:|---|--:|--:|--:|
+| suite | `src/adapters/clilink` | 31.6 | pass | 6 | 47 | 0 |
+| suite | `src/adapters/config` | 12.0 | pass | 8 | 53 | 0 |
+| suite | `src/adapters/crypto` | 10.9 | pass | 15 | 47 | 0 |
+| suite | `src/adapters/fonts` | 7.3 | pass | 4 | 47 | 0 |
+| suite | `src/adapters/ipc` | 15.6 | pass | 12 | 52 | 0 |
+| suite | `src/adapters/keychain` | 11.4 | pass | 6 | 47 | 0 |
+| suite | `src/adapters/process` | 14.6 | pass | 20 | 47 | 0 |
+| suite | `src/adapters/rdp` | 32.6 | pass | 33 | 47 | 0 |
+| suite | `src/adapters/rootupdate` | 7.6 | pass | 7 | 47 | 0 |
+| suite | `src/adapters/serverfs` | 8.5 | pass | 17 | 48 | 0 |
+| suite | `src/adapters/ssh` | 33.6 | pass | 48 | 47 | 0 |
+| suite | `src/adapters/uievents` | 99.4 | pass | 19 | 56 | 0 |
+| suite | `src/adapters/vault` | 19.0 | pass | 58 | 47 | 0 |
+| suite | `src/adapters/vaultremote` | 14.0 | pass | 10 | 50 | 0 |
+| suite | `src/application` | 97.3 | pass | 269 | 132 | 0 |
+| suite | `src/application/vaultserver` | 0.4 | pass | 22 | 51 | 0 |
+| suite | `src/domain` | 43.9 | pass | 229 | 47 | 0 |
+| suite | `src/drivers/cli` | 107.0 | pass | 4 | 115 | 0 |
+| suite | `src/drivers/clicmd` | 83.2 | pass | 32 | 114 | 0 |
+| suite | `src/drivers/vault-server` | 21.5 | pass | 16 | 53 | 0 |
+| build | `cfire build` | 379.8 | pass |  |  |  |
+| build | `scripts/build-gui.sh` | 14.2 | pass |  |  |  |
+| e2e | `cli-e2e` | 118.0 | pass |  |  |  |
+| e2e | `serve-e2e` | 115.3 | pass |  |  |  |
+| e2e | `server-e2e` | 13.3 | pass |  |  |  |
+| e2e | `sync-e2e` | 192.8 | pass |  |  |  |
+| e2e | `gui-e2e terminal` | 25.2 | pass |  |  |  |
+| e2e | `gui-e2e broadcast` | 11.0 | pass |  |  |  |
+| e2e | `gui-e2e vault` | 35.5 | pass |  |  |  |
+| e2e | `gui-e2e tunnels` | 8.8 | pass |  |  |  |
+| e2e | `gui-e2e paste` | 6.8 | pass |  |  |  |
+| e2e | `gui-e2e rdp` | 25.0 | pass |  |  |  |
+| e2e | `gui-e2e webgl` | 16.8 | pass |  |  |  |
+| e2e | `gui-e2e fullscreen` | 10.8 | pass |  |  |  |
+| e2e | `gui-e2e vim` | 5.0 | pass |  |  |  |
+| e2e | `gui-e2e clilink` | 2.9 | pass |  |  |  |
+| e2e | `gui-e2e update` | 7.0 | pass |  |  |  |
+| e2e | `gui-e2e selfupdate` | 0.6 | pass |  |  |  |
+| suites | **all 20** | 671.4 | | 835 | 1194 | 0 |
+
+### Docker (OrbStack), warm (2026-11-29, f654ec04, cfire 0.13.3)
+
+Linux aarch64, 11 cores. Total 707.9 s.
+
+| Kind | Check | Seconds | Result | Own tests | `[auto]` | Objects |
+|---|---|--:|---|--:|--:|--:|
+| suite | `src/adapters/clilink` | 0.8 | pass | 6 | 47 | 0 |
+| suite | `src/adapters/config` | 0.7 | pass | 8 | 53 | 0 |
+| suite | `src/adapters/crypto` | 1.0 | pass | 15 | 47 | 0 |
+| suite | `src/adapters/fonts` | 0.7 | pass | 4 | 47 | 0 |
+| suite | `src/adapters/ipc` | 1.0 | pass | 12 | 52 | 0 |
+| suite | `src/adapters/keychain` | 0.7 | pass | 6 | 47 | 0 |
+| suite | `src/adapters/process` | 0.9 | pass | 20 | 47 | 0 |
+| suite | `src/adapters/rdp` | 16.4 | pass | 33 | 47 | 0 |
+| suite | `src/adapters/rootupdate` | 0.7 | pass | 7 | 47 | 0 |
+| suite | `src/adapters/serverfs` | 0.8 | pass | 17 | 48 | 0 |
+| suite | `src/adapters/ssh` | 9.3 | pass | 48 | 47 | 0 |
+| suite | `src/adapters/uievents` | 13.7 | pass | 19 | 56 | 0 |
+| suite | `src/adapters/vault` | 3.6 | pass | 58 | 47 | 0 |
+| suite | `src/adapters/vaultremote` | 4.2 | pass | 10 | 50 | 0 |
+| suite | `src/application` | 2.7 | pass | 269 | 132 | 0 |
+| suite | `src/application/vaultserver` | 0.4 | pass | 22 | 51 | 0 |
+| suite | `src/domain` | 1.1 | pass | 229 | 47 | 0 |
+| suite | `src/drivers/cli` | 2.3 | pass | 4 | 115 | 0 |
+| suite | `src/drivers/clicmd` | 2.3 | pass | 32 | 114 | 0 |
+| suite | `src/drivers/vault-server` | 9.0 | pass | 16 | 53 | 0 |
+| build | `cfire build` | 18.7 | pass |  |  |  |
+| build | `scripts/build-gui.sh` | 14.5 | pass |  |  |  |
+| e2e | `cli-e2e` | 114.9 | pass |  |  |  |
+| e2e | `serve-e2e` | 114.8 | pass |  |  |  |
+| e2e | `server-e2e` | 13.2 | pass |  |  |  |
+| e2e | `sync-e2e` | 191.2 | pass |  |  |  |
+| e2e | `gui-e2e terminal` | 24.2 | pass |  |  |  |
+| e2e | `gui-e2e broadcast` | 11.0 | pass |  |  |  |
+| e2e | `gui-e2e vault` | 35.5 | pass |  |  |  |
+| e2e | `gui-e2e tunnels` | 8.8 | pass |  |  |  |
+| e2e | `gui-e2e paste` | 6.8 | pass |  |  |  |
+| e2e | `gui-e2e rdp` | 25.0 | pass |  |  |  |
+| e2e | `gui-e2e webgl` | 16.8 | pass |  |  |  |
+| e2e | `gui-e2e fullscreen` | 10.8 | pass |  |  |  |
+| e2e | `gui-e2e vim` | 5.0 | pass |  |  |  |
+| e2e | `gui-e2e clilink` | 2.9 | pass |  |  |  |
+| e2e | `gui-e2e update` | 7.0 | pass |  |  |  |
+| e2e | `gui-e2e selfupdate` | 0.6 | pass |  |  |  |
+| suites | **all 20** | 72.3 | | 835 | 1194 | 0 |
+
+### Windows VM, cold (2026-11-29, b17df909, cfire 0.13.3)
+
+MINGW64_NT-10.0-22621 x86_64, 6 cores. Total 5745.7 s.
+
+| Kind | Check | Seconds | Result | Own tests | `[auto]` | Objects |
+|---|---|--:|---|--:|--:|--:|
+| suite | `src/adapters/clilink` | 109.4 | pass | 6 | 47 | 0 |
+| suite | `src/adapters/config` | 72.7 | pass | 8 | 53 | 0 |
+| suite | `src/adapters/crypto` | 72.8 | pass | 15 | 47 | 0 |
+| suite | `src/adapters/fonts` | 104.6 | pass | 4 | 47 | 0 |
+| suite | `src/adapters/ipc` | 124.4 | pass | 12 | 52 | 0 |
+| suite | `src/adapters/keychain` | 74.7 | pass | 6 | 47 | 0 |
+| suite | `src/adapters/process` | 105.5 | pass | 20 | 47 | 0 |
+| suite | `src/adapters/rdp` | 160.8 | pass | 33 | 47 | 0 |
+| suite | `src/adapters/rootupdate` | 50.9 | fail | 7 | 47 | 0 |
+| suite | `src/adapters/serverfs` | 71.3 | pass | 17 | 48 | 0 |
+| suite | `src/adapters/ssh` | 234.4 | pass | 48 | 47 | 0 |
+| suite | `src/adapters/uievents` | 321.1 | pass | 19 | 56 | 0 |
+| suite | `src/adapters/vault` | 119.8 | pass | 58 | 47 | 0 |
+| suite | `src/adapters/vaultremote` | 89.1 | pass | 10 | 50 | 0 |
+| suite | `src/application` | 362.6 | pass | 269 | 132 | 0 |
+| suite | `src/application/vaultserver` | 53.0 | pass | 22 | 51 | 0 |
+| suite | `src/domain` | 147.9 | pass | 229 | 47 | 0 |
+| suite | `src/drivers/cli` | 353.3 | pass | 4 | 115 | 0 |
+| suite | `src/drivers/clicmd` | 336.9 | pass | 32 | 114 | 0 |
+| suite | `src/drivers/vault-server` | 105.0 | pass | 16 | 53 | 0 |
+| build | `cfire build` | 851.7 | pass |  |  |  |
+| build | `scripts/build-gui.sh` | 38.0 | pass |  |  |  |
+| e2e | `cli-e2e` | 317.2 | fail |  |  |  |
+| e2e | `serve-e2e` | 791.0 | pass |  |  |  |
+| e2e | `server-e2e` | 31.0 | pass |  |  |  |
+| e2e | `sync-e2e` | 293.0 | pass |  |  |  |
+| e2e | `gui-e2e terminal` | 54.5 | pass |  |  |  |
+| e2e | `gui-e2e broadcast` | 21.0 | pass |  |  |  |
+| e2e | `gui-e2e vault` | 36.7 | fail |  |  |  |
+| e2e | `gui-e2e tunnels` | 13.1 | pass |  |  |  |
+| e2e | `gui-e2e paste` | 12.9 | pass |  |  |  |
+| e2e | `gui-e2e rdp` | 42.0 | pass |  |  |  |
+| e2e | `gui-e2e webgl` | 22.5 | pass |  |  |  |
+| e2e | `gui-e2e fullscreen` | 15.0 | pass |  |  |  |
+| e2e | `gui-e2e vim` | 10.5 | pass |  |  |  |
+| e2e | `gui-e2e clilink` | 6.9 | pass |  |  |  |
+| e2e | `gui-e2e update` | 11.0 | pass |  |  |  |
+| e2e | `gui-e2e selfupdate` | 67.6 | pass |  |  |  |
+| suites | **all 20** | 3070.2 | | 835 | 1194 | 0 |
+
+### Windows VM, warm (2026-11-29, b17df909, cfire 0.13.3)
+
+MINGW64_NT-10.0-22621 x86_64, 6 cores. Total 1407.4 s.
+
+| Kind | Check | Seconds | Result | Own tests | `[auto]` | Objects |
+|---|---|--:|---|--:|--:|--:|
+| suite | `src/adapters/clilink` | 3.8 | pass | 6 | 47 | 0 |
+| suite | `src/adapters/config` | 3.5 | pass | 8 | 53 | 0 |
+| suite | `src/adapters/crypto` | 3.7 | pass | 15 | 47 | 0 |
+| suite | `src/adapters/fonts` | 3.2 | pass | 4 | 47 | 0 |
+| suite | `src/adapters/ipc` | 4.3 | pass | 12 | 52 | 0 |
+| suite | `src/adapters/keychain` | 4.6 | pass | 6 | 47 | 0 |
+| suite | `src/adapters/process` | 4.6 | pass | 20 | 47 | 0 |
+| suite | `src/adapters/rdp` | 23.9 | pass | 33 | 47 | 0 |
+| suite | `src/adapters/rootupdate` | 3.6 | fail | 7 | 47 | 0 |
+| suite | `src/adapters/serverfs` | 4.1 | pass | 17 | 48 | 0 |
+| suite | `src/adapters/ssh` | 38.0 | pass | 48 | 47 | 0 |
+| suite | `src/adapters/uievents` | 5.9 | pass | 19 | 56 | 0 |
+| suite | `src/adapters/vault` | 15.7 | pass | 58 | 47 | 0 |
+| suite | `src/adapters/vaultremote` | 8.8 | pass | 10 | 50 | 0 |
+| suite | `src/application` | 14.2 | pass | 269 | 132 | 0 |
+| suite | `src/application/vaultserver` | 3.4 | pass | 22 | 51 | 0 |
+| suite | `src/domain` | 5.9 | pass | 229 | 47 | 0 |
+| suite | `src/drivers/cli` | 10.3 | pass | 4 | 115 | 0 |
+| suite | `src/drivers/clicmd` | 10.3 | pass | 32 | 114 | 0 |
+| suite | `src/drivers/vault-server` | 12.6 | pass | 16 | 53 | 0 |
+| build | `cfire build` | 19.0 | pass |  |  |  |
+| build | `scripts/build-gui.sh` | 28.6 | pass |  |  |  |
+| e2e | `cli-e2e` | 295.8 | fail |  |  |  |
+| e2e | `serve-e2e` | 270.8 | pass |  |  |  |
+| e2e | `server-e2e` | 30.2 | fail |  |  |  |
+| e2e | `sync-e2e` | 268.6 | pass |  |  |  |
+| e2e | `gui-e2e terminal` | 51.8 | pass |  |  |  |
+| e2e | `gui-e2e broadcast` | 20.2 | pass |  |  |  |
+| e2e | `gui-e2e vault` | 36.2 | fail |  |  |  |
+| e2e | `gui-e2e tunnels` | 12.8 | pass |  |  |  |
+| e2e | `gui-e2e paste` | 12.4 | pass |  |  |  |
+| e2e | `gui-e2e rdp` | 12.0 | fail |  |  |  |
+| e2e | `gui-e2e webgl` | 22.5 | pass |  |  |  |
+| e2e | `gui-e2e fullscreen` | 14.8 | pass |  |  |  |
+| e2e | `gui-e2e vim` | 10.4 | pass |  |  |  |
+| e2e | `gui-e2e clilink` | 6.6 | pass |  |  |  |
+| e2e | `gui-e2e update` | 11.0 | pass |  |  |  |
+| e2e | `gui-e2e selfupdate` | 66.9 | pass |  |  |  |
+| suites | **all 20** | 184.4 | | 835 | 1194 | 0 |
+
 ## The release's Linux packages
 
 The workflow's Linux job, timed on GitHub's 4-core `ubuntu-24.04` runners. From milestone
