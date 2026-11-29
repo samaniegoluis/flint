@@ -9,9 +9,11 @@
 # -j N (or FLINT_TEST_JOBS): how many suites run at once; the default is the cores less
 # one. Each suite is its own `cfire test`, its output kept and printed whole, in order,
 # with cfire's summary line at the end. The suites in FLINT_TEST_SERIAL (default below:
-# they time sockets, sleeps or deadlines, or share one server's state) run after the
-# others, one at a time. A suite that fails only in parallel is understood, never rerun
-# into a pass (CLAUDE.md rule 9): it joins the serial list with a note, or is fixed.
+# they time sockets, sleeps or deadlines) run after the others, so they never share the
+# machine with the pool's compile, and beside each other (FLINT_TEST_SERIAL_JOBS, default
+# -j's N; 1 runs them one at a time): they share no server, and their time is their own
+# sleeps (D-168). A suite that fails only in parallel is understood, never rerun into a
+# pass (CLAUDE.md rule 9): it is fixed, or runs alone with a note.
 #
 # The sshd uses its own host key, user key and config in a temp dir, listens only on
 # loopback, accepts only that user key, and is killed on exit. No root, no changes
@@ -35,10 +37,12 @@ if [[ -z "$jobs" ]]; then
   jobs=$((cores > 1 ? cores - 1 : 1))
 fi
 [[ "$jobs" =~ ^[1-9][0-9]*$ ]] || { echo "test.sh: -j wants a number of suites, not '$jobs'" >&2; exit 2; }
-# The suites kept serial (milestone 83's notes, docs/check-times.md): ssh (the test
-# sshds, sleeps), rdp (FreeRDP's sample server, sleeps), vaultremote (the one test vault
-# server and its data folder), drivers/vault-server (real listeners and deadlines),
-# keychain (the OS keychain), uievents (sleeps).
+# The suites run after the pool (milestone 83's notes, docs/check-times.md): ssh (the
+# test sshds, sleeps), rdp (FreeRDP's sample server, sleeps), vaultremote (the one test
+# vault server), drivers/vault-server (real listeners and deadlines), keychain (the OS
+# keychain), uievents (sleeps). Each uses its own server, so they run beside each other.
+serial_jobs="${FLINT_TEST_SERIAL_JOBS:-$jobs}"
+[[ "$serial_jobs" =~ ^[1-9][0-9]*$ ]] || { echo "test.sh: FLINT_TEST_SERIAL_JOBS wants a number, not '$serial_jobs'" >&2; exit 2; }
 serial_suites="${FLINT_TEST_SERIAL-src/adapters/ssh src/adapters/rdp src/adapters/vaultremote src/drivers/vault-server src/adapters/keychain src/adapters/uievents}"
 port="${FLINT_TEST_SSH_PORT:-2222}"
 port2="${FLINT_TEST_SSH_PORT2:-2223}"
@@ -249,7 +253,10 @@ else
     while IFS= read -r d; do
       f="$( (ls "$d"/*_test.cf 2>/dev/null || true) | head -1)"
       [[ -n "$f" ]] || f="$(grep -l -E '^test "|```cf' "$d"/*.cf | head -1)"
-      suites+=("$f")
+      # A folder given twice (src/application and src/application/vaultserver) runs once.
+      dup=0
+      for k in ${suites[@]+"${suites[@]}"}; do [[ "$(dirname "$k")" == "$d" ]] && dup=1; done
+      [[ $dup == 0 ]] && suites+=("$f")
     done < <(
       { find "$t" -name '*_test.cf' -not -path '*/.cfire/*'
         grep -rlE --include='*.cf' --exclude-dir=.cfire '^test "|```cf' "$t" || true; } \
@@ -281,30 +288,29 @@ else
   failed_suites=0
   names=""
   for s in ${queue[@]+"${queue[@]}"}; do names+=" $(dirname "$s")"; done
-  echo "test.sh: ${#pool[@]} suites $jobs at a time, then ${#queue[@]} one at a time:$names"
-  # A pool without `wait -n` (macOS's bash is 3.2): start up to $jobs, then poll.
+  echo "test.sh: ${#pool[@]} suites $jobs at a time, then the timed ones $serial_jobs at a time:$names"
+  # A pool without `wait -n` (macOS's bash is 3.2): start up to <jobs>, then poll.
   idx_of() { local i; for i in "${!suites[@]}"; do [[ "${suites[$i]}" == "$1" ]] && { echo "$i"; return; }; done; }
-  running=()
-  for s in ${pool[@]+"${pool[@]}"}; do
-    while :; do
-      live=()
-      for p in ${running[@]+"${running[@]}"}; do kill -0 "$p" 2>/dev/null && live+=("$p"); done
-      running=(${live[@]+"${live[@]}"})
-      [[ ${#running[@]} -lt $jobs ]] && break
-      sleep 0.2
+  run_pool() {  # <jobs> <suite files...>: runs them, then prints each in cfire's order
+    local max=$1 s p; shift
+    local running=() live
+    for s in "$@"; do
+      while :; do
+        live=()
+        for p in ${running[@]+"${running[@]}"}; do kill -0 "$p" 2>/dev/null && live+=("$p"); done
+        running=(${live[@]+"${live[@]}"})
+        [[ ${#running[@]} -lt $max ]] && break
+        sleep 0.2
+      done
+      run_suite "$(idx_of "$s")" "$s" &
+      running+=("$!")
     done
-    run_suite "$(idx_of "$s")" "$s" &
-    running+=("$!")
-  done
-  # The pool's own processes only: a bare `wait` would wait for the test servers too.
-  for p in ${running[@]+"${running[@]}"}; do wait "$p" || true; done
-  # Printed in cfire's order once all are done, each suite's output whole.
-  for s in ${pool[@]+"${pool[@]}"}; do report_suite "$(idx_of "$s")" "$s"; done
-  for s in ${queue[@]+"${queue[@]}"}; do
-    i="$(idx_of "$s")"
-    run_suite "$i" "$s"
-    report_suite "$i" "$s"
-  done
+    # The pool's own processes only: a bare `wait` would wait for the test servers too.
+    for p in ${running[@]+"${running[@]}"}; do wait "$p" || true; done
+    for s in "$@"; do report_suite "$(idx_of "$s")" "$s"; done
+  }
+  [[ ${#pool[@]} -gt 0 ]] && run_pool "$jobs" "${pool[@]}"
+  [[ ${#queue[@]} -gt 0 ]] && run_pool "$serial_jobs" "${queue[@]}"
   if [[ $failed_suites == 0 ]]; then
     echo "✓ All $n test suite(s) passed"
   else
