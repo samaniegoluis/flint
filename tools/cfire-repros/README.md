@@ -30,3 +30,7 @@ macOS with `COPYFILE_DISABLE=1 tar --no-xattrs`: macOS's `._*` files reach cfire
 
 Milestone 84 added 232 (a `check.sh`: whether an importer's suite runs an imported
 package's `[auto]` json round-trips).
+
+The mobile branch's milestone 13 (the relay on `flint-vault-server`) added 233 (a server
+session's `websocket.Conn` read with a deadline: `timed out,true,hello` when fixed) and
+234 (a `check.sh`: a struct holding a `net.TcpConn` builds).

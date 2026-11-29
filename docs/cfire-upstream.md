@@ -4413,3 +4413,49 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
 - **Ideal:** a suite synthesizes the round-trips of its own package's structs only (an
   imported package's run in that package's suite), or a `build.cf` / `cfire test` setting
   (`--auto-json=own|all|off`) chooses.
+
+### CF-233 · missing · `confirmed`: a server's `websocket.Conn` cannot wait for a frame with a deadline, be sent on from another thread, see a pong, or close after the handshake
+- **Seen (mobile milestone 13) [ran, `v0.13.3`, macOS]:** the relay on `flint-vault-server`
+  (the mobile branch's spec 3) holds one socket per end and must deliver at once what the
+  other end sent, ping each end and drop one that stops answering. A session thread blocked
+  in `recv_text` cannot deliver; with `set_timeout_ms`, a read that times out closes the
+  socket (`recv_frame` takes the failed read for the peer's end and closes the descriptor),
+  so the client's next frame is lost. `Conn` is move-only and unsynchronized, so a second
+  thread cannot send on it. `recv_frame` answers a ping and drops a pong with no trace, so
+  a server cannot tell an end that answers its pings from one that stopped. And `close`
+  sends the close frame and closes the descriptor at once: when the end's last frame (a
+  pong to the last ping) is unread or crosses the close, the kernel resets the connection
+  and the end loses the close frame (the branch's scripted run: ping, pong, `unpaired`,
+  `ConnectionResetError`).
+- **Repro:** `tools/cfire-repros/cf-233/`: a server session reads with a 200 ms deadline;
+  it times out (expected), `is_open()` is then false and the client's `hello`, sent after,
+  is lost (`timed out,false,lost`; fixed: `timed out,true,hello`). The reset at the close
+  is timing-bound and has no minimal repro; the branch's
+  `scripts/mobile/relay-e2e.sh` printed it from the client's timeline.
+- **Workaround:** `src/adapters/serverfs/relay_socket.cf` + `native/flint_relay_socket.hpp`
+  on the mobile branch: `relay_wait_frame` `poll`s the `Conn`'s descriptor with a deadline,
+  answers a ping and takes a pong itself (control frames only, read whole), and leaves
+  every data or close frame to `recv_text`; `relay_close` sends the close frame, shuts the
+  writing side and reads what the end still sends for up to a second before `close`
+  (RFC 6455 §7.1.1). Plain sockets only (the server sits behind a TLS proxy). Tagged
+  `// CFIRE-UPSTREAM: CF-233`.
+- **Ideal:** `ws.poll(timeout_ms) -> bool` (readable, as `TcpConn.poll`), a read deadline
+  that returns an error and keeps the socket open, a pong counter or `last_pong_ms()`, a
+  `send_text` safe beside a thread in `recv_text` (or a `split()` into a reader and a
+  writer), and `close` waiting for the peer's close frame up to a deadline.
+
+### CF-234 · bug · `confirmed`: a struct holding a `net.TcpConn` passes Sema, then the backend rejects it
+- **Seen (mobile milestone 13) [ran, `v0.13.3`, macOS]:** a test helper of the relay kept
+  a client's socket and what it had read past the last frame in one struct
+  (`type WsEnd struct { conn: net.TcpConn, buf: str }`). `cfire check` passes; the build
+  fails with `internal compiler error: C++ backend rejected generated code for a pure .cf
+  file that Sema accepted (cfire/INTERNAL-BACKEND-ERROR)`: the struct's generated
+  default constructor needs one of `TcpConn`'s, which has none, and its defaulted
+  `operator<=>` is deleted.
+- **Repro:** `tools/cfire-repros/cf-234/` (a `check.sh`: `main.cf`'s struct and a
+  function returning one; `BUILT` when it builds).
+- **Workaround:** the socket and its buffer passed apart (`fn next_frame(mut c:
+  net.TcpConn, mut buf: []byte)`), in `src/drivers/vault-server/relay_ws_test.cf` on the
+  mobile branch. No tag: nothing native.
+- **Ideal:** a struct may hold a handle (it is then move-only, with no default), or Sema
+  refuses it with a diagnostic that says so.

@@ -1,0 +1,8 @@
+package build
+
+import "core:build"
+
+// CF-234: a struct with a net.TcpConn field
+X := build.Executable("x", {
+    Entry: "main.cf",
+})
