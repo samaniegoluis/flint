@@ -105,22 +105,11 @@ if [[ "$system" == linux ]]; then
         set -euo pipefail
         mkdir -p /cache/work /cache/cfire
         rc=0
-        # By content (-c), keeping no times (no -t): a file the same as the cached copy keeps
-        # the cached copy'"'"'s mtime, and only a changed one gets a new one. cfire fingerprints
-        # local C++ headers by mtime (CF-218), and a fresh checkout dates every file now.
+        # By content (-c), keeping no times (no -t): a file the same as the cached copy is
+        # left alone, so only what changed is written.
         rsync -rlpcD --delete --exclude=/site/node_modules --exclude=/ui/node_modules \
           --exclude=/.git --exclude=/dist --exclude=build/ --exclude=.cfire/ /src/ /cache/work/ || rc=$?
         [[ $rc == 0 || $rc == 24 ]] || exit "$rc"
-        # Each source folder listed in name order: cfire reads an imported package'"'"'s files
-        # in the order the folder lists them and generates its header in that order
-        # (CF-220), and on Linux that order is the order the entries were made, which a
-        # restored cache and rsync change from run to run. Moved into a new folder in name
-        # order, deepest first; mv keeps every file'"'"'s mtime (CF-218).
-        find /cache/work/src -name .cfire -prune -o -type d -print | LC_ALL=C sort -r | while IFS= read -r d; do
-          t="$d.sorting"; mkdir "$t"
-          ls -A "$d" | LC_ALL=C sort | while IFS= read -r e; do mv "$d/$e" "$t/"; done
-          rmdir "$d"; mv "$t" "$d"
-        done
         export CFIRE_CACHE_DIR=/cache/cfire
         mkdir -p /tmp/out
         # What the cache held and what the build compiled again, per folder: an object is
@@ -128,22 +117,12 @@ if [[ "$system" == linux ]]; then
         objs() { find /cache/work -path "*/.cfire/obj/*.o" "$@" | sed "s#/\.cfire/obj/.*##; s#^/cache/work/##" | sort | uniq -c | tr "\n" " "; }
         echo "package: cache before: $(objs) ($(du -sh /cache | cut -f1))"
         echo "package: $(clang --version | head -1); cfire runtime $(ls -d "$(dirname "$(command -v cfire)")"/../share/cfire* 2>/dev/null | head -1)"
-        # One object per unit, the newest, before and after the build: cfire prunes a unit'"'"'s
-        # old objects by a name prefix that also matches longer units (domain/update'"'"'s
-        # matches update_apply'"'"'s), and with more than three it deleted an object the link
-        # still needed (CF-219). The exact unit is the name less its 16-hex hash.
-        prune_objs() {
-          find /cache/work -path "*/.cfire/obj/*.o" -printf "%T@ %p\n" | sort -rn \
-            | awk "{ k = \$2; sub(/_[0-9a-f]{16}\\.o\$/, \"\", k); if (seen[k]++) print \$2 }" | xargs -r rm -f
-        }
-        prune_objs
         touch /tmp/build-start
         /cache/work/scripts/linux/package-inside.sh '"$f"' /cache/work /tmp/out
-        prune_objs
         echo "package: compiled: $(objs -newer /tmp/build-start)"
         echo "package: reused: $(objs ! -newer /tmp/build-start)"
         # What cfire hashes into every object, kept in the cache and compared with the run
-        # before: the compiler, the runtime and the local headers (by mtime, CF-218), and
+        # before: the compiler, the runtime and the local headers, and
         # every generated C++ file (milestone 83: why a kept cache still compiled all).
         mkdir -p /cache/diag
         cc="$(readlink -f "$(command -v clang++)")"

@@ -12,9 +12,8 @@ steps=",${FLINT_LINUX_STEPS:-tests,cli,gui,serve,server,sync},"
 want() { [[ "$steps" == *",$1,"* ]]; }
 # The working tree lives in linux-check.sh's cache volume (~/cache), with cfire's user
 # cache beside it, so a run compiles only what changed since the last one. rsync
-# mirrors /src into it by content (-c, no -t): a file unchanged since the last run keeps
-# its mtime there, as cfire fingerprints local C++ headers by mtime (CF-218); it deletes
-# what /src no longer has, and leaves the .cfire/ and
+# mirrors /src into it by content (-c, no -t): a file unchanged since the last run is
+# left alone; it deletes what /src no longer has, and leaves the .cfire/ and
 # build/ folders, which /src never sends. Exit 24 (a file vanished while copied: the
 # editor writing into the tree) is not an error.
 cache="$HOME/cache"

@@ -16,9 +16,8 @@ echo "${cfire_sum}  ${name}.tar.gz" | sha256sum -c -
 tar xzf "${name}.tar.gz"
 install -D -m 755 "${name}/cfire" /usr/local/bin/cfire
 mkdir -p /usr/local/share/cfire
-# -p keeps the archive's mtimes: cfire fingerprints its runtime headers by mtime and puts
-# that in every object's hash (CF-218), so a copy dated at the image's build would make a
-# kept build cache useless (milestone 83).
+# -p keeps the archive's mtimes (cfire hashes the headers' content since v0.13.3, CF-218;
+# the times only save it rehashing them).
 cp -Rp "${name}/runtime" /usr/local/share/cfire/runtime
 cfire --version
 
