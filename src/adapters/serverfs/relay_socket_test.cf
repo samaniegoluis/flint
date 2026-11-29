@@ -1,0 +1,110 @@
+package serverfs
+
+// The relay socket's wait (mobile milestone 13, CF-233) against a real WebSocket server
+// on loopback: a ping answered, a pong seen, data left for `recv_text`, the end seen.
+
+import "core:net/websocket"
+import "core:sync"
+import "core:time"
+
+fn note(seen: sync.Mutex[[]str], s: str) {
+    seen.with_lock(|mut l: []str| {
+        l.push(s)
+    })
+}
+
+fn wait_session(mut ws: websocket.Conn, seen: sync.Mutex[[]str]) {
+    ws.set_timeout_ms(2000)
+    deadline := time.now_ms() + 5000
+    for time.now_ms() < deadline {
+        r := relay_wait_frame(mut ws, 100)
+        if r == RELAY_FRAME_IDLE {
+            continue
+        }
+        note(seen, "w{r}")
+        if r == RELAY_FRAME_GONE {
+            return
+        }
+        if r == RELAY_FRAME_DATA {
+            msg := ws.recv_text() or {
+                note(seen, "end")
+                return
+            }
+            note(seen, "m:" + msg)
+            if msg == "hi" {
+                ws.ping("p") or {
+                    return
+                }
+                ws.send_text("got:hi") or {
+                    return
+                }
+            }
+        }
+    }
+}
+
+test "the wait answers a ping, sees a pong, leaves data for recv_text and sees the end" {
+    seen := make(sync.Mutex[[]str], [])
+    mut srv := make(websocket.Server, 0, host: "127.0.0.1") or {
+        assert(false)
+        return
+    }
+    srv.serve_in_background(|mut ws: websocket.Conn| {
+        wait_session(mut ws, seen)
+    })
+    mut c := websocket.connect("ws://127.0.0.1:{srv.port()}/") or {
+        srv.stop()
+        assert(false)
+        return
+    }
+    c.ping("a") or {
+        assert(false)
+    }
+    time.sleep_ms(300)
+    c.send_text("hi") or {
+        assert(false)
+    }
+    // cfire's client answers the server's ping inside recv_text, then reads the text.
+    assert_eq(c.recv_text() or "none", "got:hi")
+    time.sleep_ms(300)
+    c.send_text("bye") or {
+        assert(false)
+    }
+    time.sleep_ms(300)
+    c.close()
+    time.sleep_ms(300)
+    srv.stop()
+    out := seen.with_lock(|l: []str| -> str {
+        return l.join(",")
+    })
+    assert_eq(out, "w3,w1,m:hi,w2,w1,m:bye,w1,end")
+}
+
+test "with nothing sent the wait comes back idle at its deadline, the socket still open" {
+    seen := make(sync.Mutex[[]str], [])
+    mut srv := make(websocket.Server, 0, host: "127.0.0.1") or {
+        assert(false)
+        return
+    }
+    srv.serve_in_background(|mut ws: websocket.Conn| {
+        started := time.now_ms()
+        r := relay_wait_frame(mut ws, 150)
+        took := time.now_ms() - started
+        note(seen, "{r},{took >= 140},{ws.is_open()}")
+        ws.send_text("still") or {
+            return
+        }
+    })
+    mut c := websocket.connect("ws://127.0.0.1:{srv.port()}/") or {
+        srv.stop()
+        assert(false)
+        return
+    }
+    assert_eq(c.recv_text() or "none", "still")
+    c.close()
+    srv.stop()
+    out := seen.with_lock(|l: []str| -> str {
+        return l.join(",")
+    })
+    assert_eq(out, "0,true,true")
+}

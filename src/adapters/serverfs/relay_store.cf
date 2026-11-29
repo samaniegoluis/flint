@@ -1,0 +1,123 @@
+package serverfs
+
+// The `RelayStore` port as files beside the vaults (mobile milestone 13, protocol §7.3):
+//
+//   <dir>/relay/machines/<machine>.json   a registered machine
+//   <dir>/relay/devices/<device>.json     a paired device: its machine, its token's hash
+//
+// Each record is written to a `.tmp` file flushed to disk (0600), then renamed into
+// place. The vaults' folder never holds them, so `blob_vaults` and every vault route
+// are as they were. Created on the first write: a server nobody pairs with keeps no
+// `relay/` folder (DM-031).
+
+import "core:fs"
+import "core:json"
+import "../../domain"
+
+pub type FileRelayStore struct {
+    dir: str
+}
+
+// The relay's records in the data folder `dir` (the one the vaults are in).
+pub fn new_file_relay_store(dir: str) -> FileRelayStore! {
+    if dir.len() == 0 {
+        return error(domain.coded(domain.ERR_USAGE, "the data folder is not set"))
+    }
+    return FileRelayStore{ dir: dir }
+}
+
+fn (self: FileRelayStore) relay_dir(kind: str) -> str {
+    return "{self.dir}/relay/{kind}"
+}
+
+// The ids that have a record in `relay/<kind>`, ordered by name.
+fn (self: FileRelayStore) record_ids(kind: str) -> []str! {
+    folder := self.relay_dir(kind)
+    if !fs.exists(folder) {
+        return []
+    }
+    names := fs.list_dir(folder) or {
+        return error(domain.coded(domain.ERR_IO, "cannot list {folder}"))
+    }
+    mut ids: []str = []
+    for name in names {
+        if !name.ends_with(".json") {
+            continue
+        }
+        id := name[..name.len() - 5]
+        if domain.valid_relay_id(id) {
+            ids.push(str(id))
+        }
+    }
+    return ids
+}
+
+fn (self: FileRelayStore) put_record(kind: str, id: str, text: str) -> void! {
+    if !domain.valid_relay_id(id) {
+        return error(domain.coded(domain.ERR_INVALID, "not a relay id: {id}"))
+    }
+    folder := self.relay_dir(kind)
+    fs.mkdir_all(folder) or {
+        return error(domain.coded(domain.ERR_IO, "cannot create {folder}"))
+    }
+    try replace_synced("{folder}/{id}.json", text)
+    try sync_folder(folder)
+}
+
+fn (self: FileRelayStore) relay_machines() -> []domain.RelayMachine! {
+    mut found: []domain.RelayMachine = []
+    for id in try self.record_ids("machines") {
+        path := "{self.relay_dir("machines")}/{id}.json"
+        text := fs.read_text(path) or {
+            return error(domain.coded(domain.ERR_IO, "cannot read {path}"))
+        }
+        m := json.parse[domain.RelayMachine](text) or {
+            eprintln("flint-vault-server: skipped relay machine {id}: not a record")
+            continue
+        }
+        if m.machine == id {
+            found.push(m)
+        }
+    }
+    return found
+}
+
+fn (mut self: FileRelayStore) relay_put_machine(m: domain.RelayMachine) -> void! {
+    try self.put_record("machines", m.machine, json.stringify(m))
+}
+
+fn (self: FileRelayStore) relay_devices() -> []domain.RelayDevice! {
+    mut found: []domain.RelayDevice = []
+    for id in try self.record_ids("devices") {
+        path := "{self.relay_dir("devices")}/{id}.json"
+        text := fs.read_text(path) or {
+            return error(domain.coded(domain.ERR_IO, "cannot read {path}"))
+        }
+        d := json.parse[domain.RelayDevice](text) or {
+            eprintln("flint-vault-server: skipped relay device {id}: not a record")
+            continue
+        }
+        if d.device == id && domain.valid_relay_id(d.machine) {
+            found.push(d)
+        }
+    }
+    return found
+}
+
+fn (mut self: FileRelayStore) relay_put_device(d: domain.RelayDevice) -> void! {
+    try self.put_record("devices", d.device, json.stringify(d))
+}
+
+fn (mut self: FileRelayStore) relay_delete_device(device: str) -> void! {
+    if !domain.valid_relay_id(device) {
+        return error(domain.coded(domain.ERR_NOT_FOUND, "no such device"))
+    }
+    path := "{self.relay_dir("devices")}/{device}.json"
+    if !fs.exists(path) {
+        return error(domain.coded(domain.ERR_NOT_FOUND, "no such device: {device}"))
+    }
+    fs.remove(path) or {
+        return error(domain.coded(domain.ERR_IO, "cannot remove {path}"))
+    }
+    try sync_folder(self.relay_dir("devices"))
+}
