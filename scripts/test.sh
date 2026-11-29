@@ -3,6 +3,15 @@
 #
 #   scripts/test.sh            # every suite in src/, then scripts/release-test.sh
 #   scripts/test.sh src/adapters/ssh
+#   scripts/test.sh -j 4       # four suites at a time (milestone 84)
+#   scripts/test.sh -j 1       # one `cfire test` over every suite, as before 84
+#
+# -j N (or FLINT_TEST_JOBS): how many suites run at once; the default is the cores less
+# one. Each suite is its own `cfire test`, its output kept and printed whole, in order,
+# with cfire's summary line at the end. The suites in FLINT_TEST_SERIAL (default below:
+# they time sockets, sleeps or deadlines, or share one server's state) run after the
+# others, one at a time. A suite that fails only in parallel is understood, never rerun
+# into a pass (CLAUDE.md rule 9): it joins the serial list with a note, or is fixed.
 #
 # The sshd uses its own host key, user key and config in a temp dir, listens only on
 # loopback, accepts only that user key, and is killed on exit. No root, no changes
@@ -10,7 +19,27 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
-if [[ $# -gt 0 ]]; then targets=("$@"); else targets=(src); fi
+jobs="${FLINT_TEST_JOBS:-}"
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -j) jobs="$2"; shift 2 ;;
+    -j*) jobs="${1#-j}"; shift ;;
+    --jobs=*) jobs="${1#--jobs=}"; shift ;;
+    *) break ;;
+  esac
+done
+whole_run=0
+if [[ $# -gt 0 ]]; then targets=("$@"); else targets=(src); whole_run=1; fi
+if [[ -z "$jobs" ]]; then
+  cores="$(getconf _NPROCESSORS_ONLN 2>/dev/null || nproc 2>/dev/null || echo 2)"
+  jobs=$((cores > 1 ? cores - 1 : 1))
+fi
+[[ "$jobs" =~ ^[1-9][0-9]*$ ]] || { echo "test.sh: -j wants a number of suites, not '$jobs'" >&2; exit 2; }
+# The suites kept serial (milestone 83's notes, docs/check-times.md): ssh (the test
+# sshds, sleeps), rdp (FreeRDP's sample server, sleeps), vaultremote (the one test vault
+# server and its data folder), drivers/vault-server (real listeners and deadlines),
+# keychain (the OS keychain), uievents (sleeps).
+serial_suites="${FLINT_TEST_SERIAL-src/adapters/ssh src/adapters/rdp src/adapters/vaultremote src/drivers/vault-server src/adapters/keychain src/adapters/uievents}"
 port="${FLINT_TEST_SSH_PORT:-2222}"
 port2="${FLINT_TEST_SSH_PORT2:-2223}"
 sshd_bin="$(command -v sshd || echo /usr/sbin/sshd)"
@@ -192,19 +221,99 @@ if [[ "$(uname -s)" == Linux ]] && command -v gdb >/dev/null; then
   fi
 fi
 status=0
-# --release: cfire 0.12 builds tests at -O0 by default, and the password estimator's fuzz
-# test alone then takes 30 s in every suite (CF-163). The test mode's UB traps stay on.
-for t in "${targets[@]}"; do
-  ${crash_bt[@]+"${crash_bt[@]}"} cfire test --release "$t" || status=1
-  for f in "$tmp"/crash/bt-*.txt; do
+# Prints every backtrace a crashed process left in <dir>, naming <suite>.
+print_crashes() {  # <dir> <suite>
+  local f
+  for f in "$1"/bt-*.txt; do
     [[ -f "$f" ]] || continue
-    echo "test.sh: a process of $t died by a signal; every thread's backtrace:" >&2
+    echo "test.sh: a process of $2 died by a signal; every thread's backtrace:" >&2
     cat "$f" >&2
     rm -f "$f"
   done
-done
+}
+# --release: cfire 0.12 builds tests at -O0 by default, and the password estimator's fuzz
+# test alone then takes 30 s in every suite (CF-163). The test mode's UB traps stay on.
+if [[ "$jobs" == 1 ]]; then
+  for t in "${targets[@]}"; do
+    ${crash_bt[@]+"${crash_bt[@]}"} cfire test --release "$t" || status=1
+    print_crashes "$tmp/crash" "$t"
+  done
+else
+  # The suites as cfire finds them: one per folder and package, in a folder with a
+  # *_test.cf file, a test block or a doc-test. Given a suite's file, `cfire test` runs
+  # that package's suite alone (a folder would walk its sub-folders: src/application
+  # holds application/vaultserver's suite too).
+  suites=()
+  for t in "${targets[@]}"; do
+    if [[ -f "$t" ]]; then suites+=("$t"); continue; fi
+    while IFS= read -r d; do
+      f="$( (ls "$d"/*_test.cf 2>/dev/null || true) | head -1)"
+      [[ -n "$f" ]] || f="$(grep -l -E '^test "|```cf' "$d"/*.cf | head -1)"
+      suites+=("$f")
+    done < <(
+      { find "$t" -name '*_test.cf' -not -path '*/.cfire/*'
+        grep -rlE --include='*.cf' --exclude-dir=.cfire '^test "|```cf' "$t" || true; } \
+        | xargs -n1 dirname | sort -u)
+  done
+  is_serial() { local s; for s in $serial_suites; do [[ "$(dirname "$1")" == "${s%/}" ]] && return 0; done; return 1; }
+  pool=(); queue=()
+  for s in "${suites[@]}"; do if is_serial "$s"; then queue+=("$s"); else pool+=("$s"); fi; done
+  n=${#suites[@]}
+  mkdir -p "$tmp/suites"
+  # run_suite <index> <file>: one suite, its output and status in $tmp/suites/<index>.*,
+  # its crash backtraces in its own folder (two suites at once would mix them).
+  run_suite() {
+    local i=$1 f=$2 out="$tmp/suites/$1" t0=$SECONDS rc=0 pre=()
+    mkdir -p "$out.crash"
+    # env's later assignment wins: this suite's folder over crash_bt's shared one.
+    [[ ${#crash_bt[@]} -gt 0 ]] && pre=("${crash_bt[@]}" FLINT_CRASH_BT_DIR="$out.crash")
+    ${pre[@]+"${pre[@]}"} cfire test --release "$f" >"$out.log" 2>&1 || rc=$?
+    echo "$rc $((SECONDS - t0))" >"$out.status"
+  }
+  report_suite() {  # <index> <file>
+    local i=$1 rc secs
+    read -r rc secs <"$tmp/suites/$i.status"
+    echo "==> Suite $((i + 1))/$n: $2 (${secs} s, $([[ $rc == 0 ]] && echo pass || echo "exit $rc"))"
+    cat "$tmp/suites/$i.log"
+    print_crashes "$tmp/suites/$i.crash" "$(dirname "$2")"
+    [[ $rc == 0 ]] || failed_suites=$((failed_suites + 1))
+  }
+  failed_suites=0
+  names=""
+  for s in ${queue[@]+"${queue[@]}"}; do names+=" $(dirname "$s")"; done
+  echo "test.sh: ${#pool[@]} suites $jobs at a time, then ${#queue[@]} one at a time:$names"
+  # A pool without `wait -n` (macOS's bash is 3.2): start up to $jobs, then poll.
+  idx_of() { local i; for i in "${!suites[@]}"; do [[ "${suites[$i]}" == "$1" ]] && { echo "$i"; return; }; done; }
+  running=()
+  for s in ${pool[@]+"${pool[@]}"}; do
+    while :; do
+      live=()
+      for p in ${running[@]+"${running[@]}"}; do kill -0 "$p" 2>/dev/null && live+=("$p"); done
+      running=(${live[@]+"${live[@]}"})
+      [[ ${#running[@]} -lt $jobs ]] && break
+      sleep 0.2
+    done
+    run_suite "$(idx_of "$s")" "$s" &
+    running+=("$!")
+  done
+  # The pool's own processes only: a bare `wait` would wait for the test servers too.
+  for p in ${running[@]+"${running[@]}"}; do wait "$p" || true; done
+  # Printed in cfire's order once all are done, each suite's output whole.
+  for s in ${pool[@]+"${pool[@]}"}; do report_suite "$(idx_of "$s")" "$s"; done
+  for s in ${queue[@]+"${queue[@]}"}; do
+    i="$(idx_of "$s")"
+    run_suite "$i" "$s"
+    report_suite "$i" "$s"
+  done
+  if [[ $failed_suites == 0 ]]; then
+    echo "✓ All $n test suite(s) passed"
+  else
+    echo "✗ $failed_suites of $n test suite(s) failed" >&2
+    status=1
+  fi
+fi
 # The release script and cliff.toml (milestone 32), with the whole run only.
-if [[ $# -eq 0 ]]; then
+if [[ $whole_run == 1 ]]; then
   "$root/scripts/release-test.sh" || status=1
   # The core's message ids against the page's catalogs (milestone 69).
   "$root/scripts/i18n-missing.sh" || status=1
