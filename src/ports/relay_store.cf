@@ -1,0 +1,19 @@
+package ports
+
+// The relay's records on flint-vault-server (mobile milestone 13, protocol §7.3;
+// adapters/serverfs): each registered machine, and each paired device with its machine
+// and its token's hash. A new file beside the `BlobStore`; the vaults never see it.
+// Errors carry `io`, or `not_found` for a device the store does not keep.
+
+import "../domain"
+
+pub type RelayStore interface {
+    // Ordered by id.
+    relay_machines() -> []domain.RelayMachine!
+    // Writes or replaces the machine's record.
+    mut relay_put_machine(m: domain.RelayMachine) -> void!
+    // Ordered by id.
+    relay_devices() -> []domain.RelayDevice!
+    mut relay_put_device(d: domain.RelayDevice) -> void!
+    mut relay_delete_device(device: str) -> void!
+}

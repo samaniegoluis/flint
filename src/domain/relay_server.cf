@@ -1,0 +1,26 @@
+package domain
+
+// The relay's records on flint-vault-server (mobile milestone 13, protocol §7.3): what
+// the server keeps on disk of the relay, ids and a token's hash only. Pending pairings,
+// mailboxes, the `state` slot and who is online live in memory (application/vaultserver).
+
+// A machine's Flint, registered by the desktop with the vault token.
+pub type RelayMachine struct {
+    machine:       str `json:"machine"`
+    registered_at: i64 `json:"registered_at"`
+}
+
+// A paired phone: its device id, the machine it reaches, and the BLAKE2b hash of its
+// device token as hex (never the token).
+pub type RelayDevice struct {
+    device:     str `json:"device"`
+    machine:    str `json:"machine"`
+    token_hash: str `json:"token_hash"`
+    paired_at:  i64 `json:"paired_at"`
+}
+
+// A machine, pairing or device id: 16 bytes as 32 lower-case hex characters, as a
+// vault id is.
+pub fn valid_relay_id(id: str) -> bool {
+    return valid_vault_id(id)
+}

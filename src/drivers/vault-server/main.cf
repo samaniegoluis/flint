@@ -12,6 +12,8 @@ package main
 //   flint-vault-server restore [<id>] <n> [--json]  make a kept version the newest again
 //   flint-vault-server label <id> [<label>]      set a vault's label, or clear it
 //   flint-vault-server delete [<id>] [--yes]     remove a vault and every version kept
+//   flint-vault-server relay devices [--json]    the phones paired through the relay
+//   flint-vault-server relay remove <device> [--yes]  unpair one (mobile milestone 13)
 //   flint-vault-server --version
 //
 // <id> is a vault's id or a unique prefix of it (4 characters or more), and may be left
@@ -33,7 +35,7 @@ import "../version"
 DEFAULT_LISTEN: str = "0.0.0.0:8787"
 DEFAULT_DATA: str = "./flint-vault-data"
 
-USAGE: str = "usage: flint-vault-server [serve | token [--json] | vaults [--json] | versions [<id>] [--json] | restore [<id>] <version> [--json] | label <id> [<label>] | delete [<id>] [--yes] | --version]"
+USAGE: str = "usage: flint-vault-server [serve | token [--json] | vaults [--json] | versions [<id>] [--json] | restore [<id>] <version> [--json] | label <id> [<label>] | delete [<id>] [--yes] | relay devices [--json] | relay remove <device> [--yes] | --version]"
 
 fn log_line(s: str) {
     eprintln("flint-vault-server: {s}")
@@ -218,6 +220,60 @@ fn cmd_delete(wanted: str, yes: bool, as_json: bool) -> void! {
     println("vault {target.id} deleted, with its {kept.len()} versions kept")
 }
 
+// A paired device as `relay devices` shows it: never its token's hash.
+type RelayDeviceOut struct {
+    device:    str `json:"device"`
+    machine:   str `json:"machine"`
+    paired_at: i64 `json:"paired_at"`
+}
+
+fn relay_store() -> serverfs.FileRelayStore! {
+    return try serverfs.new_file_relay_store((os.getenv("FLINT_VAULT_DATA") or DEFAULT_DATA))
+}
+
+// `relay devices` (mobile milestone 13): the phones paired through the relay, by id,
+// each with the machine it reaches.
+fn cmd_relay_devices(as_json: bool) -> void! {
+    store := try relay_store()
+    devices := try vaultserver.list_relay_devices(store)
+    mut out_l: []RelayDeviceOut = []
+    for d in devices {
+        out_l.push(RelayDeviceOut{ device: d.device, machine: d.machine, paired_at: d.paired_at })
+    }
+    if as_json {
+        println(json.stringify(out_l))
+        return
+    }
+    if out_l.len() == 0 {
+        eprintln("no device paired yet")
+        return
+    }
+    println("DEVICE                            MACHINE                           PAIRED (UTC)")
+    for d in out_l {
+        println(d.device + "  " + d.machine + "  " + time.unix(d.paired_at / 1000).format_rfc3339())
+    }
+}
+
+// `relay remove <device>`: unpairs a phone. A running server closes its socket within
+// seconds; the phone pairs again to come back.
+fn cmd_relay_remove(wanted: str, yes: bool, as_json: bool) -> void! {
+    mut store := try relay_store()
+    target := try vaultserver.relay_device_named(store, wanted)
+    if !yes {
+        eprintln("device {target.device}, paired with machine {target.machine}")
+        eprintln("It can no longer reach that machine through the relay; the phone pairs again to come back.")
+        if !confirmed("Remove it?") {
+            return error(domain.coded(domain.ERR_DENIED, "nothing was removed"))
+        }
+    }
+    try vaultserver.remove_relay_device(mut store, target.device)
+    if as_json {
+        println(json.stringify(RelayDeviceOut{ device: target.device, machine: target.machine, paired_at: target.paired_at }))
+        return
+    }
+    println("device {target.device} removed")
+}
+
 fn main() {
     all := os.args()
     mut args: []str = []
@@ -304,6 +360,18 @@ fn main() {
             wanted = words[1]
         }
         cmd_delete(wanted, yes, as_json) or err {
+            fail(err.message())
+        }
+        return
+    }
+    if cmd == "relay" && words.len() == 2 && words[1] == "devices" {
+        cmd_relay_devices(as_json) or err {
+            fail(err.message())
+        }
+        return
+    }
+    if cmd == "relay" && words.len() == 3 && words[1] == "remove" {
+        cmd_relay_remove(words[2], yes, as_json) or err {
             fail(err.message())
         }
         return

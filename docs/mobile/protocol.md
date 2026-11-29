@@ -577,6 +577,28 @@ On connecting, an end gets its mailbox (queued envelopes, oldest first, and the 
 slot) before anything new. The server pings every 25 s and drops an end that misses two
 pongs. Control frames are in clear: they say only what the server knows anyway.
 
+As built (milestone 13, DM-041):
+
+- **Which end.** The desktop's socket names its machine, registered first:
+  `GET /v1/relay/ws?machine=<machine>` with the vault token (`404` for a machine not
+  registered). The phone's is known by its device token alone.
+- **Acks.** The phone's `{"ctl":"ack","seq":n}` acknowledges its pair's `m2p` mailbox;
+  the desktop's names the device, `{"ctl":"ack","device":"c0ff…","seq":n}`. An ack drops
+  every queued envelope up to `seq` and the `state` slot if it is not newer. Until then
+  the server sends an envelope again on every new socket of its end, so a socket that
+  dropped mid-delivery loses nothing; the receiver's `seq` check (§3.2) drops a repeat.
+- **On connecting**, after the 101: a phone gets one `machine` frame for its machine; a
+  desktop one `presence` frame per phone online; then the mailbox.
+- **The server checks the header, never the box:** `v` 1, the sender's own machine (and
+  device, for a phone), `dir` its own (`m2p` from the desktop, `p2m` from a phone), `seq`
+  ≥ 1, `slot` `queue` or `state`, `nonce` and `box` present. A desktop's envelope to a
+  device just unpaired is dropped; anything else wrong closes the socket.
+- **Close codes:** 1009 a message over 64 KB; 1008 a frame that is not an envelope or an
+  `ack`; 4000 another socket of the same end took over (one socket per end); 4001 after
+  `unpaired` (§2.3, also when `flint-vault-server relay remove` took the device away,
+  within 5 s); 1001 two pings with nothing back. The server closes after its close frame
+  and a read of up to a second (RFC 6455 §7.1.1).
+
 ### 7.2 The routes
 
 | Route | Who | Does |
@@ -596,6 +618,22 @@ pongs. Control frames are in clear: they say only what the server knows anyway.
 The fallback is for an end that cannot hold a socket: the phone woken in the background
 by a notification, or a proxy that refuses the upgrade. A phone that polls counts as
 online for 30 s after each poll.
+
+As built (milestone 13, DM-041; the fallback routes are not built yet):
+
+| Route | Body | Answers |
+|---|---|---|
+| `POST /v1/relay/machines/<machine>` | none | `200 {machine}`; `507` past 32 machines |
+| `POST /v1/relay/pairings` | `{machine, pairing, expires}` (ms) | `201`; `400` an expiry past now + 10 min or gone; `404` a machine not registered; `409` the pairing id taken; `429` 16 pending |
+| `POST /v1/relay/pairings/<pairing>/offer` | `{"sealed": "<base64url>"}`, ≤ 4 KB | `201 {device, token}` (shown once); `404` no such pairing or expired (counted as a bad token); `409` offered already; `413`; `429` past 5 offers from a client in 10 min |
+| `GET /v1/relay/pairings/<pairing>` | none | `200 {sealed, device}`, `204` while none, `404` |
+| `POST /v1/relay/pairings/<pairing>/confirm` | `{device}` | `200 {device, machine}`; `400` another device; `409` no offer yet; `507` past 32 devices |
+| `DELETE /v1/relay/pairings/<pairing>` | none | `204`, `404` |
+| `DELETE /v1/relay/devices/<device>` | none | `204`; `403` a phone naming another device; `404` |
+
+Every route goes through the gate as the vault routes do (`429` and `Retry-After`; ten
+bad tokens lock a client out of both). A device token on a desktop's route is `403`, on
+a vault route `401`. A 405 names the route's own methods in `Allow`.
 
 ### 7.3 What the server keeps and its caps
 

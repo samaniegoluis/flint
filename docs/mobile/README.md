@@ -78,7 +78,8 @@ What the app does and its security model: `../flint-cloud/docs/mobile-approver.m
 | `src/adapters/relay/` | The fake relay: spec 1's flow scenario as paired desktops, in memory (DM-025) |
 | `src/adapters/crypto/kx.cf` | `crypto_kx` and `sodium_pad` on the desktop's `Sodium` (milestone 7, DM-021): additive, tested on the Mac with the rest of the adapter |
 | `src/adapters/pkgconfig/ios-sim/`, `ios/` | pkg-config files for the iOS targets (CF-031 pattern): `libsodium.pc`, the archive of `build/deps/ios-sim-arm64` or `ios-arm64` (milestone 7) |
-| `src/application/vaultserver/relay.cf`, `src/drivers/vault-server/relay_ws.cf` | The relay on the server: the upgrade's admission and the socket (milestone 11: an echo; DM-036) |
+| `src/application/vaultserver/relay*.cf`, `src/drivers/vault-server/relay_ws.cf` | The relay on the server (milestones 11 and 13; DM-036, DM-040): the hub, the routes, the upgrade's admission, the session threads |
+| `src/ports/relay_store.cf`, `src/adapters/serverfs/relay_store.cf`, `relay_socket.cf` | The relay's records on disk, and the socket's wait and close (CF-233's shim, `native/flint_relay_socket.hpp`) |
 | `scripts/mobile/` | The branch's scripts; `repros/`, cfire repros in the shape of `tools/cfire-repros/` |
 
 ## How to run
@@ -280,24 +281,59 @@ Mac: `src/domain` (§5.3's 248 bytes field by field, §6's codes in order),
 - In the flow checks only, the app logs the desktop's side (the scenario's invented
   bytes, the public key, the signature). Times are the wall clock (DM-025).
 
-**The relay's WebSocket on the server** (milestone 11, DM-036). `flint-vault-server`
-serves a `Router`: `GET /v1/relay/ws` with `Upgrade: websocket` is admitted by the gate
-and the vault token (`Authorization: Bearer …`) before the 101 (401, 429; 400 for
-another method), and every other request reaches the plain handler as before. Until
-milestone 13 the socket echoes each text message (at most 64 KB, else close 1009) and
-closes after 60 s idle; the log gets one line at the 101 and one at the close, counts
-only. At most 32 sockets at once (DM-031).
+**The relay on the server** (milestones 11 and 13, DM-036, DM-040, DM-041; protocol
+§7). `flint-vault-server` serves a `Router`: `GET /v1/relay/ws` with `Upgrade:
+websocket` is admitted by the gate and a token before the 101 (the vault token with
+`?machine=<id>` for a desktop, a device token for a phone; 401, 404, 429; 400 for another
+method), the `/v1/relay/` routes go to the relay's use cases, and every other request
+reaches the vault's plain handler as before. Always on (DM-031): until a desktop
+registers, nothing is written and no `relay/` folder exists.
+
+- **Where it lives.** The hub in memory (pending pairings, mailboxes and the `state`
+  slot, who is online, presence) in `application/vaultserver/relay_hub.cf`; the routes,
+  the tokens and the upgrade's admission in `relay_routes.cf`; machine and device records
+  (a device's token as its BLAKE2b hash) in `<data>/relay/machines/` and
+  `relay/devices/` through `ports.RelayStore` (`adapters/serverfs/relay_store.cf`); the
+  session threads in `drivers/vault-server/relay_ws.cf`.
+- **The socket.** One session thread per socket takes turns (DM-040): it sends what the
+  hub holds for its end, waits up to 100 ms for a frame through `serverfs.relay_wait_frame`
+  (CF-233's shim: cfire's `Conn` closes on a read timeout, cannot be sent on from another
+  thread and hides a pong), pings every 25 s (`FLINT_VAULT_RELAY_PING_MS` for the checks)
+  and drops an end after two pings with nothing back. It reads the records again every
+  5 s, so a device `relay remove` took away is told `unpaired` and closed.
+- **The log:** one line per relay route (method, path, status, time, size, the reply's
+  code), one at each 101 and one at each close (the end, why, counts). Never a token, an
+  offer or a `box`.
+- **The commands:** `flint-vault-server relay devices [--json]` (device, machine, when
+  paired; never the token's hash) and `relay remove <device or a prefix> [--yes]`.
+- **Caps** (DM-041): a message 64 KB (close 1009); a mailbox 256 messages and 1 MB, the
+  oldest dropped, nothing past 30 minutes; 16 pending pairings of at most 10 minutes; 32
+  machines; 32 devices; one socket per end (a new one replaces it, close 4000); 16
+  desktop sockets on the vault token; 5 offers per client in 10 minutes; 32 sockets in
+  all (`max_websockets`).
 
 ```sh
-scripts/mobile/relay-ws-e2e.sh                 # the real binary: echo, two sockets, cap, 401s, vault routes beside it
+scripts/mobile/relay-e2e.sh                    # the real binary, driven by relay-run.py; FLINT_SERVER_IMAGE=… for the image
 (cd scripts/mobile/repros/router-ws && cfire test .)   # the shape: Router.ws + Router.all keeps every plain reply
-FLINT_RELAY_TOKEN=… scripts/mobile/ws-client.py ws://127.0.0.1:8787/v1/relay/ws echo hi
+scripts/mobile/server-image.sh [--push]        # the branch's image, tagged mobile-<version> only (DM-032)
+FLINT_RELAY_TOKEN=… scripts/mobile/ws-client.py ws://127.0.0.1:8787/v1/relay/ws status
 scripts/mobile/sim.sh --check ws               # cfire's client in the app: ws://, wss://, the relay
 ```
 
+- `relay-e2e.sh` runs a server on loopback with a 1 s ping and `relay-run.py` against
+  it: a pairing through the routes, two sockets with a message both ways at once, the
+  mailbox after a reconnect and its acks, the `state` slot, the caps, a wrong token, an
+  expired pairing, unpairing by the route and by `relay remove`, a silent end dropped; then
+  the vault routes beside it and the log (no token, no box, no offer). A failure prints
+  the server's relay lines and, for the unpaired socket, the client's timeline (`diag:`).
 - `ws-client.py` is a small client on Python's standard library that sends the token at
   the upgrade, which cfire's client cannot (CF-213 in main's `docs/cfire-upstream.md`).
-  The token comes from `$FLINT_RELAY_TOKEN`, never the command line.
+  The token comes from `$FLINT_RELAY_TOKEN`, never the command line; `relay-run.py`
+  loads it.
+- `server-image.sh` builds main's `packaging/vault-server/Dockerfile` and tags it
+  `ghcr.io/…/flint-vault-server:mobile-<version>`, never `latest` or a release tag;
+  `--push` (linux/amd64 and arm64) refuses uncommitted code and needs the owner's
+  `docker login ghcr.io`. Dokploy points at that tag during spec 3 (DM-032).
 - `sim.sh --check ws` runs `check_ws.cf` against three servers on the Mac's loopback: an
   echo server with no token (`ws-echo-server.py`), the same under TLS with a throwaway
   self-signed certificate, and `flint-vault-server`. Found on cfire 0.12.7, unchanged at 0.13.3 (DM-039): `ws://`
