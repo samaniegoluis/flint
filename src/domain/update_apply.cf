@@ -150,6 +150,18 @@ pub type ApplyRequest struct {
     staging:    str
 }
 
+// Whether every folder of the request is an absolute path (`/…`, `C:/…`, `//server/…`;
+// the CLI turns Windows' backslashes into slashes first), so leaving the current
+// directory changes nothing it names: update-apply moves out of a folder it may rename.
+pub fn apply_paths_absolute(r: ApplyRequest) -> bool {
+    for p in [r.from, r.to, r.staging] {
+        if p.len() > 0 && !is_absolute_path(p) {
+            return false
+        }
+    }
+    return true
+}
+
 // What update-apply did: written to `outcome.json` when it could not apply (the app it
 // starts reads it and says why), and printed by `--json`.
 pub type ApplyOutcome struct {

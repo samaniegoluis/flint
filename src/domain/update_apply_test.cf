@@ -108,3 +108,14 @@ test "a package replaces a signed Flint only with the same Team ID" {
     assert(!update_signature_accepts(broken, adhoc))
     assert(update_signature_accepts(broken, team))
 }
+
+test "a request of absolute folders lets update-apply leave its current directory" {
+    win := ApplyRequest{ wait_pid: 1, from: "C:/A/.flint-update/new/Flint", to: "C:/A/Flint", os: "windows", app_log: "", start_only: false, staging: "" }
+    assert(apply_paths_absolute(win))
+    assert(apply_paths_absolute(ApplyRequest{ wait_pid: 1, from: "/a/.flint-update/new/Flint", to: "/a/Flint", os: "linux", app_log: "", start_only: false, staging: "" }))
+    // A share, as the CLI hands it on after turning `\\server\share` into slashes.
+    assert(apply_paths_absolute(ApplyRequest{ wait_pid: 1, from: "", to: "//server/share/Flint", os: "windows", app_log: "", start_only: true, staging: "D:/Programas/staging" }))
+    assert(!apply_paths_absolute(ApplyRequest{ wait_pid: 1, from: "x/.flint-update/new/Flint", to: "x/Flint", os: "linux", app_log: "", start_only: false, staging: "" }))
+    assert(!apply_paths_absolute(ApplyRequest{ wait_pid: 1, from: "", to: "C:Flint", os: "windows", app_log: "", start_only: true, staging: "" }))
+    assert(!apply_paths_absolute(ApplyRequest{ wait_pid: 1, from: "", to: "/a/Flint", os: "linux", app_log: "", start_only: true, staging: "Flint" }))
+}

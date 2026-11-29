@@ -26,7 +26,7 @@
   - `mut x := CONST` of another package needs a type (`mut dial: i64 = …`), and so does a loop over another package's global (CF-196).
   - No user method named `close` (CF-203: `ipc_close`); watch other stdlib-like names (`read`, `write`, `send`, `recv`, `stop`).
   - Do **not** run a plain `cfire fix`: it puts the `try` at the call's `(` and imports stdlib modules for Flint package names. `--only <code>` is fine.
-  - `scripts/test.sh` goes on past a suite that does not build: read "✗ N of 20 test suite(s) failed" and every "compilation failed", not only the `--- FAIL` count. `cfire test` caches passes (`(cached) PASS`).
+  - `scripts/test.sh` goes on past a suite that does not build: read "✗ N of 19 test suite(s) failed" (20 before milestone 89) and every "compilation failed", not only the `--- FAIL` count. `cfire test` caches passes (`(cached) PASS`).
 - **Core Ergonomics**:
   - **String Interpolation**: Double-quoted strings interpolate arbitrary expressions and format specifiers inline: `"sum={a + b} hex={mask:04x}"`.
   - **Loops & Defer**: Use `for i in 0..n` (half-open) or `for i in 1..=n` (inclusive) for numeric ranges, `for item in slice` / `for idx, item in slice` for collections, and `defer cleanup()` or `defer { ... }` for RAII scope cleanup (`return` inside `defer { ... }` is forbidden via `cfire/RETURN-IN-DEFER`).
