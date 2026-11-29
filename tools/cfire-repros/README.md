@@ -21,3 +21,9 @@ something other than `pub`. A folder whose entry is about the build rather than 
 a `check.sh` (215, 218, 220, 221, 222, 226). CF-219 has no repro: a local build renews the mtime
 of every object it reuses, so the case milestone 83 hit needs a restored cache. CF-220 only
 shows on Linux (`SKIP` on macOS).
+
+Milestone 87 (cfire `v0.13.3`) added 224, 225 and 227 (each a `check.sh`). Since `v0.13.3`,
+`--no-cache` keeps the compiled binary and `--no-bin-cache` drops it: 218 and 226 pass
+`--no-bin-cache` when cfire has it, so their second run still asks the object layer, and
+221 watches the binary cache's file under `--no-shard`. On the Windows VM, pack a copy from
+macOS with `COPYFILE_DISABLE=1 tar --no-xattrs`: macOS's `._*` files reach cfire as tests.

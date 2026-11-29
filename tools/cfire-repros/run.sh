@@ -21,7 +21,7 @@ for d in "${dirs[@]}"; do
   want="$(cat "$d/fixed-when")"
   id="$(echo "$d" | tr a-z A-Z)"
   if grep -qF -- "$want" <<<"$out"; then verdict=fixed; else verdict=open; fi
-  why="$(grep -E -- '--- FAIL|PASS \(|FAIL \(|cfire/[A-Z-]+|error:|SHARED|COPIES|KEPT|RECOMPILED|LINKED|SAME|DIFFERS|SKIP|REUSED|RELINKED|No test suites' <<<"$out" | head -1)"
+  why="$(grep -E -- '--- FAIL|PASS \(|FAIL \(|cfire/[A-Z-]+|error:|SHARED|COPIES|KEPT|RECOMPILED|LINKED|SAME|DIFFERS|SKIP|REUSED|RELINKED|No test suites|RETRIED|USED|PRIVATE|REDUNDANT|CLEAN|failed to parse' <<<"$out" | head -1)"
   printf '%-7s %-6s %s\n' "$id" "$verdict" "${why:0:150}"
   [[ -n "${REPRO_VERBOSE:-}" ]] && echo "$out"
 done
