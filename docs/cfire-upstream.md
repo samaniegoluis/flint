@@ -4396,3 +4396,20 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
   `is_open()`. No tag: nothing native.
 - **Ideal:** a stdlib method call is never routed through a user method's dispatch helper,
   or the helper is declared wherever a call to that name is emitted.
+
+### CF-232 · improvement · `confirmed`: an imported package's `[auto]` json round-trips run in every importer's suite
+- **Seen (milestone 84) [ran, `v0.13.3`, macOS]:** `collect_auto_json_structs`
+  (`src/codegen/test_runner.hpp`) synthesizes `[auto] json round-trip: <Struct>` for every
+  json-tagged struct of the program being tested, its imports included, and there is no
+  setting to limit it. Flint's 19 suites report 2029 tests of which 1194 are `[auto]`
+  (`docs/check-times.md`, milestone 87): `domain`'s 47 structs run in every suite, the CLI's
+  114 in `clicmd`. Run, they cost little (14-23 ms a suite on the Mac, ~0.3 s over the 19);
+  what they cost is the counts (a suite of 6 own tests reports 53) and the runner unit's
+  code (every struct's arbitrary generator in each suite's `__test_main`).
+- **Repro:** `tools/cfire-repros/cf-232/` (`model` declares a json-tagged `Host`; `user`'s
+  suite imports it and declares none: `REPEATED` while user's suite runs Host's round-trip).
+- **Workaround:** none needed; the counts in `docs/check-times.md` keep *own* and `[auto]`
+  apart.
+- **Ideal:** a suite synthesizes the round-trips of its own package's structs only (an
+  imported package's run in that package's suite), or a `build.cf` / `cfire test` setting
+  (`--auto-json=own|all|off`) chooses.
