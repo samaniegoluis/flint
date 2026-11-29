@@ -59,7 +59,7 @@ type FakeDesks struct {
     tamper: bool
 }
 
-type FakeRelay struct {
+pub type FakeRelay struct {
     desks: sync.Mutex[FakeDesks]
     // The desktop's check of one answer, before it is applied: an error code, or "".
     check: fn(domain.DeskApproval, domain.DeskPolicy, []byte, domain.MobileAnswer, i64) -> str
@@ -133,7 +133,7 @@ fn fake_scenario(t0: i64) -> []FakeMachine {
     return [mac, forge, win, tp]
 }
 
-fn new_fake_relay(check: fn(domain.DeskApproval, domain.DeskPolicy, []byte, domain.MobileAnswer, i64) -> str, tamper: bool) -> FakeRelay {
+pub fn new_fake_relay(check: fn(domain.DeskApproval, domain.DeskPolicy, []byte, domain.MobileAnswer, i64) -> str, tamper: bool) -> FakeRelay {
     return FakeRelay{
         desks: make(sync.Mutex[FakeDesks], FakeDesks{
             machines: fake_scenario(wall_ms()),

@@ -86,7 +86,7 @@ fail() { echo "sim: $*" >&2; exit 1; }
 # 1. Build. version.sh writes the core's version first (src/drivers/version/version.cf);
 #    the old bundle goes so no file removed from ui/ lingers in it.
 "$root/scripts/version.sh" --write >/dev/null
-want="$(sed -n 's/^FLINT_VERSION: str = "\(.*\)"$/\1/p' "$root/src/drivers/version/version.cf")"
+want="$(sed -n 's/^\(pub \)\{0,1\}FLINT_VERSION: str = "\(.*\)"$/\2/p' "$root/src/drivers/version/version.cf")"
 #    cxx.sh works around cfire's quoted iOS sysroot (CFI-002), links the simulator's
 #    entitlements, its keychain group, into the binary (CFI-003), and adds libsodium's
 #    flags from pkgconfig/ios-sim, which cfire leaves out for iOS (CFI-004).

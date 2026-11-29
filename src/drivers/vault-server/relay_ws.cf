@@ -54,7 +54,7 @@ fn relay_echo(req: http.Request, trust_proxy: bool, mut ws: websocket.Conn) {
     mut count := 0
     mut why := "closed"
     for {
-        msg := ws.recv_text() or err {
+        msg := ws.recv_text() or {
             break
         }
         if msg.len() > vaultserver.RELAY_MESSAGE_MAX {
@@ -63,7 +63,7 @@ fn relay_echo(req: http.Request, trust_proxy: bool, mut ws: websocket.Conn) {
             break
         }
         count += 1
-        ws.send_text(msg) or err {
+        ws.send_text(msg) or {
             break
         }
     }

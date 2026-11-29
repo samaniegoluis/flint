@@ -9,12 +9,12 @@ package signer
 // CFIRE-UPSTREAM: CFI-006
 import cpp "flint_verifier.hpp"
 
-type AppleVerifier struct {
+pub type AppleVerifier struct {
     // Unused: a struct needs a field.
     tag: i32
 }
 
-fn new_apple_verifier() -> AppleVerifier {
+pub fn new_apple_verifier() -> AppleVerifier {
     return AppleVerifier{ tag: 0 }
 }
 
