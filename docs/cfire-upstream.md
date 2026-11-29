@@ -31,6 +31,19 @@ as is.
 - Each entry gives: what Flint needed, a minimal repro or source pointer, the workaround and
   where it lives, and what an ideal API would look like.
 
+## Status at cfire `v0.13.3` (`5339f19`, 2026-11-29): milestone 88's native shims
+
+What milestone 87 left for 88, each with a repro run first (`tools/cfire-repros/`).
+**Resolved, workaround gone:** 158 (the update's rename), 187 (`os.chdir`). **Partly:** 099
+(`fs.stat`, `create_new`, `fs.File` and the codes adopted in the local files, the drops,
+the re-key, the activity file and the server's lock, D-166; folders with a mode, `chmod`,
+a folder's fsync and a non-recursive remove still native), 024 (`os.stdin()` and
+`os.stderr().is_tty()`; the capture, the prompts and the executable's folder still
+native), 124 (`Crypto.wipe` takes `mut`, owner; `wipe_text` keeps its borrow). **Checked,
+unchanged:** 136, 171, 175, 180, 190, 194. **New:** CF-229 (an optional `fs.File` field
+does not compile), CF-230 (`fs.remove` stops at a read-only file on Windows). Still kept:
+the Windows `--no-shard` shim (CF-228), CF-227.
+
 ## Status at cfire `v0.13.3` (`5339f19`, 2026-11-28): milestone 87's move and sweep
 
 Every entry with a repro in `tools/cfire-repros/` rerun on `v0.13.3` (macOS, Docker Linux,
@@ -920,6 +933,7 @@ The entries below were found while building milestone 01 against cfire `3963814`
   `str` parameter.
 
 ### CF-024 · missing · `resolved ✓`: CLI building blocks: argv, positional args, stderr
+- **At `v0.13.3` (milestone 88):** [ran, macOS] `os.stdin()` and `os.stderr().is_tty()` adopted: `read_stdin_text` and `stderr_is_terminal` are pure cfire (stdin is binary on Windows, as `std::cin` was under cfire's init). Left, none of it in `core:os`: the per-thread capture, `/dev/tty` and console prompts, a stderr writer that flushes stdout, the executable's folder, `spawn_detached` (13 tags).
 - **At `v0.12.7` (cfire version review, 2026-11-26):** [read] resolved part unchanged; nothing new (15 tags).
 - **Step 5 (2026-11-18):** nothing removed: Flint already uses `os.args`, `os.exit` and `os.cwd`; every tag left marks something still missing (the executable's folder, the capture, a stderr writer that flushes stdout, `/dev/tty` prompts).
 - **At `v0.12.2` (migration step 5):** [read] `os.args()`, `os.exit`, `os.cwd()` cover `process_args`, `exit_process`, `current_dir`; still none: a stderr writer that flushes stdout first, a `/dev/tty` prompt with echo off, the executable's folder. **fixed in part** (14 tags). Windows: `os.args()` is UTF-8 on Windows (W-11).
@@ -1999,7 +2013,8 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
 - **Ideal:** reject an assignment to a captured variable inside a spawned task (a diagnostic such as
   `cfire/ASSIGN-TO-TASK-CAPTURE`), or capture `mut` locals by shared reference under the scope's join.
 
-### CF-099 · missing · `confirmed`: `core:fs` has no stat, no exclusive create and no error kind
+### CF-099 · missing · `partly resolved`: `core:fs` has no stat, no exclusive create and no error kind
+- **At `v0.13.3` (milestone 88):** [ran, macOS, Docker Linux, Windows VM] **partly resolved**: `cf-099/` (new, 8 tests) passes on all three: `fs.stat` (size, mode, mtime, folder, `ERR_NOT_FOUND`), `create_new`'s mode and `ERR_EXISTS`, `fs.open` Write/Append/Read, `fs.rename` over a file, and a `fs.File` kept in a struct. Adopted: `LocalFs` holds an `fs.File` (read through `read_into`: a `File.read_text(max)` on a file reads it whole and fails past `max`), stat and list on `fs.stat` and `list_dir`, mkdir and remove in pure cfire with mkdir's and rmdir's refusals; the drops' and the activity file 0600 and the re-key's empty copy through `create_new`, its mode through `fs.stat`, its rename retries in pure cfire; the vault server's lock an exclusive file (D-166). Still none, so still native (7 tags): a folder made with a mode (`mkdir_all` takes none), `chmod`, a folder's fsync (CF-168), a non-recursive remove, `ENOTDIR` and `EISDIR` (`ENOTDIR` reads as not found, so a list of a file is told apart first), a link's own size and time (`stat` gives the target's).
 - **At `v0.12.7` (cfire version review, 2026-11-26):** [read] `fs.stat`, `create_new`, `ERR_*` since `v0.12.2` (redesign); `lstat` declined (25 tags).
 - **At `v0.12.2` (migration step 5):** [ran] `fs.stat` (size, mode, mtime, `is_dir`, `is_symlink`), `fs.create_new(path, mode)` (fails with code 17 on an existing file), `File.sync()`, `fs.realpath`. Still none: `chmod`, a single `mkdir` with a mode, `NotADirectory`/`IsADirectory` (`ENOTDIR` is folded into "not found"), a directory listing with kinds. **fixed differently: the shim could shrink, not go** (21 tags). Windows: `core:fs` has the Windows half.
 - **At `c5b1d4b`:** [read] `core:fs` gained `is_file`, `is_dir`, `copy_file`, `append_*` and fd-based `File` handles, but still no stat (kind, size, mtime, mode in one call), no exclusive create and no error kind.
@@ -2400,7 +2415,8 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
 - **Ideal:** one name in the docs and the parser (or both accepted), and "no `Outputs` runs
   every time" stated in the reference.
 
-### CF-124 · missing · `confirmed`: an interface method cannot declare a `mut` parameter
+### CF-124 · missing · `partly resolved`: an interface method cannot declare a `mut` parameter
+- **At `v0.13.3` (milestone 88):** [ran, macOS] **partly resolved** (owner, 2026-11-29): `Crypto.wipe(mut buf: []byte)`, every caller passes its buffer `mut` and the fakes zero it; no `const_cast` left for buffers. `wipe_text(text: str)` keeps its read-only borrow and cast: its texts are fields of read-only requests, and `mut` would have to reach up every chain (1 tag).
 - **At `v0.13.3` (milestone 87):** [ran, macOS] **fixed**: `cf-124/` (new), an interface method with a `mut` parameter zeroes the caller's buffer through a generic. Flint's read-only `wipe` stays until milestone 88 (the `Crypto` port, Principle 4: owner review).
 - **At `v0.12.7` (cfire version review, 2026-11-26):** [read] fixed since `v0.12.2`; the redesign is ROADMAP §5 (2 tags).
 - **Step 5 (2026-11-18):** kept: ~50 calls wipe fields of read-only parameters (`req.password`), which cannot be passed `mut` without making those parameters `mut` up the chain. A ROADMAP item (§5).
@@ -2618,6 +2634,7 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
   exists; or the checker rejects the loop over a map with that fix-it.
 
 ### CF-136 · missing · `partly resolved`: `core:fs` has no realpath (and no symlink)
+- **At `v0.13.3` (milestone 88):** [read] unchanged: `fs.realpath` is used; no way to make a symbolic link, so the test still makes one natively (1 tag).
 - **At `v0.12.7` (cfire version review, 2026-11-26):** [read] `fs.realpath` since `v0.12.2`; symlink declined (1 tag).
 - **Partly resolved at `v0.12.2` (migration step 5):** `local_real_path` (`adapters/process/local_fs.cf`) calls `fs.realpath`, through an owned copy for CF-158, and `flint_fs::native_real_path` is gone. Left: `fs.symlink`, which the test still makes with `::symlink`.
 - **At `v0.12.2` (migration step 5):** [ran] `fs.realpath` gives `/private/tmp/…` for `/tmp/…`; still no `fs.symlink`. **fixed in part** (2 tags).
@@ -2933,7 +2950,8 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
 - **Ideal:** `slice_ref<T>` and `std::span` serialize as arrays (and `json.parse` and
   `stringify` are covered for every lowering of `[]T`).
 
-### CF-158 · bug · `partly resolved`: a stdlib call takes the argument coercion of a C function with the same last name
+### CF-158 · bug · `resolved ✓`: a stdlib call takes the argument coercion of a C function with the same last name
+- **At `v0.13.3` (milestone 88):** [ran, macOS, Windows VM] **resolved ✓**: `adapters/process/update.cf`'s rename is `fs.rename` (Principles 15 and 17, owner 2026-11-29: only folders are renamed there, which `MOVEFILE_REPLACE_EXISTING` does not replace). Its tree removal stays native for another reason (CF-230), and its real path for CF-175.
 - **At `v0.13.3` (milestone 87):** [ran, macOS] **fixed** (`cf-158/`): `fs.rename` and `fs.remove` on `str` views beside `<stdio.h>`. Every `str(…)` copy and owned local is gone, and `update_feed_test`'s native `std::remove`; left: `adapters/process/update.cf`'s native rename and remove (with CF-176), for milestone 88 (the update path, Principles 15 and 17: owner review).
 - **At `v0.12.7` (cfire version review, 2026-11-26):** [ran] **fixed** (`r158`, macOS and Linux). The workaround goes in the cleanup (21 tags).
 - **Seen again (milestone 53):** `fs.rename`, `fs.remove` and `fs.realpath` in
@@ -3242,6 +3260,7 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
   or let `--no-cache` skip the probe cache.
 
 ### CF-171 · gap · `confirmed`: `core:fs` has no symbolic links
+- **At `v0.13.3` (milestone 88):** [read] unchanged: `fs.stat().is_symlink` tells a link, but nothing reads its target, makes or removes one, or asks whether a folder is writable, all of which the probe needs (5 tags).
 - **At `v0.12.7` (cfire version review, 2026-11-26):** [read] declined (5 tags).
 - **Seen (milestone 48):** the app links the `flint` command into a folder on the PATH and
   must tell its own link from someone else's file and from a dangling link. `core:fs` has
@@ -3287,6 +3306,7 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
   uses.
 
 ### CF-175 · gap · `confirmed`: no detached process, no process list, no process liveness
+- **At `v0.13.3` (milestone 88):** [read] unchanged: `core:os` has `getpid`, `command` (which waits) and no detached spawn, process list, liveness or stop (11 tags).
 - **At `v0.12.7` (cfire version review, 2026-11-26):** [read] declined (11 tags).
 - **Seen (milestone 53):** the self-update starts `flint update-apply` from the app, and
   that process outlives the app that started it, then starts the new app and waits for
@@ -3373,6 +3393,7 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
 
 
 ### CF-180 · gap · `confirmed`: no file owner, no uid lookup, no `openat`/`O_NOFOLLOW`, and `os.command` has no deadline
+- **At `v0.13.3` (milestone 88):** [read] unchanged: `os.command(timeout_ms:)` still works; not adopted for the package installer's `timeout` (Principle 17; not in milestone 88). Owner, uid, `openat` and `O_NOFOLLOW` still none (10 tags).
 - **At `v0.12.7` (cfire version review, 2026-11-26):** [ran] `os.command(timeout_ms:)` and `fs.mkdtemp` **work**; owner, uid, `openat` declined. In part (10 tags).
 - **Seen (milestone 54):** flint-update-root runs as root (pkexec) and must read files in
   the caller's home without trusting a path twice. `core:fs` has `stat` (size, mode,
@@ -3571,7 +3592,8 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
 - **Ideal:** the `WM_SETFOCUS` case above. If useful beyond this bug, also a
   `native_controller_handle()` beside `native_webview_handle()`.
 
-### CF-187 · missing · `confirmed`: `core:os` has `cwd()` and no way to change the current directory
+### CF-187 · missing · `resolved ✓`: `core:os` has `cwd()` and no way to change the current directory
+- **At `v0.13.3` (milestone 88):** [ran, macOS] **resolved ✓**: `set_working_dir` is `os.chdir` (`SetCurrentDirectoryW` on Windows, as the shim was).
 - **At `v0.12.7` (cfire version review, 2026-11-26):** [ran] **fixed**: `os.chdir`, `os.command(cwd:)`. The workaround goes in the cleanup (1 tag).
 - **Needed (fix after v0.30.0):** `flint update-apply` inherits the app's current
   directory. On Windows that is the installed folder when the app was opened from its
@@ -3624,6 +3646,7 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
   StatusNotifierItem, the watcher's `IsStatusNotifierHostRegistered`.
 
 ### CF-190 · missing · `confirmed`: nothing in `core:os` says which processes hold a file open
+- **At `v0.13.3` (milestone 88):** [read] unchanged: nothing in `core:os` names a file's holders (2 tags).
 - **At `v0.12.7` (cfire version review, 2026-11-26):** [read] declined (2 tags).
 - **Needed (milestone 65, D-138 (1)):** on Windows, `flint update-apply`'s folder swap
   fails when any program holds a file in Flint's folder open (a PowerShell, an editor, an
@@ -3686,6 +3709,7 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
   function in a namespace (`hns::greet`) is never matched by an unqualified cfire call.
 
 ### CF-194 · missing · `confirmed`: nothing in `core:os` points stdin elsewhere
+- **At `v0.13.3` (milestone 88):** [read] unchanged: `os.stdin()` wraps descriptor 0 and nothing points it elsewhere (1 tag).
 - **Needed (milestone 73's release, 2026-11-26):** the desktop app must not hand its
   SSH sessions the modes of the terminal that launched it. libssh's
   `ssh_channel_request_pty_size` copies the process' stdin terminal modes into each PTY
@@ -4330,3 +4354,29 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
 - **Ideal:** the runtime's own Windows includes come before any cleanup in every unit (or
   `core/os.hpp` includes `<shlobj.h>` under its own `NEAR`/`FAR` definitions), so a unit's
   header order cannot break an SDK header.
+
+### CF-229 · bug · `confirmed`: an optional `fs.File` field does not compile
+- **Seen (milestone 88) [ran, `v0.13.3`, macOS and the Windows VM]:** a struct with
+  `file: fs.File?`, read with `if mut f := h.file { f.write_text(…) }` and cleared with
+  `h.file = none`, passes Sema and fails in clang: "call to implicitly-deleted copy
+  constructor of 'fs.File?'" (the binding copies the optional of a move-only handle) and
+  "use of overloaded operator '=' is ambiguous (with operand types 'fs.File?' and 'const
+  None_t')" (`cfire/INTERNAL-BACKEND-ERROR`).
+- **Repro:** `tools/cfire-repros/cf-229/`.
+- **Workaround:** a plain `fs.File` field, closed until opened (`is_open()`), in
+  `adapters/process/local_fs.cf` (`LocalFs`). No tag: nothing native.
+- **Ideal:** `if mut f := opt` binds a reference into the optional for a move-only `T`, and
+  `= none` resets it, as for any other optional.
+
+### CF-230 · bug · `confirmed`: `fs.remove` stops at a read-only file on Windows
+- **Seen (milestone 88) [ran, `v0.13.3`, the Windows VM]:** `fs.remove(dir)` of a tree
+  holding a file made with `fs.create_new(path, 0o400)` (`FILE_ATTRIBUTE_READONLY`) fails;
+  it passes on macOS and Linux. `std::filesystem::remove_all` does not clear the attribute
+  before `DeleteFileW`.
+- **Repro:** `tools/cfire-repros/cf-230/`.
+- **Workaround:** the self-update keeps its native tree removal, which clears read-only
+  first and never follows a link (`adapters/process/native/flint_update.hpp`,
+  `upd_remove_tree`; tagged `CF-230` in `update.cf`): a package's files can be read-only
+  there.
+- **Ideal:** `fs.remove` clears `FILE_ATTRIBUTE_READONLY` on what it removes, as `rm -rf`
+  removes a read-only file on POSIX.
