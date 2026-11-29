@@ -121,8 +121,7 @@ fn wait_refusal(host: str, retry_after: str) -> str {
 // The error a refusal maps to, with the server's own message when it sent one.
 fn refusal(r: RemoteReply, host: str) -> str {
     mut why := ""
-    // CFIRE-UPSTREAM: CF-164 (a labeled argument keeps libstdc++'s chrono::parse out)
-    parsed := json.parse[RemoteErrorBody](payload: str(r.body)) or RemoteErrorBody{ error: "", message: "" }
+    parsed := json.parse[RemoteErrorBody](str(r.body)) or RemoteErrorBody{ error: "", message: "" }
     if parsed.message.len() > 0 && parsed.message.len() < 200 {
         why = ": " + parsed.message
     }
@@ -152,8 +151,7 @@ fn (self: HttpVaultRemote) remote_get(url: str, token: str, known_version: i64) 
         return domain.RemoteVault{ found: true, changed: false, version: known_version, vault_id: r.vault_id, data: [] }
     }
     if r.status == 404 {
-        // CFIRE-UPSTREAM: CF-164 (a labeled argument keeps libstdc++'s chrono::parse out)
-        parsed := json.parse[RemoteErrorBody](payload: str(r.body)) or RemoteErrorBody{ error: "", message: "" }
+        parsed := json.parse[RemoteErrorBody](str(r.body)) or RemoteErrorBody{ error: "", message: "" }
         if parsed.error == "empty" {
             return domain.RemoteVault{ found: false, changed: true, version: 0, vault_id: "", data: [] }
         }
@@ -199,8 +197,7 @@ fn (self: HttpVaultRemote) remote_list(url: str, token: str) -> []domain.ServerV
     if r.status != 200 {
         return error(refusal(r, url_host(url)))
     }
-    // CFIRE-UPSTREAM: CF-164 (a labeled argument keeps libstdc++'s chrono::parse out)
-    got := json.parse[RemoteVaultsBody](payload: str(r.body)) or {
+    got := json.parse[RemoteVaultsBody](str(r.body)) or {
         return error(domain.coded(domain.ERR_INVALID, "{url_host(url)} did not answer as a Flint vault server"))
     }
     for v in got.vaults {
@@ -215,8 +212,7 @@ fn (self: HttpVaultRemote) remote_set_label(url: str, token: str, label: str) ->
     headers := auth_header(token) + "Content-Type: application/json\n"
     r := try self.send("PUT", url, headers, []byte(json.stringify(RemoteLabelBody{ label: label })))
     if r.status == 404 {
-        // CFIRE-UPSTREAM: CF-164 (a labeled argument keeps libstdc++'s chrono::parse out)
-        parsed := json.parse[RemoteErrorBody](payload: str(r.body)) or RemoteErrorBody{ error: "", message: "" }
+        parsed := json.parse[RemoteErrorBody](str(r.body)) or RemoteErrorBody{ error: "", message: "" }
         if parsed.error == "empty" {
             return error(domain.coded(domain.ERR_NOT_FOUND, "the server at {url_host(url)} holds no such vault"))
         }

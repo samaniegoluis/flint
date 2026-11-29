@@ -177,8 +177,7 @@ pub fn digits(text: str) -> i64? {
             return none
         }
     }
-    // CFIRE-UPSTREAM: CF-172 (`or none` fails in clang)
-    return i64.parse(text) or { return none }
+    return i64.parse(text).ignore_error()
 }
 
 fn parse_flint_version(text: str) -> FlintVersion {
@@ -429,8 +428,7 @@ fn change_item(line: str) -> ChangeItem {
     return ChangeItem{ scope: "", text: t }
 }
 
-// Between a version and its date in a heading. CFIRE-UPSTREAM: CF-173 (a literal's
-// `.len()` fails in clang).
+// Between a version and its date in a heading.
 CHANGELOG_DATE_SEP: str = " — "
 
 // The versions in CHANGELOG.md, newest first, as written by scripts/release.sh.

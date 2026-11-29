@@ -71,8 +71,7 @@ fn (self: JsonRecentStore) recents_load() -> []domain.RecentVault! {
     text := fs.read_text(self.path) or {
         return error(domain.coded(domain.ERR_IO, "cannot read {self.path}"))
     }
-    // CFIRE-UPSTREAM: CF-164 (a labeled argument keeps libstdc++'s chrono::parse out)
-    parsed := json.parse[RecentFile](payload: text) or {
+    parsed := json.parse[RecentFile](text) or {
         return error(domain.coded(domain.ERR_IO, "{self.path} is not a valid vault list; fix or delete it"))
     }
     mut list: []domain.RecentVault = []

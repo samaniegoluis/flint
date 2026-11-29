@@ -66,7 +66,6 @@ type OpenUrlReq struct {
 }
 
 // The app's own folder: the .app bundle on macOS, the executable's folder elsewhere.
-// CFIRE-UPSTREAM: CF-173 (a literal's `.len()` fails in clang)
 BUNDLE_EXE_TAIL: str = "/Contents/MacOS"
 
 fn install_root() -> str {

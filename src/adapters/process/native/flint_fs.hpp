@@ -22,10 +22,8 @@
 #include <unistd.h>
 #endif
 
-// native_*: cfire 0.12 coerces a .cf call's arguments by the parameters of any C++
-// function with the same last name (CF-158), so these never share a name with the
-// application's rename_path, make_dir and real_path.
-// CFIRE-UPSTREAM: CF-158
+// native_*: never the same name as the application's rename_path, make_dir and
+// real_path (cfire 0.12 coerced a call by any C++ function of the same last name).
 namespace flint_fs {
 
 // Error kinds, the same numbers as flint_sftp's.

@@ -311,8 +311,7 @@ fn (self: SessionHolder) access_book() -> domain.AccessBook {
     if text.len() == 0 {
         return domain.empty_access_book()
     }
-    // CFIRE-UPSTREAM: CF-164 (a labeled argument keeps libstdc++'s chrono::parse out)
-    return json.parse[domain.AccessBook](payload: text) or domain.empty_access_book()
+    return json.parse[domain.AccessBook](text) or domain.empty_access_book()
 }
 
 fn (self: SessionHolder) put_access_book(book: domain.AccessBook) {
@@ -459,6 +458,5 @@ fn (self: SessionHolder) alert_status() -> domain.AlertStatus {
     if text.len() == 0 {
         return domain.no_alert_status()
     }
-    // CFIRE-UPSTREAM: CF-164 (a labeled argument keeps libstdc++'s chrono::parse out)
-    return json.parse[domain.AlertStatus](payload: text) or domain.no_alert_status()
+    return json.parse[domain.AlertStatus](text) or domain.no_alert_status()
 }

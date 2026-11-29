@@ -107,8 +107,7 @@ fn replace_closed(from: str, to: str) -> void! {
 // Creates an empty file at `path`, 0600, failing if one is there.
 fn create_empty_private(path: str) -> void! {
     if fs.exists(path) {
-        // str(): a view here lowers like the C function of that name (CFIRE-UPSTREAM: CF-158)
-        _ = fs.remove(str(path))
+        _ = fs.remove(path)
     }
     mut rc: i32 = 0
     mut reason := ""
@@ -154,14 +153,12 @@ fn export_rekeyed(src: CipherDb, dest: str, key: []byte, salt: []byte) -> void! 
         }
     }
     if rc != 0 {
-        // str(): a view here lowers like the C function of that name (CFIRE-UPSTREAM: CF-158)
-        _ = fs.remove(str(dest))
+        _ = fs.remove(dest)
         return error(domain.coded(domain.ERR_IO, "cannot write the re-keyed copy: {reason}"))
     }
     // The copy must open with the new key before anything relies on it.
     mut check := open_cipher_db(dest, key, salt, false) or err {
-        // str(): a view here lowers like the C function of that name (CFIRE-UPSTREAM: CF-158)
-        _ = fs.remove(str(dest))
+        _ = fs.remove(dest)
         return error(domain.coded(domain.ERR_IO, "the re-keyed copy does not open: {err.message()}"))
     }
     check.close_db()
@@ -265,8 +262,7 @@ fn (mut self: SqlVaultStore) vault_rekey_commit(path: str, page_key: []byte, sal
     // changed and the store keeps working on the old vault. The old connection then
     // holds a file no longer in the folder, and is closed. (Windows cannot rename over
     // an open file: it closes first, above.)
-    // str(): a view here lowers like the C function of that name (CFIRE-UPSTREAM: CF-158)
-    fs.rename(str(src), str(path)) or err {
+    fs.rename(src, str(path)) or err {
         return error(domain.coded(domain.ERR_IO, "cannot put the new vault in place: {err.message()}"))
     }
     dir := fs.dirname(path)

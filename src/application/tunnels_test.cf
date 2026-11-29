@@ -134,8 +134,6 @@ fn (mut self: FakeRunner) lose(host_id: str) {
             self.states[i] = 2
         }
     }
-    // Its own index name: two `for i, x` loops in one block do not compile (CF-153).
-    // CFIRE-UPSTREAM: CF-153
     for j, l in self.live {
         if l.host_id == host_id {
             self.live[j].up = false

@@ -58,10 +58,7 @@ test "the package download streams to a file, counts its bytes and caps it" {
     base := "http://127.0.0.1:{server.port()}"
     path := "{(os.getenv("TMPDIR") or "/tmp")}/flint-dl-{time.now_ms()}.zip"
     defer {
-        // CFIRE-UPSTREAM: CF-158 (fs.remove beside curl's <stdio.h>)
-        cpp {
-            std::remove(std::string(path).c_str());
-        }
+        _ = fs.remove(path)
     }
     mut dl := new_http_update_downloader()
     assert_eq(download_code(mut dl, base + "/Flint.zip", path, 200000), "ok")

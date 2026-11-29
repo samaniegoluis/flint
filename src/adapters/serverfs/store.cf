@@ -73,8 +73,7 @@ fn (self: FileBlobStore) move_single_vault() -> str! {
     text := fs.read_text(top_head) or {
         return error(domain.coded(domain.ERR_IO, "cannot read {top_head}"))
     }
-    // CFIRE-UPSTREAM: CF-164 (a labeled argument keeps libstdc++'s chrono::parse out)
-    head := json.parse[domain.BlobVersion](payload: text) or {
+    head := json.parse[domain.BlobVersion](text) or {
         return error(domain.coded(domain.ERR_IO, "{top_head} is not a version record"))
     }
     if !domain.valid_vault_id(head.vault_id) {
@@ -116,12 +115,8 @@ fn check_id(vault_id: str) -> void! {
 // Writes `data` to `path` (created 0600; one left by a crash is replaced), flushed to
 // disk before it is closed.
 fn write_synced(path: str, data: str) -> void! {
-    // An owned copy: a `str` parameter passed to `fs.remove` takes the coercion of
-    // stdio.h's remove(3) (CF-158).
-    // CFIRE-UPSTREAM: CF-158
-    owned: str = path
-    _ = fs.remove(owned)
-    mut f := fs.create_new(owned) or err {
+    _ = fs.remove(path)
+    mut f := fs.create_new(path) or err {
         return error(domain.coded(domain.ERR_IO, "cannot write {path}: {err.message()}"))
     }
     f.write_text(data) or err {
@@ -146,9 +141,7 @@ fn sync_folder(path: str) -> void! {
     if !can {
         return
     }
-    // CFIRE-UPSTREAM: CF-158
-    owned: str = path
-    mut d := fs.open(owned) or err {
+    mut d := fs.open(path) or err {
         return error(domain.coded(domain.ERR_IO, "cannot flush {path}: {err.message()}"))
     }
     d.sync() or err {
@@ -165,8 +158,7 @@ fn replace_synced(path: str, data: str) -> void! {
         _ = fs.remove(tmp)
         return error(err.message())
     }
-    // str(): a view here lowers like the C function of that name (CFIRE-UPSTREAM: CF-158)
-    fs.rename(tmp, str(path)) or {
+    fs.rename(tmp, path) or {
         _ = fs.remove(tmp)
         return error(domain.coded(domain.ERR_IO, "cannot replace {path}"))
     }
@@ -203,8 +195,7 @@ fn (self: FileBlobStore) label_of(vault_id: str) -> str {
     text := fs.read_text(path) or {
         return ""
     }
-    // CFIRE-UPSTREAM: CF-164 (a labeled argument keeps libstdc++'s chrono::parse out)
-    f := json.parse[LabelFile](payload: text) or {
+    f := json.parse[LabelFile](text) or {
         return ""
     }
     return f.label
@@ -219,8 +210,7 @@ fn (self: FileBlobStore) blob_head(vault_id: str) -> domain.BlobVersion! {
     text := fs.read_text(path) or {
         return error(domain.coded(domain.ERR_IO, "cannot read {path}"))
     }
-    // CFIRE-UPSTREAM: CF-164 (a labeled argument keeps libstdc++'s chrono::parse out)
-    return json.parse[domain.BlobVersion](payload: text) or {
+    return json.parse[domain.BlobVersion](text) or {
         return error(domain.coded(domain.ERR_IO, "{path} is not a version record"))
     }
 }
@@ -388,8 +378,7 @@ fn (self: FileBlobStore) blob_versions(vault_id: str) -> []domain.BlobVersion! {
         text := fs.read_text("{vdir}/{name}") or {
             continue
         }
-        // CFIRE-UPSTREAM: CF-164 (a labeled argument keeps libstdc++'s chrono::parse out)
-        v := json.parse[domain.BlobVersion](payload: text) or {
+        v := json.parse[domain.BlobVersion](text) or {
             continue
         }
         found.push(v)

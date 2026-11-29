@@ -101,7 +101,7 @@ pub fn take_apply_outcome_at[F: ports.UpdateFiles](mut files: F, p: domain.Updat
     }
     text := files.upd_read(p.outcome) or ""
     files.upd_remove(p.outcome) or {}
-    o := json.parse[domain.ApplyOutcome](payload: text) or {
+    o := json.parse[domain.ApplyOutcome](text) or {
         return none
     }
     if !o.kept {

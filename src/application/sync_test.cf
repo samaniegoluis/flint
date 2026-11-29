@@ -570,15 +570,8 @@ test "a write made while a sync finds nothing new is left to upload" {
     remote := new_fake_remote()
     _ = try connect_remote(crypto, mut a.store, a.links, remote, a.kc, a.kc, mut a.session, SERVER, "tok", STRONG_PW, "", 1000)
     // Another process writes right after this sync's first read of the file.
-    // Through `a.store.bank`: a local copy of a `shared[T]` field lowers its fields with
-    // `.` instead of `->` (CF-156).
-    // CFIRE-UPSTREAM: CF-156
-    if true {
-        a.store.bank.set_reads(0)
-    }
-    if true {
-        a.store.bank.set_late_after(1)
-    }
+    a.store.bank.reads = 0
+    a.store.bank.late_after = 1
     got := try sync_vault(crypto, mut a.store, a.links, remote, a.kc, a.kc, mut a.session, "", 2000)
     assert_eq(got.result, SYNC_IN_STEP)
     assert(remote_pending(crypto, a.store, a.links, a.session.path), "the write waits for the next sync")

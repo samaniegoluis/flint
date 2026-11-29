@@ -11,10 +11,11 @@
   - A test file that does not parse fails the run (`✗ N file(s) failed to parse`), no longer a silent pass.
   - A bare name of another package is checked for `pub` too: qualify it anyway (the rule below), and a private one is now an error.
   - A `package main` type passed to another package's generic needs no `pub` (CF-224 fixed): `pub` there is `REDUNDANT-PUB`.
+  - Fixed, so no workaround: `[]bool` fields beside `core:json` (CF-206), fields through a `shared[T]` field (CF-147), `json.parse` beside `<chrono>` (CF-164), `str` views into `fs.*` beside a C header (CF-158), `.value` on a `sync` guard (CF-165); `T!` to `T?` is `.ignore_error()` (CF-172).
 - **What bites since `v0.12.7`** (still so):
-  - **`pub` on every top-level type, function and global another package uses** (`pub fn`, `pub type`, `pub NAME: str = …`); methods and fields take their type's. `cfire fix --only cfire/PRIVATE-SYMBOL` adds them: read its diff. `package main` takes no `pub`, except a type passed to another package's generic (CF-224: `REDUNDANT-PUB` is then a false warning).
-  - **Qualify every name from another package: types, functions and globals** (`domain.Settings`, `domain.coded(…)`, `domain.ERR_IO`, inside `"{…}"` too). A bare one still resolves, but skips the `pub` check and counts as unused, so `cfire fix` deletes imports the build needs (CF-222).
-  - Unused warnings (`UNUSED-IMPORT`, `-VAR`, `-PARAM`, `-SYMBOL`) on every build: `or { … }` rather than an unread `or err`, `_name` for a parameter an interface needs, `for _ in`; a helper only tests use lives in a `_test.cf`. Never remove an `import cpp` it calls a "duplicate unused import" (CF-223). `cfire fix --only cfire/UNUSED-VAR,cfire/UNUSED-PARAM` is fine; `cfire/UNUSED-IMPORT` only after every name is qualified.
+  - **`pub` on every top-level type, function and global another package uses** (`pub fn`, `pub type`, `pub NAME: str = …`); methods and fields take their type's. `cfire fix --only cfire/PRIVATE-SYMBOL` adds them: read its diff. `package main` takes no `pub`.
+  - **Qualify every name from another package: types, functions and globals** (`domain.Settings`, `domain.coded(…)`, `domain.ERR_IO`, inside `"{…}"` too). Since `v0.13.3` a bare one is checked and counted (CF-222 fixed), but the rule stands: qualified names are what the tools (`checks-for-diff.sh`, the qualify scripts) read.
+  - Unused warnings (`UNUSED-IMPORT`, `-VAR`, `-PARAM`, `-SYMBOL`) on every build: `or { … }` rather than an unread `or err`, `_name` for a parameter an interface needs, `for _ in`; a helper only tests use lives in a `_test.cf`. An `import cpp` the file uses is no longer called a duplicate (CF-223 fixed); one it calls unused is unused. `cfire fix --only cfire/UNUSED-VAR,cfire/UNUSED-PARAM` is fine; `cfire/UNUSED-IMPORT` only after every name is qualified.
 - **What bites since `v0.12.2`** (still so):
   - **Qualify every type from a sibling package**: `domain.Settings`, `ports.SshTransport`, never a bare `Settings` (CF-195).
   - A Flint package named like a stdlib module is imported `as flint_<name>` (`keychain`, `ipc`, `ssh`); `adapters/crypto` is `package flint_crypto` (CF-197).
@@ -23,8 +24,6 @@
   - No `.has_value()`, `.value()`, `.error()` on a result in pure `.cf`: `match x { Ok(v) => …, Err(e) => … }`.
   - One escape for braces in interpolated strings: `\{` `\}` (`{{` is rejected).
   - `mut x := CONST` of another package needs a type (`mut dial: i64 = …`), and so does a loop over another package's global (CF-196).
-  - No `[]bool` field in a struct of a package that imports `core:json` (CF-206): use `[]str` or ints.
-  - No field access through a `shared[T]` field (`self.clock.now`): give `T` accessor methods (CF-147, regressed).
   - No user method named `close` (CF-203: `ipc_close`); watch other stdlib-like names (`read`, `write`, `send`, `recv`, `stop`).
   - Do **not** run a plain `cfire fix`: it puts the `try` at the call's `(` and imports stdlib modules for Flint package names. `--only <code>` is fine.
   - `scripts/test.sh` goes on past a suite that does not build: read "✗ N of 20 test suite(s) failed" and every "compilation failed", not only the `--- FAIL` count. `cfire test` caches passes (`(cached) PASS`).

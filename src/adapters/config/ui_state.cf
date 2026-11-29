@@ -41,8 +41,7 @@ fn (self: JsonUiStateStore) ui_state_load() -> domain.UiState! {
         return domain.default_ui_state()
     }
     // A damaged file only costs the layout: start from the defaults (D-030).
-    // CFIRE-UPSTREAM: CF-164 (a labeled argument keeps libstdc++'s chrono::parse out)
-    parsed := json.parse[UiStateFile](payload: text) or {
+    parsed := json.parse[UiStateFile](text) or {
         return domain.default_ui_state()
     }
     mut s := domain.UiState{ sidebar_open: parsed.sidebar_open, sidebar_width: parsed.sidebar_width, files_width: parsed.files_width, fullscreen_note_seen: parsed.fullscreen_note_seen, vaults: [], rdp_pipeline_hosts: parsed.rdp_pipeline_hosts }

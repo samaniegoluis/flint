@@ -111,12 +111,11 @@ pub fn estimate_password_strength(password: str, user_words: []str) -> PasswordS
     // The fixed lists, built on the first estimate and kept for the process (~93k
     // words: rebuilt on each call they were most of an estimate's time). The lock is
     // held to the end of the estimate, so the lists are read in place, never copied.
-    // CFIRE-UPSTREAM: CF-165 — `get()`, not the GUIDE's `.value`.
     mut fixed := STRENGTH_FIXED_WORDS.lock()
-    if !fixed.get().built {
-        fill_strength_fixed_words(mut fixed.get())
+    if !fixed.value.built {
+        fill_strength_fixed_words(mut fixed.value)
     }
-    (guesses, seq) := strength_guesses(pw, user, fixed.get().words)
+    (guesses, seq) := strength_guesses(pw, user, fixed.value.words)
     score := strength_score(guesses)
     mut res := PasswordStrength{ score: score, label: strength_label(score), sync_ok: score >= STRENGTH_MIN_SCORE_TO_SYNC, warning: "", suggestions: [] }
     strength_feedback(mut res, pw, seq)

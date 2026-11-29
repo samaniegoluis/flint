@@ -117,7 +117,6 @@ fn rdp_layout_strokes(l: RdpLayout) -> map[i64]RdpStroke {
             m[plain[i]] = RdpStroke{ code: k, shift: false, altgr: false, dead: dead_set.contains(plain[i]) }
         }
     }
-    // Distinct names: two `for i, k` loops in one function do not compile (CFIRE-UPSTREAM: CF-182).
     for j, kk in keys {
         if j < shifted.len() && shifted[j] != 32 && !m.contains(shifted[j]) {
             m[shifted[j]] = RdpStroke{ code: kk, shift: true, altgr: false, dead: dead_set.contains(shifted[j]) }

@@ -90,7 +90,7 @@ pub fn relaunch_package_update[F: ports.UpdateFiles, P: ports.UpdateProcesses, R
         msg := "{err.message()}"
         return domain.PackageRelaunch{ installed: false, discard: false, code: domain.error_code_of(msg), message: domain.error_text_of(msg) }
     }
-    told := json.parse[domain.RootOutcome](payload: run.stdout.trim()) or domain.RootOutcome{ installed: false, version: "", code: "", message: "", discard: false }
+    told := json.parse[domain.RootOutcome](run.stdout.trim()) or domain.RootOutcome{ installed: false, version: "", code: "", message: "", discard: false }
     r := domain.package_relaunch_of(run.exit_code, told)
     if r.discard {
         discard_staging(mut files, p)

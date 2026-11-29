@@ -149,13 +149,11 @@ fn stats_words(line: str) -> []str {
 }
 
 fn stats_int(text: str) -> i64? {
-    // CFIRE-UPSTREAM: CF-172 (`or none` fails in clang)
-    return i64.parse(text) or { return none }
+    return i64.parse(text).ignore_error()
 }
 
 fn stats_float(text: str) -> f64? {
-    // CFIRE-UPSTREAM: CF-172 (`or none` fails in clang)
-    return f64.parse(text) or { return none }
+    return f64.parse(text).ignore_error()
 }
 
 // The sections of one sample, by marker ("stat" for "@@stat"), each its lines.

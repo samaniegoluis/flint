@@ -151,8 +151,7 @@ fn (self: SqlVaultStore) activity_open_or_restart(path: str, key: []byte, new_sa
                 return try self.activity_set_aside(path, key, new_salt)
             }
             probe.close_db()
-            // str(): a view here lowers like the C function of that name (CFIRE-UPSTREAM: CF-158)
-            fs.rename(str(pending), str(path)) or _err3 {
+            fs.rename(pending, str(path)) or _err3 {
                 return error(domain.coded(domain.ERR_IO, "cannot put {pending} in place"))
             }
             return try self.activity_open(path, key, new_salt)
@@ -168,8 +167,7 @@ fn (self: SqlVaultStore) activity_open_or_restart(path: str, key: []byte, new_sa
 fn (self: SqlVaultStore) activity_set_aside(path: str, key: []byte, new_salt: []byte) -> CipherDb! {
     aside := path + ".unreadable"
     _ = fs.remove(aside)
-    // str(): a view here lowers like the C function of that name (CFIRE-UPSTREAM: CF-158)
-    fs.rename(str(path), str(aside)) or _err2 {
+    fs.rename(path, str(aside)) or _err2 {
         return error(domain.coded(domain.ERR_IO, "cannot move {path} aside"))
     }
     return try self.activity_open(path, key, new_salt)
@@ -197,8 +195,7 @@ fn (self: SqlVaultStore) activity_open(path: str, key: []byte, new_salt: []byte)
     }
     mut db := open_cipher_db(path, key, salt, true) or err {
         if create {
-            // str(): a view here lowers like the C function of that name (CFIRE-UPSTREAM: CF-158)
-            _ = fs.remove(str(path))
+            _ = fs.remove(path)
         }
         return error("{err.message()}")
     }

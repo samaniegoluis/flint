@@ -30,8 +30,7 @@ fn (self: JsonRemoteLinkStore) links_load() -> []domain.RemoteLink! {
     text := fs.read_text(self.path) or {
         return error(domain.coded(domain.ERR_IO, "cannot read {self.path}"))
     }
-    // CFIRE-UPSTREAM: CF-164 (a labeled argument keeps libstdc++'s chrono::parse out)
-    f := json.parse[RemotesFile](payload: text) or {
+    f := json.parse[RemotesFile](text) or {
         return error(domain.coded(domain.ERR_INVALID, "{self.path} is not a remotes file"))
     }
     return f.vaults

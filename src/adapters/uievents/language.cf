@@ -2,14 +2,12 @@ package uievents
 
 // The OS's language, as the app language it stands for (milestone 66, D-140): "es"
 // or "en". Read once at start for Settings.language == "system". macOS and Windows
-// ask the OS through a native shim (native/flint_language.hpp, CF-191); Linux reads
-// LANGUAGE, LC_ALL, LC_MESSAGES and LANG.
+// ask the OS (`os.preferred_languages`); Linux reads LANGUAGE, LC_ALL, LC_MESSAGES and
+// LANG, in that order (domain's locale_of_env).
 
 import "core:os"
 import "../../domain"
 
-// CFIRE-UPSTREAM: CF-191
-import cpp "flint_language.hpp"
 
 pub fn os_language() -> str {
     return domain.language_of_locale(os_language_tag())
@@ -19,9 +17,11 @@ pub fn os_language() -> str {
 // line the GUI logs at start (milestone 68).
 pub fn os_language_tag() -> str {
     mut tag := ""
-    // CFIRE-UPSTREAM: CF-191
-    cpp {
-        tag = flint_language::preferred();
+    if os.name() != "linux" {
+        langs := os.preferred_languages()
+        if langs.len() > 0 {
+            tag = langs[0]
+        }
     }
     if tag.len() == 0 {
         tag = domain.locale_of_env((os.getenv("LANGUAGE") or ""), (os.getenv("LC_ALL") or ""), (os.getenv("LC_MESSAGES") or ""), (os.getenv("LANG") or ""))

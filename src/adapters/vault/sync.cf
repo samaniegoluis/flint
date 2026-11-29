@@ -245,8 +245,7 @@ fn (self: SqlVaultStore) vault_write_new(path: str, data: []byte) -> void! {
         _ = fs.remove(tmp)
         return error("{err.message()}")
     }
-    // str(): a view here lowers like the C function of that name (CFIRE-UPSTREAM: CF-158)
-    fs.rename(str(tmp), str(path)) or {
+    fs.rename(tmp, str(path)) or {
         _ = fs.remove(tmp)
         return error(domain.coded(domain.ERR_IO, "cannot write {path}"))
     }

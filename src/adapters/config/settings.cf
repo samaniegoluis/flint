@@ -28,8 +28,7 @@ fn (self: JsonSettingsStore) settings_load() -> domain.Settings! {
     text := fs.read_text(self.path) or {
         return error(domain.coded(domain.ERR_IO, "cannot read {self.path}"))
     }
-    // CFIRE-UPSTREAM: CF-164 (a labeled argument keeps libstdc++'s chrono::parse out)
-    parsed := json.parse[SettingsFile](payload: text) or {
+    parsed := json.parse[SettingsFile](text) or {
         // A damaged file must not keep the app from starting: use the defaults.
         return domain.default_settings()
     }

@@ -60,7 +60,7 @@ fn verify_signed_manifest[V: ports.UpdateVerifier](verifier: V, body: []byte, si
         return error(not_verified())
     }
     // Read only once verified.
-    m := json.parse[domain.UpdateManifest](payload: str(body)) or {
+    m := json.parse[domain.UpdateManifest](str(body)) or {
         return error(domain.coded(domain.ERR_INVALID, "the update information could not be read"))
     }
     try domain.check_update_manifest_from(m, download_prefix)

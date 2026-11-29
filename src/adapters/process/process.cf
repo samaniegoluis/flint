@@ -399,16 +399,11 @@ fn (self: StderrTransferSink) transfer_cancelled() -> bool {
 // This build's CPU: arm64 or x86_64 (milestone 52: the update's package for this
 // system).
 pub fn cpu_arch() -> str {
-    mut name := "other"
-    // CFIRE-UPSTREAM: CF-174
-    cpp {
-        #if defined(__aarch64__) || defined(_M_ARM64)
-        name = "arm64";
-        #elif defined(__x86_64__) || defined(_M_X64)
-        name = "x86_64";
-        #endif
+    a := os.arch()
+    if a == "arm64" || a == "x86_64" {
+        return a
     }
-    return name
+    return "other"
 }
 
 // Opens `url` in the system's browser (milestone 52). The caller checks the URL
