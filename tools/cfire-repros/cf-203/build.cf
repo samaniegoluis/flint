@@ -1,0 +1,8 @@
+package build
+
+import "core:build"
+
+// CF-203: a user method named close breaks fs.File.close elsewhere
+X := build.Executable("x", {
+    Entry: "repro_test.cf",
+})

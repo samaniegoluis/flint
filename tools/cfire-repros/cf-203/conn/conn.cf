@@ -1,0 +1,13 @@
+package conn
+
+pub type Conn struct {
+    open: bool
+}
+
+fn (mut self: Conn) close() {
+    self.open = false
+}
+
+pub fn new_conn() -> Conn {
+    return Conn{open: true}
+}

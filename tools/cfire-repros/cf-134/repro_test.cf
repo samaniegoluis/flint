@@ -1,0 +1,29 @@
+package main
+
+type I interface {
+    val() -> i64
+}
+
+type K struct {
+    v: i64
+}
+
+fn (self: K) val() -> i64 {
+    return self.v
+}
+
+type R struct {
+    n: i64
+}
+
+fn (mut self: R) add[T: I](xs: []T) {
+    for x in xs {
+        self.n += x.val()
+    }
+}
+
+test "a generic method over a slice" {
+    mut r := R{n: 0}
+    r.add([K{v: 2}, K{v: 3}])
+    assert_eq(r.n, i64(5))
+}

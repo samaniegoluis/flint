@@ -1,0 +1,23 @@
+package lib
+
+pub type Item struct {
+    id: str
+    tags: []str
+}
+
+pub type Book struct {
+    pending: []Item
+}
+
+pub fn find_item(book: Book, id: str) -> Item? {
+    for it in book.pending {
+        if it.id == id {
+            return it
+        }
+    }
+    return none
+}
+
+pub fn tags_of(it: Item) -> str {
+    return it.tags.join(",")
+}

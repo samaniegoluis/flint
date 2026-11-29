@@ -1,0 +1,13 @@
+package main
+
+import "./lib"
+
+fn first(b: lib.Book) -> str {
+    it := lib.find_item(b, "a") or lib.Item{id: "none", tags: []}
+    return lib.tags_of(it)
+}
+
+test "a parameter's field type in an imported package" {
+    b := lib.Book{pending: [lib.Item{id: "a", tags: ["x", "y"]}]}
+    assert_eq(first(b), "x,y")
+}

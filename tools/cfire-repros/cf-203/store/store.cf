@@ -1,0 +1,11 @@
+package store
+
+import "core:fs"
+
+pub fn size_of(path: str) -> i64! {
+    mut f := fs.open(path) or {
+        return error("no")
+    }
+    defer f.close()
+    return 1
+}

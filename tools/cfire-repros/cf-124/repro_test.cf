@@ -1,0 +1,25 @@
+package main
+
+type Wiper interface {
+    wipe(mut buf: []byte)
+}
+
+type Zero struct {
+    n: i64
+}
+
+fn (self: Zero) wipe(mut buf: []byte) {
+    for i in 0..buf.len() {
+        buf[i] = 0
+    }
+}
+
+fn clear[W: Wiper](w: W, mut buf: []byte) {
+    w.wipe(mut buf)
+}
+
+test "a port wipes the caller's buffer" {
+    mut b: []byte = [1, 2, 3]
+    clear(Zero{n: 0}, mut b)
+    assert_eq(b[1], byte(0))
+}

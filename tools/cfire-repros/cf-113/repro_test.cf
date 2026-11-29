@@ -1,0 +1,17 @@
+package main
+
+fn pick(n: i64) -> []str! {
+    if n < 0 {
+        return error("negative")
+    }
+    return ["a"]
+}
+
+test "a []str! variable takes a fallible call" {
+    mut picked: []str! = []
+    picked = pick(1)
+    match picked {
+        Ok(v) => assert_eq(v.len(), 1),
+        Err(_e) => assert(false),
+    }
+}

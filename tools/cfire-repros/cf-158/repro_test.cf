@@ -1,0 +1,22 @@
+package main
+
+import "core:fs"
+import "core:os"
+import cpp "<stdio.h>"
+
+fn f(path: str) -> void! {
+    tmp := path + ".tmp"
+    fs.write_text(tmp, "x") or {}
+    fs.rename(tmp, path) or {
+        return error("no")
+    }
+}
+
+test "fs.rename with view arguments beside <stdio.h>" {
+    p := (os.getenv("TMPDIR") or "/tmp") + "/cf158-repro"
+    f(p) or {
+        assert(false)
+    }
+    fs.remove(p) or {}
+    assert(true)
+}

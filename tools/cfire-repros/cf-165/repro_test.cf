@@ -1,0 +1,22 @@
+package main
+
+import "core:sync"
+
+type W struct {
+    n: i64
+}
+
+M: sync.Mutex[W] = make(sync.Mutex[W], W{n: 1})
+
+fn a() -> i64 {
+    mut g := M.lock()
+    return g.value.n
+}
+
+fn b() -> i64 {
+    return M.with_lock(|mut w: W| -> i64 { return w.n })
+}
+
+test "a guard's value and with_lock" {
+    assert_eq(a() + b(), i64(2))
+}

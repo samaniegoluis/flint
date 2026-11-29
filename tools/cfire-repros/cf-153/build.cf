@@ -1,0 +1,8 @@
+package build
+
+import "core:build"
+
+// CF-153: two for i, x loops in one block
+X := build.Executable("x", {
+    Entry: "repro_test.cf",
+})

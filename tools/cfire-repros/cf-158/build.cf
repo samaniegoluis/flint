@@ -1,0 +1,8 @@
+package build
+
+import "core:build"
+
+// CF-158: a stdlib call beside a C header with the same last name
+X := build.Executable("x", {
+    Entry: "repro_test.cf",
+})

@@ -1,0 +1,25 @@
+package main
+
+import "core:json"
+
+type Req struct {
+    tab: str `json:"tab"`
+}
+
+fn parse_req[T](s: str) -> T! {
+    return json.parse[T](s) or {
+        return error("bad")
+    }
+}
+
+fn open_check(s: str) -> Req! {
+    req := try parse_req[Req](s)
+    return req
+}
+
+test "return a value from a generic try" {
+    match open_check(`{"tab":"x"}`) {
+        Ok(r) => assert_eq(r.tab, "x"),
+        Err(_e) => assert(false),
+    }
+}

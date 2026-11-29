@@ -1,0 +1,8 @@
+package build
+
+import "core:build"
+
+// CF-162: a value from try f[T](...) returned
+X := build.Executable("x", {
+    Entry: "repro_test.cf",
+})
