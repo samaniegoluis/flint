@@ -14,12 +14,15 @@ pub type LocalFs struct {
     // The open file, closed when none is (core:fs since cfire v0.13.3, CF-099; a
     // closed `fs.File` rather than an optional one, CF-229).
     file: fs.File
+    // Whether `file` is open: `is_open()` does not compile from another package that
+    // imports this one (CF-231).
+    open: bool = false
     // Whether it was opened for writing (it is flushed to disk on close).
     writing: bool = false
 }
 
 pub fn new_local_fs() -> LocalFs {
-    return LocalFs{ writing: false }
+    return LocalFs{ open: false, writing: false }
 }
 
 // `path` with every symbolic link resolved, or as given when it does not exist: how
@@ -125,7 +128,7 @@ fn (self: LocalFs) local_list(path: str) -> []domain.FileEntry! {
 }
 
 fn (mut self: LocalFs) local_file_open(path: str, write: bool, exclusive: bool) -> void! {
-    if self.file.is_open() {
+    if self.open {
         return error(domain.coded(domain.ERR_INTERNAL, "local: a file is already open"))
     }
     if fs.is_dir(path) {
@@ -144,11 +147,12 @@ fn (mut self: LocalFs) local_file_open(path: str, write: bool, exclusive: bool) 
             return error(fs_failure(err.code(), path, err.message()))
         }
     }
+    self.open = true
     self.writing = write
 }
 
 fn (mut self: LocalFs) local_file_read() -> str! {
-    if !self.file.is_open() {
+    if !self.open {
         return error(domain.coded(domain.ERR_INTERNAL, "local: no file is open"))
     }
     // read_into, not read_text: a File's read_text reads the whole file and fails past
@@ -162,7 +166,7 @@ fn (mut self: LocalFs) local_file_read() -> str! {
 }
 
 fn (mut self: LocalFs) local_file_write(data: str) -> void! {
-    if !self.file.is_open() {
+    if !self.open {
         return error(domain.coded(domain.ERR_INTERNAL, "local: no file is open"))
     }
     self.file.write_text(data) or err {
@@ -171,7 +175,7 @@ fn (mut self: LocalFs) local_file_write(data: str) -> void! {
 }
 
 fn (mut self: LocalFs) local_file_close() -> void! {
-    if !self.file.is_open() {
+    if !self.open {
         return
     }
     mut failed := ""
@@ -183,6 +187,7 @@ fn (mut self: LocalFs) local_file_close() -> void! {
         }
     }
     self.file.close()
+    self.open = false
     self.writing = false
     if failed.len() > 0 {
         return error(fs_failure(code, "the file", failed))

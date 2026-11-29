@@ -1,0 +1,8 @@
+package build
+
+import "core:build"
+
+// CF-231: File.is_open() through another package
+X := build.Executable("x", {
+    Entry: "repro_test.cf",
+})

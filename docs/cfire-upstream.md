@@ -41,7 +41,8 @@ a folder's fsync and a non-recursive remove still native), 024 (`os.stdin()` and
 `os.stderr().is_tty()`; the capture, the prompts and the executable's folder still
 native), 124 (`Crypto.wipe` takes `mut`, owner; `wipe_text` keeps its borrow). **Checked,
 unchanged:** 136, 171, 175, 180, 190, 194. **New:** CF-229 (an optional `fs.File` field
-does not compile), CF-230 (`fs.remove` stops at a read-only file on Windows). Still kept:
+does not compile), CF-230 (`fs.remove` stops at a read-only file on Windows), CF-231
+(`File.is_open()` beside a user method `is_open` in another package). Still kept:
 the Windows `--no-shard` shim (CF-228), CF-227.
 
 ## Status at cfire `v0.13.3` (`5339f19`, 2026-11-28): milestone 87's move and sweep
@@ -4380,3 +4381,18 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
   there.
 - **Ideal:** `fs.remove` clears `FILE_ATTRIBUTE_READONLY` on what it removes, as `rm -rf`
   removes a read-only file on POSIX.
+
+### CF-231 · bug · `confirmed`: `fs.File.is_open()` does not compile beside a user method `is_open`
+- **Seen (milestone 88) [ran, `v0.13.3`, macOS]:** `adapters/process/local_fs.cf` calls
+  `self.file.is_open()` on an `fs.File` field. The `process` suite builds and passes; the
+  CLI (`drivers/cli`, which also imports `adapters/vault`, where `CipherDb` has a method
+  `is_open`) fails in clang in `local_fs.cf`'s code: "use of undeclared identifier
+  'cfire_method_is_open'". A user method of that name makes every `.is_open()` call go
+  through its dispatch helper, which the unit of a package that does not import the
+  declaring one never sees.
+- **Repro:** `tools/cfire-repros/cf-231/` (package `holder` calls `File.is_open()`, package
+  `other` declares `Db.is_open`, the test imports both).
+- **Workaround:** `LocalFs` keeps an `open` flag beside its file and never calls
+  `is_open()`. No tag: nothing native.
+- **Ideal:** a stdlib method call is never routed through a user method's dispatch helper,
+  or the helper is declared wherever a call to that name is emitted.
