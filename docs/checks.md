@@ -101,7 +101,7 @@ milestone 85, 3021 at 89).
 
 ### `cfire test` suites
 
-`scripts/test.sh <folders>` runs them against the throwaway sshds; *Mac*, *Docker* and
+`scripts/test.sh <folders>` runs them against the throwaway sshds, several at a time since milestone 84 (`-j`, D-168); *Mac*, *Docker* and
 *VM* are warm seconds. On the VM a warm row is a whole compile (CF-221), what a suite a
 change reaches costs there. *[auto]* are cfire's generated json round-trips.
 

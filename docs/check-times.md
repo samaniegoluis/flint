@@ -1259,6 +1259,44 @@ the CLI's sections 1-6 s each; cli-e2e 538 checks, its sections within 1.5 s of 
 (`ssh-password` 3.0 s, the root sshds). A change to the CLI's sync commands still runs the whole script;
 one to the app's sync code runs the app sections, which need the CLI's story first (~25 s).
 
+## Suites in parallel (milestone 84, 2026-11-29)
+
+`scripts/test.sh -j N` (default: the cores less one) against `-j 1` (one `cfire test` over
+every suite, as before), warm, cfire `v0.13.3`, branch `m84-parallel-suites`. The pool runs
+13 suites; then the six timed ones (ssh, rdp, vaultremote, drivers/vault-server, keychain,
+uievents) run beside each other, never beside the pool's compile (D-168). Each suite's
+result (`PASS (N …)` / `FAIL (…)`) was compared with the serial run's: the same on all four.
+
+| System | What was timed | `-j 1` | Default | Gain |
+|---|---|--:|--:|--:|
+| Mac (11 cores) | `scripts/test.sh` whole (sshds, the vault server's build, release-test, i18n) | 53-55 s | **19.4 s** (`-j 10`) | −64 % |
+| Mac, `.cfire/` removed | the same, cfire's user cache kept (as *cold* above) | 128 s | **61 s** | −52 % |
+| Docker (OrbStack) | `FLINT_LINUX_STEPS=tests scripts/linux-check.sh` (the page, the image, rsync, the build) | 96 s | **57 s** (`-j 10`) | −41 % |
+| Zorin (4 cores) | `scripts/test.sh src` (`scripts/linux/battery.sh tests`) | 130 s | **54 s** (`-j 3`) | −58 % |
+| Windows VM (6 cores) | `scripts/test.sh` on battery.sh's 18 folders (no keychain over SSH), `--no-shard` shim | 133 s | **72 s** (`-j 5`) | −46 % |
+
+How to read it:
+
+- **The timed suites are the floor.** Warm, the pool's 13 suites take 1-2 s each on the
+  Mac; what is left is the timed suites' own sleeps and deadlines (vault-server 8-15 s,
+  ssh 10-19 s, rdp 11-16 s, uievents up to 38 s when it compiles). One at a time after the
+  pool (the spec's first reading) kept almost all of it: Mac cold 129-140 s, warm 50 s.
+  Everything at once was faster still (Mac cold 45 s) but puts deadline tests beside a
+  compile; not the default (D-168). `FLINT_TEST_SERIAL_JOBS=1` brings back one at a time.
+- **N:** on the Mac `-j 1`, `4` and `10` gave the same cold time (128, 140, 129 s) with the
+  six one at a time; the default stays the cores less one.
+- **Windows: one target per suite.** Under the shim cfire keeps one binary per target, and a
+  suite's file and its folder are two targets: a `-j 1` run after a `-j` that passed files
+  compiled again (144 → 250 s). `test.sh -j` now passes the folder unless it holds another
+  suite (only `src/application`, which holds `application/vaultserver`): after it, `-j 1`
+  then `-j 5` stayed warm (133 s, 72 s).
+- **Folders (D-169):** Zorin's clone and the VM's `C:\flint-work\flint` are one folder for
+  every branch, and Docker keeps its volume's `/cache/work`: cfire's objects are keyed by
+  content and path, so a branch's unchanged units are reused at the same path.
+- **`[auto]` round-trips** (CF-232): 1194 of the 2029 tests the 19 suites report, but run
+  they cost 14-23 ms a suite on the Mac (~0.3 s over all): a count to read, not a time.
+- **Failures:** none new. The VM's `rootupdate` (3 tests off Linux) as before.
+
 ## The release's Linux packages
 
 The workflow's Linux job, timed on GitHub's 4-core `ubuntu-24.04` runners. From milestone
