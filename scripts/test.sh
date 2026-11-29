@@ -248,6 +248,8 @@ else
   # that package's suite alone (a folder would walk its sub-folders: src/application
   # holds application/vaultserver's suite too).
   suites=()
+  # A suite is a folder, or a suite's file inside a folder that holds other suites.
+  suite_dir() { if [[ -d "$1" ]]; then echo "${1%/}"; else dirname "$1"; fi; }
   for t in "${targets[@]}"; do
     if [[ -f "$t" ]]; then suites+=("$t"); continue; fi
     while IFS= read -r d; do
@@ -255,14 +257,20 @@ else
       [[ -n "$f" ]] || f="$(grep -l -E '^test "|```cf' "$d"/*.cf | head -1)"
       # A folder given twice (src/application and src/application/vaultserver) runs once.
       dup=0
-      for k in ${suites[@]+"${suites[@]}"}; do [[ "$(dirname "$k")" == "$d" ]] && dup=1; done
+      for k in ${suites[@]+"${suites[@]}"}; do [[ "$(suite_dir "$k")" == "$d" ]] && dup=1; done
+      # A folder with no suite under it is passed as the folder, as `-j 1` and the other
+      # scripts do: on Windows (one unit per suite, CF-207's shim) cfire keeps one binary
+      # per target, and a file and its folder would evict each other's (the VM: a run
+      # after the other form compiled again, 144 → 250 s). Only a folder holding another
+      # suite (src/application) is passed as its file.
+      if ! find "$d" -mindepth 2 -name '*_test.cf' -not -path '*/.cfire/*' | grep -q .; then f="$d"; fi
       [[ $dup == 0 ]] && suites+=("$f")
     done < <(
       { find "$t" -name '*_test.cf' -not -path '*/.cfire/*'
         grep -rlE --include='*.cf' --exclude-dir=.cfire '^test "|```cf' "$t" || true; } \
         | xargs -n1 dirname | sort -u)
   done
-  is_serial() { local s; for s in $serial_suites; do [[ "$(dirname "$1")" == "${s%/}" ]] && return 0; done; return 1; }
+  is_serial() { local s; for s in $serial_suites; do [[ "$(suite_dir "$1")" == "${s%/}" ]] && return 0; done; return 1; }
   pool=(); queue=()
   for s in "${suites[@]}"; do if is_serial "$s"; then queue+=("$s"); else pool+=("$s"); fi; done
   n=${#suites[@]}
@@ -282,12 +290,12 @@ else
     read -r rc secs <"$tmp/suites/$i.status"
     echo "==> Suite $((i + 1))/$n: $2 (${secs} s, $([[ $rc == 0 ]] && echo pass || echo "exit $rc"))"
     cat "$tmp/suites/$i.log"
-    print_crashes "$tmp/suites/$i.crash" "$(dirname "$2")"
+    print_crashes "$tmp/suites/$i.crash" "$(suite_dir "$2")"
     [[ $rc == 0 ]] || failed_suites=$((failed_suites + 1))
   }
   failed_suites=0
   names=""
-  for s in ${queue[@]+"${queue[@]}"}; do names+=" $(dirname "$s")"; done
+  for s in ${queue[@]+"${queue[@]}"}; do names+=" $(suite_dir "$s")"; done
   echo "test.sh: ${#pool[@]} suites $jobs at a time, then the timed ones $serial_jobs at a time:$names"
   # A pool without `wait -n` (macOS's bash is 3.2): start up to <jobs>, then poll.
   idx_of() { local i; for i in "${!suites[@]}"; do [[ "${suites[$i]}" == "$1" ]] && { echo "$i"; return; }; done; }
