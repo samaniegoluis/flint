@@ -71,12 +71,11 @@ test "two spellings of one file through a symbolic link are the same path" {
     try fs.write_text(dir + "/real/v.flint", "x")
     link := dir + "/link"
     mut rc: i32 = 0
-    mut windows := false
+    windows := os.name() == "windows"
     // CFIRE-UPSTREAM: CF-136 (no symlink in core:fs either)
     cpp {
         std::string err;
         rc = flint_fs::make_symlink(dir + "/real", link, true, err);
-        windows = flint_fs::WINDOWS;
     }
     if rc != 0 && windows {
         // Windows makes symbolic links only with Developer Mode or as an administrator.

@@ -20,6 +20,8 @@ package vault
 // change since prepare (`sqlite3_total_changes`), and the person tries again.
 
 import "core:fs"
+import "core:os"
+import "core:time"
 import "core:encoding/hex"
 import cpp "flint_fs.hpp"
 import cpp "sqlite3.h"
@@ -40,18 +42,12 @@ fn (self: CipherDb) total_changes() -> i64 {
 
 // The permission bits of `path` (0600 when it cannot be read).
 fn file_mode(path: str) -> i64 {
-    mut mode: i64 = 384
-    // CFIRE-UPSTREAM: CF-099
-    cpp {
-        flint_fs::Entry e;
-        std::string err;
-        if (flint_fs::native_stat_path(path, true, e, err) == flint_fs::OK) mode = e.mode;
-    }
-    return mode
+    info := fs.stat(path) or fs.FileInfo{ mode: 384 }
+    return i64(info.mode)
 }
 
 // Sets `path`'s permission bits, then flushes `path`'s folder, so a rename into it
-// survives a power cut.
+// survives a power cut. core:fs has no chmod and opens no folder to flush (CF-099).
 fn set_mode_and_sync(path: str, mode: i64, sync_dir: str) -> void! {
     mut rc: i32 = 0
     mut reason := ""
@@ -82,26 +78,29 @@ fn sync_folder(dir: str) -> void! {
 }
 
 fn on_windows() -> bool {
-    mut w := false
-    cpp {
-        w = flint_fs::WINDOWS;
-    }
-    return w
+    return os.name() == "windows"
 }
 
-// The copy renamed over a file no connection holds (Windows), retried for a moment.
+// The copy renamed over a file no connection holds, tried for up to a second on
+// Windows: an antivirus or the search indexer may hold a file just written for a
+// moment (milestone 40). POSIX renames over an open file, so one try.
 fn replace_closed(from: str, to: str) -> void! {
-    mut rc: i32 = 0
-    mut reason := ""
-    // CFIRE-UPSTREAM: CF-099
-    cpp {
-        std::string err;
-        rc = flint_fs::rename_retrying(from, to, err);
-        reason = err;
+    mut tries := 1
+    if on_windows() {
+        tries = 10
     }
-    if rc != 0 {
-        return error(reason)
+    mut last := ""
+    for i in 0..tries {
+        fs.rename(from, to) or err {
+            last = err.message()
+            if i + 1 < tries {
+                time.sleep_ms(100)
+            }
+            continue
+        }
+        return
     }
+    return error(last)
 }
 
 // Creates an empty file at `path`, 0600, failing if one is there.
@@ -109,17 +108,10 @@ fn create_empty_private(path: str) -> void! {
     if fs.exists(path) {
         _ = fs.remove(path)
     }
-    mut rc: i32 = 0
-    mut reason := ""
-    // CFIRE-UPSTREAM: CF-099
-    cpp {
-        std::string err;
-        rc = flint_fs::append_file(path, "", err);
-        reason = err;
+    mut f := fs.create_new(path, 0o600) or err {
+        return error(domain.coded(domain.ERR_IO, "cannot create {path}: {err.message()}"))
     }
-    if rc != 0 {
-        return error(domain.coded(domain.ERR_IO, "cannot create {path}: {reason}"))
-    }
+    f.close()
 }
 
 // Copies every page of the database open in `src` into the new file `dest`, keyed

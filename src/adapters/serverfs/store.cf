@@ -7,7 +7,7 @@ package serverfs
 //   <dir>/vaults/<id>/versions/<n>.blob    each version's file, as uploaded (encrypted)
 //   <dir>/vaults/<id>/versions/<n>.json    its number, vault id, size and time
 //   <dir>/vaults/<id>/label.json           the label the person chose, if any
-//   <dir>/vaults/<id>/.lock                a folder, held while a version is written
+//   <dir>/vaults/<id>/.lock                a file, held while a version is written
 //
 // A version is written to `.tmp` files flushed to disk, renamed into place, and only
 // then named by `head.json`, so a crash or a copy taken meanwhile never sees half a
@@ -19,7 +19,7 @@ package serverfs
 // `<dir>/versions/`); opening it moves that vault into its folder, `versions/` first
 // and `head.json` last, so a move cut short is finished at the next start.
 
-// CFIRE-UPSTREAM: CF-099, CF-031, CF-168
+// CFIRE-UPSTREAM: CF-031, CF-168
 import cpp "flint_server.hpp"
 
 import "core:fs"
@@ -229,19 +229,22 @@ fn (self: FileBlobStore) blob_read(vault_id: str, version: i64) -> str! {
 // Takes the vault's lock, or says another writer holds it.
 fn (self: FileBlobStore) store_lock(vault_id: str) -> void! {
     lock := self.vault_dir(vault_id) + "/.lock"
-    for attempt in 0..2 {
-        mut rc: i32 = 0
-        mut reason := ""
-        // An exclusive mkdir: core:fs has only mkdir_all (CF-099).
-        // CFIRE-UPSTREAM: CF-099
-        cpp {
-            rc = flint_server::make_dir_exclusive(lock, reason);
+    for _ in 0..2 {
+        // An exclusive create (core:fs since cfire v0.13.3, CF-099; D-166). A server
+        // from before it left a folder: one that is there is held the same way.
+        mut failed := ""
+        match fs.create_new(lock, 0o600) {
+            Ok(_) => {
+                return
+            }
+            Err(e) => {
+                if e.code() != fs.ERR_EXISTS && !fs.exists(lock) {
+                    failed = e.message()
+                }
+            }
         }
-        if rc == 0 {
-            return
-        }
-        if rc != 3 {
-            return error(domain.coded(domain.ERR_IO, "cannot create {lock}: {reason}"))
+        if failed.len() > 0 {
+            return error(domain.coded(domain.ERR_IO, "cannot create {lock}: {failed}"))
         }
         mut mtime: i64 = -1
         info := fs.stat(lock) or fs.FileInfo{ mtime_ms: -1 }

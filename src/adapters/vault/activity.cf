@@ -113,6 +113,7 @@ fn (mut self: SqlVaultStore) activity_attach(vault_id: str, key: []byte, new_sal
     path := dir + "/" + vault_id + ".db"
     mut rc: i32 = 0
     mut reason := ""
+    // The folder 0700: core:fs's mkdir_all takes no mode (CF-099).
     // CFIRE-UPSTREAM: CF-099
     cpp {
         std::string err;
@@ -179,17 +180,10 @@ fn (self: SqlVaultStore) activity_open(path: str, key: []byte, new_salt: []byte)
     mut salt := new_salt
     create := !fs.exists(path)
     if create {
-        mut rc: i32 = 0
-        mut reason := ""
-        // CFIRE-UPSTREAM: CF-099
-        cpp {
-            std::string err;
-            rc = flint_fs::append_file(path, "", err);
-            reason = err;
+        mut f := fs.create_new(path, 0o600) or err {
+            return error(domain.coded(domain.ERR_IO, "cannot create {path}: {err.message()}"))
         }
-        if rc != 0 {
-            return error(domain.coded(domain.ERR_IO, "cannot create {path}: {reason}"))
-        }
+        f.close()
     } else {
         salt = try self.vault_read_salt(path)
     }

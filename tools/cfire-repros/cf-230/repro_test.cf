@@ -1,0 +1,25 @@
+package main
+
+// CF-230: fs.remove of a tree holding a read-only file fails on Windows (DeleteFileW
+// refuses FILE_ATTRIBUTE_READONLY; std::filesystem::remove_all does not clear it).
+// Passes on macOS and Linux.
+
+import "core:fs"
+
+fn scratch(name: str) -> str {
+    dir := fs.mkdtemp("cf230-") or ""
+    return dir + "/" + name
+}
+
+test "remove of a tree holding a read-only file" {
+    dir := scratch("tree")
+    fs.mkdir_all(dir + "/sub") or { assert(false) }
+    mut f := fs.create_new(dir + "/sub/ro", 0o400) or {
+        assert(false)
+        return
+    }
+    f.close()
+    fs.remove(dir) or { assert(false) }
+    assert(!fs.exists(dir))
+    fs.remove(fs.dirname(dir)) or {}
+}

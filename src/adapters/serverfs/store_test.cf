@@ -126,8 +126,17 @@ test "a held lock refuses a writer, and a stale one is taken" {
         _ = fs.remove(dir)
     }
     mut s := try new_file_blob_store(dir)
-    try fs.mkdir_all(dir + "/vaults/" + VID + "/.lock")
+    try fs.mkdir_all(dir + "/vaults/" + VID)
+    try fs.write_text(dir + "/vaults/" + VID + "/.lock", "")
     mut code := ""
+    s.blob_write(VID, 1, "a", 1) or err {
+        code = domain.error_code_of(err.message())
+    }
+    assert_eq(code, domain.ERR_CONFLICT)
+    // A server from before milestone 88 held it as a folder: held all the same.
+    try fs.remove(dir + "/vaults/" + VID + "/.lock")
+    try fs.mkdir_all(dir + "/vaults/" + VID + "/.lock")
+    code = ""
     s.blob_write(VID, 1, "a", 1) or err {
         code = domain.error_code_of(err.message())
     }
@@ -232,7 +241,7 @@ test "delete removes a vault's folder, under its lock, and refuses one not kept"
     s.blob_delete(VID) or err { code = domain.error_code_of(err.message()) }
     assert_eq(code, domain.ERR_NOT_FOUND)
     // A vault held by a writer is not deleted.
-    try fs.mkdir_all(dir + "/vaults/" + VID2 + "/.lock")
+    try fs.write_text(dir + "/vaults/" + VID2 + "/.lock", "")
     code = ""
     s.blob_delete(VID2) or err { code = domain.error_code_of(err.message()) }
     assert_eq(code, domain.ERR_CONFLICT)
