@@ -28,6 +28,12 @@ const OSES = ['mac', 'linux', 'windows'];
 const OS_LABEL = { mac: 'macOS (this Mac)', linux: 'Linux (Docker: scripts/linux-check.sh)', windows: 'Windows (the VM)' };
 const GUI_RUNS = ['terminal', 'broadcast', 'vault', 'tunnels', 'paste', 'rdp', 'webgl', 'fullscreen', 'vim', 'clilink', 'update', 'selfupdate'];
 const E2E = ['cli', 'serve', 'server', 'sync'];
+// The sections of cli-e2e and sync-e2e (milestone 89): `e2e:cli:<section>` runs that one
+// (FLINT_CLI_E2E_ONLY; the script adds what it needs), `e2e:cli` the whole run.
+const E2E_ONLY = { cli: 'FLINT_CLI_E2E_ONLY', sync: 'FLINT_SYNC_E2E_ONLY' };
+const SSH_SECTIONS = ['ssh', 'ssh-auth', 'ssh-test', 'ssh-names', 'ssh-command', 'sudo', 'ssh-changed-key', 'ssh-tty', 'ssh-password'];
+const cliSections = (...names) => names.map((n) => `e2e:cli:${n}`);
+const SYNC_APP = ['e2e:sync:app-loop', 'e2e:sync:app-connects'];
 
 // ---- git ---------------------------------------------------------------------------
 
@@ -359,9 +365,15 @@ function driverChecks(pkg, file) {
   const base = path.posix.basename(file, '.cf');
   switch (pkg) {
     case 'src/drivers/cli':
-      return base === 'update_apply' ? ['e2e:cli', 'gui:selfupdate'] : ['e2e:cli', 'e2e:serve', 'e2e:sync'];
+      return base === 'update_apply' ? ['e2e:cli:update-apply', 'gui:selfupdate'] : ['e2e:cli', 'e2e:serve', 'e2e:sync'];
     case 'src/drivers/clicmd':
-      if (base === 'serve' || base === 'tokens') return ['e2e:cli', 'e2e:serve'];
+      if (base === 'serve') return ['e2e:cli', 'e2e:serve'];
+      if (base === 'tokens') return ['e2e:cli:tokens', 'e2e:serve'];
+      // A command's own file: the sections that run it (and an RDP host's refusals).
+      if (base === 'ssh_commands') return cliSections(...SSH_SECTIONS, 'rdp');
+      if (base === 'files_commands') return cliSections('files', 'files-relay', 'rdp');
+      if (base === 'tunnel_commands') return cliSections('tunnels', 'rdp');
+      if (base === 'agent_guide') return cliSections('guide');
       if (base === 'sync_commands') return ['e2e:cli', 'e2e:sync'];
       if (base === 'run') return ['e2e:cli', 'e2e:serve', 'e2e:sync'];
       return ['e2e:cli'];
@@ -371,7 +383,9 @@ function driverChecks(pkg, file) {
         cli: ['gui:clilink'], serve: ['e2e:serve'], access: ['e2e:serve', 'gui:vault'],
         sync: ['e2e:sync', 'gui:vault'], remote: ['e2e:sync', 'gui:vault'],
       };
-      return table[base] || [...GUI_RUNS.map((r) => `gui:${r}`), 'e2e:serve', 'e2e:sync'];
+      // sync-e2e drives the app only in its app sections.
+      for (const k of Object.keys(table)) table[k] = table[k].flatMap((c) => (c === 'e2e:sync' ? SYNC_APP : [c]));
+      return table[base] || [...GUI_RUNS.map((r) => `gui:${r}`), 'e2e:serve', ...SYNC_APP];
     }
     case 'src/drivers/vault-server':
       return ['e2e:server', 'e2e:sync'];
@@ -420,6 +434,7 @@ const PATHS = [
   [/^ui\//, () => [m('ui'), ...ALL_GUI]],
   [/^scripts\/checks-for-diff\.(sh|mjs)$/, () => [m('self-test')]],
   [/^scripts\/cli-e2e\.sh$|^scripts\/ptyhost\.py$/, () => [m('e2e:cli')]],
+  [/^scripts\/e2e-sections\.sh$/, () => [m('e2e:cli'), m('e2e:sync')]],
   [/^scripts\/serve-e2e(-launch)?\.(sh|js)$/, () => [m('e2e:serve')]],
   [/^scripts\/server-e2e\.sh$/, () => [m('e2e:server')]],
   [/^scripts\/sync-e2e\.sh$/, () => [m('e2e:sync')]],
@@ -428,7 +443,7 @@ const PATHS = [
   [/^scripts\/version\.sh$/, () => [m('build'), m('release-test'), m('gui:update'), m('gui:selfupdate')]],
   [/^scripts\/(release|release-draft|release-test)\.sh$/, () => [m('release-test')]],
   [/^scripts\/i18n-missing\.sh$/, () => [m('i18n')]],
-  [/^scripts\/agent-guide-docs\.sh$/, () => [m('e2e:cli'), m('site')]],
+  [/^scripts\/agent-guide-docs\.sh$/, () => [m('e2e:cli:guide'), m('site')]],
   [/^scripts\/rdp-testserver\.sh$/, () => [m('suite:src/adapters/rdp'), m('gui:rdp')]],
   [/^scripts\/sign-manifest\.sh$/, () => [m('gui:update'), m('gui:selfupdate'), m('script:scripts/sign-manifest.sh')]],
   [/^scripts\/server-image\.sh$|^packaging\/vault-server\//, () => [m('server-image')]],
@@ -583,6 +598,10 @@ function normalize(req) {
       plan[sys] = Object.fromEntries(keep);
       continue;
     }
+    for (const e of Object.keys(E2E_ONLY)) if (by.has(`e2e:${e}`)) for (const k of [...by.keys()]) if (k.startsWith(`e2e:${e}:`)) {
+      by.get(`e2e:${e}`).push(...by.get(k).filter((w) => !by.get(`e2e:${e}`).includes(w)));
+      by.delete(k);
+    }
     if (by.has('suite:*')) for (const k of [...by.keys()]) if (k.startsWith('suite:') && k !== 'suite:*') by.delete(k);
     const suites = [...by.keys()].filter((k) => k.startsWith('suite:')).map((k) => k.slice(6));
     for (const s of suites) if (suites.some((p) => p !== s && s.startsWith(p + '/'))) {
@@ -607,14 +626,18 @@ function commands(sys, checks) {
   const out = [];
   const suites = keys.filter((k) => k.startsWith('suite:')).map((k) => k.slice(6));
   const guiRuns = keys.filter((k) => k.startsWith('gui:')).map((k) => k.slice(4));
-  const e2es = E2E.filter((e) => keys.includes(`e2e:${e}`));
+  const e2es = E2E.filter((e) => keys.includes(`e2e:${e}`) || keys.some((k) => k.startsWith(`e2e:${e}:`)));
+  // An e2e run's keys, and its sections when only some are asked for.
+  const e2eKeys = (e) => keys.filter((k) => k === `e2e:${e}` || k.startsWith(`e2e:${e}:`));
+  const sectionsOf = (e) => (keys.includes(`e2e:${e}`) ? [] : e2eKeys(e).map((k) => k.slice(`e2e:${e}:`.length)));
+  const onlyEnv = (e) => (sectionsOf(e).length ? `${E2E_ONLY[e]}=${sectionsOf(e).join(',')} ` : '');
   const only = guiRuns.length === GUI_RUNS.length ? '' : `FLINT_E2E_ONLY=${guiRuns.join(',')} `;
   const tag = (cmd, ks) => out.push({ cmd, keys: ks });
   if (sys === 'mac') {
     if (keys.includes('whole')) tag('scripts/test.sh && cfire build && scripts/build-gui.sh && scripts/cli-e2e.sh && scripts/serve-e2e.sh && scripts/server-e2e.sh && scripts/sync-e2e.sh && scripts/gui-e2e.sh && (cd ui && npm test) && (cd site && npm run build && npm test && npm run test:e2e)', ['whole']);
     if (suites.length) tag(`scripts/test.sh ${suites.includes('*') ? '' : suites.join(' ')}`.trim(), suites.map((s) => `suite:${s}`));
     if (keys.includes('build')) tag('cfire build && scripts/build-gui.sh', ['build']);
-    for (const e of e2es) tag(`scripts/${e}-e2e.sh`, [`e2e:${e}`]);
+    for (const e of e2es) tag(`${onlyEnv(e)}scripts/${e}-e2e.sh`, e2eKeys(e));
     if (guiRuns.length) tag(`${only}FLINT_E2E_NOBUILD=1 scripts/gui-e2e.sh`, guiRuns.map((r) => `gui:${r}`));
     if (keys.includes('ui')) tag('(cd ui && npm test && npx tsc --noEmit)', ['ui']);
     if (keys.includes('i18n')) tag('scripts/i18n-missing.sh', ['i18n']);
@@ -636,7 +659,8 @@ function commands(sys, checks) {
       const env = [`FLINT_LINUX_STEPS=${steps.join(',')}`];
       if (suites.length && !suites.includes('*')) env.push(`FLINT_LINUX_SUITES="${suites.join(' ')}"`);
       if (guiRuns.length && only) env.push(only.trim());
-      tag(`${env.join(' ')} scripts/linux-check.sh`, [...suites.map((s) => `suite:${s}`), ...e2es.map((e) => `e2e:${e}`), ...guiRuns.map((r) => `gui:${r}`)]);
+      for (const e of e2es) if (onlyEnv(e)) env.push(onlyEnv(e).trim());
+      tag(`${env.join(' ')} scripts/linux-check.sh`, [...suites.map((s) => `suite:${s}`), ...e2es.flatMap(e2eKeys), ...guiRuns.map((r) => `gui:${r}`)]);
     } else if (keys.includes('build')) tag('FLINT_LINUX_STEPS=none scripts/linux-check.sh   # the build only', ['build']);
     if (keys.includes('selfupdate-linux')) tag('scripts/linux/selfupdate-test.sh', ['selfupdate-linux']);
     if (keys.includes('package:linux')) tag('scripts/package.sh linux', ['package:linux']);
@@ -646,8 +670,8 @@ function commands(sys, checks) {
     if (suites.length) tag(`windows/vm/test-all.sh ${suites.includes('*') ? '' : suites.join(' ')}   # sent with windows/remote.sh`.replace('  #', ' #'), suites.map((s) => `suite:${s}`));
     else if (keys.includes('build')) tag('cfire build   # sent with windows/remote.sh', ['build']);
     for (const e of e2es) {
-      if (e === 'serve' || e === 'sync') tag(`scripts/${e}-e2e.sh   # in the desktop session (windows/desktop.sh)`, [`e2e:${e}`]);
-      else tag(`FLINT_VM_E2E=${e} bash windows/vm/e2e.sh   # sent with windows/remote.sh`, [`e2e:${e}`]);
+      if (e === 'serve' || e === 'sync') tag(`${onlyEnv(e)}scripts/${e}-e2e.sh   # in the desktop session (windows/desktop.sh)`, e2eKeys(e));
+      else tag(`${onlyEnv(e)}FLINT_VM_E2E=${e} bash windows/vm/e2e.sh   # sent with windows/remote.sh`, e2eKeys(e));
     }
     if (guiRuns.length) tag(`${only}scripts/gui-e2e.sh   # in the desktop session (windows/desktop.sh)`, guiRuns.map((r) => `gui:${r}`));
     if (keys.includes('package:windows')) tag('scripts/package.sh windows', ['package:windows']);
@@ -704,6 +728,8 @@ const FIXTURE = {
   'src/drivers/clicmd/args_test.cf': 'package clicmd\n\nfn has_token() -> bool {\n    return true\n}\n\ntest "args" {\n    assert(run_command("ls") != "" && has_token())\n}\n',
   'src/drivers/clicmd/serve.cf': 'package clicmd\n\ntype Req struct {\n    has_token: bool\n}\n\nfn serve_req() -> Req {\n    return Req{ has_token: false }\n}\n',
   'src/drivers/cli/main.cf': 'package main\n\nimport "../clicmd"\nimport "../../adapters/ssh" as flint_ssh\n\nfn main() {\n    _ = clicmd.run_command("ls")\n    _ = flint_ssh.new_link()\n}\n',
+  'src/drivers/clicmd/tunnel_commands.cf': 'package clicmd\n\nfn cmd_tunnel_ls() -> str {\n    return "No tunnels."\n}\n',
+  'src/drivers/gui/sync.cf': 'package main\n\nfn rpc_sync_now() -> str {\n    return "synced"\n}\n',
   'src/drivers/gui/tunnels.cf': 'package main\n\nimport "../../application"\n\nfn rpc_tunnel_label(h: str) -> str {\n    return "tunnel"\n}\n',
   'src/drivers/gui/main.cf': 'package main\n\nimport "../../application"\nimport "../../adapters/ssh" as flint_ssh\n\nfn main() {\n    _ = rpc_tunnel_label("x")\n    _ = flint_ssh.new_link()\n}\n',
   'ui/src/tunnels/TunnelsView.tsx': 'export const x = 1;\n',
@@ -806,6 +832,22 @@ const CASES = [
     name: 'build.cf runs the whole set',
     change: { 'build.cf': 'package build\n\n// more\n' },
     want: { mac: ['whole'], linux: ['whole'], windows: ['whole'] },
+  },
+  {
+    // Milestone 89: a command's own file runs its cli-e2e sections, not the whole run.
+    name: "a tunnel command's file runs cli-e2e's tunnels and rdp sections only",
+    change: { 'src/drivers/clicmd/tunnel_commands.cf': (t) => t.replace('No tunnels.', 'No tunnels yet.') },
+    want: { mac: ['suite:src/drivers/clicmd', 'e2e:cli:tunnels', 'e2e:cli:rdp'] }, not: { mac: ['e2e:cli', 'e2e:cli:ssh', 'e2e:sync'] },
+  },
+  {
+    name: "the app's sync code runs sync-e2e's app sections only",
+    change: { 'src/drivers/gui/sync.cf': (t) => t.replace('"synced"', '"in step"') },
+    want: { mac: ['e2e:sync:app-loop', 'e2e:sync:app-connects', 'gui:vault'] }, not: { mac: ['e2e:sync', 'e2e:cli'] },
+  },
+  {
+    name: 'a whole e2e run takes in its sections',
+    change: { 'src/drivers/clicmd/tunnel_commands.cf': (t) => t.replace('No tunnels.', 'None.'), 'src/drivers/clicmd/commands.cf': (t) => t.replace('No hosts yet.', 'No hosts.') },
+    want: { mac: ['e2e:cli'] }, not: { mac: ['e2e:cli:tunnels', 'e2e:cli:rdp'] },
   },
   {
     name: 'an e2e script runs itself',
