@@ -1,0 +1,7 @@
+package main
+
+import "./kc"
+
+test "a sharded package with a Windows header, core:fs and core:os" {
+    assert(kc.label(kc.Box{enabled: true}).starts_with("kc:true"))
+}

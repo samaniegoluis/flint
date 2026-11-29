@@ -31,6 +31,23 @@ as is.
 - Each entry gives: what Flint needed, a minimal repro or source pointer, the workaround and
   where it lives, and what an ideal API would look like.
 
+## Status at cfire `v0.13.3` (`5339f19`, 2026-11-28): milestone 87's move and sweep
+
+Every entry with a repro in `tools/cfire-repros/` rerun on `v0.13.3` (macOS, Docker Linux,
+the Windows VM), and 19 language entries given a repro of their own for the sweep of every
+`CFIRE-UPSTREAM` tag (milestone 87; the review in `../cfire-version-review/`).
+**Resolved, workaround gone:** 147, 153, 154, 156, 157, 162, 164, 165, 172 (by recipe),
+173, 174, 182, 191, 206, and the build entries 217-226 (219 by reading). **Partly:** 158
+(the update path keeps its native calls for milestone 88), 207 (the link is fixed; Flint's
+sharded build stops on CF-228, so the Windows shim stays). **Fixed upstream, Flint's
+workaround waits for milestone 88:** 124 (Principle 4). **Still open:** 113, 134, 196, 197,
+203, 227, and 112, 142, 208-212, 214, 216 as before. **New:** CF-228 (a Windows sharded unit
+includes `<shlobj.h>` after cfire's macro cleanup undefined `NEAR`). What the move took in
+Flint: one `pub` (`domain.GATE_BAD_MAX`), two dropped (CF-224), `scripts/package.sh`'s three
+workarounds removed, and ~100 tags with their workarounds (`docs/build-log.md`, milestone 87).
+Left for milestone 88 (ROADMAP): CF-024, CF-099, CF-124, the rest of CF-158, CF-187, and a
+stdlib check of 136, 171, 175, 180, 190 and 194.
+
 ## Status at cfire `v0.13.1` (`17d0b33`, 2026-11-28): milestone 86's move
 
 Every entry with a repro in `tools/cfire-repros/` rerun on `v0.13.1` (`run.sh`, macOS; Docker
@@ -2168,6 +2185,7 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
   descriptors, with non-blocking `try_read` / `try_write` on `TcpConn`.
 
 ### CF-113 · bug · `confirmed`: a generic call's `[]T!` result is typed `[][]T!` when assigned
+- **At `v0.13.3` (milestone 87):** open. `cf-113/` (new): `picked = pick(1)` into a `[]str!` variable is still `UNHANDLED-RESULT`. The helper stays.
 - **At `v0.12.7` (cfire version review, 2026-11-26):** [ran] cfire's plan lists it as resolved; `mut picked: []str! = []` then `picked = pick(K{…})` is `cfire/UNHANDLED-RESULT`: a `T!` variable still cannot take a fallible call's result. **Claimed resolved, still open** (1 tag).
 - **At `v0.12.2` (migration step 5):** [ran] changed: `mut r: i64! = 0; r = f()` builds, but `mut picked: []str! = []` is typed `[]str` (no `.has_value()`), with or without a generic call. **still open, in a new form** (1 tag).
 - **What happened (c5b1d4b, milestone 23):** in `src/drivers/gui/tunnels.cf`, assigning
@@ -2383,6 +2401,7 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
   every time" stated in the reference.
 
 ### CF-124 · missing · `confirmed`: an interface method cannot declare a `mut` parameter
+- **At `v0.13.3` (milestone 87):** [ran, macOS] **fixed**: `cf-124/` (new), an interface method with a `mut` parameter zeroes the caller's buffer through a generic. Flint's read-only `wipe` stays until milestone 88 (the `Crypto` port, Principle 4: owner review).
 - **At `v0.12.7` (cfire version review, 2026-11-26):** [read] fixed since `v0.12.2`; the redesign is ROADMAP §5 (2 tags).
 - **Step 5 (2026-11-18):** kept: ~50 calls wipe fields of read-only parameters (`req.password`), which cannot be passed `mut` without making those parameters `mut` up the chain. A ROADMAP item (§5).
 - **At `v0.12.2` (migration step 5):** [ran] `type Wiper interface { wipe(mut buf: []byte) }` checks, and a generic call with `mut` zeroes the caller's buffer. **fixed** (2 tags).
@@ -2566,6 +2585,7 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
   std::vector<i64>>{1.0, {}}`), as CF-091 asks for nested literals.
 
 ### CF-134 · bug · `confirmed`: a generic method does not compile
+- **At `v0.13.3` (milestone 87):** open. `cf-134/` (new): a generic method with a `[]T` parameter still fails in clang. The free function stays.
 - **At `v0.12.7` (cfire version review, 2026-11-26):** [ran] cfire's plan lists it as "verified already resolved in `v0.12.3`". Generic methods do build now (`fn (b: Box) add[T](x: T) -> T`, and with an interface bound), but **not with a `[]T` parameter**: `fn (mut self: R) add[T: I](xs: []T)` called with `[K{ v: 2 }]` fails in clang ("no matching function for call to 'cfire_method_add'"). **Claimed resolved, still open, narrower** (1 tag).
 - **At `v0.12.2` (migration step 5):** [ran] still fails in clang: "no matching function for call to 'cfire_method_add'". **still open** (1 tag).
 - **Seen (milestone 41) [ran, macOS, `c5b1d4b`]:** the merge report's diff
@@ -2750,7 +2770,8 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
   cfire map, returns every response header on every platform, and uses the system's TLS
   (Security.framework / OpenSSL / SChannel) with the system trust store.
 
-### CF-147 · bug · `partly resolved`: a statement starting with `(` continues the line before; no field access through `shared[T]`
+### CF-147 · bug · `resolved ✓`: a statement starting with `(` continues the line before; no field access through `shared[T]`
+- **At `v0.13.3` (milestone 87):** [ran, macOS] **fixed** (`cf-147/`, new): fields read, written and pushed through a `shared[T]` field. The test fakes' accessor methods are gone (`alerts_test`, `stats_test`, `fakes_test`, `sync_test`), and the `if n >= 0 { … }` guards with them.
 - **At `v0.12.7` (cfire version review, 2026-11-26):** [ran] the `(` half stays **fixed** (`r147`). The `shared[T]` half **regressed in `v0.12.3`** (found only now): a field read or write through a `shared[T]` field (`self.state.now`, `self.bank.blobs = list`, `self.sent.items.push(x)`) fails in clang, "no member named 'now' in 'shared[St]'; did you mean to use '->'" (the review's `new-regressions/shared-field-access.cf`: `v0.12.2` `OUT 5 1`, `v0.12.6` and `v0.12.7` the clang error). Method calls through the field work (`shared-method-call.cf`). Flint: 15 sites in `src/application`'s test fakes (`stats_test.cf`, `fakes_test.cf`, `sync_test.cf`, `alerts_test.cf`), worked around with accessor and setter methods on the shared type, tagged. **regressed** (1 + 4 tags).
 - **At `v0.12.2` (migration step 5):** [ran] fields through a `shared[T]` field work; a statement starting with `(` still continues the line before (`cfire::vec_push(v, 1)(s).x = v`), and a local copy of the field is of unknown type (CF-156). **still open** (1 tag).
 - **At `v0.12.0`:** [ran] `self.bank.blobs` reads and writes through a `shared[T]` field (`src/application/fakes_test.cf`), and `(*p).x` is now `cfire/RAW-POINTER`. A local copy of the field (`mut bank := self.bank`) still lowers with `.` instead of `->` (CF-156). The `(` statement half is not rechecked yet.
@@ -2833,7 +2854,8 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
   `gate`, `src/drivers/gui/serve.cf`).
 - **Ideal:** a slice returned or bound as an owned `str` is copied, as the GUIDE says.
 
-### CF-153 · bug · `confirmed`: two `for i, x in` loops in one block do not compile
+### CF-153 · bug · `resolved ✓`: two `for i, x in` loops in one block do not compile
+- **At `v0.13.3` (milestone 87):** [ran, macOS] **fixed** (`cf-153/`). The two comments go; the loops keep their names.
 - **At `v0.12.7` (cfire version review, 2026-11-26):** [ran] **fixed**. The workaround goes in the cleanup (6 tags).
 - **At `v0.12.2` (migration step 5):** [ran] "redefinition of '_col_i'"; the same for `for k, v` over two maps. **still open** (6 tags).
 - **Seen (migration step 2) [ran, macOS, `v0.12.0`]:** each indexed loop lowers to
@@ -2845,7 +2867,8 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
   `src/domain/merge.cf`, `monitors.cf`, `src/application/tunnels_test.cf`).
 - **Ideal:** the `_col_` binding inside a block of its own, or a unique name per loop.
 
-### CF-154 · bug · `confirmed`: `join` does not compile on a read-only `[]str` parameter
+### CF-154 · bug · `resolved ✓`: `join` does not compile on a read-only `[]str` parameter
+- **At `v0.13.3` (milestone 87):** [ran, macOS] **fixed** (`cf-154/`): `join_with` and `join_ids` join their parameter directly.
 - **At `v0.12.7` (cfire version review, 2026-11-26):** [ran] **fixed**. The workaround goes in the cleanup (2 tags).
 - **At `v0.12.2` (migration step 5):** [ran] "no matching function for call to 'join'". **still open** (2 tags).
 - **Seen (migration step 2) [ran, macOS, `v0.12.0`]:** a read-only `[]str` parameter lowers
@@ -2871,7 +2894,8 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
 - **Ideal:** a byte view of a `str` (`s.byte_slice(a, b)` or `s.bytes()` as a view), or a
   bytes type that HTTP and IPC data can live in.
 
-### CF-156 · bug · `confirmed`: in an imported package, a type inferred from a parameter's field is lost
+### CF-156 · bug · `resolved ✓`: in an imported package, a type inferred from a parameter's field is lost
+- **At `v0.13.3` (milestone 87):** [ran, macOS] **fixed** for parameters and fields (`cf-156/`, from the review's `r156`): `find_approval` loops over `book.pending`, the typed locals in `merge`, `sudo`, `serve` and `ssh_commands` are gone. Globals are CF-196.
 - **At `v0.12.7` (cfire version review, 2026-11-26):** [ran] **fixed** for parameters and fields (`r156`); globals regressed (CF-195). The workaround goes in the cleanup, except `paste.cf` (8 tags).
 - **At `v0.12.2` (migration step 5):** [ran] "expects 'lib.Item?', got 'auto'"; `it.tags.join(",")` lowers to a C++ member ("no member named 'join' in '[]str'") once the package is imported. **still open** (8 tags).
 - **Seen (migration step 2) [ran, macOS, `v0.12.0`]:** `fn find_item(book: Book, id: str) ->
@@ -2891,7 +2915,8 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
   `src/domain/merge.cf`; a typed local in `sudo_flush`.
 - **Ideal:** the item's or field's type is resolved the same from either package.
 
-### CF-157 · bug · `confirmed`: `json.stringify` of a read-only `[]T` parameter gives `{}`
+### CF-157 · bug · `resolved ✓`: `json.stringify` of a read-only `[]T` parameter gives `{}`
+- **At `v0.13.3` (milestone 87):** [ran, macOS] **fixed** (`cf-157/`): `links_save` stringifies its parameter.
 - **At `v0.12.7` (cfire version review, 2026-11-26):** [ran] **fixed**. The workaround goes in the cleanup (1 tag).
 - **At `v0.12.2` (migration step 5):** [ran] `json.stringify` of a `[]L` parameter gives `{}`. **still open** (1 tag).
 - **Seen (migration step 2) [ran, macOS, `v0.12.0`]:** a read-only `[]T` parameter lowers to
@@ -2908,7 +2933,8 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
 - **Ideal:** `slice_ref<T>` and `std::span` serialize as arrays (and `json.parse` and
   `stringify` are covered for every lowering of `[]T`).
 
-### CF-158 · bug · `confirmed`: a stdlib call takes the argument coercion of a C function with the same last name
+### CF-158 · bug · `partly resolved`: a stdlib call takes the argument coercion of a C function with the same last name
+- **At `v0.13.3` (milestone 87):** [ran, macOS] **fixed** (`cf-158/`): `fs.rename` and `fs.remove` on `str` views beside `<stdio.h>`. Every `str(…)` copy and owned local is gone, and `update_feed_test`'s native `std::remove`; left: `adapters/process/update.cf`'s native rename and remove (with CF-176), for milestone 88 (the update path, Principles 15 and 17: owner review).
 - **At `v0.12.7` (cfire version review, 2026-11-26):** [ran] **fixed** (`r158`, macOS and Linux). The workaround goes in the cleanup (21 tags).
 - **Seen again (milestone 53):** `fs.rename`, `fs.remove` and `fs.realpath` in
   `src/adapters/process/update.cf` (the package's headers include `<stdio.h>` and
@@ -3004,7 +3030,8 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
 - **Ideal:** the notes name the change for `cpp` blocks; `CStrViewHolder` clears its buffer
   on destruction (cheap, and `c_str` is used for any text a C API takes).
 
-### CF-162 · bug · `confirmed`: a value from `try f[T](…)` keeps the type `T` and cannot be returned
+### CF-162 · bug · `resolved ✓`: a value from `try f[T](…)` keeps the type `T` and cannot be returned
+- **At `v0.13.3` (milestone 87):** [ran, macOS] **fixed** (`cf-162/`): the five request checks call `parse_req[T]`.
 - **At `v0.12.7` (cfire version review, 2026-11-26):** [ran] fixed since `v0.12.3`. The workaround goes in the cleanup (5 tags).
 - **At `v0.12.2` (migration step 5):** [ran] "expects 'Req!', got 'T'". **still open** (4 tags).
 - **Seen (migration step 2) [ran, macOS, `v0.12.0`]:** with `fn parse_req[T](params: str)
@@ -3042,7 +3069,8 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
 - **Ideal:** the profile of `cfire test` named in its usage and the GUIDE, with
   `--release` listed; or tests at `-O1`/`-O2 -g` by default, as debuggable and far faster.
 
-### CF-164 · bug · `confirmed`: on Linux, every `json.parse` fails to compile in a package whose C++ headers include `<chrono>`
+### CF-164 · bug · `resolved ✓`: on Linux, every `json.parse` fails to compile in a package whose C++ headers include `<chrono>`
+- **At `v0.13.3` (milestone 87):** [ran, macOS; Linux by Docker's whole set] **fixed** (`cf-164/`): every `json.parse[T](payload: …)` is a plain call again (39 tags).
 - **At `v0.12.7` (cfire version review, 2026-11-26):** [ran, Linux] **fixed**. The workaround goes in the cleanup (39 tags).
 - **At `v0.12.2` (migration step 5):** [ran] found on `v0.12.2` itself (step 4, Docker); not rerun. **still open (Linux)** (35 tags).
 - **Seen (migration step 4) [ran, Linux arm64 in Docker (Debian trixie, clang 19, libstdc++ 14), `v0.12.2` `5be0987`]:**
@@ -3083,7 +3111,8 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
 - **Ideal:** as CF-158: the C signature table only for a callee that resolves to a C++
   function, by its qualified name; never a template's parameter type pasted into a cast.
 
-### CF-165 · bug · `confirmed`: `sync.MutexGuard` has no `.value`, and `with_lock` returns an unresolved `R`
+### CF-165 · bug · `resolved ✓`: `sync.MutexGuard` has no `.value`, and `with_lock` returns an unresolved `R`
+- **At `v0.13.3` (milestone 87):** [ran, macOS] **fixed** (`cf-165/`): `strength.cf` reads `fixed.value`.
 - **At `v0.12.7` (cfire version review, 2026-11-26):** [ran] fixed since `v0.12.3`. The workaround goes in the cleanup (1 tag).
 - **At `v0.12.2` (migration step 5):** [ran] found on `v0.12.2` itself (step 4b); the checker's own message still says "read a locked value as 'guard.value'". **still open** (1 tag).
 - **Seen (migration step 4b) [ran, macOS arm64, `v0.12.2` `5be0987`]:** keeping the
@@ -3224,7 +3253,8 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
 - **Ideal:** `fs.lstat`, `fs.readlink`, `fs.symlink(target, path)` (on Windows, a directory
   junction or a symlink where Developer Mode allows it).
 
-### CF-172 · bug · `confirmed`: `or none` on a parse in a function returning `T?` fails in clang
+### CF-172 · bug · `resolved ✓`: `or none` on a parse in a function returning `T?` fails in clang
+- **At `v0.13.3` (milestone 87):** [ran, macOS] **answered by design**: `or none` is a diagnostic that names `.ignore_error()`, which `cf-172/` passes; `stats_int`, `stats_float` and `digits` use it.
 - **At `v0.12.7` (cfire version review, 2026-11-26):** [ran] now a diagnostic: `.ignore_error()`. The workaround goes in the cleanup (3 tags).
 - **Repro (cfire `v0.12.2`, macOS, milestone 52):**
   `fn digits(text: str) -> i64? { return i64.parse(text) or none }` passes `cfire check`
@@ -3235,7 +3265,8 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
 - **Ideal:** `x or none` lowers to an empty optional when the function returns `T?`, or
   `cfire check` refuses it.
 
-### CF-173 · bug · `confirmed`: `.len()` on a string literal fails in clang
+### CF-173 · bug · `resolved ✓`: `.len()` on a string literal fails in clang
+- **At `v0.13.3` (milestone 87):** [ran, macOS] **fixed** (`cf-173/`). The named separators stay as names; the tags go.
 - **At `v0.12.7` (cfire version review, 2026-11-26):** [ran] **fixed**. The workaround goes in the cleanup (2 tags).
 - **Repro (cfire `v0.12.2`, macOS, milestone 52):** `n := " — ".len()` passes `cfire check`
   and fails in clang: "member reference base type 'const char[6]' is not a structure or
@@ -3244,7 +3275,8 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
   named `str` constant. No native code.
 - **Ideal:** a method on a string literal lowers on a `std::string_view` (`" — "sv.size()`).
 
-### CF-174 · gap · `confirmed`: no way to ask the running program's CPU
+### CF-174 · gap · `resolved ✓`: no way to ask the running program's CPU
+- **At `v0.13.3` (milestone 87):** [read, macOS ran] `os.arch()`: `cpu_arch` calls it, the `#if` block is gone.
 - **At `v0.12.7` (cfire version review, 2026-11-26):** [ran] **fixed**: `os.arch()`, `os.name()`. The workaround goes in the cleanup (1 tag).
 - **Seen (milestone 52):** the update check picks the package for this system
   (`macos-arm64`, `windows-x86_64`, …). `core:build`'s `arch()` exists only in `build.cf`;
@@ -3379,7 +3411,8 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
   the macros of the platform headers it includes, or `#undef`s them after including
   `<windows.h>` (`NOMINMAX` covers only `min`/`max`).
 
-### CF-182 · bug · `confirmed`: two `for i, x in xs` loops over the same slice in one function do not compile
+### CF-182 · bug · `resolved ✓`: two `for i, x in xs` loops over the same slice in one function do not compile
+- **At `v0.13.3` (milestone 87):** [ran, macOS] **fixed** (`cf-182/`). The comment goes.
 - **At `v0.12.7` (cfire version review, 2026-11-26):** [ran] **fixed**. The workaround goes in the cleanup (1 tag).
 - **Seen (milestone 58):** `src/domain/rdp_type.cf` walks one slice of scan codes twice,
   each time as `for i, k in keys`; the C++ fails with `redefinition of '_col_i'`: the
@@ -3604,7 +3637,8 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
 - **Ideal:** `os.file_holders(paths: []str) -> []ProcessInfo!` (Restart Manager on
   Windows; `lsof`-like `proc_pidinfo` / `/proc/*/fd` elsewhere).
 
-### CF-191 · missing · `confirmed`: nothing in `core:os` says the OS's preferred language
+### CF-191 · missing · `resolved ✓`: nothing in `core:os` says the OS's preferred language
+- **At `v0.13.3` (milestone 87):** [read; macOS ran] `os.preferred_languages()` (CoreFoundation on macOS, `GetUserPreferredUILanguages` on Windows): `os_language_tag` calls it off Linux; Linux keeps `domain.locale_of_env`. `native/flint_language.hpp` is deleted.
 - **At `v0.12.7` (cfire version review, 2026-11-26):** [ran] **fixed**: `os.preferred_languages()`. The workaround goes in the cleanup (3 tags).
 - **Needed (milestone 66, D-140):** the desktop app follows the OS's language when
   `Settings.language` is `system`. A macOS app's environment has no `LANG`, and the
@@ -3691,6 +3725,7 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
   `cfire/UNQUALIFIED-IMPORT` and a fix-it that adds the package name, for functions too.
 
 ### CF-196 · bug · `confirmed`: a loop over another package's global slice types its element `auto`
+- **At `v0.13.3` (milestone 87):** open. `cf-196/` (new, from `rglob`): a loop over another package's global slice still types its element `auto`. The typed locals stay.
 - **At `v0.12.7` (cfire version review, 2026-11-26):** [ran, Linux] unchanged (`rglob`); the five `mut x := CONST` sites too.
 - **Seen (cfire version review) [ran, macOS and Linux, `v0.12.6`]:** `for i, rel in
   dom.DIRS { out += join2("h", rel) }`, with `DIRS: []str = [...]` in package `dom`:
@@ -3707,6 +3742,7 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
 - **Ideal:** a global's type, and its element type, are resolved the same from any package.
 
 ### CF-197 · bug · `confirmed`: a workspace package named like a stdlib module is taken for the stdlib module
+- **At `v0.13.3` (milestone 87):** open. `cf-197/` (new, from `rstdname`): a workspace package `keychain` is still taken for `core:keychain`. The `as flint_<name>` imports stay.
 - **At `v0.12.7` (cfire version review, 2026-11-26):** [ran, Linux] unchanged (`rstdname`).
 - **Seen (cfire version review) [ran, macOS and Linux, `v0.12.2` and `v0.12.6`]:** with
   only `import "../keychain"` (Flint's own adapter package, no `core:keychain` import),
@@ -3785,6 +3821,7 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
   `void!`, or the diagnostic for a `void!` callee proposes `try g()` then `return`.
 
 ### CF-203 · bug · `confirmed`: with one C++ file per `.cf` file, a user method named like a stdlib method breaks the stdlib call in other packages
+- **At `v0.13.3` (milestone 87):** open. `cf-203/` (new, from `rclose`): a user `close()` still breaks `fs.File.close` in another package (clang). `ipc_close` stays.
 - **At `v0.12.7` (cfire version review, 2026-11-26):** [ran, Linux] unchanged (`rclose`).
 - **Seen (cfire version review) [ran, macOS, `v0.12.6`]:** `adapters/ipc` declares
   `fn (mut self: IpcConn) close()`. `adapters/vault/store.cf`'s `defer f.close()` on an
@@ -3839,7 +3876,8 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
 - **Ideal:** `std::formatter<cfire::json::Value>` in the runtime (its JSON text), so a
   struct can carry a raw JSON subtree, which is what `json.Value` fields are for.
 
-### CF-206 · bug · `confirmed`: a struct with a `[]bool` field does not build in a package that imports `core:json`
+### CF-206 · bug · `resolved ✓`: a struct with a `[]bool` field does not build in a package that imports `core:json`
+- **At `v0.13.3` (milestone 87):** [ran, macOS] **fixed** (`cf-206/`, fixed since `v0.12.8`): the RDP fake's `announces` is `[]bool` again.
 - **At `v0.12.7` (cfire version review, 2026-11-26):** [ran, macOS] new in `v0.12.7`: it broke the build of `src/application`'s tests.
 - **Seen (cfire version review) [ran, macOS, `v0.12.7`]:** in a package that imports
   `core:json`, cfire generates JSON reflection for every struct, tagged or not. For
@@ -3860,7 +3898,8 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
   `stringify` and `parse`), and a struct no JSON call names gets no reflection that can
   fail the build.
 
-### CF-207 · bug · `confirmed`: on Windows, a sharded build's link command is longer than `cmd.exe` takes
+### CF-207 · bug · `partly resolved`: on Windows, a sharded build's link command is longer than `cmd.exe` takes
+- **At `v0.13.3` (milestone 87):** [ran, Windows VM] the link is **fixed** (`@link.rsp`, `4094882`): every repro builds and links with no shim. Flint does not build sharded yet: `cfire.exe build flint` stops compiling `drivers/cli`'s `unit_flint_5fkeychain__reflect.cpp` on `<commctrl.h>` (CF-228). The shim stays.
 - **At `v0.13.1` [ran, Windows VM]:** open. `cfire.exe build flint` without the shim: 488 s, then "The command line is too long."; `src/buildsys.hpp` still has no response file. The shim stays.
 - **Seen (the move to `v0.12.7`, Windows VM) [ran, `v0.12.7`, MSYS2 CLANG64]:** `cfire
   build` of each of Flint's executables ends with "The command line is too long." then
@@ -4002,7 +4041,8 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
   declared library links its object instead of compiling the package again (CF-215); or
   the documentation drops it until it does.
 
-### CF-217 · bug · `confirmed`: a test file that does not parse is skipped, and `cfire test` passes
+### CF-217 · bug · `resolved ✓`: a test file that does not parse is skipped, and `cfire test` passes
+- **At `v0.13.3` (milestone 87):** [ran, macOS, Docker, VM] **fixed**: `✗ 1 file(s) failed to parse`, exit 1.
 - **At `v0.13.1` [ran, macOS]:** open. The repro's `pub fn` is valid from `v0.13.0`, so it now uses `struct Point {`: still `✓ No test suites found in .` and exit 0.
 - **Seen (milestone 83) [ran, `v0.12.7`, macOS]:** a scratch suite written with `pub fn`
   and `struct Point {` (not cfire) printed `✓ No test suites found in .` and exited 0.
@@ -4017,7 +4057,8 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
 - **Ideal:** discovery reports the parse error with its location and the run fails, as
   `cfire test repro_test.cf` does.
 
-### CF-218 · bug · `confirmed`: the runtime's and local headers' fingerprints are their mtimes, so a reinstall or a fresh checkout recompiles everything
+### CF-218 · bug · `resolved ✓`: the runtime's and local headers' fingerprints are their mtimes, so a reinstall or a fresh checkout recompiles everything
+- **At `v0.13.3` (milestone 87):** [ran, macOS, Docker, VM] **fixed**: headers are hashed by content (`4094882`); every header touched, nothing compiled again. `scripts/package.sh`'s by-content rsync stays (it only writes what changed); its comment no longer names this.
 - **At `v0.13.1` [ran, macOS]:** open. `tools/cfire-repros/cf-218/` (new): a copy of the runtime, a build, every header touched, a build again: `RECOMPILED`. `runtime_headers_fingerprint` still hashes mtimes. The workarounds stay.
 - **Seen (milestone 83) [ran, `v0.12.7`, GitHub's ubuntu-24.04 runners]:** the release's
   Linux jobs kept their build between runs (`actions/cache`, the same `/cache/work` path,
@@ -4071,7 +4112,8 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
   package lowers to the same units in every suite; or `build.Library` (CF-216) for a
   package the suites link.
 
-### CF-219 · bug · `confirmed`: pruning a unit's old objects deletes another unit's live object
+### CF-219 · bug · `resolved ✓`: pruning a unit's old objects deletes another unit's live object
+- **At `v0.13.3` (milestone 87):** [read] **fixed** (`3fe8cc6`): the `u_{id}_` prefix prune is gone; a build pins what any target's manifest (`.cfire/obj/.manifests`) names. `scripts/package.sh`'s one-object-per-unit prune is removed.
 - **At `v0.13.1` [read]:** open. The prune keeps 8 stale objects now, matched by `u_{id}_` as a prefix (`src/buildsys.hpp`), so `u_domain__update_` still matches `update_5fapply`. Not reproduced locally: a build renews the mtime of every object it reuses, so the live one is never the oldest; the CI failure needed a restored cache. `scripts/package.sh`'s one-object-per-unit prune stays (the names lost the target prefix; the key, the name less its hash, still separates units).
 - **Seen (milestone 83) [ran, `v0.12.7`, GitHub's ubuntu-24.04 runner, Fedora 43 image]:**
   with the release's build cache kept (CF-218 worked around), a build that compiled a few
@@ -4097,7 +4139,8 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
 - **Ideal:** match a unit's objects exactly (`{stem}__u_{id}_` followed by 16 hex digits and
   `.o`), or keep a manifest of the live objects per target and prune against it.
 
-### CF-220 · bug · `confirmed`: a package's generated header follows the folder's listing order, so the same code recompiles everything
+### CF-220 · bug · `resolved ✓`: a package's generated header follows the folder's listing order, so the same code recompiles everything
+- **At `v0.13.3` (milestone 87):** [ran, Docker] **fixed** (`SAME`): a package's files are read sorted. `scripts/package.sh`'s folder re-sort is removed.
 - **At `v0.13.1` [read; ran on Linux below]:** open. `package_loader.hpp` still lists a package's files with an unsorted `directory_iterator`. `tools/cfire-repros/cf-220/` (new) copies one package in name order and in reverse and compares the generated C++; on macOS it says `SKIP` (APFS lists by name). The workaround stays.
 - **Seen (milestone 83) [ran, `v0.12.7`, GitHub's ubuntu-24.04 runners and Docker]:**
   with CF-218 and CF-219 worked around, the release's kept build cache still compiled
@@ -4119,7 +4162,8 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
 - **Ideal:** sort a package's files (and anything else read from a directory listing) before
   generating code, so the output depends on the code only.
 
-### CF-221 · gap · `confirmed`: `cfire test --no-cache` also turns off the binary cache, so a test can't be re-run without compiling it again
+### CF-221 · gap · `resolved ✓`: `cfire test --no-cache` also turns off the binary cache, so a test can't be re-run without compiling it again
+- **At `v0.13.3` (milestone 87):** [ran, macOS, Docker, VM] **fixed** (`86dfb2d`): `--no-cache` keeps the compiled binary, `--no-bin-cache` drops it. Its check now watches the binary cache under `--no-shard` (second run 1.7 → 0.2 s). Sharded, a `--no-cache` run reads that cache but does not fill it.
 - **At `v0.13.1` [ran, macOS]:** open. `tools/cfire-repros/cf-221/` (new): a second `cfire test --release --no-cache` writes the build again (`RELINKED`).
 - **Seen (milestone 83) [ran, `v0.12.7`, macOS and the Windows VM]:** `--no-cache` is
   documented as bypassing the content-hashed test cache (`(cached) PASS`), but it also sets
@@ -4138,7 +4182,8 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
 - **Ideal:** `--no-cache` skips only the test-result cache, as its help says, and a separate
   flag (`--no-binary-cache`) turns off the binary's.
 
-### CF-222 · bug · `confirmed`: another package's names used bare pass `pub`, and count as unused
+### CF-222 · bug · `resolved ✓`: another package's names used bare pass `pub`, and count as unused
+- **At `v0.13.3` (milestone 87):** [ran, macOS, Docker, VM] **fixed**: a bare private global is `PRIVATE-SYMBOL`. Flint had one left (`GATE_BAD_MAX` in `server_test.cf`), now `pub` and qualified.
 - **Seen (milestone 86) [ran, `v0.13.1`, macOS]:** after `cfire fix --only
   cfire/PRIVATE-SYMBOL`, `cfire check` passed every package, yet 99 `UNUSED-SYMBOL`
   warnings named `domain` globals other packages use (`COPY_RELAY` in `application/files.cf`,
@@ -4167,7 +4212,8 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
   namespaced), or at least checked for `pub` and counted as a use of the declaration and
   of the import.
 
-### CF-223 · bug · `confirmed`: an `import cpp` called a "duplicate unused import" that the package needs
+### CF-223 · bug · `resolved ✓`: an `import cpp` called a "duplicate unused import" that the package needs
+- **At `v0.13.3` (milestone 87):** [ran, macOS] **fixed**: `perpkg` gives none of the five warnings.
 - **Seen (milestone 86) [ran, `v0.13.1`, macOS]:** five warnings, `duplicate unused import
   'flint_db.hpp'` (`adapters/vault/sqlcipher.cf:10`), `'sqlite3.h'` (`adapters/vault/rekey.cf`),
   `'mutex'` and `'flint_ssh.hpp'` (`adapters/ssh/libssh.cf`), `'flint_sftp.hpp'`
@@ -4181,7 +4227,8 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
 - **Ideal:** an `import cpp` whose names a file uses (types included) is never unused;
   "duplicate" only when the same file imports the same header twice.
 
-### CF-224 · bug · `confirmed`: `pub` is required on a `main` type, then called redundant
+### CF-224 · bug · `resolved ✓`: `pub` is required on a `main` type, then called redundant
+- **At `v0.13.3` (milestone 87):** [ran, macOS, Docker, VM] **fixed** (`cf-224/`, new): a `main` type builds without `pub`; `RdpTabSink` and `GuiStatsSink` lose theirs.
 - **Seen (milestone 86) [ran, `v0.13.1`, macOS]:** `drivers/gui` (`package main`) passes its
   `RdpTabSink` and `GuiStatsSink` to generic use cases in `application`
   (`application/rdp.cf:274`, `application/stats.cf:89`). Without `pub`: `struct
@@ -4194,7 +4241,8 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
 - **Ideal:** a type instantiating another package's generic needs no `pub` (it is the
   caller's own), or `REDUNDANT-PUB` is not raised when it does.
 
-### CF-225 · bug · `confirmed`: `cfire fix` renames a write-only variable's declaration, not its writes
+### CF-225 · bug · `resolved ✓`: `cfire fix` renames a write-only variable's declaration, not its writes
+- **At `v0.13.3` (milestone 87):** [ran, macOS, Docker, VM] **fixed** (`cf-225/`, new): `cfire fix` leaves a write-only variable alone.
 - **Seen (milestone 86) [ran, `v0.13.1`, macOS]:** `application/tunnels_test.cf` had
   `mut why := ""` and `… or err { why = err.message() }`, the variable never read.
   `cfire fix --only cfire/UNUSED-VAR` made the declaration `mut _why := ""` and left the
@@ -4208,7 +4256,8 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
 - **Ideal:** the fix renames every occurrence (or removes a write-only variable with its
   writes), and an assignment to an undeclared name is a sema error.
 
-### CF-226 · bug · `confirmed`: every suite's test runner is one unit, `__test_main`, and the prune keeps 8
+### CF-226 · bug · `resolved ✓`: every suite's test runner is one unit, `__test_main`, and the prune keeps 8
+- **At `v0.13.3` (milestone 87):** [ran, macOS, Docker, VM] **fixed** (`3fe8cc6`): `KEPT: 10 runners`. Its ROADMAP row's workaround is not needed.
 - **Seen (milestone 86) [ran, `v0.13.1`, macOS]:** `scripts/check-times.sh` warm, right
   after a cold run with nothing changed: the small suites took 6-8 s (1.1 s on `v0.12.7`),
   `src/application` 117.7 s (2.8 s), `src/drivers/clicmd` 107.3 s (1.8 s). The workspace's
@@ -4229,6 +4278,7 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
 
 
 ### CF-227 · bug · `confirmed`: the precompiled header gets `CFIRE_APP_ICON_PATH` unquoted, the compile quoted, and a GUI build can fail on it
+- **At `v0.13.3` (milestone 87):** [ran, macOS, Docker, VM] open. `cf-227/` (new): `RETRIED: 1 unit(s) retried without the PCH`; `pch.hpp` still appends flags raw.
 - **Seen (milestone 86) [ran, `v0.13.1`, Docker Linux, `flint-package-deb` image]:**
   `scripts/linux/selfupdate-test.sh` built its first test package (0.90.0, `.deb` and
   `.rpm`) and then failed building the second (0.90.1 `.deb`): `error building target
@@ -4255,3 +4305,28 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
 - **Workaround:** none in Flint (the retry is cfire's own; a failed build is run again).
 - **Ideal:** the PCH command quotes its flags as the compile command does (one helper for
   both), so the macro is the same string in both and the PCH is used for GUI units.
+
+### CF-228 · bug · `confirmed`: on Windows, a sharded unit includes `<shlobj.h>` after cfire's macro cleanup undefined `NEAR`
+- **Seen (milestone 87) [ran, `v0.13.3`, Windows VM, MSYS2 CLANG64]:** with CF-207's link
+  fixed, `cfire.exe build flint` with no `--no-shard` compiles until `drivers/cli`'s
+  `.cfire/gen/shards/main/unit_flint_5fkeychain__reflect.cpp`, then fails in
+  `C:/msys64/clang64/include/commctrl.h:852` (`} TBBUTTON,NEAR *PTBBUTTON,*LPTBBUTTON;`):
+  "expected ';' after top level declarator", then `typedef redefinition` and "unknown type
+  name 'LPTBBUTTON'" in `shobjidl.h` (6 errors). The include chain: the unit's
+  `pkg_flint_5fkeychain_reflect.hpp` → `pkg_flint_5fkeychain.hpp` (`preamble.hpp`,
+  `pkg_domain.hpp`, `core/fs.hpp`, `core/os.hpp`, `<flint_keychain.hpp>`) → `core/os.hpp:70`
+  `#include <shlobj.h>` → `commctrl.h`. [read] `runtime/detail/win32_clean_macros.hpp`
+  (no `#pragma once`, emitted by `src/codegen/declarations.hpp:777` and `:828` into the
+  preamble and after imports) undefines `near`, `far`, `NEAR`, `FAR`, `IN`, `OUT`, `small`,
+  `min`, `max`, `Yield`, `ERROR`, `DELETE`. Once `<windows.h>` has been read earlier in the
+  unit (its guard set) and the cleanup has run, `core/os.hpp`'s `<windows.h>` is a no-op and
+  its `<shlobj.h>` meets `NEAR` undefined. Under `--no-shard` the one unit reads the headers
+  in another order, and it builds.
+- **Repro:** Flint at milestone 87 on the Windows VM: `windows/bin/env.sh`, then
+  `"$FLINT_CFIRE/cfire.exe" build flint`. `tools/cfire-repros/cf-228/` (a package with a
+  Windows header, `core:fs` and `core:os`, importing one with `core:sync` and
+  `core:encoding/hex`) passes on the VM: it does not reproduce yet.
+- **Workaround:** the `--no-shard` shim stays (`windows/bin/cfire-shim`, CF-207).
+- **Ideal:** the runtime's own Windows includes come before any cleanup in every unit (or
+  `core/os.hpp` includes `<shlobj.h>` under its own `NEAR`/`FAR` definitions), so a unit's
+  header order cannot break an SDK header.

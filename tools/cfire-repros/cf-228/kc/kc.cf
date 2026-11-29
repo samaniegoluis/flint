@@ -1,0 +1,19 @@
+package kc
+
+import "core:fs"
+import "core:os"
+import cpp "kc_native.hpp"
+import "../dom"
+
+pub type Box struct {
+    enabled: bool
+}
+
+pub fn label(b: Box) -> str {
+    mut n := ""
+    cpp {
+        n = kc_native::name();
+    }
+    home := os.getenv("HOME") or ""
+    return "{n}:{b.enabled}:{fs.exists(home)}:{dom.hexed([1])}"
+}
