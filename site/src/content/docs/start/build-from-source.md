@@ -174,6 +174,17 @@ also checks that no password, key or passphrase appears in any output, and that 
 hostname, user, label or note appears in clear text in the vault files. It sets
 `FLINT_APP=off`, so a locked vault never starts your installed Flint.
 
+It runs in named sections, each timed in its output. To run only some of them (with
+whatever they need run first, and the leak checks always):
+
+```sh
+FLINT_CLI_E2E_ONLY=__list__ scripts/cli-e2e.sh      # the section names
+FLINT_CLI_E2E_ONLY=tunnels,files scripts/cli-e2e.sh
+```
+
+`scripts/sync-e2e.sh` (two machines and a vault server on loopback) takes
+`FLINT_SYNC_E2E_ONLY` the same way.
+
 The page's own unit tests (keyboard map, host tree, the palette's search) run with Vitest:
 
 ```sh
