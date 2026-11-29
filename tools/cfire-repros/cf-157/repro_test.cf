@@ -1,0 +1,15 @@
+package main
+
+import "core:json"
+
+type L struct {
+    url: str `json:"url"`
+}
+
+fn dump(list: []L) -> str {
+    return json.stringify(list)
+}
+
+test "stringify a read-only slice parameter" {
+    assert_eq(dump([L{url: "a"}]), "[\{\"url\":\"a\"\}]")
+}

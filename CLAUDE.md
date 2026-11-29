@@ -2,7 +2,7 @@
 
 Flint is an open-source SSH client (GUI + CLI over one encrypted vault) written in
 [cfire](https://github.com/gsandoval/cfire), a Go-flavoured language that lowers to C++23,
-pinned to its release `v0.12.7` (D-154) on macOS, Linux and Windows.
+pinned to its release `v0.13.3` (D-165) on macOS, Linux and Windows.
 It is the rewrite of the author's Go/Wails client Tether
 (`~/Personal/Proyectos/go/tether`), which is the reference for existing behaviour.
 
@@ -94,15 +94,13 @@ is `docs/build-log.md` plus `git log`.
     the branch (`git push origin main vX.Y.Z`) and the merge stays a fast-forward. A
     milestone with no `feat` or `fix` makes no release.
 11. **Run the checks `scripts/checks-for-diff.sh` names; name what was skipped** (owner,
-    2026-11-27 and 2026-11-28, D-159, D-163). Before closing, run
-    `scripts/checks-for-diff.sh` (against `main`: the branch and the working tree) and run
-    what it prints, per system; how it decides is in [`docs/checks.md`](docs/checks.md).
+    2026-11-27 and 2026-11-28, D-159, D-163; its trial, 85-89, settled 2026-11-29).
+    Before closing, run `scripts/checks-for-diff.sh` (against `main`: the branch and the
+    working tree) and run what it prints, per system; how it decides is in [`docs/checks.md`](docs/checks.md).
     - More than it asks is fine; less needs a reason in the build-log line (rule 3 still
       holds).
     - A check it did not ask for that then fails is a miss of the script: a line in
       `docs/checks.md` (*Misses*) and a case in its `--self-test`, in the same milestone.
-    - **Trial** (milestones 85-88, until the owner calls it settled): the build-log line
-      names what the script asked for and what was run.
     - The whole set (`scripts/test.sh`, every e2e and gui-e2e run, `scripts/linux-check.sh`,
       the VM's battery and desktop runs) also runs at each spec's close (`lean-spec`'s
       next-spec run) and before a cfire upgrade, whatever the diff.

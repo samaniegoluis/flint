@@ -1,0 +1,18 @@
+package main
+
+import "core:json"
+
+type D struct {
+    announces: []bool
+}
+
+type J struct {
+    a: str `json:"a"`
+}
+
+test "a []bool field beside core:json" {
+    mut d := D{announces: []}
+    d.announces.push(true)
+    assert(d.announces[0])
+    assert_eq(json.stringify(J{a: "b"}), "\{\"a\":\"b\"\}")
+}

@@ -1,0 +1,8 @@
+package build
+
+import "core:build"
+
+// CF-224: a main type passed to another package's generic.
+X := build.Executable("x", {
+    Entry: "repro_test.cf",
+})

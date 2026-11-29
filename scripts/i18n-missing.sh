@@ -24,7 +24,7 @@ consts = {}
 for f in sorted(domain.glob("*.cf")):
     if f.name.endswith("_test.cf"):
         continue
-    for m in re.finditer(r'^([A-Z][A-Z0-9_]*): str = "((?:[^"\\]|\\.)*)"\s*$', f.read_text(), re.M):
+    for m in re.finditer(r'^(?:pub\s+)?([A-Z][A-Z0-9_]*): str = "((?:[^"\\]|\\.)*)"\s*$', f.read_text(), re.M):
         consts[m.group(1)] = m.group(2)
 
 def unquote(s):

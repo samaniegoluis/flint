@@ -9,12 +9,38 @@
 # token (milestone 71); the token never shows anywhere.
 #
 #   scripts/sync-e2e.sh
+#   FLINT_SYNC_E2E_ONLY=app-loop scripts/sync-e2e.sh   # those sections and what they
+#                                                     # need (milestone 89)
+#   FLINT_SYNC_E2E_ONLY=__list__ scripts/sync-e2e.sh   # the section names
+#
+# The sections are one story (A and B, then the app as C), so most need the ones before
+# them: section_needs below says which. `leaks` runs in every choice. Each section prints
+# its seconds as it ends, and the run ends with all of them on one line.
 #
 # The server tokens go to the OS keychain (service "Flint", account
 # remote-token:<vault id>) and are removed by `vault disconnect` at the end.
 set -o pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
+
+# The sections (milestone 89), and what each needs run before it to stand alone.
+. "$root/scripts/e2e-sections.sh"
+section_needs() {
+  case "$1" in
+    refusals|connect) echo vault-a ;;
+    offline) echo connect ;;
+    back) echo offline ;;
+    passwd) echo back ;;
+    second-vault|app-loop) echo passwd ;;
+    token) echo refusals passwd ;;
+    disconnect) echo connect ;;
+    app-connects) echo second-vault token disconnect ;;
+  esac
+}
+SYNC_SECTIONS="vault-a refusals connect offline back passwd second-vault app-loop token disconnect app-connects leaks"
+if [[ "${FLINT_SYNC_E2E_ONLY:-}" == __list__ ]]; then sections_init sync-e2e "$SYNC_SECTIONS" __list__; fi
+(sections_init sync-e2e "$SYNC_SECTIONS" "${FLINT_SYNC_E2E_ONLY:-}" leaks >/dev/null) || exit 2
+
 cd "$root"
 . "$root/scripts/env.sh"
 cfire build flint >/dev/null || { echo "sync-e2e: build failed" >&2; exit 1; }
@@ -123,15 +149,17 @@ file_mode() { if [[ "$(uname -s)" == Darwin ]]; then stat -f '%Lp' "$1"; else st
 json_get() { python3 -c 'import json,sys; d=json.loads(sys.stdin.read()); print(eval(sys.argv[1], {"d": d}))' "$1"; }
 aliases() { printf '%s\n' "$PW" | FLINT_CONFIG_DIR="$tmp/$1" no_tty "$flint" --json --vault "$2" host list --master-stdin | python3 -c 'import json,sys; print(" ".join(sorted(h["alias"] for h in json.load(sys.stdin))))'; }
 
+sections_init sync-e2e "$SYNC_SECTIONS" "${FLINT_SYNC_E2E_ONLY:-}" leaks
 start_server
 
-echo "== a vault on machine A"
+if section vault-a "a vault on machine A"; then
 on a 0 "create the vault" "$PW"$'\n' -- vault create "$VA" --master-stdin
 on a 0 "add a host" "$PW"$'\n' -- --vault "$VA" host add web --hostname 10.0.0.5 --master-stdin
 on a 0 "status: a local vault" "$PW"$'\n' -- --json --vault "$VA" vault status
 check "not connected" '[[ "$(echo "$out" | json_get "d[\"remote\"][\"connected\"]")" == "False" ]]'
+fi # vault-a
 
-echo "== connect refuses what may not leave the machine"
+if section refusals "connect refuses what may not leave the machine"; then
 printf '%s\n' "password1" | FLINT_CONFIG_DIR="$tmp/a" no_tty "$flint" vault create "$tmp/va/Weak.flint" --master-stdin >/dev/null 2>&1
 on a 7 "a weak master password" "password1"$'\n'"$TOKEN"$'\n' -- --vault "$tmp/va/Weak.flint" vault connect "$url" --master-stdin --token-stdin
 check "it points to vault passwd" '[[ "$err" == *"flint vault passwd"* ]]'
@@ -142,8 +170,9 @@ check "a 401 says the token was refused, with its id, and no lockout" '[[ "$out$
 check "--json error says auth" '[[ "$(echo "$err" | json_get "d[\"error\"][\"code\"]")" == "auth" ]]'
 check "nothing remembered after a refusal" '[[ ! -f "$tmp/a/remotes.json" ]] || ! grep -q "$VA" "$tmp/a/remotes.json"'
 FLINT_KEYCHAIN=off on a 9 "no keychain to keep the token" "$PW"$'\n'"$TOKEN"$'\n' -- --vault "$VA" vault connect "$url" --master-stdin --token-stdin
+fi # refusals
 
-echo "== connect, then download on machine B"
+if section connect "connect, then download on machine B"; then
 on a 0 "connect uploads the vault" "$PW"$'\n'"$TOKEN"$'\n' -- --json --vault "$VA" vault connect "$url" --master-stdin --token-stdin
 check "uploaded as version 1" '[[ "$(echo "$out" | json_get "d[\"result\"] + str(d[\"version\"])")" == "uploaded1" ]]'
 on a 4 "connecting again is refused" "$PW"$'\n'"$TOKEN"$'\n' -- --vault "$VA" vault connect "$url" --master-stdin --token-stdin
@@ -154,8 +183,9 @@ on b 20 "a taken path is refused" "$PW"$'\n'"$TOKEN"$'\n' -- vault connect "$url
 check "B has A's host" '[[ "$(aliases b "$VB")" == "web" ]]'
 on b 0 "B in step" "$PW"$'\n' -- --vault "$VB" vault sync --master-stdin
 check "in step, nothing uploaded" '[[ "$out" == *"in step"* ]]'
+fi # connect
 
-echo "== both offline, both edit"
+if section offline "both offline, both edit"; then
 stop_server
 on a 0 "A adds api (the sync waits)" "$PW"$'\n' -- --vault "$VA" host add api --hostname 10.0.0.7 --master-stdin
 check "a warning, not a failure" '[[ "$err" == *"could not sync"* && "$err" == *"waits"* ]]'
@@ -166,8 +196,9 @@ on a 0 "status: changes wait" "" -- --json --vault "$VA" vault status
 check "pending, with the last error" '[[ "$(echo "$out" | json_get "str(d[\"remote\"][\"pending\"]) + d[\"remote\"][\"last_error\"][:7]")" == "Truenetwork" ]]'
 on b 13 "sync offline is network" "$PW"$'\n' -- --vault "$VB" vault sync --master-stdin
 on a 13 "a password change waits for the server" "$PW"$'\n'"$NEW_PW"$'\n' -- --vault "$VA" vault passwd --master-stdin --new-master-stdin
+fi # offline
 
-echo "== both back"
+if section back "both back"; then
 start_server
 on a 0 "A syncs: uploads" "$PW"$'\n' -- --json --vault "$VA" vault sync --master-stdin
 check "uploaded" '[[ "$(echo "$out" | json_get "d[\"result\"]")" == "uploaded" ]]'
@@ -185,8 +216,9 @@ check "no empty versions" '[[ "$(grep -c -E "PUT /v1/vaults/[0-9a-f]+ 200" "$tmp
 check "in-step checks download nothing (304)" '[[ "$(grep -c -E "GET /v1/vaults/[0-9a-f]+ 304" "$tmp/server.log")" -ge 2 ]]'
 on a 0 "status: in step" "" -- --vault "$VA" vault status
 check "status names the server, nothing waits" '[[ "$out" == *"$url"* && "$out" == *"waiting    nothing"* ]]'
+fi # back
 
-echo "== a master password changed on B"
+if section passwd "a master password changed on B"; then
 on b 0 "B changes it, in step with the server" "$PW"$'\n'"$NEW_PW"$'\n' -- --vault "$VB" vault passwd --master-stdin --new-master-stdin
 on a 0 "A edits meanwhile" "$PW"$'\n' -- --vault "$VA" host add mail --hostname 10.0.0.9 --master-stdin
 check "A's sync is told the password changed" '[[ "$err" == *"changed on another machine"* ]]'
@@ -197,8 +229,9 @@ on a 6 "A's old password no longer opens it" "$PW"$'\n' -- --vault "$VA" host li
 on b 0 "B takes A's change" "$NEW_PW"$'\n' -- --vault "$VB" vault sync --master-stdin
 PW="$NEW_PW"
 check "both have mail" '[[ "$(aliases a "$VA")" == "$(aliases b "$VB")" && "$(aliases b "$VB")" == *mail* ]]'
+fi # passwd
 
-echo "== a second vault on the same server (milestone 45)"
+if section second-vault "a second vault on the same server (milestone 45)"; then
 W_PW="copper-meadow-signal-tundra-58"
 VAW="$tmp/va/Work.flint"
 VBW="$tmp/vb/Work.flint"
@@ -231,8 +264,9 @@ check "the old single-vault path asks to update" '[[ "$(curl -s -o /dev/null -w 
 check "the label is not in the server's log" '! grep -q "Work" "$tmp/server.log"'
 on a 0 "A disconnects Work" "" -- --vault "$VAW" vault disconnect
 on b 0 "B disconnects Work" "" -- --vault "$VBW" vault disconnect
+fi # second-vault
 
-echo "== the app keeps a connected vault in step (its sync loop)"
+if section app-loop "the app keeps a connected vault in step (its sync loop)"; then
 # On macOS the token the CLI saved is behind a system dialog when Flint.app reads it
 # (D-099: unsigned builds), so the app's part runs there only with
 # FLINT_SYNC_E2E_APP=1 and a person to answer it; on Linux always.
@@ -333,23 +367,26 @@ JS
 else
   echo "skip  the app's part (macOS: FLINT_SYNC_E2E_APP=1 with someone to answer the keychain dialog, D-099)"
 fi
+fi # app-loop
 
-echo "== replace the token"
+if section token "replace the token"; then
 on b 12 "a token the server refuses" "wrong-token-wrong-token-wrong-token-2"$'\n' -- --vault "$VB" vault token --token-stdin
 on b 0 "B still syncs with the old one" "$PW"$'\n' -- --vault "$VB" vault sync --master-stdin
 on b 0 "a token the server takes" "$TOKEN"$'\n' -- --json --vault "$VB" vault token --token-stdin
 check "--json names the server, not the token" '[[ "$(echo "$out" | json_get "d[\"url\"]")" == "$url" ]] && [[ "$out" != *"$TOKEN"* ]]'
 on b 0 "B syncs with the new one" "$PW"$'\n' -- --vault "$VB" vault sync --master-stdin
 on a 3 "a vault not connected has no token to replace" "$TOKEN"$'\n' -- --vault "$tmp/va/Weak.flint" vault token --token-stdin
+fi # token
 
-echo "== disconnect"
+if section disconnect "disconnect"; then
 on b 0 "disconnect" "" -- --json --vault "$VB" vault disconnect
 on b 3 "a disconnected vault does not sync" "$PW"$'\n' -- --vault "$VB" vault sync --master-stdin
 on b 0 "status: local again" "" -- --vault "$VB" vault status
 check "remote none" '[[ "$out" == *"remote"*"none (a local vault"* ]]'
 check "the file stays" '[[ -f "$VB" ]]'
+fi # disconnect
 
-echo "== the app connects on its own (milestone 44: Welcome, Settings, the status bar)"
+if section app-connects "the app connects on its own (milestone 44: Welcome, Settings, the status bar)"; then
 # A third machine, C, with an empty config folder: the app downloads the vault through
 # Connect to a remote vault, syncs B's change from the status bar; the server's token is
 # rotated, so the app's loop is refused once and then pauses (milestone 71): no other
@@ -541,13 +578,20 @@ check_0600 "C's file is 0600" "$VC"
 grep -q "^e2e: pass" "$tmp/app-c.log" || { echo "---- app log"; grep -v '^\s*$' "$tmp/app-c.log" | tail -30; echo "---- server log"; tail -15 "$tmp/server.log"; }
 rm -rf "$short_c"
 on b 0 "B disconnects again" "" -- --vault "$VB" vault disconnect
+fi # app-connects
 
-echo "== the token never shows"
+if section leaks "the token never shows"; then
 check "not in any output" '! grep -q -e "$TOKEN" -e "$TOKEN2" "$all_out"'
 check "not in either config folder" '! grep -rq -e "$TOKEN" -e "$TOKEN2" "$tmp/a" "$tmp/b"'
 check "not in the server log" '! grep -q -e "$TOKEN" -e "$TOKEN2" "$tmp/server.log"'
-check "no host name in remotes.json" '! grep -q -e web -e 10.0.0 "$tmp/a/remotes.json"'
+# Fixed strings (milestone 89): as a pattern, `10.0.0` also matches random hex or a time
+# in remotes.json; it failed once with A still connected, and a failure prints the match.
+leak="$(grep -oF -e web -e 10.0.0. "$tmp/a/remotes.json" 2>/dev/null | head -3 | tr '\n' ' ')"
+check "no host name in remotes.json" '[[ -z "$leak" ]]'
+[[ -z "$leak" ]] || { echo "      matched: $leak"; grep -oE ".{0,40}(web|10\.0\.0\.).{0,20}" "$tmp/a/remotes.json"; }
+fi # leaks
 
+sections_end
 echo
 echo "sync-e2e: $((checks - failures)) passed, $failures failed"
 [[ "$failures" == 0 ]]

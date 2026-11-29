@@ -1,0 +1,8 @@
+package build
+
+import "core:build"
+
+// CF-165: sync.MutexGuard .value and with_lock
+X := build.Executable("x", {
+    Entry: "repro_test.cf",
+})

@@ -1,0 +1,8 @@
+package build
+
+import "core:build"
+
+// CF-206: a []bool field in a package that imports core:json
+X := build.Executable("x", {
+    Entry: "repro_test.cf",
+})

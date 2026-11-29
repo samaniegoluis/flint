@@ -10,7 +10,7 @@ import connect from '../../../../src/application/connect.cf?raw';
 const FILE = 'src/application/connect.cf';
 const lines = connect.split('\n');
 const start = lines.findIndex((l) => l.startsWith('fn verify_host_key'));
-const stop = lines.findIndex((l, i) => i > start && l.includes('if status == HOST_KEY_CHANGED'));
+const stop = lines.findIndex((l, i) => i > start && l.includes('if status == domain.HOST_KEY_CHANGED'));
 if (start < 0 || stop < 0) throw new Error(`CfireBand: verify_host_key moved in ${FILE}; update the excerpt`);
 const excerpt = [...lines.slice(start, stop + 1), '        // … ask for a new key, refuse a changed one', '    }', '}'].join('\n');
 ---

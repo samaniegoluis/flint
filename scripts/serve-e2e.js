@@ -5,6 +5,10 @@
 (async () => {
   const MASTER = '@@MASTER@@';
   const log = (m) => window.backend.e2e_log({ name: String(m) });
+  // A page that stops answering (Zorin, milestone 86: the sidebar gone after an RDP tab
+  // opened) says why: any error the page raised, and what it shows when the vault name is gone.
+  window.addEventListener('error', (e) => log(`diag: page error: ${e.message} at ${e.filename}:${e.lineno}`));
+  window.addEventListener('unhandledrejection', (e) => log(`diag: page rejection: ${e.reason?.stack ?? e.reason}`));
   // Hidden pages have throttled timers (CF-050); MessageChannel posts are not.
   const sleep = (ms) => new Promise((resolve) => {
     const end = performance.now() + ms;
@@ -271,6 +275,7 @@
     // sometimes never shows): each event and what the window showed when it came.
     window.runtime.EventsOn('vault:changed', (e) => {
       log(`diag: vault:changed path=${e.path} name=${e.name}; window shows ${q('.vault-name')?.textContent ?? '?'} at ${q('.vault-path')?.textContent ?? '?'}`);
+      if (!q('.vault-name')) log(`diag: no vault name; the page shows: ${document.body.innerText.slice(0, 300).replace(/\s+/g, ' ')}`);
     });
 
     step = 'served changes';

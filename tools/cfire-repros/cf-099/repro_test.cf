@@ -1,0 +1,157 @@
+package main
+
+// CF-099 (milestone 88): what Flint's file adapters need of core:fs, one test each.
+// Every test passing means the native shim's part named in the test can go. What
+// core:fs still lacks (chmod, a folder's mode and fsync, a non-recursive remove,
+// ENOTDIR) is not tested here: it has no API to call.
+
+import "core:fs"
+import "core:os"
+
+fn scratch(name: str) -> str {
+    dir := fs.mkdtemp("cf099-") or ""
+    return dir + "/" + name
+}
+
+fn windows() -> bool {
+    return os.name() == "windows"
+}
+
+test "stat: a file's size, mode and kind" {
+    p := scratch("f")
+    fs.write_text(p, "hello") or { assert(false) }
+    info := fs.stat(p) or fs.FileInfo{}
+    assert_eq(info.size, u64(5))
+    assert(!info.is_dir)
+    assert(!info.is_symlink)
+    assert(info.mtime_ms > 0)
+    if !windows() {
+        assert_eq(info.mode, u32(0o644))
+    }
+    fs.remove(fs.dirname(p)) or {}
+}
+
+test "stat: a folder" {
+    p := scratch("d")
+    fs.mkdir_all(p) or { assert(false) }
+    info := fs.stat(p) or fs.FileInfo{}
+    assert(info.is_dir)
+    fs.remove(fs.dirname(p)) or {}
+}
+
+test "stat: a missing path is ERR_NOT_FOUND" {
+    p := scratch("missing")
+    mut code: i32 = 0
+    match fs.stat(p) {
+        Ok(_) => {}
+        Err(e) => { code = e.code() }
+    }
+    assert_eq(code, fs.ERR_NOT_FOUND)
+    fs.remove(fs.dirname(p)) or {}
+}
+
+test "create_new: the mode given, and ERR_EXISTS the second time" {
+    p := scratch("new")
+    mut f := fs.create_new(p, 0o600) or {
+        assert(false)
+        return
+    }
+    f.write_text("x") or { panic("write") }
+    f.sync() or { assert(false) }
+    f.close()
+    if !windows() {
+        info := fs.stat(p) or fs.FileInfo{}
+        assert_eq(info.mode, u32(0o600))
+    }
+    mut code: i32 = 0
+    match fs.create_new(p, 0o600) {
+        Ok(_) => {}
+        Err(e) => { code = e.code() }
+    }
+    assert_eq(code, fs.ERR_EXISTS)
+}
+
+test "open Write truncates, Append appends, Read reads" {
+    p := scratch("w")
+    fs.write_text(p, "old contents") or { assert(false) }
+    mut w := fs.open(p, fs.OpenMode::Write) or {
+        assert(false)
+        return
+    }
+    w.write_text("ab") or { panic("write") }
+    w.close()
+    mut a := fs.open(p, fs.OpenMode::Append) or {
+        assert(false)
+        return
+    }
+    a.write_text("cd") or { panic("write") }
+    a.close()
+    mut r := fs.open(p) or {
+        assert(false)
+        return
+    }
+    got := r.read_text(262144) or ""
+    r.close()
+    assert_eq(got, "abcd")
+    fs.remove(fs.dirname(p)) or {}
+}
+
+test "open Read of a missing file is ERR_NOT_FOUND" {
+    p := scratch("none")
+    mut code: i32 = 0
+    match fs.open(p) {
+        Ok(_) => {}
+        Err(e) => { code = e.code() }
+    }
+    assert_eq(code, fs.ERR_NOT_FOUND)
+}
+
+test "rename replaces an existing file" {
+    a := scratch("a")
+    b := fs.dirname(a) + "/b"
+    fs.write_text(a, "new") or { assert(false) }
+    fs.write_text(b, "old") or { assert(false) }
+    fs.rename(a, b) or { assert(false) }
+    got := fs.read_text(b) or ""
+    assert_eq(got, "new")
+    assert(!fs.exists(a))
+    fs.remove(fs.dirname(a)) or {}
+}
+
+// A File kept in a struct, default closed (an optional one does not compile: CF-229).
+type Holder struct {
+    file: fs.File
+}
+
+fn (mut h: Holder) start(p: str) -> void! {
+    h.file = try fs.open(p, fs.OpenMode::Write)
+}
+
+fn (mut h: Holder) put(data: str) -> void! {
+    if !h.file.is_open() {
+        return error("not open")
+    }
+    _ = try h.file.write_text(data)
+}
+
+fn (mut h: Holder) finish() -> void! {
+    if !h.file.is_open() {
+        return
+    }
+    try h.file.sync()
+    h.file.close()
+}
+
+test "a File kept in a struct between calls (LocalFs)" {
+    p := scratch("held")
+    mut h := Holder{}
+    assert(!h.file.is_open())
+    h.start(p) or { panic("open") }
+    h.put("one ") or { panic("put") }
+    h.put("two") or { panic("put") }
+    h.finish() or { panic("finish") }
+    assert(!h.file.is_open())
+    got := fs.read_text(p) or ""
+    assert_eq(got, "one two")
+    fs.remove(fs.dirname(p)) or {}
+}

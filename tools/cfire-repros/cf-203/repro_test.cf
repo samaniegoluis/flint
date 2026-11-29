@@ -1,0 +1,12 @@
+package main
+
+import "./conn"
+import "./store"
+
+test "a user method named close beside fs.File.close" {
+    mut c := conn.new_conn()
+    c.close()
+    n := store.size_of("repro_test.cf") or -1
+    assert(!c.open)
+    assert_eq(n, i64(1))
+}

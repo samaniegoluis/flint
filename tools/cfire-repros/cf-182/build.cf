@@ -1,0 +1,8 @@
+package build
+
+import "core:build"
+
+// CF-182: two for i, k loops over the same slice
+X := build.Executable("x", {
+    Entry: "repro_test.cf",
+})

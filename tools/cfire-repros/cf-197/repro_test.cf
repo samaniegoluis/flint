@@ -1,0 +1,11 @@
+package main
+
+import "./keychain"
+
+fn name_of(k: keychain.OsKeychain) -> str {
+    return k.name
+}
+
+test "a workspace package named like a stdlib module" {
+    assert_eq(name_of(keychain.new_os_keychain()), "os")
+}

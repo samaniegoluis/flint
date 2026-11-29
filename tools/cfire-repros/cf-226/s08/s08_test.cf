@@ -1,0 +1,7 @@
+package s08
+
+import "../core"
+
+test "suite 08" {
+    assert_eq(core.add(8, 1), i64(9))
+}

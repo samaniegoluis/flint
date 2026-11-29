@@ -4,6 +4,16 @@ What changed in each version of Flint, newest first. Versions follow
 [SemVer](https://semver.org): a release with a new feature bumps the minor version, one
 with only fixes the patch. Written by `scripts/release.sh` from the commit history.
 
+## 0.39.1 — 2026-11-29
+
+A maintenance release: Flint now builds on cfire 0.13.3, with less native code in file handling and a faster kept build cache. No change in how the app or the CLI behave.
+
+### Fixed
+
+- **build:** Keep the cfire runtime's mtimes on install, so a kept build cache is used (CF-218)
+- **process:** LocalFs keeps an open flag, File.is_open() does not compile in the CLI (CF-231)
+
+
 ## 0.39.0 — 2026-11-27
 
 Agents can now learn Flint from Flint itself: `flint agent-guide` prints every command, flag and exit code, and how to wait for your approval, and `flint --help` points agents to it.

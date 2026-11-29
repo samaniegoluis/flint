@@ -1,0 +1,23 @@
+package main
+
+// CF-231: package holder's methods call `fs.File.is_open()` on a field, and package
+// other declares a method `is_open` of its own. holder's suite compiles; a package that
+// imports both fails in clang: "use of undeclared identifier 'cfire_method_is_open'"
+// in holder's code (the user method's dispatch helper, which holder's unit does not see).
+
+import "core:fs"
+import "./holder"
+import "./other"
+
+fn use_it[O: holder.Opener](mut o: O, path: str) -> bool {
+    o.start(path) or { return false }
+    return o.held()
+}
+
+test "is_open on a field, called through a generic from another package" {
+    mut h := holder.new_holder()
+    p := (fs.mkdtemp("cf231-") or "/tmp") + "/f"
+    assert(use_it(mut h, p))
+    d := other.Db{ handle: 1 }
+    assert(d.is_open())
+}

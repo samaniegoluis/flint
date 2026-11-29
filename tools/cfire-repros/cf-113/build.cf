@@ -1,0 +1,8 @@
+package build
+
+import "core:build"
+
+// CF-113: a T! variable takes a fallible call result
+X := build.Executable("x", {
+    Entry: "repro_test.cf",
+})

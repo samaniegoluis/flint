@@ -289,7 +289,7 @@ Everything lives in one folder (`/data` in the image), a folder per vault:
 Back up the whole folder, with the volume backup of Dokploy or any file backup. The
 `.blob` files are encrypted in full, so a backup reveals nothing without the master
 password. A copy taken while the server runs is safe: each file is written aside and
-renamed into place, and `head.json` is written last. A `.lock` folder or a `.tmp` file
+renamed into place, and `head.json` is written last. A `.lock` file or a `.tmp` file
 seen in passing belongs to a write in progress.
 
 ## Restore an older version

@@ -1,0 +1,8 @@
+package build
+
+import "core:build"
+
+// CF-156: a type inferred from a parameter's field in an imported package
+X := build.Executable("x", {
+    Entry: "repro_test.cf",
+})

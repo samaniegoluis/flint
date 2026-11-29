@@ -1,0 +1,8 @@
+package build
+
+import "core:build"
+
+// CF-172: or none on a parse is a diagnostic since v0.12.7; .ignore_error() is the recipe
+X := build.Executable("x", {
+    Entry: "repro_test.cf",
+})

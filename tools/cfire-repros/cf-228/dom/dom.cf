@@ -1,0 +1,14 @@
+package dom
+
+import "core:encoding/hex"
+import "core:sync"
+
+pub type Rec struct {
+    id: str
+}
+
+pub LOCK: sync.Mutex[Rec] = make(sync.Mutex[Rec], Rec{id: ""})
+
+pub fn hexed(b: []byte) -> str {
+    return hex.encode(b)
+}

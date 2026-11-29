@@ -1,0 +1,8 @@
+package build
+
+import "core:build"
+
+// CF-134: a generic method with a []T parameter
+X := build.Executable("x", {
+    Entry: "repro_test.cf",
+})

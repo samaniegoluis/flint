@@ -1,0 +1,17 @@
+package main
+
+import "./core"
+
+type Count struct {
+    total: i64
+}
+
+fn (mut self: Count) put(n: i64) {
+    self.total += n
+}
+
+test "a main type in another package's generic" {
+    mut c := Count{total: 0}
+    core.run(mut c)
+    assert_eq(c.total, i64(3))
+}

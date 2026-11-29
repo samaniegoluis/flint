@@ -22,7 +22,13 @@ scripts/checks-for-diff.sh --self-test
     parent's, as `cfire test` walks sub-folders).
   - A reached driver file picks its e2e runs from a table in the script (`driverChecks`):
     `gui/tunnels.cf` → gui-e2e `tunnels`, `clicmd/sync_commands.cf` → `sync-e2e`, and so
-    on. A driver file the table does not know runs every run of its binary. Dispatch
+    on. A command's own file runs its sections of cli-e2e (milestone 89):
+    `clicmd/tunnel_commands.cf` → `FLINT_CLI_E2E_ONLY=tunnels,rdp scripts/cli-e2e.sh`,
+    `ssh_commands.cf` → the `ssh*` sections, `files_commands.cf`, `tokens.cf`,
+    `agent_guide.cf` and `cli/update_apply.cf` likewise; the app's code runs sync-e2e's
+    app sections (`FLINT_SYNC_E2E_ONLY=app-loop,app-connects`). Each e2e script adds the
+    sections a chosen one needs; a whole run takes in every section asked of it. A
+    driver file the table does not know runs every run of its binary. Dispatch
     files (`cli/main.cf`, `clicmd/run.cf`, `gui/main.cf`) count only when changed or
     reached from outside the drivers; otherwise every command would reach every run.
   - A test file's declarations are seen only by its own package's tests.
@@ -30,7 +36,8 @@ scripts/checks-for-diff.sh --self-test
     or through `#include`.
   - Comments and blank lines alone run nothing; a `///` doc comment runs its suite
     (doc-tests).
-- **Systems.** A changed line under `#if defined(_WIN32)` (or `__APPLE__`, `__linux__`, an
+- **Systems.** A changed adapter file importing `core:fs`, `core:os` or `core:process`
+  runs its suite on the VM too (CF-230: the stdlib differs on Windows). A changed line under `#if defined(_WIN32)` (or `__APPLE__`, `__linux__`, an
   `#else`) counts for the systems it compiles on. A line in a declaration that branches on
   the system (`os_name()`, a `#if` in a `cpp` block) counts for all three. Other `.cf`
   code is portable and counts for the Mac only; a native header's unguarded line counts
@@ -59,14 +66,28 @@ something the change could not reach. Each one becomes a case in `--self-test` (
 | Date | Change | Missed or extra | Fixed by |
 |---|---|---|---|
 | 2026-11-28 | Milestone 77's diff (`adc9c355...272f671e`) | Extra: `serve-e2e` and `sync-e2e` through `has_token`, a helper in `agent_guide_test.cf` named like a field in `clicmd/serve.cf` | A test file's declarations are seen only by its package's tests; case *a test file's helper reaches only its package's tests* |
+| 2026-11-28 | Milestone 86 (cfire `v0.13.1`: `pub` on 1,095 declarations) | Missed, by the scanner: a `pub NAME: T = …` global was not a declaration (only `pub fn`, `pub type`), so a change to one reached nothing. Nothing ran short in 86 (the pin runs the whole set); `cfire outline` lists 1,150 names at `v0.13.1` against 3,040 at `v0.12.7`, so its check no longer covers every global | `DECL_START` and the global's name take `pub`; case *a pub global reaches the packages that use it* |
 
-### The trial (milestones 85 to 88)
+### The trial (milestones 85 to 89): settled
 
-Until the owner calls it settled, each milestone's build-log line names what the script
-asked for and what was run, and any difference goes into *Misses* with its reason. The
-self-test also checks the scanner against cfire's own parser: every top-level name that
-`cfire outline --json src` reports must be one the scanner found (3040 of 3040 at
-milestone 85).
+Each milestone's build-log line named what the script asked for and what was run, and any
+difference went into *Misses* with its reason. The owner called it settled on 2026-11-29
+(rule 11 lost its *Trial* bullet). What it showed:
+
+- **Misses: two** (above), both cases in the self-test. No check failed that the script
+  had not asked for.
+- **Little of the fine rules was tried:** 86 to 88 each asked for the whole set (cfire's
+  pin, keys), so the trial's evidence for the finer choices is 85, 89 and the comparison
+  with 77 to 79 below. Milestone 88's CF-231 commit, checked alone, asks for the CLI's
+  build, which would have caught it.
+- **One rule added at its close:** a changed adapter file that imports `core:fs`, `core:os`
+  or `core:process` runs its suite on the VM too. That code is portable cfire, so it
+  counted for the Mac only, but the stdlib differs on Windows (CF-230: `fs.remove` and a
+  read-only file).
+
+The self-test also checks the scanner against cfire's own parser: every top-level name
+that `cfire outline --json src` reports must be one the scanner found (3040 of 3040 at
+milestone 85, 3021 at 89).
 
 ### Compared with what was run
 
@@ -86,7 +107,7 @@ change reaches costs there. *[auto]* are cfire's generated json round-trips.
 
 | Suite | Covers | Own tests | [auto] | Mac | Docker | VM | Overlaps |
 |---|---|--:|--:|--:|--:|--:|---|
-| `src/domain` | Rules and types: hosts, vault, sync, tokens, sudo, monitors, updates, strength | 229 | 47 | 1.2 | 1.3 | 155 | Its `[auto]` 47 run again in nearly every other suite |
+| `src/domain` | Rules and types: hosts, vault, sync, tokens, sudo, monitors, updates, strength | 230 | 47 | 1.2 | 1.3 | 155 | Its `[auto]` 47 run again in nearly every other suite |
 | `src/application` | Use cases on fakes of every port (with `vaultserver`) | 271 | 132 | 2.8 | 3.1 | 327 | — |
 | `src/application/vaultserver` | The sync server's use cases | 22 | 51 | 1.1 | 0.9 | 55 | Run inside `src/application`'s row too |
 | `src/adapters/clilink` | The `flint` link on PATH | 6 | 47 | 1.1 | 0.9 | 82 | — |
@@ -103,19 +124,18 @@ change reaches costs there. *[auto]* are cfire's generated json round-trips.
 | `src/adapters/uievents` | The window's native side, clipboard, dialogs, tray | 19 | 56 | 22.9 | 15.1 | 91 | gui-e2e |
 | `src/adapters/vault` | SQLCipher store, migrations, activity, sync merge | 58 | 47 | 1.7 | 4.0 | 119 | cli-e2e's vault sections |
 | `src/adapters/vaultremote` | The sync client over HTTP | 10 | 50 | 4.4 | 4.3 | 94 | sync-e2e |
-| `src/drivers/cli` | `update-apply`'s argument rules | 4 | 115 | 28.0 | 2.3 | 92 | Its 4 tests are path rules that `domain` already owns |
 | `src/drivers/clicmd` | Arguments, the command table, the agent guide, serve and tokens | 32 | 114 | 1.8 | 2.3 | 107 | cli-e2e |
 | `src/drivers/vault-server` | The server's listener: deadlines, limits, a busy port | 16 | 53 | 9.1 | 9.0 | 72 | server-e2e |
-| **20 suites** | | **837** | **1194** | **106** | **79** | **2011** | |
+| **19 suites** | | **834** | **1079** | **78** | **77** | **1919** | |
 
 ### End-to-end runs and other checks
 
 | Check | Covers | Checks | Mac | Docker | Overlaps |
 |---|---|--:|--:|--:|---|
-| `scripts/cli-e2e.sh` | The CLI on throwaway vaults: 28 sections (the agent guide and the vault lifecycle to *nothing secret leaks*), the agent guide's docs | 527 | 101.5 | 126.3 | The `ssh`, `vault` and `clicmd` suites, one layer up |
+| `scripts/cli-e2e.sh` | The CLI on throwaway vaults: 29 named sections (`FLINT_CLI_E2E_ONLY`, milestone 89: `guide`, `vault` to `leaks`), the agent guide's docs | 527 | 101.5 | 126.3 | The `ssh`, `vault` and `clicmd` suites, one layer up |
 | `scripts/serve-e2e.sh` | The CLI as the app's client: 19 sections, the same output byte for byte, approvals, tokens, cp and tunnels through the app | 251 | 96.5 | 117.3 | cli-e2e's commands, run a second time through the app (that is its point, Principle 7) |
 | `scripts/server-e2e.sh` | `flint-vault-server` on loopback, curl and raw sockets | 84 | 15.1 | 13.3 | The `vault-server` and `serverfs` suites |
-| `scripts/sync-e2e.sh` | Two machines and the server: offline edits, renames, a new password, a second vault, the app's sync loop | 115 | 100.6 | 195.0 | server-e2e (the server) and `vaultremote` |
+| `scripts/sync-e2e.sh` | Two machines and the server: offline edits, renames, a new password, a second vault, the app's sync loop; 12 named sections (`FLINT_SYNC_E2E_ONLY`, milestone 89) | 115 | 100.6 | 195.0 | server-e2e (the server) and `vaultremote` |
 | gui-e2e `terminal` | Vault, keys, hosts, a host key, typing, reconnect, a jump host, the palette | 108 | 26.8 | 24.4 | — |
 | gui-e2e `broadcast` | Broadcast input | 24 | 13.1 | 11.0 | — |
 | gui-e2e `vault` | Hosts and credentials in the editors, settings, the language, toasts, lock and unlock | 203 | 39.0 | 36.9 | The largest run |
@@ -134,12 +154,13 @@ change reaches costs there. *[auto]* are cfire's generated json round-trips.
 | site `npm run build`, `npm test`, `test:e2e` | The docs site, its demo's data, the demo in a browser | 58 + 65 | | | — |
 
 *Checks* in the gui-e2e rows are the run's `check(…)` calls; the e2e scripts count their
-own. On the Mac, warm, the e2e runs are ~580 s of the ~690 s the whole set costs; the 20
-suites are 106 s. So what the script saves is mostly e2e runs, Docker and the VM.
+own. On the Mac, warm, the e2e runs are ~580 s of the ~690 s the whole set costs; the 19
+suites are 78 s (20 and 106 s before milestone 89 moved `drivers/cli`'s test into
+`domain`). So what the script saves is mostly e2e runs, Docker and the VM.
 
 ## Proposal
 
-The owner's answer (2026-11-28), each now a ROADMAP §5 row: **1 and 2 next** (1 before 84), **3 and 4 ideas**, decided with the trial's data. No test is dropped.
+The owner's answer (2026-11-28), each now a ROADMAP §5 row: **1 and 2 next** (1 before 84), **3 and 4 ideas**, decided with the trial's data. No test is dropped. **1 and 2 are done** (milestone 89, D-167): the sections' seconds are in `docs/check-times.md`.
 
 1. **cli-e2e and sync-e2e in named sections**, as gui-e2e has runs: `FLINT_E2E_ONLY=ssh,files
    scripts/cli-e2e.sh` (sections exist already, `echo "== …"`), each section's time in

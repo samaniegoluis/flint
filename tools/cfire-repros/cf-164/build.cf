@@ -1,0 +1,8 @@
+package build
+
+import "core:build"
+
+// CF-164: json.parse beside <chrono> on Linux
+X := build.Executable("x", {
+    Entry: "repro_test.cf",
+})

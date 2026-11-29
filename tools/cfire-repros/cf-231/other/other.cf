@@ -1,0 +1,9 @@
+package other
+
+pub type Db struct {
+    handle: i64
+}
+
+fn (self: Db) is_open() -> bool {
+    return self.handle != 0
+}
