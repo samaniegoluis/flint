@@ -1217,6 +1217,48 @@ MINGW64_NT-10.0-22621 x86_64, 6 cores. Total 1407.4 s.
 | e2e | `gui-e2e selfupdate` | 66.9 | pass |  |  |  |
 | suites | **all 20** | 184.4 | | 835 | 1194 | 0 |
 
+## cli-e2e and sync-e2e by section (milestone 89)
+
+Each section's seconds as the run prints them (`-- <name>: <s> s`, and the last line with
+all of them), warm, on the Mac (2026-11-29, `m89-e2e-sections`, cfire 0.13.3). A section
+chosen alone (`FLINT_CLI_E2E_ONLY`, `FLINT_SYNC_E2E_ONLY`) also runs what it needs and
+`leaks`, after the build and the sshds (~5 s).
+
+**cli-e2e** (527 checks, 155 s with the build; the sections ~98 s):
+
+| Section | s | Section | s | Section | s |
+|---|--:|---|--:|---|--:|
+| `guide` | 0.5 | `no-import` | 0.1 | `files` | 6.2 |
+| `vault` | 0.6 | `ssh` | 6.2 | `files-relay` | 3.8 |
+| `hosts` | 5.9 | `ssh-auth` | 3.0 | `tokens` | 1.1 |
+| `keys` | 5.0 | `ssh-test` | 2.0 | `tunnels` | 6.2 |
+| `lock` | 1.2 | `ssh-names` | 2.5 | `rdp` | 6.7 |
+| `vaults` | 1.6 | `ssh-command` | 1.6 | `rdp-audio` | 4.0 |
+| `rename` | 2.8 | `sudo` | 5.6 | `update-apply` | 1.7 |
+| `passwd` | 6.5 | `ssh-changed-key` | 3.2 | `json` | 0.1 |
+| `merge` | 7.9 | `ssh-tty` | 3.3 | `leaks` | 0.5 |
+| `keychain-off` | 0.8 | `ssh-password` | 0.0 (Linux's root sshds only) | | |
+
+No section dominates: the time is ~5 s per command family. Chosen alone, a section's run
+is 1-25 s (`rdp-audio` brings `ssh`, `files` and `rdp`). On the Windows VM, `update-apply`
+alone took 35 s of a 202 s run (the build).
+
+**sync-e2e** (110 checks on the Mac, whose app sync loop is skipped, D-099):
+
+| Section | s | Section | s | Section | s |
+|---|--:|---|--:|---|--:|
+| `vault-a` | 1.2 | `back` | 2.7 | `token` | 0.9 |
+| `refusals` | 2.9 | `passwd` | 4.6 | `disconnect` | 0.4 |
+| `connect` | 3.0 | `second-vault` | 5.0 | `app-connects` | 75.0 |
+| `offline` | 2.2 | `app-loop` | 0.1 (skipped) | `leaks` | 0.0 |
+
+`app-connects` is three quarters of the run: its 40 s of a paused loop are the check
+itself (milestone 71). In Docker (OrbStack, the same day, `scripts/linux-check.sh`), where the
+app's loop runs: sync-e2e 115 checks, `app-loop` 86.5 s and `app-connects` 83.8 s of ~205 s,
+the CLI's sections 1-6 s each; cli-e2e 538 checks, its sections within 1.5 s of the Mac's
+(`ssh-password` 3.0 s, the root sshds). A change to the CLI's sync commands still runs the whole script;
+one to the app's sync code runs the app sections, which need the CLI's story first (~25 s).
+
 ## The release's Linux packages
 
 The workflow's Linux job, timed on GitHub's 4-core `ubuntu-24.04` runners. From milestone
@@ -1242,7 +1284,12 @@ workaround in `scripts/package.sh` until cfire fixes it. **At cfire `v0.13.1`** 
 86, Docker on the Mac, two `scripts/package.sh linux` in a row): the first compiled all 148
 units of each format (the cache was `v0.12.7`'s), 2120 s; the second compiled none and reused
 all 148 in both, 0 inputs changed, 96 s. The workarounds still hold with the shared
-`.cfire/obj`.
+`.cfire/obj`. **At cfire `v0.13.3`** (2026-11-29, after milestone 88, the
+same Docker on the Mac, on images made from the 11-28 ones with only cfire and nfpm
+replaced, CF-218/219/220's workarounds gone since 87): the first run compiled 314 units of
+each format and reused 128 (the cache was `v0.13.1`'s), 24m47s for both; the second
+compiled none and reused all 442, 0 inputs changed, 1m17s. The packages' SHA-256 still
+differ between the two runs with nothing compiled (not looked into: likely the times nfpm writes).
 
 ## Notes for milestones 84 and 85
 

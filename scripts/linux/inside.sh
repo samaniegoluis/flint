@@ -70,7 +70,11 @@ fi
 if want cli; then
 echo "== cli e2e"
 with_keyring "scripts/cli-e2e.sh" | tee /tmp/e2e.log
-grep -q "keychain cache: False" /tmp/e2e.log
+line="$(grep "^cli-e2e: " /tmp/e2e.log | tail -1)"
+[[ "$line" =~ ^cli-e2e:\ ([0-9]+)/([0-9]+)\ checks\ passed && "${BASH_REMATCH[1]}" == "${BASH_REMATCH[2]}" ]]
+# The vault section prints whether the keychain cached the key: never (milestone 89: a
+# chosen section without it, FLINT_CLI_E2E_ONLY, prints no such line).
+if [[ -z "${FLINT_CLI_E2E_ONLY:-}" ]]; then grep -q "keychain cache: False" /tmp/e2e.log; else ! grep -q "keychain cache: True" /tmp/e2e.log; fi
 fi
 # The desktop app's end-to-end run opens the real GTK window under Xvfb
 # (scripts/gui-e2e.sh).
