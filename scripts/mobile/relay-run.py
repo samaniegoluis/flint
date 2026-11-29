@@ -17,6 +17,8 @@ unpaired socket closed; a silent end dropped after two pings.
 """
 import importlib.util, json, os, queue, socket, struct, sys, threading, time, urllib.error, urllib.request
 
+# No __pycache__ beside the scripts for ws-client.py's import.
+sys.dont_write_bytecode = True
 here = os.path.dirname(os.path.abspath(__file__))
 spec = importlib.util.spec_from_file_location("ws_client", os.path.join(here, "ws-client.py"))
 wsc = importlib.util.module_from_spec(spec)
