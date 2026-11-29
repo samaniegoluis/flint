@@ -156,6 +156,11 @@ draft draft v1.1.0-rc.1 pkgs
 check "a published release is never changed" '[[ $rc == 1 && "$out" == *"already published"* && "$(cat gh.log)" != *"upload"* ]]'
 unset FAKE_GH_DRAFT
 
+# The committed public key, read from the checkout as the workflow's draft step reads it
+# (v0.39.1's draft failed: the key took `pub` in milestone 86 and the pattern missed it).
+committed="$(cd "$root" && env -u FLINT_UPDATE_PUBLIC_KEY_HEX scripts/sign-manifest.sh pubkey 2>&1)"
+check "sign-manifest finds the committed public key in src/domain/update.cf" '[[ "$committed" =~ ^[0-9a-f]{64}$ && "$(grep -c "$committed" "$root/src/domain/update.cf")" == 1 ]]'
+
 # The update manifest (milestone 52): a release gets manifest.json and its signature
 # when the key is set, an -rc never, and no key means a warning and no manifest. A
 # throwaway key pair, its public half in FLINT_UPDATE_PUBLIC_KEY_HEX.

@@ -17,6 +17,7 @@
 #                                                 checked against the committed public key
 #   scripts/sign-manifest.sh verify <file>        checks <file>.sig against the committed
 #                                                 public key
+#   scripts/sign-manifest.sh pubkey               prints the committed public key (hex)
 #
 # `sign` reads the secret from FLINT_UPDATE_SIGNING_KEY only (the workflow's `release`
 # environment, the owner's Infisical folder /flint); it is never written to a file, a
@@ -56,7 +57,8 @@ openssl_bin() {
 # (scripts/release-test.sh) with a throwaway pair; the app never reads it.
 public_key_hex() {
   if [[ -n "${FLINT_UPDATE_PUBLIC_KEY_HEX:-}" ]]; then echo "$FLINT_UPDATE_PUBLIC_KEY_HEX"; return; fi
-  sed -nE 's/^UPDATE_PUBLIC_KEY_HEX: str = "([0-9a-f]{64})"$/\1/p' src/domain/update.cf
+  # `pub` since cfire v0.13.1 (milestone 86); without it, every release's draft failed.
+  sed -nE 's/^(pub )?UPDATE_PUBLIC_KEY_HEX: str = "([0-9a-f]{64})"$/\2/p' src/domain/update.cf
 }
 
 # A temporary folder only this user can read, removed on exit.
@@ -143,5 +145,9 @@ case "$cmd" in
       || die "$file.sig does not verify against the committed public key (a key that is not FLINT_UPDATE_SIGNING_KEY's pair?)"
     echo "sign-manifest: $file.sig verifies against $pub"
     ;;
-  *) die "usage: sign-manifest.sh keygen <dir> | manifest <tag> <dir> | sign <file> | verify <file>" ;;
+  pubkey)
+    pub="$(public_key_hex)"
+    [[ -n "$pub" ]] || die "src/domain/update.cf has no public key yet (UPDATE_PUBLIC_KEY_HEX)"
+    echo "$pub" ;;
+  *) die "usage: sign-manifest.sh keygen <dir> | manifest <tag> <dir> | sign <file> | verify <file> | pubkey" ;;
 esac
