@@ -264,7 +264,7 @@ test "repeated bad tokens lock the client out, even with the right token after" 
     cfg := test_config()
     mut store := new_mem_store()
     mut gate := domain.new_server_gate()
-    for _ in 0..GATE_BAD_MAX {
+    for _ in 0..domain.GATE_BAD_MAX {
         mut r := rq("GET", "", "")
         r.authorization = "Bearer nope"
         _ = serve_vault_request(crypto, mut store, mut gate, cfg, r, 1000, 1000)

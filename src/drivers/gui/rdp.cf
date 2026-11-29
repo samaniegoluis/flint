@@ -129,7 +129,7 @@ fn rdp_open_check(params: str, st: GuiState) -> RdpOpenReq! {
 
 // The page's events for the tab, and whether the window is open to act through
 // (a locked window answers no clipboard request, milestone 31).
-pub type RdpTabSink struct {
+type RdpTabSink struct {
     events: uievents.GuiDesktopSink
     holder: vault.SessionHolder
 }

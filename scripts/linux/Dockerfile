@@ -31,9 +31,9 @@ FROM debian:trixie
 # release's SHA256SUMS.txt and unpacked in install.sh's layout (bin/cfire,
 # share/cfire/runtime) without its installer. TARGETARCH picks the archive: arm64 on an
 # Apple silicon Mac's Docker, amd64 elsewhere.
-ARG CFIRE_VERSION=0.13.1
-ARG CFIRE_SHA256_ARM64=5f18aab6df613790ae84e47930348c622ce70b290f46f945eb6a72981fc736fa
-ARG CFIRE_SHA256_AMD64=815fe2cb05b0ed247de8a7a4769caa3e0d69d45e21bfc81b011b103b1d46012c
+ARG CFIRE_VERSION=0.13.3
+ARG CFIRE_SHA256_ARM64=c622bdc90d4bd61d3f902ca2f3879c294d3af307dc70c94c43609de0435bcee3
+ARG CFIRE_SHA256_AMD64=01b5b2e89c420fb57b87728bc53ff00190429679cd9fba1d335c27aefe7ab218
 ARG TARGETARCH
 
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \

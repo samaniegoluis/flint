@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Installs the cfire release Flint is pinned to (D-164) from its release archive, checked
+# Installs the cfire release Flint is pinned to (D-165) from its release archive, checked
 # against a SHA-256 kept here rather than one downloaded beside the archive (milestone 51):
 #
 #   scripts/install-cfire.sh [prefix]     # default ~/.local
@@ -12,13 +12,13 @@
 # changes CFIRE_VERSION and the sums below together.
 set -euo pipefail
 
-CFIRE_VERSION=v0.13.1
+CFIRE_VERSION=v0.13.3
 # From the release's SHA256SUMS.txt.
 sum_for() {
   case "$1" in
-    macos-arm64)    echo 05a160c295713775afd4bc1a23f5f21834f128da232cebd09776cf3149cc3a1d ;;
-    linux-x86_64)   echo 815fe2cb05b0ed247de8a7a4769caa3e0d69d45e21bfc81b011b103b1d46012c ;;
-    windows-x86_64) echo 88d0a125a94e3931d7be0594954acba02fc75b324cb3f15634c23d1f120a2bf7 ;;
+    macos-arm64)    echo 7cf047cf70dcd4f8d9877b011f459d78def397fb1e0bdaa6791877379c0c33a7 ;;
+    linux-x86_64)   echo 01b5b2e89c420fb57b87728bc53ff00190429679cd9fba1d335c27aefe7ab218 ;;
+    windows-x86_64) echo 97f25ec9030fe02da3de45c28c525450a16768e266f287cd8dbab0e8fc4a17ef ;;
     *) return 1 ;;
   esac
 }

@@ -18,7 +18,7 @@ type StatsWatchReq struct {
     watch:   str `json:"watch"`
 }
 
-pub type GuiStatsSink struct {
+type GuiStatsSink struct {
     app: webui.App
 }
 
