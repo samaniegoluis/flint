@@ -146,16 +146,18 @@ pub fn exit_process(code: i32) {
     os.exit(code)
 }
 
-pub fn stdin_is_terminal() -> bool {
+// Whether this thread's output is being captured for a client (capture_begin).
+fn capturing() -> bool {
     mut captured := false
     // CFIRE-UPSTREAM: CF-024
     cpp {
         captured = flint_proc::capturing();
     }
-    if captured {
-        return false
-    }
-    return os.is_tty()
+    return captured
+}
+
+pub fn stdin_is_terminal() -> bool {
+    return !capturing() && os.is_tty()
 }
 
 // True when the process has a controlling terminal to prompt on.
@@ -169,12 +171,12 @@ pub fn has_terminal() -> bool {
 }
 
 pub fn read_stdin_text() -> str {
-    mut data := ""
-    // CFIRE-UPSTREAM: CF-024
-    cpp {
-        data = flint_proc::read_stdin_all();
+    if capturing() {
+        return ""
     }
-    return data
+    // core:os's stdin since cfire v0.13.3 (CF-024): the secrets piped in, a few lines.
+    mut input := os.stdin()
+    return input.read_text() or ""
 }
 
 // Prompts on the terminal and reads one line with echo off.
@@ -353,12 +355,7 @@ fn (mut self: SystemClock) clock_now_ms() -> i64 {
 // Whether stderr is a terminal (progress is drawn only there). False while a served
 // command's output is captured.
 fn stderr_is_terminal() -> bool {
-    mut tty := false
-    // CFIRE-UPSTREAM: CF-024
-    cpp {
-        tty = !flint_proc::capturing() && isatty(STDERR_FILENO) == 1;
-    }
-    return tty
+    return !capturing() && os.stderr().is_tty()
 }
 
 // Draws a copy's progress on stderr (milestone 16): one line per file, redrawn in
