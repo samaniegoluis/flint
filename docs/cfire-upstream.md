@@ -620,6 +620,9 @@ lines 63–143) is the shortest complete example. The steps and their WebView2 e
 - **Workaround (M02):** `src/adapters/keychain/` over Security.framework (macOS) and
   libsecret (Linux), in one native header (`native/flint_keychain.hpp`) because cfire
   cannot select per-platform sources or link a framework (CF-031).
+  Since milestone 80 the macOS branch also builds a `SecAccess` naming the app and the CLI
+  by their signed identity for the server token (D-170): an `ext:keychain` would need an
+  access option (trusted applications by path) to replace it.
 - **Ideal:** `ext:keychain` with `set`, `get` and `delete(service, account)`.
 
 ### CF-009 · missing · `resolved ✓`: repository licence
