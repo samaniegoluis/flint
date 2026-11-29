@@ -56,6 +56,12 @@ flint="$root/build/flint"
 server="$root/build/flint-vault-server"
 
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/flint-sync-e2e.XXXXXX")"
+# The app's CLI-link offer looks here, not at the machine's /usr/local/bin and home
+# (read only under FLINT_GUI_E2E, as in gui-e2e): a signed copy carries a CLI in its
+# Helpers, so it offers to relink the machine's `flint` to itself, and a page that
+# clicked that toast relinked the real command to a temporary folder (milestone 80).
+mkdir -p "$tmp/clisys" "$tmp/clihome"
+export FLINT_CLI_SYSTEM_DIR="$tmp/clisys" FLINT_CLI_HOME="$tmp/clihome"
 signed_app=""
 if [[ "${FLINT_SYNC_E2E_SIGN:-}" == 1 ]]; then
   [[ "$(uname -s)" == Darwin ]] || { echo "sync-e2e: FLINT_SYNC_E2E_SIGN is for macOS" >&2; exit 2; }
@@ -494,9 +500,17 @@ cat > "$tmp/app-c.js" <<JS
       }
       await sleep(1000);
     }
-    await waitFor(() => q('[data-toast-action]'), 'the merge toast');
-    click('[data-toast-action]');
-    await waitFor(() => q('[data-merge-details]') && q('[data-merge-details]').textContent.includes('to-c'), 'the merge details');
+    // The merge's own toast: another one may be up beside it (a copy that carries a CLI
+    // offers the flint command, milestone 80), and its button must never be pressed.
+    const mergeToast = () => [...document.querySelectorAll('[data-toast]')].find((t) => t.textContent.includes('Changes from another machine') && t.querySelector('[data-toast-action]'));
+    await waitFor(mergeToast, 'the merge toast');
+    mergeToast().querySelector('[data-toast-action]').click();
+    try {
+      await waitFor(() => q('[data-merge-details]') && q('[data-merge-details]').textContent.includes('to-c'), 'the merge details');
+    } catch (e) {
+      await log('diag: merge details: ' + (q('[data-merge-details]') ? q('[data-merge-details]').textContent.replace(/\s+/g, ' ').slice(0, 300) : 'none'));
+      throw e;
+    }
     await log('merge details: ' + q('[data-merge-details]').textContent.replace(/\s+/g, ' ').slice(0, 120));
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     await sleep(300);
