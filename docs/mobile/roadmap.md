@@ -115,11 +115,6 @@ each pairing's own id for the signing key, and Cancel on the page under a finger
 - **A device's last connection in `relay devices`**: the command reads the records on
   disk, which hold no presence; a running server could write the time a device's socket
   last closed, if the owner wants to see a phone that has not come back.
-- **The relay socket shim's Windows branch, run** (milestone 13):
-  `flint_relay_socket.hpp`'s `_WIN32` side (`WSAPoll`, `SD_SEND`) compiles in no check
-  the branch runs, because the VM's battery pulls a pushed branch and `mobile-*` is never
-  pushed. Run `serverfs` and `vault-server` on the VM once the relay reaches `main`, or
-  earlier from a copy packed to it.
 - **Main's server image on cfire 0.13.3** (found in milestone 13): main's
   `packaging/vault-server/Dockerfile` still names cfire 0.12.7 and no longer builds the
   server; `scripts/mobile/server-image.sh` passes the Linux check's pin meanwhile. Fixed on
