@@ -22,9 +22,8 @@ export FLINT_CFIRE="${FLINT_CFIRE:-$FLINT_WIN_OPT/cfire-0.13.3}"
 # so every webui window needs it beside the .exe or on PATH.
 export FLINT_WV2="${FLINT_WV2:-$FLINT_WIN_OPT/webview2/1.0.4314.35}"
 # Node (the official win-x64 zip, in $FLINT_WIN_OPT/node): scripts/build-gui.sh builds ui/.
-# cfire's release as is: since v0.13.3 its sharded link goes through a response file
-# (CF-207 fixed), so the --no-shard shim of v0.12.7 to v0.13.1 is gone.
-export PATH="$FLINT_CFIRE:$FLINT_WIN_OPT/freerdp/bin:$FLINT_WV2:$FLINT_WIN_OPT/node:$PATH"
+# cfire-shim/cfire first: the release with --no-shard on build and test (CF-207).
+export PATH="$_d/cfire-shim:$FLINT_CFIRE:$FLINT_WIN_OPT/freerdp/bin:$FLINT_WV2:$FLINT_WIN_OPT/node:$PATH"
 export CFIRE_RUNTIME_DIR="$(cygpath -m "$FLINT_CFIRE/runtime")"
 export CFIRE_CACHE_DIR="$(cygpath -m "$FLINT_WIN_HOME/cache/cfire")"
 export TMPDIR="$FLINT_WIN_HOME/tmp"
