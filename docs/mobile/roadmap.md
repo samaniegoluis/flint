@@ -76,6 +76,12 @@ each pairing's own id for the signing key, and Cancel on the page under a finger
   available on this phone right now* although a second tap works. Seen in the simulator
   only; whether an iPhone does it is unknown. Possibly a code (and words) of its own,
   *Face ID did not come up, try again*, with the shim keeping -1000 apart.
+  Likely the same family (2026-11-29, the move to cfire `v0.13.3`): one `sim.sh --check
+  signer` failed with `signer_unavailable (Se ha cancelado la autenticación.)`, a system
+  or app cancel (LA -4 or -9) before Face ID scanned, and passed when run again. Its
+  coreauthd stream then held only the scan lines; it now takes all of coreauthd's and
+  the prompt's, and a failure prints coreauthd's errors, so the next one says which
+  (rule 9).
 - **The status bar's ink on iOS 17–25** (milestone 8): on iOS 27 the status bar turns its
   ink to the content under it by itself (white over root's hatch in both themes, dark on
   a light home), so the app sets nothing. Earlier iOS follows the system's appearance

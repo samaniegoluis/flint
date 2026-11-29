@@ -167,7 +167,7 @@ scripts/mobile/deps-ios.sh         # libsodium for the simulator and the iPhone 
 - iPhone only, portrait: on an iPad it runs as an iPhone app (roadmap: an iPad layout).
 - `cfire test` has no iOS target: the core's tests run on the Mac (DM-016, DM-018).
 - Every app build goes through `scripts/mobile/cxx.sh` as `CFIRE_CXX`: it takes out the
-  quotes cfire 0.12.7 leaves around the iOS sysroot (CFI-002) and, with
+  quotes cfire leaves around the iOS sysroot (CFI-002, still at v0.13.3) and, with
   `FLINT_MOBILE_ENTITLEMENTS`, links the simulator's entitlements (`sim.entitlements`,
   a keychain group) into the binary, where the simulator reads them (CFI-003). With
   `FLINT_MOBILE_PKGS` it adds the pkg-config flags cfire gives an iOS target none of
@@ -300,11 +300,11 @@ scripts/mobile/sim.sh --check ws               # cfire's client in the app: ws:/
   The token comes from `$FLINT_RELAY_TOKEN`, never the command line.
 - `sim.sh --check ws` runs `check_ws.cf` against three servers on the Mac's loopback: an
   echo server with no token (`ws-echo-server.py`), the same under TLS with a throwaway
-  self-signed certificate, and `flint-vault-server`. Found on cfire 0.12.7: `ws://`
+  self-signed certificate, and `flint-vault-server`. Found on cfire 0.12.7, unchanged at 0.13.3 (DM-039): `ws://`
   connects and holds; `wss://` fails, because cfire's TLS `dlopen`s OpenSSL, which iOS
   has none of (CFI-008); the relay refuses the client with 401 (no `Authorization`,
   CF-213). The script asserts the first and the third and reports the second as it is.
-- So the app's relay client cannot be `core:net/websocket` on 0.12.7. Milestone 14
+- So the app's relay client cannot be `core:net/websocket` on 0.12.7 or 0.13.3. Milestone 14
   chooses between a shim over `URLSessionWebSocketTask` (an `_ios.cf` adapter, the
   system's TLS, headers allowed) and the page's own `WebSocket` carrying what the core
   seals. It also chooses how the desktop's client sends its token while CF-213 is open.
