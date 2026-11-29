@@ -1,0 +1,527 @@
+package vaultserver
+
+// The relay (mobile milestone 13, protocol §7): pairing, routing, mailboxes and the
+// `state` slot, acks, presence, the caps, unpairing; on fakes of the store.
+
+import "core:json"
+import "../../domain"
+
+MACHINE: str = "5d1a9e0c7b3f42e8a6c1d0f9b2e4a7c3"
+MACHINE2: str = "6e2b0f1d8c4053f9b7d2e1a0c3f5b8d4"
+PAIRING: str = "7e3b0d9c4a5f4e21b8c6d1a0f3e2b5c4"
+WALL: i64 = 1795689600000
+
+type MemRelay struct {
+    machines: []domain.RelayMachine
+    devices:  []domain.RelayDevice
+    fail:     bool
+}
+
+fn (self: MemRelay) relay_machines() -> []domain.RelayMachine! {
+    return self.machines
+}
+
+fn (mut self: MemRelay) relay_put_machine(m: domain.RelayMachine) -> void! {
+    if self.fail {
+        return error(domain.coded(domain.ERR_IO, "disk full"))
+    }
+    mut kept: []domain.RelayMachine = []
+    for x in self.machines {
+        if x.machine != m.machine {
+            kept.push(x)
+        }
+    }
+    kept.push(m)
+    self.machines = kept
+}
+
+fn (self: MemRelay) relay_devices() -> []domain.RelayDevice! {
+    return self.devices
+}
+
+fn (mut self: MemRelay) relay_put_device(d: domain.RelayDevice) -> void! {
+    if self.fail {
+        return error(domain.coded(domain.ERR_IO, "disk full"))
+    }
+    self.devices.push(d)
+}
+
+fn (mut self: MemRelay) relay_delete_device(device: str) -> void! {
+    mut kept: []domain.RelayDevice = []
+    mut found := false
+    for d in self.devices {
+        if d.device == device {
+            found = true
+        } else {
+            kept.push(d)
+        }
+    }
+    if !found {
+        return error(domain.coded(domain.ERR_NOT_FOUND, "no such device"))
+    }
+    self.devices = kept
+}
+
+fn new_mem_relay() -> MemRelay {
+    return MemRelay{ machines: [], devices: [], fail: false }
+}
+
+fn hub_with_machine() -> RelayHub {
+    mut h := new_relay_hub()
+    h.relay_records([domain.RelayMachine{ machine: MACHINE, registered_at: 1 }], [], WALL)
+    return h
+}
+
+fn relay_rq(method: str, path: str, auth: str, body: str) -> ServerRequest {
+    return ServerRequest{ method: method, path: RELAY_PATH_PREFIX + path, client: "10.0.0.7", authorization: auth, if_match: "", if_none_match: "", vault_id: "", body: body }
+}
+
+fn vault_auth() -> str {
+    return "Bearer " + TOKEN
+}
+
+// A relay in the state the tests start from: the machine registered by the desktop.
+type Relay struct {
+    store: MemRelay
+    hub:   RelayHub
+    gate:  domain.ServerGate
+}
+
+fn new_relay() -> Relay {
+    mut r := Relay{ store: new_mem_relay(), hub: new_relay_hub(), gate: domain.new_server_gate() }
+    reply := r.call(1, relay_rq("POST", "machines/" + MACHINE, vault_auth(), ""), WALL)
+    assert_eq(reply.status, i32(200))
+    return r
+}
+
+fn (mut self: Relay) call(seed: u8, req: ServerRequest, wall: i64) -> ServerReply {
+    crypto := TestCrypto{ seed: seed }
+    return serve_relay_request(crypto, mut self.store, mut self.gate, mut self.hub, test_config(), req, 1000, wall)
+}
+
+fn pairing_body(pairing: str, expires: i64) -> str {
+    return json.stringify(PairingBody{ machine: MACHINE, pairing: pairing, expires: expires })
+}
+
+fn offer_body() -> str {
+    return json.stringify(OfferBody{ sealed: "c2VhbGVkLW9mZmVy" })
+}
+
+// Pairs a phone through the routes (§2.2), as `seed` makes its id and token.
+fn (mut self: Relay) pair(seed: u8, pairing: str) -> OfferReply {
+    assert_eq(self.call(seed, relay_rq("POST", "pairings", vault_auth(), pairing_body(pairing, WALL + 60000)), WALL).status, i32(201))
+    o := self.call(seed, relay_rq("POST", "pairings/{pairing}/offer", "", offer_body()), WALL)
+    assert_eq(o.status, i32(201))
+    got := json.parse[OfferReply](o.body) or {
+        assert(false)
+        return OfferReply{ device: "", token: "" }
+    }
+    confirm := json.stringify(ConfirmBody{ device: got.device })
+    assert_eq(self.call(seed, relay_rq("POST", "pairings/{pairing}/confirm", vault_auth(), confirm), WALL).status, i32(200))
+    return got
+}
+
+fn envelope(device: str, dir: str, seq: i64, slot: str) -> str {
+    return json.stringify(RelayEnvelope{ v: 1, ctl: "", machine: MACHINE, device: device, dir: dir, seq: seq, slot: slot, nonce: "bm9uY2U", box: "Ym94-{seq}" })
+}
+
+fn frame_seqs(frames: []str) -> str {
+    mut out_s: []str = []
+    for f in frames {
+        e := json.parse[RelayEnvelope](f) or {
+            out_s.push("?")
+            continue
+        }
+        if e.ctl.len() > 0 {
+            out_s.push(e.ctl)
+        } else {
+            out_s.push("{e.dir}{e.seq}")
+        }
+    }
+    return out_s.join(",")
+}
+
+// --- pairing ---------------------------------------------------------------------
+
+test "a phone pairs: register, pairing, offer once, fetch, confirm; the token kept as a hash" {
+    mut r := new_relay()
+    assert_eq(r.call(1, relay_rq("POST", "pairings", vault_auth(), pairing_body(PAIRING, WALL + 60000)), WALL).status, i32(201))
+    assert_eq(r.call(1, relay_rq("GET", "pairings/" + PAIRING, vault_auth(), ""), WALL).status, i32(204))
+    o := r.call(9, relay_rq("POST", "pairings/{PAIRING}/offer", "", offer_body()), WALL)
+    assert_eq(o.status, i32(201))
+    got := try json.parse[OfferReply](o.body)
+    assert_eq(got.device.len(), usize(32))
+    assert_eq(got.token.len(), usize(64))
+    assert(!o.note.contains(got.token))
+    assert_eq(r.call(10, relay_rq("POST", "pairings/{PAIRING}/offer", "", offer_body()), WALL).status, i32(409))
+    f := r.call(1, relay_rq("GET", "pairings/" + PAIRING, vault_auth(), ""), WALL)
+    assert_eq(f.status, i32(200))
+    fetched := try json.parse[OfferFetched](f.body)
+    assert_eq(fetched.sealed, "c2VhbGVkLW9mZmVy")
+    assert_eq(fetched.device, got.device)
+    // the device token reaches nothing before the confirm
+    assert_eq(relay_caller(TestCrypto{ seed: 1 }, r.hub, test_config(), "Bearer " + got.token).kind, "")
+    assert_eq(r.call(1, relay_rq("POST", "pairings/{PAIRING}/confirm", vault_auth(), json.stringify(ConfirmBody{ device: "00".repeat(16) })), WALL).status, i32(400))
+    c := r.call(1, relay_rq("POST", "pairings/{PAIRING}/confirm", vault_auth(), json.stringify(ConfirmBody{ device: got.device })), WALL)
+    assert_eq(c.status, i32(200))
+    assert_eq(r.store.devices.len(), usize(1))
+    assert_eq(r.store.devices[0].machine, MACHINE)
+    assert(r.store.devices[0].token_hash != got.token)
+    assert_eq(r.store.devices[0].token_hash.len(), usize(64))
+    assert_eq(r.call(1, relay_rq("GET", "pairings/" + PAIRING, vault_auth(), ""), WALL).status, i32(404))
+    who := relay_caller(TestCrypto{ seed: 1 }, r.hub, test_config(), "Bearer " + got.token)
+    assert_eq(who.kind, RELAY_END_PHONE)
+    assert_eq(who.device, got.device)
+    assert_eq(who.machine, MACHINE)
+}
+
+test "the device token reaches no vault route" {
+    mut r := new_relay()
+    got := r.pair(9, PAIRING)
+    mut store := new_mem_store()
+    mut gate := domain.new_server_gate()
+    mut req := rq("GET", "", "")
+    req.authorization = "Bearer " + got.token
+    assert_eq(serve_vault_request(TestCrypto{ seed: 1 }, mut store, mut gate, test_config(), req, 1000, WALL).status, i32(401))
+}
+
+test "an expired pairing, one too long, one for no machine, and too many pending are refused" {
+    mut r := new_relay()
+    assert_eq(r.call(1, relay_rq("POST", "pairings", vault_auth(), pairing_body(PAIRING, WALL + 1000)), WALL).status, i32(201))
+    late := r.call(9, relay_rq("POST", "pairings/{PAIRING}/offer", "", offer_body()), WALL + 2000)
+    assert_eq(late.status, i32(404))
+    assert_eq(late.note, "no_pairing")
+    assert_eq(r.call(1, relay_rq("GET", "pairings/" + PAIRING, vault_auth(), ""), WALL + 2000).status, i32(404))
+    assert_eq(r.call(1, relay_rq("POST", "pairings", vault_auth(), pairing_body(PAIRING, WALL + RELAY_PAIRING_MAX_MS + 1)), WALL).status, i32(400))
+    assert_eq(r.call(1, relay_rq("POST", "pairings", vault_auth(), pairing_body(PAIRING, WALL)), WALL).status, i32(400))
+    other := json.stringify(PairingBody{ machine: MACHINE2, pairing: PAIRING, expires: WALL + 1000 })
+    assert_eq(r.call(1, relay_rq("POST", "pairings", vault_auth(), other), WALL).status, i32(404))
+    for i in 0..RELAY_PAIRINGS_MAX {
+        p := "{i:02x}" + PAIRING[2..]
+        assert_eq(r.call(1, relay_rq("POST", "pairings", vault_auth(), pairing_body(p, WALL + 60000)), WALL).status, i32(201))
+    }
+    assert_eq(r.call(1, relay_rq("POST", "pairings", vault_auth(), pairing_body(PAIRING, WALL + 60000)), WALL).status, i32(429))
+    // a cancelled one makes room, and is gone
+    first := "00" + PAIRING[2..]
+    assert_eq(r.call(1, relay_rq("DELETE", "pairings/" + first, vault_auth(), ""), WALL).status, i32(204))
+    assert_eq(r.call(1, relay_rq("DELETE", "pairings/" + first, vault_auth(), ""), WALL).status, i32(404))
+    assert_eq(r.call(1, relay_rq("POST", "pairings", vault_auth(), pairing_body(PAIRING, WALL + 60000)), WALL).status, i32(201))
+}
+
+test "offers from one client are capped, and a pairing nobody made counts as a bad token" {
+    mut r := new_relay()
+    for i in 0..RELAY_OFFERS_PER_CLIENT {
+        unknown := "{i:02x}" + PAIRING[2..]
+        assert_eq(r.call(9, relay_rq("POST", "pairings/{unknown}/offer", "", offer_body()), WALL).status, i32(404))
+    }
+    capped := r.call(9, relay_rq("POST", "pairings/{PAIRING}/offer", "", offer_body()), WALL)
+    assert_eq(capped.status, i32(429))
+    assert(capped.retry_after_s > 0)
+    // five misses so far: five more lock the client out of every route
+    mut gate := r.gate
+    for _ in 0..(domain.GATE_BAD_MAX - RELAY_OFFERS_PER_CLIENT) {
+        _ = gate.gate_bad_token("10.0.0.7", 1000)
+    }
+    r.gate = gate
+    assert_eq(r.call(1, relay_rq("POST", "machines/" + MACHINE, vault_auth(), ""), WALL).status, i32(429))
+}
+
+test "an offer that is not one is refused, the pairing kept for the real one" {
+    mut r := new_relay()
+    assert_eq(r.call(1, relay_rq("POST", "pairings", vault_auth(), pairing_body(PAIRING, WALL + 60000)), WALL).status, i32(201))
+    assert_eq(r.call(9, relay_rq("POST", "pairings/{PAIRING}/offer", "", "nope"), WALL).status, i32(400))
+    assert_eq(r.call(9, relay_rq("POST", "pairings/{PAIRING}/offer", "", json.stringify(OfferBody{ sealed: "a b" })), WALL).status, i32(400))
+    big := json.stringify(OfferBody{ sealed: "a".repeat(RELAY_OFFER_MAX_BYTES) })
+    assert_eq(r.call(9, relay_rq("POST", "pairings/{PAIRING}/offer", "", big), WALL).status, i32(413))
+    assert_eq(r.call(9, relay_rq("POST", "pairings/{PAIRING}/offer", "", offer_body()), WALL).status, i32(201))
+}
+
+test "no token or a wrong one gets 401; a device token gets 403 on the desktop's routes" {
+    mut r := new_relay()
+    got := r.pair(9, PAIRING)
+    for auth in ["", "Bearer ", "Bearer wrong", "Basic " + TOKEN, got.token] {
+        reply := r.call(1, relay_rq("POST", "machines/" + MACHINE, auth, ""), WALL)
+        assert_eq(reply.status, i32(401))
+        assert(!reply.body.contains(TOKEN))
+    }
+    phone := "Bearer " + got.token
+    assert_eq(r.call(1, relay_rq("POST", "machines/" + MACHINE, phone, ""), WALL).status, i32(403))
+    assert_eq(r.call(1, relay_rq("POST", "pairings", phone, pairing_body(PAIRING, WALL + 60000)), WALL).status, i32(403))
+    assert_eq(r.call(1, relay_rq("GET", "nothing", vault_auth(), ""), WALL).status, i32(404))
+    assert_eq(r.call(1, relay_rq("GET", "machines/" + MACHINE, vault_auth(), ""), WALL).status, i32(405))
+    assert_eq(r.call(1, relay_rq("POST", "machines/NOTHEX", vault_auth(), ""), WALL).status, i32(400))
+}
+
+test "a machine registered twice is one record; the store's failure is a 500 that names it in the note only" {
+    mut r := new_relay()
+    assert_eq(r.call(1, relay_rq("POST", "machines/" + MACHINE, vault_auth(), ""), WALL + 5).status, i32(200))
+    assert_eq(r.store.machines.len(), usize(1))
+    assert_eq(r.store.machines[0].registered_at, WALL + 5)
+    r.store.fail = true
+    failed := r.call(1, relay_rq("POST", "machines/" + MACHINE2, vault_auth(), ""), WALL)
+    assert_eq(failed.status, i32(500))
+    assert(failed.note.contains("disk full"))
+    assert(!failed.body.contains("disk full"))
+}
+
+test "the server keeps at most RELAY_MACHINES_MAX machines" {
+    mut r := new_relay()
+    for i in 1..RELAY_MACHINES_MAX {
+        m := "{i:02x}" + MACHINE[2..]
+        assert_eq(r.call(1, relay_rq("POST", "machines/" + m, vault_auth(), ""), WALL).status, i32(200))
+    }
+    assert_eq(r.call(1, relay_rq("POST", "machines/" + "ff" + MACHINE[2..], vault_auth(), ""), WALL).status, i32(507))
+    // one already kept is still refreshed
+    assert_eq(r.call(1, relay_rq("POST", "machines/" + MACHINE, vault_auth(), ""), WALL).status, i32(200))
+}
+
+// --- the upgrade -----------------------------------------------------------------
+
+test "the upgrade admits the desktop for a registered machine and the phone by its token" {
+    mut r := new_relay()
+    got := r.pair(9, PAIRING)
+    cfg := test_config()
+    crypto := TestCrypto{ seed: 1 }
+    mut gate := domain.new_server_gate()
+    desk := admit_relay_upgrade(crypto, mut gate, r.hub, cfg, upgrade_rq("GET", vault_auth()), MACHINE, 1000)
+    assert_eq(desk.reply.status, i32(0))
+    assert_eq(desk.kind, RELAY_END_DESKTOP)
+    assert_eq(desk.machine, MACHINE)
+    phone := admit_relay_upgrade(crypto, mut gate, r.hub, cfg, upgrade_rq("GET", "Bearer " + got.token), "", 1000)
+    assert_eq(phone.kind, RELAY_END_PHONE)
+    assert_eq(phone.device, got.device)
+    assert_eq(phone.machine, MACHINE)
+    assert_eq(admit_relay_upgrade(crypto, mut gate, r.hub, cfg, upgrade_rq("GET", vault_auth()), MACHINE2, 1000).reply.status, i32(404))
+    assert_eq(admit_relay_upgrade(crypto, mut gate, r.hub, cfg, upgrade_rq("GET", vault_auth()), "", 1000).reply.status, i32(404))
+}
+
+test "desktop sockets on the vault token are capped; a machine's own new one replaces it" {
+    mut hub := new_relay_hub()
+    mut machines: []domain.RelayMachine = []
+    for i in 0..(RELAY_DESKTOP_SOCKETS_MAX + 1) {
+        machines.push(domain.RelayMachine{ machine: "{i:02x}" + MACHINE[2..], registered_at: 1 })
+    }
+    hub.relay_records(machines, [], WALL)
+    for i in 0..RELAY_DESKTOP_SOCKETS_MAX {
+        _ = hub.relay_open(RELAY_END_DESKTOP, machines[i].machine, "", WALL)
+    }
+    mut gate := domain.new_server_gate()
+    crypto := TestCrypto{ seed: 1 }
+    last := machines[RELAY_DESKTOP_SOCKETS_MAX].machine
+    assert_eq(admit_relay_upgrade(crypto, mut gate, hub, test_config(), upgrade_rq("GET", vault_auth()), last, 1000).reply.status, i32(429))
+    assert_eq(admit_relay_upgrade(crypto, mut gate, hub, test_config(), upgrade_rq("GET", vault_auth()), machines[0].machine, 1000).reply.status, i32(0))
+}
+
+// --- routing -------------------------------------------------------------------------
+
+test "a message each way at once: each end gets the other's, never its own" {
+    mut r := new_relay()
+    got := r.pair(9, PAIRING)
+    desk := r.hub.relay_open(RELAY_END_DESKTOP, MACHINE, "", WALL)
+    phone := r.hub.relay_open(RELAY_END_PHONE, MACHINE, got.device, WALL)
+    assert_eq(r.hub.relay_frame(desk, envelope(got.device, "m2p", 1, "queue"), WALL), "")
+    assert_eq(r.hub.relay_frame(phone, envelope(got.device, "p2m", 1, "queue"), WALL), "")
+    // the desktop first saw the phone come online; the phone, the machine online
+    assert_eq(frame_seqs(r.hub.relay_take(desk, WALL).frames), "presence,p2m1")
+    assert_eq(frame_seqs(r.hub.relay_take(phone, WALL).frames), "machine,m2p1")
+    // sent once per socket
+    assert_eq(r.hub.relay_take(desk, WALL).frames.len(), usize(0))
+    assert_eq(r.hub.relay_take(phone, WALL).frames.len(), usize(0))
+}
+
+test "an envelope for another pair, the wrong direction or not the protocol's closes the socket" {
+    mut r := new_relay()
+    got := r.pair(9, PAIRING)
+    other := r.pair(11, "11" + PAIRING[2..])
+    desk := r.hub.relay_open(RELAY_END_DESKTOP, MACHINE, "", WALL)
+    phone := r.hub.relay_open(RELAY_END_PHONE, MACHINE, got.device, WALL)
+    assert_eq(r.hub.relay_frame(phone, envelope(other.device, "p2m", 1, "queue"), WALL), "bad envelope")
+    assert_eq(r.hub.relay_frame(phone, envelope(got.device, "m2p", 1, "queue"), WALL), "bad envelope")
+    assert_eq(r.hub.relay_frame(desk, envelope(got.device, "p2m", 1, "queue"), WALL), "bad envelope")
+    assert_eq(r.hub.relay_frame(desk, envelope(got.device, "m2p", 0, "queue"), WALL), "bad envelope")
+    assert_eq(r.hub.relay_frame(desk, envelope(got.device, "m2p", 1, "later"), WALL), "bad envelope")
+    mut moved := try json.parse[RelayEnvelope](envelope(got.device, "m2p", 1, "queue"))
+    moved.machine = MACHINE2
+    assert_eq(r.hub.relay_frame(desk, json.stringify(moved), WALL), "bad envelope")
+    assert_eq(r.hub.relay_frame(desk, "not json", WALL), "not json")
+    assert_eq(r.hub.relay_frame(desk, "\{\"ctl\":\"hello\"\}", WALL), "unknown control frame")
+    assert_eq(r.hub.relay_frame(desk, "\{\"ctl\":\"ack\",\"seq\":0\}", WALL), "bad ack")
+    // to a device of this machine that is not paired: dropped, the socket kept
+    assert_eq(r.hub.relay_frame(desk, envelope("ab".repeat(16), "m2p", 1, "queue"), WALL), "")
+}
+
+test "a phone offline gets its mailbox oldest first when it connects, again until acknowledged" {
+    mut r := new_relay()
+    got := r.pair(9, PAIRING)
+    desk := r.hub.relay_open(RELAY_END_DESKTOP, MACHINE, "", WALL)
+    for seq in 1..=3 {
+        assert_eq(r.hub.relay_frame(desk, envelope(got.device, "m2p", seq, "queue"), WALL), "")
+    }
+    phone := r.hub.relay_open(RELAY_END_PHONE, MACHINE, got.device, WALL + 10)
+    assert_eq(frame_seqs(r.hub.relay_take(phone, WALL + 10).frames), "machine,m2p1,m2p2,m2p3")
+    r.hub.relay_gone(phone, WALL + 20)
+    again := r.hub.relay_open(RELAY_END_PHONE, MACHINE, got.device, WALL + 30)
+    assert_eq(r.hub.relay_frame(again, "\{\"ctl\":\"ack\",\"seq\":2\}", WALL + 30), "")
+    assert_eq(frame_seqs(r.hub.relay_take(again, WALL + 30).frames), "machine,m2p3")
+    // and a desktop's ack names the device
+    assert_eq(r.hub.relay_frame(again, envelope(got.device, "p2m", 1, "queue"), WALL), "")
+    assert_eq(r.hub.relay_frame(desk, "\{\"ctl\":\"ack\",\"seq\":1\}", WALL), "bad ack")
+    assert_eq(r.hub.relay_frame(desk, "\{\"ctl\":\"ack\",\"seq\":1,\"device\":\"{got.device}\"\}", WALL), "")
+    r.hub.relay_gone(desk, WALL)
+    desk2 := r.hub.relay_open(RELAY_END_DESKTOP, MACHINE, "", WALL)
+    assert_eq(frame_seqs(r.hub.relay_take(desk2, WALL).frames), "presence")
+}
+
+test "the state slot keeps only the newest state, after the queue, until acknowledged" {
+    mut r := new_relay()
+    got := r.pair(9, PAIRING)
+    desk := r.hub.relay_open(RELAY_END_DESKTOP, MACHINE, "", WALL)
+    assert_eq(r.hub.relay_frame(desk, envelope(got.device, "m2p", 1, "state"), WALL), "")
+    assert_eq(r.hub.relay_frame(desk, envelope(got.device, "m2p", 2, "queue"), WALL), "")
+    assert_eq(r.hub.relay_frame(desk, envelope(got.device, "m2p", 3, "state"), WALL), "")
+    phone := r.hub.relay_open(RELAY_END_PHONE, MACHINE, got.device, WALL)
+    assert_eq(frame_seqs(r.hub.relay_take(phone, WALL).frames), "machine,m2p2,m2p3")
+    assert_eq(r.hub.relay_frame(phone, "\{\"ctl\":\"ack\",\"seq\":3\}", WALL), "")
+    r.hub.relay_gone(phone, WALL)
+    p2 := r.hub.relay_open(RELAY_END_PHONE, MACHINE, got.device, WALL)
+    assert_eq(frame_seqs(r.hub.relay_take(p2, WALL).frames), "machine")
+}
+
+test "a mailbox keeps at most 256 messages and 1 MB, the oldest dropped, and nothing past 30 minutes" {
+    mut r := new_relay()
+    got := r.pair(9, PAIRING)
+    desk := r.hub.relay_open(RELAY_END_DESKTOP, MACHINE, "", WALL)
+    for seq in 1..=300 {
+        _ = r.hub.relay_frame(desk, envelope(got.device, "m2p", i64(seq), "queue"), WALL)
+    }
+    phone := r.hub.relay_open(RELAY_END_PHONE, MACHINE, got.device, WALL)
+    frames := r.hub.relay_take(phone, WALL).frames
+    assert_eq(frames.len(), RELAY_MAILBOX_MAX + 1)
+    first := try json.parse[RelayEnvelope](frames[1])
+    assert_eq(first.seq, i64(45))
+    r.hub.relay_gone(phone, WALL)
+    // 1 MB: 20 messages of 60 KB keep 17
+    mut big := try json.parse[RelayEnvelope](envelope(got.device, "m2p", 1, "queue"))
+    big.box = "b".repeat(60000)
+    for seq in 1000..1020 {
+        big.seq = i64(seq)
+        _ = r.hub.relay_frame(desk, json.stringify(big), WALL)
+    }
+    i := r.hub.mailbox_index(MACHINE, got.device, "m2p")
+    assert(r.hub.mailboxes[usize(i)].bytes <= RELAY_MAILBOX_BYTES)
+    mut bigs: usize = 0
+    for q in r.hub.mailboxes[usize(i)].queue {
+        if q.seq >= 1000 {
+            bigs += 1
+        }
+    }
+    assert_eq(bigs, usize(17))
+    // 30 minutes on, nothing is left
+    late := r.hub.relay_open(RELAY_END_PHONE, MACHINE, got.device, WALL + RELAY_MESSAGE_TTL_MS)
+    assert_eq(frame_seqs(r.hub.relay_take(late, WALL + RELAY_MESSAGE_TTL_MS).frames), "machine")
+}
+
+// --- presence ------------------------------------------------------------------------
+
+test "presence: the desktop sees a phone come and go; the phone sees the machine's Flint come and go" {
+    mut r := new_relay()
+    got := r.pair(9, PAIRING)
+    phone := r.hub.relay_open(RELAY_END_PHONE, MACHINE, got.device, WALL)
+    before := r.hub.relay_take(phone, WALL).frames
+    assert_eq(before.len(), usize(1))
+    off := try json.parse[MachineFrame](before[0])
+    assert(!off.online)
+    assert_eq(off.last_seen, i64(0))
+    assert_eq(off.now, WALL)
+    desk := r.hub.relay_open(RELAY_END_DESKTOP, MACHINE, "", WALL + 5)
+    on := try json.parse[MachineFrame](r.hub.relay_take(phone, WALL + 5).frames[0])
+    assert(on.online)
+    seen := try json.parse[PresenceFrame](r.hub.relay_take(desk, WALL + 5).frames[0])
+    assert(seen.online)
+    assert_eq(seen.device, got.device)
+    r.hub.relay_gone(desk, WALL + 9)
+    left := try json.parse[MachineFrame](r.hub.relay_take(phone, WALL + 9).frames[0])
+    assert(!left.online)
+    assert_eq(left.last_seen, WALL + 9)
+    desk2 := r.hub.relay_open(RELAY_END_DESKTOP, MACHINE, "", WALL + 10)
+    _ = r.hub.relay_take(desk2, WALL + 10)
+    r.hub.relay_gone(phone, WALL + 11)
+    gone := try json.parse[PresenceFrame](r.hub.relay_take(desk2, WALL + 11).frames[0])
+    assert(!gone.online)
+}
+
+test "a second socket of the same end replaces the first, with no second presence" {
+    mut r := new_relay()
+    got := r.pair(9, PAIRING)
+    desk := r.hub.relay_open(RELAY_END_DESKTOP, MACHINE, "", WALL)
+    p1 := r.hub.relay_open(RELAY_END_PHONE, MACHINE, got.device, WALL)
+    assert_eq(frame_seqs(r.hub.relay_take(desk, WALL).frames), "presence")
+    p2 := r.hub.relay_open(RELAY_END_PHONE, MACHINE, got.device, WALL)
+    out1 := r.hub.relay_take(p1, WALL)
+    assert_eq(out1.close_code, RELAY_CLOSE_REPLACED)
+    assert_eq(r.hub.relay_take(desk, WALL).frames.len(), usize(0))
+    r.hub.relay_gone(p1, WALL)
+    assert_eq(r.hub.relay_take(desk, WALL).frames.len(), usize(0))
+    assert_eq(r.hub.relay_take(p2, WALL).close_code, u16(0))
+}
+
+// --- unpairing -----------------------------------------------------------------------
+
+test "the desktop unpairs a device: its socket is told and closed, its mailbox and record gone" {
+    mut r := new_relay()
+    got := r.pair(9, PAIRING)
+    desk := r.hub.relay_open(RELAY_END_DESKTOP, MACHINE, "", WALL)
+    phone := r.hub.relay_open(RELAY_END_PHONE, MACHINE, got.device, WALL)
+    _ = r.hub.relay_take(phone, WALL)
+    _ = r.hub.relay_take(desk, WALL)
+    _ = r.hub.relay_frame(desk, envelope(got.device, "m2p", 1, "queue"), WALL)
+    assert_eq(r.call(1, relay_rq("DELETE", "devices/" + got.device, vault_auth(), ""), WALL).status, i32(204))
+    out := r.hub.relay_take(phone, WALL)
+    assert_eq(frame_seqs(out.frames), "unpaired")
+    assert_eq(out.close_code, RELAY_CLOSE_UNPAIRED)
+    assert_eq(frame_seqs(r.hub.relay_take(desk, WALL).frames), "presence")
+    assert_eq(r.store.devices.len(), usize(0))
+    assert_eq(r.hub.mailbox_index(MACHINE, got.device, "m2p"), i64(-1))
+    assert_eq(relay_caller(TestCrypto{ seed: 1 }, r.hub, test_config(), "Bearer " + got.token).kind, "")
+    assert_eq(r.call(1, relay_rq("DELETE", "devices/" + got.device, vault_auth(), ""), WALL).status, i32(404))
+}
+
+test "a phone unpairs itself, never another" {
+    mut r := new_relay()
+    got := r.pair(9, PAIRING)
+    other := r.pair(11, "11" + PAIRING[2..])
+    assert_eq(r.call(1, relay_rq("DELETE", "devices/" + other.device, "Bearer " + got.token, ""), WALL).status, i32(403))
+    assert_eq(r.call(1, relay_rq("DELETE", "devices/" + got.device, "Bearer " + got.token, ""), WALL).status, i32(204))
+    assert_eq(r.store.devices.len(), usize(1))
+    assert_eq(r.store.devices[0].device, other.device)
+}
+
+test "a device removed from the store by the command is closed at the next reading" {
+    mut r := new_relay()
+    got := r.pair(9, PAIRING)
+    phone := r.hub.relay_open(RELAY_END_PHONE, MACHINE, got.device, WALL)
+    _ = r.hub.relay_take(phone, WALL)
+    try remove_relay_device(mut r.store, got.device)
+    // fresh records: not read again yet
+    try relay_load(r.store, mut r.hub, WALL + 1000, 5000)
+    assert_eq(r.hub.relay_take(phone, WALL + 1000).close_code, u16(0))
+    try relay_load(r.store, mut r.hub, WALL + 6000, 5000)
+    out := r.hub.relay_take(phone, WALL + 6000)
+    assert_eq(frame_seqs(out.frames), "unpaired")
+    assert_eq(out.close_code, RELAY_CLOSE_UNPAIRED)
+}
+
+test "the command names a device by its id or a unique prefix" {
+    mut r := new_relay()
+    got := r.pair(9, PAIRING)
+    d := try relay_device_named(r.store, got.device[..6])
+    assert_eq(d.device, got.device)
+    relay_device_named(r.store, "ab") or err {
+        assert_eq(domain.error_code_of(err.message()), domain.ERR_USAGE)
+        relay_device_named(r.store, "ffff") or err2 {
+            assert_eq(domain.error_code_of(err2.message()), domain.ERR_NOT_FOUND)
+            return
+        }
+    }
+    assert(false)
+}

@@ -1,71 +1,224 @@
 package main
 
-// The relay's WebSocket on the HTTP server (mobile milestone 11): `GET /v1/relay/ws`
-// joins the plain handler through a `Router` (spec 3's Principle 5): `Router.ws` takes
-// the upgrade on a thread of its own, a middleware admits it with the gate and the token
-// before the 101, and `Router.all` hands every other request to `handle_request`
-// unchanged (scripts/mobile/repros/router-ws shows the shape keeps every reply). The
-// router is built in `serve_while`'s frame: its closures capture by reference (CF-212),
-// so a function that built and returned it would leave them reading a dead frame. Until
-// milestone 13 the socket only echoes.
+// The relay on the HTTP server (mobile milestones 11 and 13, protocol §7): `GET
+// /v1/relay/ws` joins the plain handler through a `Router` (spec 3's Principle 5):
+// `Router.ws` takes the upgrade on a thread of its own, a middleware admits it with the
+// gate and a token before the 101, and every other request reaches the plain handler,
+// the relay's routes (`/v1/relay/…`) beside the vault's (scripts/mobile/repros/router-ws
+// shows the shape keeps every reply). The router is built in `serve_while`'s frame: its
+// closures capture by reference (CF-212).
+//
+// Each socket is one session thread. cfire's `Conn` cannot be sent on from another
+// thread, closes on a read timeout and hides a pong (CF-233), so the thread takes turns:
+// it sends what the hub holds for its end, waits up to RELAY_TURN_MS for a frame
+// (`serverfs.relay_wait_frame`, which answers a ping and takes a pong), and hands a
+// text frame to the hub. Every RELAY_PING_MS it pings; two pings with nothing back drop
+// the end (§7.1). The records are read again every RELAY_RELOAD_MS, so a device that
+// `relay remove` took away is told `unpaired` and closed.
 
 import "core:net/http"
 import "core:net/websocket"
+import "core:os"
 import "core:sync"
 import "core:time"
+import "../../domain"
 import "../../ports"
 import "../../application/vaultserver"
+import "../../adapters/serverfs"
 
-// How long an echo socket may sit idle before the server closes it (milestone 13
-// replaces it with §7.1's pings).
-RELAY_IDLE_MS: i32 = 60000
+// A session's turn: how long it waits for a frame before it looks at what it owes.
+RELAY_TURN_MS: i32 = 100
+// The longest a frame may take once it started arriving (the socket's own timeout).
+RELAY_FRAME_MS: i32 = 10000
+RELAY_PING_MS: i64 = 25000
+RELAY_RELOAD_MS: i64 = 5000
 
-// The middleware: for an upgrade to the relay, the gate and the token under the lock;
+// The relay's state, behind a lock of its own. A request that needs both takes the
+// server's first (the gate), then this one.
+type RelayState struct {
+    hub:   vaultserver.RelayHub
+    store: serverfs.FileRelayStore
+}
+
+// The ping interval: RELAY_PING_MS, or `FLINT_VAULT_RELAY_PING_MS` (at least 50) for
+// the checks that drop a silent end in seconds.
+fn relay_ping_ms() -> i64 {
+    n := domain.parse_version_tag((os.getenv("FLINT_VAULT_RELAY_PING_MS") or ""))
+    if n >= 50 {
+        return n
+    }
+    return RELAY_PING_MS
+}
+
+fn wall_now() -> i64 {
+    return time.now().unix_millis()
+}
+
+// The middleware: for an upgrade to the relay, the gate and the token under the locks;
 // `none` lets the router go on (the 101, or the plain handler for anything else). A
 // refusal is logged as `handle_request` logs a reply, never a header's value.
-fn relay_upgrade_refusal[C: ports.Crypto](crypto: C, cfg: vaultserver.ServerConfig, trust_proxy: bool, state: sync.Mutex[ServerState], req: http.Request) -> http.Response? {
+fn relay_upgrade_refusal[C: ports.Crypto](crypto: C, cfg: vaultserver.ServerConfig, trust_proxy: bool, state: sync.Mutex[ServerState], relay: sync.Mutex[RelayState], req: http.Request) -> http.Response? {
     if !vaultserver.is_relay_upgrade(req.path, req.header("upgrade")) {
         return none
     }
     client := client_of(req.remote_addr, req, trust_proxy)
     sreq := to_server_request(req, client)
-    reply := state.with_lock(|mut st: ServerState| -> vaultserver.ServerReply {
-        return vaultserver.admit_relay_upgrade(crypto, mut st.gate, cfg, sreq, time.now_ms())
+    machine := req.query("machine")
+    adm := state.with_lock(|mut st: ServerState| -> vaultserver.RelayAdmission {
+        return relay.with_lock(|rs: RelayState| -> vaultserver.RelayAdmission {
+            return vaultserver.admit_relay_upgrade(crypto, mut st.gate, rs.hub, cfg, sreq, machine, time.now_ms())
+        })
     })
-    if reply.status == 0 {
+    if adm.reply.status == 0 {
         return none
     }
+    mut tail := ""
+    if adm.reply.note.len() > 0 {
+        tail = " " + adm.reply.note
+    }
+    log_line("{client} {loggable(req.method)} {loggable(req.path)} {adm.reply.status} 0ms{tail}")
+    return to_http_response(adm.reply)
+}
+
+// A request under `/v1/relay/` but the upgrade: the relay's use case under both locks,
+// then one line on stderr as `handle_request` writes it: never a token, an offer or
+// a body (Principle 13).
+fn handle_relay_request[C: ports.Crypto](crypto: C, cfg: vaultserver.ServerConfig, trust_proxy: bool, state: sync.Mutex[ServerState], relay: sync.Mutex[RelayState], req: http.Request) -> http.Response {
+    started := time.now_ms()
+    client := client_of(req.remote_addr, req, trust_proxy)
+    sreq := to_server_request(req, client)
+    reply := state.with_lock(|mut st: ServerState| -> vaultserver.ServerReply {
+        return relay.with_lock(|mut rs: RelayState| -> vaultserver.ServerReply {
+            return vaultserver.serve_relay_request(crypto, mut rs.store, mut st.gate, mut rs.hub, cfg, sreq, time.now_ms(), wall_now())
+        })
+    })
     mut tail := ""
     if reply.note.len() > 0 {
         tail = " " + reply.note
     }
-    log_line("{client} {loggable(req.method)} {loggable(req.path)} {reply.status} 0ms{tail}")
-    return to_http_response(reply)
+    log_line("{client} {loggable(req.method)} {loggable(req.path)} {reply.status} {time.now_ms() - started}ms {reply.body.len()}B{tail}")
+    mut resp := to_http_response(reply)
+    allow := vaultserver.relay_allow_of(reply)
+    if allow.len() > 0 {
+        resp.set_header("Allow", allow)
+    }
+    return resp
 }
 
-// One admitted socket, on its own thread: each text message sent back as it came, until
-// the end closes, goes idle or sends more than RELAY_MESSAGE_MAX. Two lines on stderr,
-// at the 101 and at the end, with counts only: never a message (Principle 13).
-fn relay_echo(req: http.Request, trust_proxy: bool, mut ws: websocket.Conn) {
+// Sends what the hub holds for the end; false when the socket is done (closed here, or
+// gone), with why in `why`.
+fn relay_deliver(relay: sync.Mutex[RelayState], id: i64, mut ws: websocket.Conn, mut sent: i64, mut why: str) -> bool {
+    out := relay.with_lock(|mut rs: RelayState| -> vaultserver.RelayOut {
+        return rs.hub.relay_take(id, wall_now())
+    })
+    for f in out.frames {
+        ws.send_text(f) or {
+            why = "gone"
+            return false
+        }
+        sent += 1
+    }
+    if out.close_code != 0 {
+        why = out.close_reason
+        ws.close(out.close_code, out.close_reason)
+        return false
+    }
+    return true
+}
+
+// One admitted socket, on its own thread, until it closes, is replaced or unpaired,
+// sends what the relay refuses, or misses two pings. Two lines on stderr, at the 101 and
+// at the end, with counts only: never a frame (Principle 13).
+fn relay_session[C: ports.Crypto](crypto: C, cfg: vaultserver.ServerConfig, trust_proxy: bool, relay: sync.Mutex[RelayState], ping_ms: i64, req: http.Request, mut ws: websocket.Conn) {
     client := client_of(req.remote_addr, req, trust_proxy)
+    auth := req.header("authorization")
+    who := relay.with_lock(|rs: RelayState| -> vaultserver.RelayCaller {
+        return vaultserver.relay_caller(crypto, rs.hub, cfg, auth)
+    })
+    mut machine := who.machine
+    if who.kind == vaultserver.RELAY_END_DESKTOP {
+        machine = req.query("machine")
+    }
+    if who.kind.len() == 0 {
+        // Unpaired between the middleware and the 101.
+        ws.close(vaultserver.RELAY_CLOSE_UNPAIRED, "unpaired")
+        return
+    }
+    kind := who.kind
+    device := who.device
+    id := relay.with_lock(|mut rs: RelayState| -> i64 {
+        return rs.hub.relay_open(kind, machine, device, wall_now())
+    })
     started := time.now_ms()
-    log_line("{client} GET {vaultserver.RELAY_WS_PATH} 101 relay")
-    ws.set_timeout_ms(RELAY_IDLE_MS)
-    mut count := 0
+    log_line("{client} GET {vaultserver.RELAY_WS_PATH} 101 relay {kind}")
+    ws.set_timeout_ms(RELAY_FRAME_MS)
+    mut got: i64 = 0
+    mut sent: i64 = 0
     mut why := "closed"
+    mut last_in := time.now_ms()
+    mut last_ping := time.now_ms()
+    mut last_reload := time.now_ms()
+    mut missed := 0
     for {
-        msg := ws.recv_text() or {
+        if !relay_deliver(relay, id, mut ws, mut sent, mut why) {
             break
         }
-        if msg.len() > vaultserver.RELAY_MESSAGE_MAX {
-            why = "message too large"
-            ws.close(1009, "message too large")
+        r := serverfs.relay_wait_frame(mut ws, RELAY_TURN_MS)
+        if r == serverfs.RELAY_FRAME_GONE {
+            why = "gone"
             break
         }
-        count += 1
-        ws.send_text(msg) or {
-            break
+        now := time.now_ms()
+        if r == serverfs.RELAY_FRAME_DATA {
+            msg := ws.recv_text() or {
+                break
+            }
+            if msg.len() > vaultserver.RELAY_MESSAGE_MAX {
+                why = "message too large"
+                ws.close(1009, "message too large")
+                break
+            }
+            got += 1
+            refused := relay.with_lock(|mut rs: RelayState| -> str {
+                return rs.hub.relay_frame(id, msg, wall_now())
+            })
+            if refused.len() > 0 {
+                why = refused
+                ws.close(vaultserver.RELAY_CLOSE_BAD_FRAME, refused)
+                break
+            }
+        }
+        if r != serverfs.RELAY_FRAME_IDLE {
+            last_in = now
+            missed = 0
+        }
+        if now - last_ping >= ping_ms {
+            if last_in < last_ping {
+                missed += 1
+            }
+            if missed >= 2 {
+                why = "missed pings"
+                ws.close(1001, "missed pings")
+                break
+            }
+            ws.ping() or {
+                why = "gone"
+                break
+            }
+            last_ping = now
+        }
+        if now - last_reload >= RELAY_RELOAD_MS {
+            last_reload = now
+            relay.with_lock(|mut rs: RelayState| {
+                store := rs.store
+                vaultserver.relay_load(store, mut rs.hub, wall_now(), RELAY_RELOAD_MS) or err {
+                    log_line("relay records not read: {domain.error_text_of(err.message())}")
+                }
+            })
         }
     }
-    log_line("{client} relay socket {why} after {time.now_ms() - started}ms, {count} messages")
+    relay.with_lock(|mut rs: RelayState| {
+        rs.hub.relay_gone(id, wall_now())
+    })
+    log_line("{client} relay socket {kind} {why} after {time.now_ms() - started}ms, {got} in, {sent} out")
 }

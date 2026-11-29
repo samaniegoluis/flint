@@ -18,7 +18,7 @@ test "only an upgrade to the relay's path is the relay's" {
 test "the vault token admits the upgrade" {
     crypto := TestCrypto{ seed: 1 }
     mut gate := domain.new_server_gate()
-    r := admit_relay_upgrade(crypto, mut gate, test_config(), upgrade_rq("GET", "Bearer " + TOKEN), 1000)
+    r := admit_relay_upgrade(crypto, mut gate, hub_with_machine(), test_config(), upgrade_rq("GET", "Bearer " + TOKEN), MACHINE, 1000).reply
     assert_eq(r.status, i32(0))
 }
 
@@ -27,11 +27,11 @@ test "no token, a wrong one or another method is refused before the 101, the tok
     cfg := test_config()
     mut gate := domain.new_server_gate()
     for auth in ["", "Bearer ", "Bearer wrong", "Basic " + TOKEN, TOKEN] {
-        r := admit_relay_upgrade(crypto, mut gate, cfg, upgrade_rq("GET", auth), 1000)
+        r := admit_relay_upgrade(crypto, mut gate, hub_with_machine(), cfg, upgrade_rq("GET", auth), MACHINE, 1000).reply
         assert_eq(r.status, i32(401))
         assert(!r.body.contains(TOKEN))
     }
-    assert_eq(admit_relay_upgrade(crypto, mut gate, cfg, upgrade_rq("POST", "Bearer " + TOKEN), 1000).status, i32(400))
+    assert_eq(admit_relay_upgrade(crypto, mut gate, hub_with_machine(), cfg, upgrade_rq("POST", "Bearer " + TOKEN), MACHINE, 1000).reply.status, i32(400))
 }
 
 test "bad tokens at the upgrade lock the client out of the vault routes too, and back" {
@@ -40,9 +40,9 @@ test "bad tokens at the upgrade lock the client out of the vault routes too, and
     mut store := new_mem_store()
     mut gate := domain.new_server_gate()
     for _ in 0..domain.GATE_BAD_MAX {
-        _ = admit_relay_upgrade(crypto, mut gate, cfg, upgrade_rq("GET", "Bearer nope"), 1000)
+        _ = admit_relay_upgrade(crypto, mut gate, hub_with_machine(), cfg, upgrade_rq("GET", "Bearer nope"), MACHINE, 1000)
     }
-    assert_eq(admit_relay_upgrade(crypto, mut gate, cfg, upgrade_rq("GET", "Bearer " + TOKEN), 2000).status, i32(429))
+    assert_eq(admit_relay_upgrade(crypto, mut gate, hub_with_machine(), cfg, upgrade_rq("GET", "Bearer " + TOKEN), MACHINE, 2000).reply.status, i32(429))
     mut vault := rq("GET", "", "")
     vault.client = "10.0.0.9"
     assert_eq(serve_vault_request(crypto, mut store, mut gate, cfg, vault, 2000, 2000).status, i32(429))
