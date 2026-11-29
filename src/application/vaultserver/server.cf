@@ -99,7 +99,7 @@ fn server_token_hash[C: ports.Crypto](crypto: C, token: str) -> []byte! {
         data.push(b)
     }
     h := try crypto.digest(data, SERVER_TOKEN_HASH_LEN)
-    crypto.wipe(data)
+    crypto.wipe(mut data)
     return h
 }
 
@@ -110,9 +110,9 @@ pub type NewServerToken struct {
 }
 
 pub fn new_server_token[C: ports.Crypto](crypto: C) -> NewServerToken! {
-    raw := crypto.random_bytes(SERVER_TOKEN_BYTES)
+    mut raw := crypto.random_bytes(SERVER_TOKEN_BYTES)
     token := hex.encode(raw)
-    crypto.wipe(raw)
+    crypto.wipe(mut raw)
     h := try server_token_hash(crypto, token)
     return NewServerToken{ token: token, hash: hex.encode(h) }
 }

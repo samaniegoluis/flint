@@ -249,11 +249,11 @@ pub fn download_remote[C: ports.Crypto, S: ports.VaultStore, L: ports.RemoteLink
     // Opened before it is written anywhere a person would look: a copy that does not
     // open with this password is never kept.
     salt := try domain.vault_blob_salt(got.data)
-    master := try crypto.derive_key(password, salt, domain.VAULT_ARGON2_OPS, domain.VAULT_ARGON2_MEM)
-    defer crypto.wipe(master)
-    (page, secrets) := try derive_vault_keys(crypto, master)
-    defer crypto.wipe(page)
-    defer crypto.wipe(secrets)
+    mut master := try crypto.derive_key(password, salt, domain.VAULT_ARGON2_OPS, domain.VAULT_ARGON2_MEM)
+    defer crypto.wipe(mut master)
+    (mut page, mut secrets) := try derive_vault_keys(crypto, master)
+    defer crypto.wipe(mut page)
+    defer crypto.wipe(mut secrets)
     store.vault_blob_records(got.data, page, salt) or err {
         msg := "{err.message()}"
         if domain.error_code_of(msg) == domain.ERR_WRONG_PASSWORD {
@@ -556,11 +556,11 @@ fn open_server_copy[C: ports.Crypto, S: ports.VaultStore, K: ports.Keychain](cry
             return error(domain.coded(domain.ERR_WRONG_PASSWORD, "the vault's master password was changed on another machine: sync again with the new one (`flint vault sync` asks for it)"))
         }
         salt := try domain.vault_blob_salt(data)
-        master := try crypto.derive_key(new_password, salt, domain.VAULT_ARGON2_OPS, domain.VAULT_ARGON2_MEM)
-        defer crypto.wipe(master)
-        (page, secrets) := try derive_vault_keys(crypto, master)
-        defer crypto.wipe(page)
-        defer crypto.wipe(secrets)
+        mut master := try crypto.derive_key(new_password, salt, domain.VAULT_ARGON2_OPS, domain.VAULT_ARGON2_MEM)
+        defer crypto.wipe(mut master)
+        (mut page, mut secrets) := try derive_vault_keys(crypto, master)
+        defer crypto.wipe(mut page)
+        defer crypto.wipe(mut secrets)
         theirs := store.vault_blob_records(data, page, salt) or err2 {
             m2 := "{err2.message()}"
             if domain.error_code_of(m2) == domain.ERR_WRONG_PASSWORD {

@@ -34,19 +34,19 @@ pub fn merge_vault_copy[C: ports.Crypto, S: ports.VaultStore, P: ports.VaultStor
     salt := try copy.vault_read_salt(copy_path)
     mut master: []byte = []
     if password.len() == 0 {
-        cached := keychain.keychain_load(vault_account(salt)) or []
+        mut cached := keychain.keychain_load(vault_account(salt)) or []
         if cached.len() != domain.VAULT_KEY_LEN {
             return error(domain.coded(domain.ERR_LOCKED, "the master password is needed to open {copy_path}"))
         }
         master = cached
-        crypto.wipe(cached)
+        crypto.wipe(mut cached)
     } else {
         master = try crypto.derive_key(password, salt, domain.VAULT_ARGON2_OPS, domain.VAULT_ARGON2_MEM)
     }
-    defer crypto.wipe(master)
-    (page, secrets) := try derive_vault_keys(crypto, master)
-    defer crypto.wipe(page)
-    defer crypto.wipe(secrets)
+    defer crypto.wipe(mut master)
+    (mut page, mut secrets) := try derive_vault_keys(crypto, master)
+    defer crypto.wipe(mut page)
+    defer crypto.wipe(mut secrets)
     copy.vault_attach_copy(copy_path, page, salt) or err {
         msg := "{err.message()}"
         if domain.error_code_of(msg) == domain.ERR_WRONG_PASSWORD {

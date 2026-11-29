@@ -96,7 +96,7 @@ test "wipe zeroes the buffer" {
 test "the port's wipe zeroes the caller's buffer and text in place" {
     c := try new_sodium()
     mut k: []byte = [byte(1), byte(2), byte(3)]
-    c.wipe(k)
+    c.wipe(mut k)
     assert(k[0] == 0 && k[1] == 0 && k[2] == 0)
     // Long enough to live on the heap, and short enough to sit inside the string.
     mut long := "a password long enough to be allocated on the heap"
@@ -113,7 +113,7 @@ test "the port's wipe zeroes the caller's buffer and text in place" {
     mut t := "secret in a generic"
     assert(wipe_through_port(c, t))
     mut empty: []byte = []
-    c.wipe(empty)
+    c.wipe(mut empty)
     c.wipe_text("")
 }
 

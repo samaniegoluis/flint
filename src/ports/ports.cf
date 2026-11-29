@@ -22,10 +22,11 @@ pub type Crypto interface {
     // Compares two byte strings in constant time (false when the lengths differ).
     equal(a: []byte, b: []byte) -> bool
     // Overwrite with zeros, in place, a buffer or a text that held key material or a
-    // secret, once it has been used (milestone 36, D-085). The caller's value IS
-    // changed although the parameter reads as a borrow: an interface method cannot
-    // declare `mut` (CF-124). Best effort: copies cfire made on the way stay.
-    wipe(buf: []byte)
+    // secret, once it has been used (milestone 36, D-085). Best effort: copies cfire
+    // made on the way stay. `wipe_text`'s caller's value IS changed although the
+    // parameter reads as a borrow: its texts are fields of read-only requests, which
+    // `mut` would have to reach up every chain (CF-124, owner 2026-11-29).
+    wipe(mut buf: []byte)
     wipe_text(text: str)
 }
 

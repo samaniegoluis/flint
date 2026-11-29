@@ -6,7 +6,7 @@ package process
 // signature; `unzip` on Linux; `tar` on Windows, milestone 50), and the processes in
 // native/flint_update.hpp (CF-175).
 
-// CFIRE-UPSTREAM: CF-175, CF-187
+// CFIRE-UPSTREAM: CF-175, CF-230
 import cpp "flint_update.hpp"
 
 import "core:fs"
@@ -44,7 +44,9 @@ fn (mut self: OsUpdateFiles) upd_remove(path: str) -> void! {
     }
     mut ok := false
     mut why := ""
-    // CFIRE-UPSTREAM: CF-158
+    // Native: core:fs's remove stops at a read-only file on Windows (CF-230), and a
+    // package's files can be read-only there.
+    // CFIRE-UPSTREAM: CF-230
     cpp {
         ok = flint_update::upd_remove_tree(path, why);
     }
@@ -53,16 +55,23 @@ fn (mut self: OsUpdateFiles) upd_remove(path: str) -> void! {
     }
 }
 
+// A folder (or file) renamed on its volume (core:fs since cfire v0.13.3, CF-158). On
+// Windows a held file inside it fails the rename (win32 error 32 or 5); the caller
+// retries for a while (application/update_apply.cf) and otherwise puts things back.
+// Only folders are renamed here, which no rename replaces, so core:fs replacing a file
+// that is in the way (MOVEFILE_REPLACE_EXISTING) changes nothing.
 fn (mut self: OsUpdateFiles) upd_rename(from: str, to: str) -> void! {
-    mut ok := false
-    mut why := ""
-    // CFIRE-UPSTREAM: CF-158
-    cpp {
-        ok = flint_update::upd_rename_path(from, to, why);
+    fs.rename(from, to) or err {
+        return error(domain.coded(domain.ERR_IO, "cannot move {from} to {to}: {fs_reason(err.message())}"))
     }
-    if !ok {
-        return error(domain.coded(domain.ERR_IO, "cannot move {from} to {to}: {why}"))
+}
+
+// The OS's reason at the end of a core:fs message ("rename failed from a to b: <reason>").
+fn fs_reason(message: str) -> str {
+    if i := message.last_index_of(": ") {
+        return str(message[i + 2..])
     }
+    return str(message)
 }
 
 fn (mut self: OsUpdateFiles) upd_write(path: str, text: str) -> void! {
@@ -153,12 +162,7 @@ fn (self: OsUpdateSigner) upd_signer(root: str) -> domain.CodeSignature {
 // the app was opened from its Start menu shortcut, and Windows does not rename a folder
 // that is a process's current directory (error 32).
 pub fn set_working_dir(dir: str) -> void! {
-    mut ok := false
-    // CFIRE-UPSTREAM: CF-187
-    cpp {
-        ok = flint_update::upd_set_cwd(dir);
-    }
-    if !ok {
+    os.chdir(dir) or {
         return error(domain.coded(domain.ERR_IO, "cannot change the current directory to {dir}"))
     }
 }
@@ -183,7 +187,8 @@ fn (self: OsUpdateProcesses) proc_alive(pid: i64) -> bool {
 // The folder is compared as its real path: the processes report theirs.
 fn (self: OsUpdateProcesses) proc_running_under(dir: str) -> []i64 {
     mut joined := ""
-    // CFIRE-UPSTREAM: CF-158, CF-175
+    // The real path native too: Windows compares the full path with backslashes.
+    // CFIRE-UPSTREAM: CF-175
     cpp {
         for (auto p : flint_update::upd_running_under(flint_update::upd_real_path(dir))) {
             joined += std::to_string(p);

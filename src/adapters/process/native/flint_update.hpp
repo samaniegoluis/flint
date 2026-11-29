@@ -1,4 +1,4 @@
-// CFIRE-UPSTREAM: CF-175
+// CFIRE-UPSTREAM: CF-175, CF-230
 //
 // The self-update's processes (milestone 53, src/adapters/process/update.cf): what
 // core:os does not do (CF-175):
@@ -8,12 +8,11 @@
 // - which processes run an executable from inside a folder (macOS: libproc; Linux:
 //   /proc/<pid>/exe), so update-apply waits for every `flint` from the folder;
 // - stopping one, SIGTERM then SIGKILL;
-// - a file's mode set executable (the CLI copied out of the package);
-// - this process's current directory changed (CF-187: core:os has no chdir).
+// - a file's mode set executable (the CLI copied out of the package).
 // Windows (milestone 50, D-118 (5)): the same functions on Win32: CreateProcessW with
 // only the log handle inherited, OpenProcess/WaitForSingleObject, a Toolhelp snapshot
-// with QueryFullProcessImageNameW, TerminateProcess, MoveFileExW (a folder is only ever
-// renamed, never written over) and a tree removal that clears read-only first.
+// with QueryFullProcessImageNameW, TerminateProcess, and a tree removal that clears
+// read-only first (CF-230).
 // Milestone 65 (CF-190): which programs hold a file open in a folder, asked of the
 // Restart Manager (RmStartSession, RmRegisterResources, RmGetList), so a swap that
 // failed names them. Windows only: elsewhere an open file never stops a rename.
@@ -54,16 +53,11 @@ extern char** environ;
 
 namespace flint_update {
 
-// fs.rename, fs.remove and fs.realpath take the coercion of C's rename/remove/realpath
-// in a package that includes <stdio.h> (CF-158), and a header with <filesystem> hangs
-// `cfire check` (CF-176): the three here, on POSIX calls.
+// A tree removed without following links: core:fs's remove stops at a read-only file
+// on Windows (CF-230), and this is the one path for both; the real path of a folder as
+// processes report theirs (CF-175). On POSIX calls: a header with <filesystem> hangs
+// `cfire check` (CF-176).
 #if !defined(_WIN32)
-inline bool upd_rename_path(const std::string& from, const std::string& to, std::string& err) {
-    if (::rename(from.c_str(), to.c_str()) == 0) return true;
-    err = std::strerror(errno);
-    return false;
-}
-
 inline int upd_remove_one(const char* path, const struct stat*, int, struct FTW*) {
     return ::remove(path);
 }
@@ -113,15 +107,6 @@ inline std::string upd_win_error(DWORD e) {
     if (msg) ::LocalFree(msg);
     while (!out.empty() && (out.back() == '\n' || out.back() == '\r' || out.back() == ' ' || out.back() == '.')) out.pop_back();
     return out + " (error " + std::to_string(e) + ")";
-}
-
-// A folder (or file) renamed on its volume. ERROR_SHARING_VIOLATION or
-// ERROR_ACCESS_DENIED mean something holds a file inside it open; the caller retries
-// for a while (application/update_apply.cf) and otherwise puts things back.
-inline bool upd_rename_path(const std::string& from, const std::string& to, std::string& err) {
-    if (::MoveFileExW(upd_widen(from).c_str(), upd_widen(to).c_str(), 0)) return true;
-    err = upd_win_error(::GetLastError());
-    return false;
 }
 
 inline bool upd_remove_tree_w(const std::wstring& path, std::string& err) {
@@ -252,11 +237,6 @@ inline bool upd_make_executable(const std::string& path) {
     return ::chmod(path.c_str(), 0755) == 0;
 }
 
-// Makes `dir` this process's current directory (CF-187: core:os has cwd(), no chdir).
-inline bool upd_set_cwd(const std::string& dir) {
-    return ::chdir(dir.c_str()) == 0;
-}
-
 #else
 
 // One argument quoted as the C runtime's command-line parser reads it back.
@@ -380,13 +360,6 @@ inline std::vector<std::int64_t> upd_running_under(const std::string& dir) {
 }
 
 inline bool upd_make_executable(const std::string&) { return true; }
-
-// Makes `dir` this process's current directory (CF-187), which releases the handle
-// Windows keeps on the one before: a folder that is some process's current directory
-// cannot be renamed (error 32).
-inline bool upd_set_cwd(const std::string& dir) {
-    return ::SetCurrentDirectoryW(upd_widen(dir).c_str()) != 0;
-}
 
 #endif
 

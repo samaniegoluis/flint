@@ -86,15 +86,15 @@ fn change_master_password[C: ports.Crypto, S: ports.VaultStore, K: ports.Keychai
 // vault, the activity file and the keychain as they were.
 fn rekey_vault_to[C: ports.Crypto, S: ports.VaultStore, K: ports.Keychain](crypto: C, mut store: S, keychain: K, session: VaultSession, new_password: str, salt: []byte) -> VaultSession! {
     old_salt := try store.vault_read_salt(session.path)
-    master := try crypto.derive_key(new_password, salt, domain.VAULT_ARGON2_OPS, domain.VAULT_ARGON2_MEM)
-    defer crypto.wipe(master)
-    (page, secrets) := try derive_vault_keys(crypto, master)
-    defer crypto.wipe(page)
-    defer crypto.wipe(secrets)
-    act_key := try crypto.derive_subkey(master, domain.VAULT_SUBKEY_ACTIVITY, domain.VAULT_KDF_CONTEXT)
-    defer crypto.wipe(act_key)
-    next := VaultSession{ path: session.path, name: session.name, id: session.id, secrets_key: secrets, cached: false }
-    defer crypto.wipe(next.secrets_key)
+    mut master := try crypto.derive_key(new_password, salt, domain.VAULT_ARGON2_OPS, domain.VAULT_ARGON2_MEM)
+    defer crypto.wipe(mut master)
+    (mut page, mut secrets) := try derive_vault_keys(crypto, master)
+    defer crypto.wipe(mut page)
+    defer crypto.wipe(mut secrets)
+    mut act_key := try crypto.derive_subkey(master, domain.VAULT_SUBKEY_ACTIVITY, domain.VAULT_KDF_CONTEXT)
+    defer crypto.wipe(mut act_key)
+    mut next := VaultSession{ path: session.path, name: session.name, id: session.id, secrets_key: secrets, cached: false }
+    defer crypto.wipe(mut next.secrets_key)
 
     rows := try resealed_secrets(crypto, store, session, next)
     store.vault_rekey_prepare(session.path, page, salt, rows) or err {
@@ -112,9 +112,9 @@ fn rekey_vault_to[C: ports.Crypto, S: ports.VaultStore, K: ports.Keychain](crypt
     // unlocked with the typed password, finds out from the keychain.
     mut remembered := session.cached
     if !remembered {
-        held := keychain.keychain_load(vault_account(old_salt)) or []
+        mut held := keychain.keychain_load(vault_account(old_salt)) or []
         remembered = held.len() == domain.VAULT_KEY_LEN
-        crypto.wipe(held)
+        crypto.wipe(mut held)
     }
     mut cached := false
     if remembered {

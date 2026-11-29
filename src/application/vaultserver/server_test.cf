@@ -57,7 +57,7 @@ fn (self: TestCrypto) equal(a: []byte, b: []byte) -> bool {
     return true
 }
 
-fn (self: TestCrypto) wipe(_buf: []byte) {
+fn (self: TestCrypto) wipe(mut _buf: []byte) {
 }
 
 fn (self: TestCrypto) wipe_text(_text: str) {

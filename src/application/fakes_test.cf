@@ -102,13 +102,16 @@ fn (self: FakeCrypto) unseal(key: []byte, sealed: []byte, aad: []byte) -> []byte
     return p
 }
 
-// What the use cases wiped (milestone 36): the fake cannot overwrite through the
-// port's borrow without native code (CF-124), so it notes each value instead. A test
-// clears both lists first.
+// What the use cases wiped (milestone 36): a buffer is zeroed and counted (the port
+// takes it `mut` since milestone 88, CF-124); a text cannot be overwritten through the
+// port's borrow without native code, so it is noted instead. A test clears both first.
 mut WIPED_TEXTS: []str = []
 mut WIPED_BUFS: i64 = 0
 
-fn (self: FakeCrypto) wipe(_buf: []byte) {
+fn (self: FakeCrypto) wipe(mut buf: []byte) {
+    for i in 0..buf.len() {
+        buf[i] = 0
+    }
     WIPED_BUFS += 1
 }
 
