@@ -410,6 +410,13 @@ const WHOLE = [
   [/^src\/adapters\/pkgconfig\/windows\/|^windows\/(bin\/|install\.ps1$|build\.ps1$)/, ['windows'], "Windows' native libraries or its cfire setup"],
 ];
 
+// Checks a path asks for besides the whole set: the keychain shim's access list runs its
+// probe (milestone 80), which the whole set does not hold.
+const PROBE = 'script:FLINT_MACOS_SIGN_IDENTITY=<a Developer ID> scripts/macos/keychain-acl-probe.sh';
+const ALSO = [
+  [/^src\/adapters\/keychain\/native\//, [['mac', PROBE]]],
+];
+
 // Every other path: [regex, (match) → [{check, os}] ]. First match wins; no match is the
 // whole set.
 const m = (check, sys = 'mac') => ({ check, os: sys });
@@ -448,6 +455,7 @@ const PATHS = [
   [/^scripts\/sign-manifest\.sh$/, () => [m('gui:update'), m('gui:selfupdate'), m('script:scripts/sign-manifest.sh')]],
   [/^scripts\/server-image\.sh$|^packaging\/vault-server\//, () => [m('server-image')]],
   [/^scripts\/package\.sh$/, () => [m('package:macos'), m('package:linux', 'linux'), m('package:windows', 'windows')]],
+  [/^tools\/keychain-probe\/|^scripts\/macos\/keychain-acl-probe\.sh$/, () => [m(PROBE)]],
   [/^scripts\/(deps-macos\.sh|macos\/)|^packaging\/macos\//, () => [m('package:macos')]],
   [/^scripts\/linux\/selfupdate-test\.sh$/, () => [m('selfupdate-linux', 'linux')]],
   [/^scripts\/linux\/(package[^/]*|package\.Dockerfile)$|^packaging\/linux\//, () => [m('package:linux', 'linux')]],
@@ -476,6 +484,7 @@ export function analyze({ root, base = 'main', head = null }) {
   for (const c of changed) {
     if (c.path.includes('/.cfire/')) continue;
     if (!c.path.endsWith('_test.cf')) {
+      for (const [re, extra] of ALSO) if (re.test(c.path)) for (const [sys, check] of extra) add(check, sys, c.path);
       const w = WHOLE.find(([re]) => re.test(c.path));
       if (w) { for (const sys of w[1]) add('whole', sys, `${c.path}: ${w[2]}`); continue; }
     }
@@ -868,6 +877,16 @@ const CASES = [
     name: 'an adapter without core:fs, os or process stays on the Mac',
     change: { 'src/adapters/fonts/fonts.cf': (t) => t.replace('Menlo', 'Monaco') },
     want: { mac: ['suite:src/adapters/fonts'] }, none: ['windows', 'linux'],
+  },
+  {
+    name: "the keychain shim runs the whole set and its access-list probe (milestone 80)",
+    change: { 'src/adapters/keychain/native/flint_keychain.hpp': '// changed\n' },
+    want: { mac: ['whole', PROBE], linux: ['whole'], windows: ['whole'] },
+  },
+  {
+    name: 'the probe itself runs the probe only',
+    change: { 'tools/keychain-probe/probe.cpp': '// changed\n' },
+    want: { mac: [PROBE] }, not: { mac: ['whole'] }, none: ['linux', 'windows'],
   },
   {
     name: 'an e2e script runs itself',

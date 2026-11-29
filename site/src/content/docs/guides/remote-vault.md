@@ -262,7 +262,11 @@ is, and so does the server's copy and every other machine's.
 Without an OS keychain (`FLINT_KEYCHAIN=off`, or a Linux machine with no Secret Service),
 `vault connect` is refused: the token is never kept in a file.
 
-On macOS, the first time the desktop app reads a token the CLI saved, macOS asks whether
-Flint may use it: choose **Always Allow**. A token saved from the app is its own, and
-macOS does not ask. Until Flint's builds are signed, the question
-comes back after each update; until it is answered, the app's sync waits.
+On macOS, from 0.40.0, a token is kept with an access list naming the desktop app and the
+`flint` CLI inside it, each by its Developer ID signature: either reads a token the other
+saved with no question, and so does every later version signed by the same developer.
+Any other program that asks for it gets the Keychain's question. A token saved by an
+earlier version gains that list the first time the program that saved it reads it; until
+then, the other one may ask once (choose **Always Allow**), and the app's sync waits for
+the answer. A Flint you build yourself and sign ad hoc gets no such list: each build is a
+new program to the Keychain, which asks again.

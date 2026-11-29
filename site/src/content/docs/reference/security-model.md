@@ -220,6 +220,11 @@ On each machine ([Sync a vault across machines](/guides/remote-vault/)):
   pasted in the desktop app, it goes from the form to the keychain and never comes back
   to the page: Settings shows only that one is saved. A replaced token is tried against
   the server before the old one is dropped.
+- On macOS the token's Keychain item is open, with no question, only to the desktop app
+  and the `flint` CLI inside it, named by their Developer ID signature (so an update
+  signed by the same developer still matches); every other program gets the Keychain's
+  question. The vault's key, kept by **Remember on this computer**, stays the app's alone:
+  the CLI, which never uses it, would be asked too.
 - The desktop app's Connect to a remote vault (and `flint vault connect --list`) learns
   only what the server can tell without a key (each vault's id, label, size, version and
   last change) until the master password you type opens the download.

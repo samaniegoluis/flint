@@ -189,7 +189,16 @@ FLINT_CLI_E2E_ONLY=tunnels,files scripts/cli-e2e.sh
 ```
 
 `scripts/sync-e2e.sh` (two machines and a vault server on loopback) takes
-`FLINT_SYNC_E2E_ONLY` the same way.
+`FLINT_SYNC_E2E_ONLY` the same way. On macOS its desktop app part reads a token the CLI
+saved, which the Keychain asks about for an ad-hoc build, so it is skipped unless
+`FLINT_SYNC_E2E_APP=1` (with you there to answer) or `FLINT_SYNC_E2E_SIGN=1` with
+`FLINT_MACOS_SIGN_IDENTITY` set: the run then signs a copy of the app, with the CLI inside
+it, by that identity, and nothing asks.
+
+`scripts/macos/keychain-acl-probe.sh` (with `FLINT_MACOS_SIGN_IDENTITY`) checks the
+server token's access list on a temporary keychain, never your login keychain: the app and
+the CLI read each other's token with no question, also after both are rebuilt and signed
+again, and every other program is refused.
 
 The page's own unit tests (keyboard map, host tree, the palette's search) run with Vitest:
 
@@ -289,8 +298,11 @@ beside it on Linux), so run the script again after each update. `FLINT_PREFIX` p
 CLI in another folder.
 
 - A build is signed ad hoc, so each install is a new program to the macOS Keychain: a
-  vault opened with **Remember on this computer** asks for Keychain access again. A
-  signed release keeps it ([Build a release package](#build-a-release-package)).
+  vault opened with **Remember on this computer** asks for Keychain access again, and a
+  remote vault's server token is asked for by whichever of the app and the CLI did not
+  save it. A build signed with a Developer ID keeps both: the token is then saved with an
+  access list naming the app and its CLI by that signature
+  ([Build a release package](#build-a-release-package)).
 - A build with a new migration updates the vault the first time it opens it, and an older
   Flint then refuses that vault. Try a new build on a copy of the vault first.
 - One Flint runs per config folder. With the installed app open, starting a build from

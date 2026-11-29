@@ -1,7 +1,10 @@
 package keychain
 
-// The `Keychain` port over the OS keychain: macOS Keychain Services or the Linux
-// Secret Service (libsecret). The native code is in native/flint_keychain.hpp.
+// The `Keychain` port over the OS keychain: macOS Keychain Services, the Linux Secret
+// Service (libsecret) or Windows' Credential Manager. The native code is in
+// native/flint_keychain.hpp. On macOS a server token (`domain.keychain_shared`) is
+// created with an access list naming the app and the CLI by their signed identity
+// (D-099, milestone 80); scripts/macos/keychain-acl-probe.sh checks it.
 
 // CFIRE-UPSTREAM: CF-008, CF-031
 import cpp "flint_keychain.hpp"
@@ -46,9 +49,10 @@ fn (self: OsKeychain) keychain_save(account: str, secret: []byte) -> void! {
         return error(domain.core_msg(domain.MSG_KEYCHAIN_OFF, []))
     }
     mut rc: i32 = 0
+    shared := domain.keychain_shared(account)
     // CFIRE-UPSTREAM: CF-008
     cpp {
-        rc = flint_kc::save(keychain_service(), account, secret);
+        rc = flint_kc::save(keychain_service(), account, secret, shared);
     }
     if rc != 0 {
         return error(keychain_status_error(rc, domain.MSG_KEYCHAIN_UNAVAILABLE_STORE, domain.MSG_KEYCHAIN_REFUSED_STORE))
@@ -61,9 +65,10 @@ fn (self: OsKeychain) keychain_load(account: str) -> []byte! {
     }
     mut rc: i32 = 0
     mut found: []byte = []
+    shared := domain.keychain_shared(account)
     // CFIRE-UPSTREAM: CF-008
     cpp {
-        rc = flint_kc::load(keychain_service(), account, found);
+        rc = flint_kc::load(keychain_service(), account, found, shared);
     }
     if rc == 1 {
         return []
