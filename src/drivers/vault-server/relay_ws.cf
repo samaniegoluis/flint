@@ -32,6 +32,9 @@ RELAY_TURN_MS: i32 = 100
 RELAY_FRAME_MS: i32 = 10000
 RELAY_PING_MS: i64 = 25000
 RELAY_RELOAD_MS: i64 = 5000
+// After its close frame, how long a session reads what the end still sends before the
+// descriptor goes (RFC 6455 §7.1.1; `serverfs.relay_close`).
+RELAY_CLOSE_LINGER_MS: i32 = 1000
 
 // The relay's state, behind a lock of its own. A request that needs both takes the
 // server's first (the gate), then this one.
@@ -120,7 +123,7 @@ fn relay_deliver(relay: sync.Mutex[RelayState], id: i64, mut ws: websocket.Conn,
     }
     if out.close_code != 0 {
         why = out.close_reason
-        ws.close(out.close_code, out.close_reason)
+        serverfs.relay_close(mut ws, out.close_code, out.close_reason, RELAY_CLOSE_LINGER_MS)
         return false
     }
     return true
@@ -141,7 +144,7 @@ fn relay_session[C: ports.Crypto](crypto: C, cfg: vaultserver.ServerConfig, trus
     }
     if who.kind.len() == 0 {
         // Unpaired between the middleware and the 101.
-        ws.close(vaultserver.RELAY_CLOSE_UNPAIRED, "unpaired")
+        serverfs.relay_close(mut ws, vaultserver.RELAY_CLOSE_UNPAIRED, "unpaired", RELAY_CLOSE_LINGER_MS)
         return
     }
     kind := who.kind
@@ -175,7 +178,7 @@ fn relay_session[C: ports.Crypto](crypto: C, cfg: vaultserver.ServerConfig, trus
             }
             if msg.len() > vaultserver.RELAY_MESSAGE_MAX {
                 why = "message too large"
-                ws.close(1009, "message too large")
+                serverfs.relay_close(mut ws, u16(1009), "message too large", RELAY_CLOSE_LINGER_MS)
                 break
             }
             got += 1
@@ -184,7 +187,7 @@ fn relay_session[C: ports.Crypto](crypto: C, cfg: vaultserver.ServerConfig, trus
             })
             if refused.len() > 0 {
                 why = refused
-                ws.close(vaultserver.RELAY_CLOSE_BAD_FRAME, refused)
+                serverfs.relay_close(mut ws, vaultserver.RELAY_CLOSE_BAD_FRAME, refused, RELAY_CLOSE_LINGER_MS)
                 break
             }
         }
@@ -198,7 +201,8 @@ fn relay_session[C: ports.Crypto](crypto: C, cfg: vaultserver.ServerConfig, trus
             }
             if missed >= 2 {
                 why = "missed pings"
-                ws.close(1001, "missed pings")
+                // An end that answers nothing has nothing to linger for.
+                serverfs.relay_close(mut ws, u16(1001), "missed pings", 0)
                 break
             }
             ws.ping() or {

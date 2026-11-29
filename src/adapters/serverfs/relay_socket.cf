@@ -28,3 +28,16 @@ pub fn relay_wait_frame(mut ws: websocket.Conn, ms: i32) -> i32 {
     }
     return r
 }
+
+// Closes the socket with `code` and `reason`, then reads what the end still sends, up to
+// `linger_ms` or its own close, before the descriptor goes. cfire's `close` closes it
+// at once: with a frame of the end's unread (a pong to the last ping), the kernel
+// answers with a reset and the end loses the close frame (CF-233).
+pub fn relay_close(mut ws: websocket.Conn, code: u16, reason: str, linger_ms: i32) {
+    c := i32(code)
+    // CFIRE-UPSTREAM: CF-233
+    cpp {
+        flint_relay_socket::close_lingering(ws, c, reason, linger_ms);
+    }
+    ws.close(code, reason)
+}

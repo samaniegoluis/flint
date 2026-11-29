@@ -3,6 +3,8 @@ package serverfs
 // The relay socket's wait (mobile milestone 13, CF-233) against a real WebSocket server
 // on loopback: a ping answered, a pong seen, data left for `recv_text`, the end seen.
 
+import "core:net"
+import "core:net/http"
 import "core:net/websocket"
 import "core:sync"
 import "core:time"
@@ -107,4 +109,66 @@ test "with nothing sent the wait comes back idle at its deadline, the socket sti
         return l.join(",")
     })
     assert_eq(out, "0,true,true")
+}
+
+// A client whose last frame (a pong) is still unread when the server closes, and that
+// reads only after: the close frame must still reach it. With the descriptor closed at
+// once over unread input, the server's kernel sends a reset in place of the end of the
+// stream, and the client's drops what it had not read yet (relay-run.py's timeline:
+// ping, pong, `unpaired`, `ConnectionResetError`).
+fn close_after_unread() -> str {
+    // http.Server with Router.ws, as flint-vault-server serves the relay
+    mut srv := make(http.Server, 0, host: "127.0.0.1") or {
+        return "no server"
+    }
+    mut router := make(http.Router)
+    router.ws("/ws", |_req: http.Request, mut ws: websocket.Conn| {
+        time.sleep_ms(300)
+        relay_close(mut ws, 4001, "unpaired", 500)
+    })
+    srv.serve_in_background(router)
+    mut c := net.connect("127.0.0.1", srv.port()) or {
+        srv.stop()
+        return "no connect"
+    }
+    c.set_timeout_ms(3000)
+    _ = c.write_text("GET /ws HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n") or {
+        return "no write"
+    }
+    mut got: []byte = []
+    // a masked pong (the answer to a last ping) that is still unread when the server
+    // closes, and a client busy until after the close
+    pong: []byte = [byte(u8(0x8a)), byte(u8(0x80)), byte(u8(1)), byte(u8(2)), byte(u8(3)), byte(u8(4))]
+    time.sleep_ms(100)
+    _ = c.write_text(str(pong)) or {
+        return "no pong"
+    }
+    time.sleep_ms(500)
+    for {
+        chunk := c.read_text(65536) or {
+            break
+        }
+        if chunk.len() == 0 {
+            break
+        }
+        for x in chunk.bytes() {
+            got.push(x)
+        }
+    }
+    c.close()
+    srv.stop()
+    // the close frame follows the 101's head
+    for i in 3..got.len() {
+        if got[i - 3] == byte(u8(13)) && got[i - 2] == byte(u8(10)) && got[i - 1] == byte(u8(13)) && got[i] == byte(u8(10)) {
+            if i + 4 < got.len() && got[i + 1] == byte(u8(0x88)) {
+                return "close {u8(got[i + 3]):02x}{u8(got[i + 4]):02x}"
+            }
+            return "no close frame"
+        }
+    }
+    return "no 101"
+}
+
+test "a close still reaches a client that answers after it and reads late" {
+    assert_eq(close_after_unread(), "close 0fa1")
 }

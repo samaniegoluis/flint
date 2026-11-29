@@ -16,6 +16,8 @@
 #include <cerrno>
 #include <cstddef>
 #include <cstdint>
+#include <string_view>
+#include <chrono>
 #if defined(_WIN32)
 #include <winsock2.h>
 #else
@@ -50,6 +52,7 @@ inline long recv_some(sock_t s, std::uint8_t* buf, std::size_t n, int flags) {
 inline long send_some(sock_t s, const std::uint8_t* buf, std::size_t n) {
     return ::send(s, reinterpret_cast<const char*>(buf), static_cast<int>(n), 0);
 }
+inline void shut_write(sock_t s) { ::shutdown(s, SD_SEND); }
 #else
 using sock_t = int;
 inline int poll_in(sock_t s, int ms) {
@@ -69,6 +72,7 @@ inline long send_some(sock_t s, const std::uint8_t* buf, std::size_t n) {
     return static_cast<long>(::send(s, buf, n, 0));
 #endif
 }
+inline void shut_write(sock_t s) { ::shutdown(s, SHUT_WR); }
 #endif
 } // namespace detail
 
@@ -115,6 +119,40 @@ inline int wait_frame(Conn& ws, int ms) {
         sent += static_cast<std::size_t>(k);
     }
     return PING;
+}
+
+// Sends a close frame (a server's: unmasked), ends the writing side, and reads what the
+// end still sends until it closes too or `linger_ms` pass; the caller's `Conn::close`
+// then closes the descriptor (its own close frame fails on the shut side, unseen).
+// RFC 6455 §7.1.1: the server closes the TCP connection after the closing handshake.
+template <class Conn>
+inline void close_lingering(Conn& ws, int code, std::string_view reason, int linger_ms) {
+    if (!ws.is_open() || ws.is_tls()) return;
+    auto s = static_cast<detail::sock_t>(ws.fd());
+    const std::size_t rlen = reason.size() > 123 ? 123 : reason.size();
+    std::uint8_t frame[2 + 125];
+    frame[0] = 0x88;
+    frame[1] = static_cast<std::uint8_t>(2 + rlen);
+    frame[2] = static_cast<std::uint8_t>((code >> 8) & 0xFF);
+    frame[3] = static_cast<std::uint8_t>(code & 0xFF);
+    for (std::size_t i = 0; i < rlen; ++i) frame[4 + i] = static_cast<std::uint8_t>(reason[i]);
+    std::size_t sent = 0;
+    const std::size_t total = 4 + rlen;
+    while (sent < total) {
+        long k = detail::send_some(s, frame + sent, total - sent);
+        if (k <= 0) return;
+        sent += static_cast<std::size_t>(k);
+    }
+    detail::shut_write(s);
+    const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(linger_ms);
+    std::uint8_t sink[4096];
+    while (true) {
+        auto left = std::chrono::duration_cast<std::chrono::milliseconds>(until - std::chrono::steady_clock::now()).count();
+        if (left <= 0) return;
+        int r = detail::poll_in(s, static_cast<int>(left));
+        if (r <= 0) return;
+        if (detail::recv_some(s, sink, sizeof(sink), 0) <= 0) return;
+    }
 }
 
 } // namespace flint_relay_socket
