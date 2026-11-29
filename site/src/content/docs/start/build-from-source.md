@@ -158,6 +158,12 @@ The script runs the suites in `src/`. It starts a throwaway `sshd` on `127.0.0.1
 with its own host key, user key and config in a temporary directory, so the SSH tests can
 open a real PTY. It does not touch your system `sshd` or `~/.ssh`. To use another port, set `FLINT_TEST_SSH_PORT`.
 
+The suites run several at a time, as many as your cores less one. The ones that time
+sockets and deadlines (SSH, RDP, the vault server) run after the rest, so they never share
+the machine with a compile. `-j N` (or `FLINT_TEST_JOBS`) sets how many run at once, and
+`scripts/test.sh -j 1` runs them one after another in a single `cfire test`. Each suite's
+output is printed whole, in order, followed by cfire's summary line.
+
 To run only the tests that need no network, call `cfire test --release src` (after
 `. scripts/env.sh`; without `--release` the tests build unoptimized and run far slower). The SSH tests then print `SKIP`. One test stores, reads and deletes a
 throwaway entry in your real OS keychain; set `FLINT_TEST_KEYCHAIN=off` to skip it.

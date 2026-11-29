@@ -35,7 +35,7 @@ if command -v Xorg >/dev/null && [[ -f /usr/lib/xorg/modules/drivers/dummy_drv.s
   echo "== the two-monitor display (multimon run): $(xrandr --listmonitors 2>&1 | tr '\n' ' ')"
   unset DISPLAY
 fi
-exec runuser -u flint -- env HOME=/home/flint FLINT_E2E_MULTIMON_DISPLAY="$mm_display" FLINT_E2E_ONLY="${FLINT_E2E_ONLY:-}" FLINT_CLI_E2E_ONLY="${FLINT_CLI_E2E_ONLY:-}" FLINT_SYNC_E2E_ONLY="${FLINT_SYNC_E2E_ONLY:-}" FLINT_E2E_VIM="${FLINT_E2E_VIM:-}" \
+exec runuser -u flint -- env HOME=/home/flint FLINT_E2E_MULTIMON_DISPLAY="$mm_display" FLINT_E2E_ONLY="${FLINT_E2E_ONLY:-}" FLINT_CLI_E2E_ONLY="${FLINT_CLI_E2E_ONLY:-}" FLINT_SYNC_E2E_ONLY="${FLINT_SYNC_E2E_ONLY:-}" FLINT_TEST_JOBS="${FLINT_TEST_JOBS:-}" FLINT_TEST_SERIAL_JOBS="${FLINT_TEST_SERIAL_JOBS:-}" FLINT_E2E_VIM="${FLINT_E2E_VIM:-}" \
   FLINT_RDP_BLACKHOLE="${FLINT_RDP_BLACKHOLE:-}" FLINT_RDP_TEST_HOST="${FLINT_RDP_TEST_HOST:-}" FLINT_RDP_TEST_USER="${FLINT_RDP_TEST_USER:-}" FLINT_RDP_TEST_PASSWORD="${FLINT_RDP_TEST_PASSWORD:-}" \
   FLINT_TEST_PW_PORT=2230 FLINT_TEST_KBD_PORT=2231 FLINT_TEST_LOGIN_PW=flint-e2e-login-pw FLINT_E2E_SUDO=1 \
   bash /src/scripts/linux/inside.sh
