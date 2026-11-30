@@ -19,6 +19,13 @@
 #
 # The server tokens go to the OS keychain (service "Flint", account
 # remote-token:<vault id>) and are removed by `vault disconnect` at the end.
+#
+#   FLINT_SYNC_E2E_SIGN=1 FLINT_MACOS_SIGN_IDENTITY="Developer ID Application: … (TEAMID)" \
+#     scripts/sync-e2e.sh                               # macOS (milestone 80)
+#
+# signs a copy of the app with the CLI in its Contents/Helpers by that identity and
+# runs every machine's CLI and the app from it: the tokens get the access list naming both
+# (D-099), so the app's part runs with nobody at the screen.
 set -o pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -49,6 +56,32 @@ flint="$root/build/flint"
 server="$root/build/flint-vault-server"
 
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/flint-sync-e2e.XXXXXX")"
+# The app's CLI-link offer looks here, not at the machine's /usr/local/bin and home
+# (read only under FLINT_GUI_E2E, as in gui-e2e): a signed copy carries a CLI in its
+# Helpers, so it offers to relink the machine's `flint` to itself, and a page that
+# clicked that toast relinked the real command to a temporary folder (milestone 80).
+mkdir -p "$tmp/clisys" "$tmp/clihome"
+export FLINT_CLI_SYSTEM_DIR="$tmp/clisys" FLINT_CLI_HOME="$tmp/clihome"
+signed_app=""
+if [[ "${FLINT_SYNC_E2E_SIGN:-}" == 1 ]]; then
+  [[ "$(uname -s)" == Darwin ]] || { echo "sync-e2e: FLINT_SYNC_E2E_SIGN is for macOS" >&2; exit 2; }
+  "$root/scripts/build-gui.sh" >/dev/null || { echo "sync-e2e: app build failed" >&2; exit 1; }
+  signed_app="$tmp/signed/Flint.app"
+  mkdir -p "$tmp/signed"
+  cp -R build/gui/Flint.app "$signed_app"
+  mkdir -p "$signed_app/Contents/Helpers"
+  cp "$flint" "$signed_app/Contents/Helpers/flint"
+  # Not scripts/macos/sign.sh: a development build loads Homebrew's libraries, which the
+  # hardened runtime's library validation refuses (another team's signature). The access
+  # list needs only the identity (identifier and Team ID), so the copy is signed plainly.
+  [[ -n "${FLINT_MACOS_SIGN_IDENTITY:-}" ]] || { echo "sync-e2e: FLINT_SYNC_E2E_SIGN needs FLINT_MACOS_SIGN_IDENTITY" >&2; exit 2; }
+  bundle_id="$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$signed_app/Contents/Info.plist")"
+  { codesign --force -s "$FLINT_MACOS_SIGN_IDENTITY" --identifier "$bundle_id.cli" "$signed_app/Contents/Helpers/flint" \
+      && codesign --force -s "$FLINT_MACOS_SIGN_IDENTITY" "$signed_app"; } >"$tmp/sign.log" 2>&1 \
+    || { echo "sync-e2e: signing failed" >&2; cat "$tmp/sign.log" >&2; exit 1; }
+  flint="$signed_app/Contents/Helpers/flint"
+  echo "sync-e2e: the app and the CLI signed by $(codesign -dv "$signed_app" 2>&1 | sed -n 's/^TeamIdentifier=//p')"
+fi
 export FLINT_APP=off
 mkdir -p "$tmp/a" "$tmp/b" "$tmp/data" "$tmp/va" "$tmp/vb"
 all_out="$tmp/all-output"
@@ -98,7 +131,7 @@ esac
 # (MSYS2: windows/desktop.sh runs this script there).
 app_cmd() {
   case "$(uname -s)" in
-    Darwin) app=(build/gui/Flint.app/Contents/MacOS/Flint) ;;
+    Darwin) app=("${signed_app:-build/gui/Flint.app}/Contents/MacOS/Flint") ;;
     MINGW*|MSYS*) app=(timeout 200 build/gui/Flint.exe) ;;
     *) app=(timeout 200 xvfb-run -a build/gui/Flint) ;;
   esac
@@ -267,13 +300,14 @@ on b 0 "B disconnects Work" "" -- --vault "$VBW" vault disconnect
 fi # second-vault
 
 if section app-loop "the app keeps a connected vault in step (its sync loop)"; then
-# On macOS the token the CLI saved is behind a system dialog when Flint.app reads it
-# (D-099: unsigned builds), so the app's part runs there only with
-# FLINT_SYNC_E2E_APP=1 and a person to answer it; on Linux always.
+# On macOS the token the CLI saved is behind a system dialog when an ad-hoc Flint.app
+# reads it (D-099), so the app's part runs there only with FLINT_SYNC_E2E_APP=1 and a
+# person to answer it, or with FLINT_SYNC_E2E_SIGN=1 (the access list naming both); on
+# Linux always.
 app_default=1
-[[ "$(uname -s)" == Darwin ]] && app_default=0
+[[ "$(uname -s)" == Darwin && -z "$signed_app" ]] && app_default=0
 if [[ "${FLINT_SYNC_E2E_APP:-$app_default}" == 1 ]]; then
-  "$root/scripts/build-gui.sh" >/dev/null || { echo "sync-e2e: app build failed" >&2; exit 1; }
+  [[ -n "$signed_app" ]] || "$root/scripts/build-gui.sh" >/dev/null || { echo "sync-e2e: app build failed" >&2; exit 1; }
   app_cmd
   # The page unlocks A's vault, then listens until the CLI adds `stop-app`, and
   # reports every vault:sync it heard. Its socket needs a short path (sun_path).
@@ -365,7 +399,7 @@ JS
   cp "$short/remotes.json" "$tmp/a/remotes.json"
   rm -rf "$short"
 else
-  echo "skip  the app's part (macOS: FLINT_SYNC_E2E_APP=1 with someone to answer the keychain dialog, D-099)"
+  echo "skip  the app's part (macOS: FLINT_SYNC_E2E_SIGN=1 with a Developer ID, or FLINT_SYNC_E2E_APP=1 with someone to answer the keychain dialog, D-099)"
 fi
 fi # app-loop
 
@@ -396,7 +430,7 @@ if section app-connects "the app connects on its own (milestone 44: Welcome, Set
 # The token is saved by the app itself, so macOS asks nothing (D-099): it runs on both.
 on a 0 "A disconnects, so the app's keychain item is its own" "" -- --vault "$VA" vault disconnect
 on b 0 "B connects again" "$PW"$'\n'"$TOKEN"$'\n' -- --vault "$VB" vault connect "$url" --master-stdin --token-stdin
-"$root/scripts/build-gui.sh" >/dev/null || { echo "sync-e2e: app build failed" >&2; exit 1; }
+[[ -n "$signed_app" ]] || "$root/scripts/build-gui.sh" >/dev/null || { echo "sync-e2e: app build failed" >&2; exit 1; }
 app_cmd
 short_c="$(mktemp -d "$short_tmp/fl-sync.XXXXXX")"
 VC="$tmp/vc/Lab.flint"
@@ -466,9 +500,17 @@ cat > "$tmp/app-c.js" <<JS
       }
       await sleep(1000);
     }
-    await waitFor(() => q('[data-toast-action]'), 'the merge toast');
-    click('[data-toast-action]');
-    await waitFor(() => q('[data-merge-details]') && q('[data-merge-details]').textContent.includes('to-c'), 'the merge details');
+    // The merge's own toast: another one may be up beside it (a copy that carries a CLI
+    // offers the flint command, milestone 80), and its button must never be pressed.
+    const mergeToast = () => [...document.querySelectorAll('[data-toast]')].find((t) => t.textContent.includes('Changes from another machine') && t.querySelector('[data-toast-action]'));
+    await waitFor(mergeToast, 'the merge toast');
+    mergeToast().querySelector('[data-toast-action]').click();
+    try {
+      await waitFor(() => q('[data-merge-details]') && q('[data-merge-details]').textContent.includes('to-c'), 'the merge details');
+    } catch (e) {
+      await log('diag: merge details: ' + (q('[data-merge-details]') ? q('[data-merge-details]').textContent.replace(/\s+/g, ' ').slice(0, 300) : 'none'));
+      throw e;
+    }
     await log('merge details: ' + q('[data-merge-details]').textContent.replace(/\s+/g, ' ').slice(0, 120));
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     await sleep(300);

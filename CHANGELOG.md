@@ -4,6 +4,19 @@ What changed in each version of Flint, newest first. Versions follow
 [SemVer](https://semver.org): a release with a new feature bumps the minor version, one
 with only fixes the patch. Written by `scripts/release.sh` from the commit history.
 
+## 0.40.0 — 2026-11-30
+
+On macOS the app and the flint CLI share a remote vault's server token through the Keychain by their Developer ID signature, so neither asks for the other's token, across updates; other programs still ask.
+
+### Added
+
+- **keychain:** A server token opens to the app and the CLI by their signed identity on macOS (milestone 80)
+
+### Fixed
+
+- **server-image:** Build with cfire 0.13.3
+
+
 ## 0.39.2 — 2026-11-29
 
 A maintenance release (0.39.1 was never published): Flint now builds on cfire 0.13.3, with less native code in file handling and a faster kept build cache. No change in how the app or the CLI behave.

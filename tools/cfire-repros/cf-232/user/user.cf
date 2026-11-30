@@ -1,0 +1,7 @@
+package user
+
+import "../model"
+
+pub fn label(h: model.Host) -> str {
+    return "{h.name}:{h.port}"
+}

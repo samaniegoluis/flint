@@ -1,0 +1,9 @@
+package user
+
+import "../model"
+
+// This suite declares no json-tagged struct of its own: model's round-trip is model's
+// suite's to run, not every importer's.
+test "a label" {
+    assert_eq(label(model.Host{ name: "a", port: 22 }), "a:22")
+}

@@ -9,9 +9,9 @@ FROM debian:trixie AS build
 # cfire's published Linux archive, as scripts/linux/Dockerfile installs it (migration
 # step 4): checked against the release's SHA256SUMS.txt, unpacked in install.sh's layout
 # without its installer. TARGETARCH picks it, so `--push` builds both platforms.
-ARG CFIRE_VERSION=0.12.7
-ARG CFIRE_SHA256_ARM64=32cfee09837c69d40ae12d2dd57264926c8f64dc5918d6eb33d5f8c632b6c97c
-ARG CFIRE_SHA256_AMD64=7e2711ee16b4c6333a3e8635d0ebcd8709b14ac7f1fd9b113f4ef6a46392d0d7
+ARG CFIRE_VERSION=0.13.3
+ARG CFIRE_SHA256_ARM64=c622bdc90d4bd61d3f902ca2f3879c294d3af307dc70c94c43609de0435bcee3
+ARG CFIRE_SHA256_AMD64=01b5b2e89c420fb57b87728bc53ff00190429679cd9fba1d335c27aefe7ab218
 ARG TARGETARCH
 
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \

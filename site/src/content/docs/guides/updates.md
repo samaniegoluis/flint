@@ -63,7 +63,10 @@ not stop it as it did the zip from your browser. From 0.38.0 Flint is signed wit
 Developer ID, so an update keeps what you allowed (the Keychain's **Always Allow**, the
 microphone). The update to 0.38.0 itself, from an unsigned version, asks once more: for
 the vault you keep with *Remember on this computer* and for a vault server's token
-(choose **Always Allow**), and for the microphone in a remote desktop.
+(choose **Always Allow**), and for the microphone in a remote desktop. From 0.40.0 a vault
+server's token is kept for both the app and the `flint` CLI inside it, by their signature,
+so neither asks for a token the other saved
+([What each machine keeps](/guides/remote-vault/#what-each-machine-keeps)).
 
 **Windows:** the whole `Flint` folder is replaced, by renaming it, never by writing over
 a file in use. A program that keeps a file in it open (a terminal whose current folder is

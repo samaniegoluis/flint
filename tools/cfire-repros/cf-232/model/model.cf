@@ -1,0 +1,13 @@
+package model
+
+import "core:json"
+
+// A json-tagged struct: its own suite synthesizes `[auto] json round-trip: Host`.
+pub type Host struct {
+    name: str `json:"name"`
+    port: i64 `json:"port"`
+}
+
+pub fn encode(h: Host) -> str {
+    return json.stringify(h)
+}

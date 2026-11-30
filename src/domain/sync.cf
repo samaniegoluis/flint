@@ -195,6 +195,14 @@ pub fn remote_token_account(vault_id: str) -> str {
     return "remote-token:" + vault_id
 }
 
+// Whether a keychain item is read by both the app and the CLI: a server token is (the
+// CLI connects, the app syncs, and back), so on macOS it is created with an access list
+// naming both by their signed identity (D-099). A vault key is the app's alone: the CLI
+// never reads it (Principle 11).
+pub fn keychain_shared(account: str) -> bool {
+    return account.starts_with("remote-token:")
+}
+
 fn valid_sync_interval(seconds: i64) -> bool {
     for s in SYNC_INTERVALS {
         if s == seconds {

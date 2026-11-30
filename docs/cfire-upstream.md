@@ -620,6 +620,9 @@ lines 63–143) is the shortest complete example. The steps and their WebView2 e
 - **Workaround (M02):** `src/adapters/keychain/` over Security.framework (macOS) and
   libsecret (Linux), in one native header (`native/flint_keychain.hpp`) because cfire
   cannot select per-platform sources or link a framework (CF-031).
+  Since milestone 80 the macOS branch also builds a `SecAccess` naming the app and the CLI
+  by their signed identity for the server token (D-170): an `ext:keychain` would need an
+  access option (trusted applications by path) to replace it.
 - **Ideal:** `ext:keychain` with `set`, `get` and `delete(service, account)`.
 
 ### CF-009 · missing · `resolved ✓`: repository licence
@@ -4396,3 +4399,66 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
   `is_open()`. No tag: nothing native.
 - **Ideal:** a stdlib method call is never routed through a user method's dispatch helper,
   or the helper is declared wherever a call to that name is emitted.
+
+### CF-232 · improvement · `confirmed`: an imported package's `[auto]` json round-trips run in every importer's suite
+- **Seen (milestone 84) [ran, `v0.13.3`, macOS]:** `collect_auto_json_structs`
+  (`src/codegen/test_runner.hpp`) synthesizes `[auto] json round-trip: <Struct>` for every
+  json-tagged struct of the program being tested, its imports included, and there is no
+  setting to limit it. Flint's 19 suites report 2029 tests of which 1194 are `[auto]`
+  (`docs/check-times.md`, milestone 87): `domain`'s 47 structs run in every suite, the CLI's
+  114 in `clicmd`. Run, they cost little (14-23 ms a suite on the Mac, ~0.3 s over the 19);
+  what they cost is the counts (a suite of 6 own tests reports 53) and the runner unit's
+  code (every struct's arbitrary generator in each suite's `__test_main`).
+- **Repro:** `tools/cfire-repros/cf-232/` (`model` declares a json-tagged `Host`; `user`'s
+  suite imports it and declares none: `REPEATED` while user's suite runs Host's round-trip).
+- **Workaround:** none needed; the counts in `docs/check-times.md` keep *own* and `[auto]`
+  apart.
+- **Ideal:** a suite synthesizes the round-trips of its own package's structs only (an
+  imported package's run in that package's suite), or a `build.cf` / `cfire test` setting
+  (`--auto-json=own|all|off`) chooses.
+
+### CF-233 · missing · `confirmed`: a server's `websocket.Conn` cannot wait for a frame with a deadline, be sent on from another thread, see a pong, or close after the handshake
+- **Seen (mobile milestone 13) [ran, `v0.13.3`, macOS]:** the relay on `flint-vault-server`
+  (the mobile branch's spec 3) holds one socket per end and must deliver at once what the
+  other end sent, ping each end and drop one that stops answering. A session thread blocked
+  in `recv_text` cannot deliver; with `set_timeout_ms`, a read that times out closes the
+  socket (`recv_frame` takes the failed read for the peer's end and closes the descriptor),
+  so the client's next frame is lost. `Conn` is move-only and unsynchronized, so a second
+  thread cannot send on it. `recv_frame` answers a ping and drops a pong with no trace, so
+  a server cannot tell an end that answers its pings from one that stopped. And `close`
+  sends the close frame and closes the descriptor at once: when the end's last frame (a
+  pong to the last ping) is unread or crosses the close, the kernel resets the connection
+  and the end loses the close frame (the branch's scripted run: ping, pong, `unpaired`,
+  `ConnectionResetError`).
+- **Repro:** `tools/cfire-repros/cf-233/`: a server session reads with a 200 ms deadline;
+  it times out (expected), `is_open()` is then false and the client's `hello`, sent after,
+  is lost (`timed out,false,lost`; fixed: `timed out,true,hello`). The reset at the close
+  is timing-bound and has no minimal repro; the branch's
+  `scripts/mobile/relay-e2e.sh` printed it from the client's timeline.
+- **Workaround:** `src/adapters/serverfs/relay_socket.cf` + `native/flint_relay_socket.hpp`
+  on the mobile branch: `relay_wait_frame` `poll`s the `Conn`'s descriptor with a deadline,
+  answers a ping and takes a pong itself (control frames only, read whole), and leaves
+  every data or close frame to `recv_text`; `relay_close` sends the close frame, shuts the
+  writing side and reads what the end still sends for up to a second before `close`
+  (RFC 6455 §7.1.1). Plain sockets only (the server sits behind a TLS proxy). Tagged
+  `// CFIRE-UPSTREAM: CF-233`.
+- **Ideal:** `ws.poll(timeout_ms) -> bool` (readable, as `TcpConn.poll`), a read deadline
+  that returns an error and keeps the socket open, a pong counter or `last_pong_ms()`, a
+  `send_text` safe beside a thread in `recv_text` (or a `split()` into a reader and a
+  writer), and `close` waiting for the peer's close frame up to a deadline.
+
+### CF-234 · bug · `confirmed`: a struct holding a `net.TcpConn` passes Sema, then the backend rejects it
+- **Seen (mobile milestone 13) [ran, `v0.13.3`, macOS]:** a test helper of the relay kept
+  a client's socket and what it had read past the last frame in one struct
+  (`type WsEnd struct { conn: net.TcpConn, buf: str }`). `cfire check` passes; the build
+  fails with `internal compiler error: C++ backend rejected generated code for a pure .cf
+  file that Sema accepted (cfire/INTERNAL-BACKEND-ERROR)`: the struct's generated
+  default constructor needs one of `TcpConn`'s, which has none, and its defaulted
+  `operator<=>` is deleted.
+- **Repro:** `tools/cfire-repros/cf-234/` (a `check.sh`: `main.cf`'s struct and a
+  function returning one; `BUILT` when it builds).
+- **Workaround:** the socket and its buffer passed apart (`fn next_frame(mut c:
+  net.TcpConn, mut buf: []byte)`), in `src/drivers/vault-server/relay_ws_test.cf` on the
+  mobile branch. No tag: nothing native.
+- **Ideal:** a struct may hold a handle (it is then move-only, with no default), or Sema
+  refuses it with a diagnostic that says so.

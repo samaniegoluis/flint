@@ -1,0 +1,8 @@
+package build
+
+import "core:build"
+
+// CF-232: an imported package's [auto] json round-trips run in every importer's suite
+X := build.Executable("x", {
+    Entry: "user/user_test.cf",
+})

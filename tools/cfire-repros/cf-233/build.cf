@@ -1,0 +1,8 @@
+package build
+
+import "core:build"
+
+// CF-233: a websocket.Conn read with a deadline closes the socket
+X := build.Executable("x", {
+    Entry: "repro_test.cf",
+})

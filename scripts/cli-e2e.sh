@@ -494,6 +494,8 @@ check "connect exits with that shell's status" '[[ "$(echo "$tty_out" | json_get
 run_tty "connect --no-command starts a plain shell" "" "echo plain-\$((6*7)); exit 4" "plain-42" --vault "$sv" connect local --no-command
 check "--no-command skipped the initial command" '[[ "$(echo "$tty_out" | json_get "d[\"out\"]")" != *"cmd-42"* ]]'
 check "--no-command ran the typed line" '[[ "$(echo "$tty_out" | json_get "d[\"out\"]")" == *"plain-42"* && "$(echo "$tty_out" | json_get "d[\"code\"]")" == "4" ]]'
+[[ "$(echo "$tty_out" | json_get "d[\"code\"]")" == "4" ]] \
+  || echo "diag: --no-command: code=$(echo "$tty_out" | json_get "d[\"code\"]") out=$(echo "$tty_out" | json_get "d[\"out\"]" | tr -d '\r' | tail -c 300 | tr '\n' '|')"
 expect 0 "host edit --command \"\" clears it" "$SMI" -- --json host edit local --command "" "${SM[@]}"
 check "the command is gone" '[[ "$(echo "$out" | json_get "d[\"command\"]")" == "" ]]'
 fi # sudo

@@ -27,3 +27,10 @@ Milestone 87 (cfire `v0.13.3`) added 224, 225 and 227 (each a `check.sh`). Since
 `--no-bin-cache` when cfire has it, so their second run still asks the object layer, and
 221 watches the binary cache's file under `--no-shard`. On the Windows VM, pack a copy from
 macOS with `COPYFILE_DISABLE=1 tar --no-xattrs`: macOS's `._*` files reach cfire as tests.
+
+Milestone 84 added 232 (a `check.sh`: whether an importer's suite runs an imported
+package's `[auto]` json round-trips).
+
+The mobile branch's milestone 13 (the relay on `flint-vault-server`) added 233 (a server
+session's `websocket.Conn` read with a deadline: `timed out,true,hello` when fixed) and
+234 (a `check.sh`: a struct holding a `net.TcpConn` builds).
