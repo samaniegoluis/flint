@@ -104,6 +104,19 @@ each pairing's own id for the signing key, and Cancel on the page under a finger
   background by a notification, or a proxy that refuses the upgrade. They come with push.
 - **The activity file's new fields** (`protocol.md` §11: `jump`, `waited`,
   `grant_duration`, `request`, `grant_stopped`): an appended migration, with the log.
+- **The desktop's relay socket on Linux and Windows** (milestone 14, DM-043): the client
+  is the core's and the macOS GUI takes `adapters/relaysocket` (URLSession); Linux and
+  Windows need a `RelaySocket` of their own when milestone 15 opens the desktop's
+  connection. cfire's `websocket.connect` if CF-213 is fixed by then (a header, a
+  deadline, the refusal's status), else libcurl's `curl_ws_*` beside the sync's shim
+  (CF-146; Debian's 8.14.1 has `ws` and `wss`; macOS's system libcurl 8.7.1 has neither,
+  so the Mac stays on URLSession). Decided at milestone 15's plan.
+- **A `state` older than a queued message, at a reconnect** (milestone 14): the relay
+  sends a mailbox's queue, then its `state` slot, while `seq` is one counter per direction
+  (§3.2); a `state` sealed before the last queued message arrives after it, at or below
+  the last `seq` taken, and is dropped as old. Harmless while the desktop sends its state
+  again on each connect (§7.3); if a phone's own state or a long-lived one ever matters,
+  take `seq` per slot, or let the relay send in `seq` order.
 - **The relay's mailboxes across a restart** (protocol §7.3): in memory by design; a
   restart loses them and the desktop sends its `state` again. If an approval ever waits
   across a server update, keep the `state` slots on disk.
