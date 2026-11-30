@@ -4035,6 +4035,14 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
 - **Workaround:** none in the core yet. The branch's scripted checks write the upgrade by
   hand (`scripts/mobile/ws-client.py`, `relay_ws_test.cf`). The desktop's client
   (mobile milestone 14) needs a header, a shim, or a token sent in the first frame.
+- **At `v0.13.3`, mobile milestone 14 [ran, macOS, iOS simulator]:** still open
+  (`connect(url, verify_peer)`, nothing more). The branch's relay client takes a socket
+  port, and on Apple systems the socket is `URLSessionWebSocketTask` in an Objective-C++
+  shim (`src/adapters/relaysocket/` on `mobile`, its DM-043 and CFI-008): `Authorization`
+  at the upgrade, and the refusal's status from the task's response. Network.framework
+  was tried first and reports every refused upgrade as POSIX 53, with no status. The
+  desktop's socket on Linux and Windows is still to choose (mobile milestone 15): this
+  entry fixed, or libcurl's `curl_ws_*` beside CF-146's shim.
 - **Ideal:** `websocket.connect(url, headers: map[str]str = {}, verify_peer: bool = true,
   timeout_ms: i64 = 30000)`, as `http.request` takes them, and an error that carries the
   status line, or a `websocket.HandshakeError{status, headers, body}`.
@@ -4462,3 +4470,23 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
   mobile branch. No tag: nothing native.
 - **Ideal:** a struct may hold a handle (it is then move-only, with no default), or Sema
   refuses it with a diagnostic that says so.
+
+### CF-235 · bug · `confirmed`: an interpolation inside a string whose other braces are not escaped stays text, or the backend rejects it
+- **Seen (mobile milestone 14) [ran, `v0.13.3`, macOS]:** tests of the relay's frames
+  wrote JSON with an id interpolated into it: `"{\"device\":\"{ID}\"}"`. `cfire check`
+  passes. Passed to a function (`assert_eq(x, "…")`, `show("…")`), the string keeps
+  `{ID}` as text, silently: the test failed on a right side that read
+  `{"device":"{ID}"}`. Passed to `println`, the build fails with `internal compiler
+  error: C++ backend rejected generated code for a pure .cf file that Sema accepted
+  (cfire/INTERNAL-BACKEND-ERROR)`. With the JSON's own braces escaped (`\{ \}`) the same
+  string interpolates. Related to CF-034 (a `{` in a literal read as an interpolation),
+  this is the other way round: an interpolation not made.
+- **Repro:** `tools/cfire-repros/cf-235/` (a `check.sh`: `main.cf` passes
+  `"{\"k\":\"{X}\"}"` to a function; `BUILT` when it reads `{"k":"abc"}`, `LITERAL`
+  while the interpolation stays text).
+- **Workaround:** escape every brace of the JSON, `"\{\"k\":\"{X}\"\}"`, as the
+  project's rule for interpolated strings says (`.claude/rules/cfire.md`). No tag:
+  nothing native.
+- **Ideal:** one reading of `{…}` in every position, or a Sema error when a string's
+  braces cannot all be an interpolation or an escape; never a literal that differs by
+  where the string is passed.

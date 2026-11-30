@@ -1,0 +1,17 @@
+package main
+
+X: str = "abc"
+
+fn show(s: str) -> str {
+    return s
+}
+
+fn main() {
+    // A JSON literal holding an interpolation, its braces not escaped (`\{ \}`).
+    a := show("{\"k\":\"{X}\"}")
+    if a == "\{\"k\":\"abc\"\}" {
+        println("BUILT")
+    } else {
+        println("LITERAL: {a.len()} bytes, the interpolation kept as text")
+    }
+}
