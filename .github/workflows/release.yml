@@ -83,14 +83,21 @@ jobs:
           APPLE_NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
           APPLE_NOTARY_ISSUER_ID: ${{ secrets.APPLE_NOTARY_ISSUER_ID }}
           APPLE_NOTARY_KEY_P8: ${{ secrets.APPLE_NOTARY_KEY_P8 }}
-        run: scripts/macos/notarize.sh dist/*-macos-arm64.zip
+        run: |
+          scripts/macos/notarize.sh dist/*-macos-arm64.zip
+          # The disk image again, from the notarized zip, so the app inside is stapled;
+          # then the image's own ticket (milestone 82).
+          scripts/macos/dmg.sh dist/*-macos-arm64.zip
+          scripts/macos/notarize.sh dist/*-macos-arm64.dmg
       - name: Remove the signing keychain
         if: always()
         run: '[[ -z "${FLINT_MACOS_KEYCHAIN:-}" ]] || scripts/macos/keychain.sh delete "$FLINT_MACOS_KEYCHAIN"'
       - uses: actions/upload-artifact@v7
         with:
           name: macos
-          path: dist/*.zip
+          path: |
+            dist/*.zip
+            dist/*.dmg
           if-no-files-found: error
 
   # One job per format (milestone 83, D-161): each its own log, retried alone, and the

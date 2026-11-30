@@ -93,7 +93,8 @@ fn update_here() -> domain.UpdateHere {
     kind := real_install_kind()
     root := install_root()
     writable := process.folder_writable(root) && process.folder_writable(fs.dirname(root))
-    mut here := domain.UpdateHere{ version: version.FLINT_VERSION, os: process.os_name(), arch: process.cpu_arch(), kind: kind, writable: writable, source: "" }
+    // A Mac app run from its disk image or translocated says to move it first (82).
+    mut here := domain.UpdateHere{ version: version.FLINT_VERSION, os: process.os_name(), arch: process.cpu_arch(), kind: kind, writable: writable, source: "", place: domain.install_place(process.os_name(), root, writable) }
     // A build from source, under test, may pretend to be a package (FLINT_UPDATE_TEST_KIND).
     test_kind := (os.getenv("FLINT_UPDATE_TEST_KIND") or "")
     if test_kind.len() > 0 && domain.update_override_allowed(kind, (os.getenv("FLINT_UPDATE_FEED") or "")) {

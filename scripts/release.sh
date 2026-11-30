@@ -12,7 +12,9 @@
 #   … --summary-file notes.md                    the summary from a file
 #
 # The version: a `feat` since the last tag bumps the minor (0.1.3 → 0.2.0), only `fix`es
-# the patch (0.1.3 → 0.1.4); the first release is 0.1.0. Commits scoped to the site or
+# the patch (0.1.3 → 0.1.4); the first release is 0.1.0. The README's Downloads table
+# (between its `downloads:start` and `downloads:end` markers) is written again with the
+# new version's file links, in the same commit (milestone 82). Commits scoped to the site or
 # the docs (`feat(site): …`) do not count and are not listed (D-078). The summary is a few lines for
 # a person, shown above the version's list; it is kept as the annotated tag's message,
 # so every later run writes the same changelog again. Needs git-cliff (brew install
@@ -36,6 +38,30 @@ while [[ $# -gt 0 ]]; do
   esac
   shift
 done
+
+# The README with its Downloads table for `$1` (X.Y.Z): direct links to the files
+# scripts/package.sh names, which the release workflow uploads to the tag's release.
+downloads_table() {
+  local v="$1" base="https://github.com/samaniegoluis/flint/releases/download/v$1"
+  awk -v v="$v" -v b="$base" '
+    /<!-- downloads:start -->/ {
+      print
+      print ""
+      print "Flint " v ":"
+      print ""
+      print "| System | Download | Good to know |"
+      print "|---|---|---|"
+      print "| macOS 13.3+, Apple silicon | [.dmg](" b "/Flint-" v "-macos-arm64.dmg) · [.zip](" b "/Flint-" v "-macos-arm64.zip) | Signed with a Developer ID and notarized: open the disk image and drag Flint to Applications |"
+      print "| Windows 10 and 11, x64 | [.zip](" b "/Flint-" v "-windows-x86_64.zip) | A portable folder; SmartScreen asks once (**More info** → **Run anyway**); needs the WebView2 Runtime, which Windows 11 has |"
+      print "| Ubuntu 24.04+, Debian 13+, Fedora 43+, x64 | [.deb](" b "/flint_" v "_amd64.deb) · [.rpm](" b "/flint-" v ".x86_64.rpm) | Installed with `apt` or `dnf`; a new version is installed the same way |"
+      print ""
+      skip = 1
+      next
+    }
+    /<!-- downloads:end -->/ { skip = 0 }
+    !skip { print }
+  ' README.md
+}
 
 command -v git-cliff >/dev/null || { echo "release: needs git-cliff (brew install git-cliff)" >&2; exit 1; }
 
@@ -79,6 +105,11 @@ fi
 
 git-cliff --tag "$tag" --with-tag-message "$summary" --output CHANGELOG.md 2>/dev/null
 git add CHANGELOG.md
+if [[ -f README.md ]] && grep -q '<!-- downloads:start -->' README.md; then
+  downloads_table "$version" > README.md.new
+  mv README.md.new README.md
+  git add README.md
+fi
 git commit -q -m "chore(release): $tag"
 git tag -a "$tag" -m "$summary"
 echo "release: $tag tagged on $(git rev-parse --short HEAD); not pushed:"

@@ -30,7 +30,11 @@ export interface Download {
 /** Each system's packages, named as scripts/package.sh names them (D-111). */
 /** `short` names it in the line of the other systems' packages. */
 const PACKAGES: Record<System, { test: RegExp; label: string; short: string }[]> = {
-	macos: [{ test: /^Flint-.+-macos-arm64\.zip$/, label: 'Download for macOS', short: 'zip' }],
+	// Milestone 82: the disk image first; a release before it has only the zip.
+	macos: [
+		{ test: /^Flint-.+-macos-arm64\.dmg$/, label: 'Download for macOS', short: '.dmg' },
+		{ test: /^Flint-.+-macos-arm64\.zip$/, label: 'Download .zip', short: 'zip' },
+	],
 	windows: [{ test: /^Flint-.+-windows-x86_64\.zip$/, label: 'Download for Windows', short: 'zip' }],
 	linux: [
 		{ test: /^flint_.+_amd64\.deb$/, label: 'Download .deb', short: '.deb' },
@@ -48,9 +52,9 @@ export const NEEDS: Record<System, string> = {
 	linux: 'For 64-bit Linux: Debian and Ubuntu (.deb), Fedora (.rpm).',
 };
 
-/** What an unsigned package means on each system, and where Install says more. */
+/** What each system's package asks at the first launch, and where Install says more. */
 export const SIGNING: Record<System, { text: string; link: string; anchor: string }> = {
-	macos: { text: 'Not code-signed yet: the first launch needs', link: 'one extra step', anchor: '#macos' },
+	macos: { text: 'Signed and notarized by Apple: open the disk image and drag Flint to Applications, as', link: 'Install shows', anchor: '#macos' },
 	windows: { text: 'Not code-signed yet: SmartScreen asks once, choose', link: 'Run anyway', anchor: '#windows' },
 	linux: { text: 'Installed with apt or dnf, a new version the same way (Flint tells you when one is out); not signed with a repository key, so', link: 'check it against SHA256SUMS', anchor: '#linux' },
 };

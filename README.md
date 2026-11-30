@@ -60,12 +60,15 @@ with nothing behind a paywall.
 Get the package for your system from [Releases](https://flint-2xk.pages.dev/releases/), which offers the
 latest version's, or from [GitHub](https://github.com/samaniegoluis/flint/releases/latest),
 with every file and its `SHA256SUMS`. Each one holds the desktop app and the `flint` CLI.
+The table below links the latest release's files (`scripts/release.sh` writes it).
 
+<!-- downloads:start -->
 | System | Package | Good to know |
 |---|---|---|
 | macOS 13.3+, Apple silicon | `Flint.app`, zipped | Signed with a Developer ID and notarized from 0.38.0 |
 | Windows 10 and 11, x64 | A portable folder, zipped | SmartScreen asks once (**More info** → **Run anyway**); needs the WebView2 Runtime, which Windows 11 has |
 | Ubuntu 24.04+, Debian 13+, Fedora 43+ | `.deb`, `.rpm` | Installed with `apt` or `dnf`; a new version is installed the same way |
+<!-- downloads:end -->
 
 The app tells you when a new version is out; on macOS and Windows it downloads it,
 checks its signature and relaunches into it when you say so, and on Linux you install

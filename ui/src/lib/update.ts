@@ -192,6 +192,7 @@ export function updateHowText(st: UpdateStatus): string {
     case 'repository': return t('update.how.repository');
     case 'source': return t('update.how.source');
     case 'readonly': return t('update.how.readonly');
+    case 'move': return t('update.how.move');
     case 'no_asset': return t('update.how.no_asset');
     default: return '';
   }

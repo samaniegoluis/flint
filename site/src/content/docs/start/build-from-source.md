@@ -320,7 +320,7 @@ rather than the ones your package manager installed, so it runs on a machine wit
 of them. The release workflow runs the same script.
 
 ```sh
-scripts/package.sh macos      # → dist/Flint-<version>-macos-arm64.zip
+scripts/package.sh macos      # → dist/Flint-<version>-macos-arm64.zip and .dmg
 scripts/package.sh linux      # → dist/flint_<version>_amd64.deb, dist/flint-<version>.x86_64.rpm
 scripts/package.sh windows    # → dist/Flint-<version>-windows-x86_64.zip (in MSYS2 CLANG64)
 ```
@@ -335,7 +335,10 @@ minutes the first time; kept while the versions stay). It needs `cmake`, `ninja`
 Then it links the app and the CLI against them (`cfire build --portable --macos-min
 13.3`), checks that neither links anything outside macOS nor asks for a newer one, puts
 the CLI in `Contents/Helpers`, writes the version into `Info.plist`, adds every library's
-licence, signs the bundle and zips it. It prints the zip's SHA-256.
+licence, signs the bundle and zips it. It prints the zip's SHA-256. Then
+`scripts/macos/dmg.sh` makes the disk image from the zip: `Flint.app` and a link to
+`/Applications`, compressed, signed when the app is (below), and checked with `hdiutil
+verify`; it prints the image's SHA-256. The self-update never downloads the image.
 
 It signs ad hoc, which runs on your own Mac but which Gatekeeper refuses on another, unless
 `FLINT_MACOS_SIGN_IDENTITY` names a *Developer ID Application* identity in your keychain,
@@ -354,11 +357,16 @@ it (the app then offers no Touch ID). Notarizing is a second step, on the zip:
 FLINT_MACOS_SIGN_IDENTITY="Developer ID Application: Your Name (TEAMID)" scripts/package.sh macos
 APPLE_NOTARY_KEY_ID=… APPLE_NOTARY_ISSUER_ID=… APPLE_NOTARY_KEY_P8="$(cat AuthKey_….p8)" \
   scripts/macos/notarize.sh dist/Flint-<version>-macos-arm64.zip
+FLINT_MACOS_SIGN_IDENTITY="…" scripts/macos/dmg.sh dist/Flint-<version>-macos-arm64.zip
+APPLE_NOTARY_KEY_ID=… … scripts/macos/notarize.sh dist/Flint-<version>-macos-arm64.dmg
 ```
 
 `notarize.sh` submits the zip with an App Store Connect API key, waits for Apple's answer
 (printing Apple's log when it is not *Accepted*), staples the ticket to the app and zips
-it again, printing the new SHA-256. The packaging script itself reads no secret: the
+it again, printing the new SHA-256. The disk image is made again from that zip, so the
+app inside carries its ticket and opens offline once dragged out, and is notarized in
+turn: its own ticket is stapled to the image. The release workflow runs these steps in
+this order. The packaging script itself reads no secret: the
 identity is a name your keychain resolves.
 
 ### The secrets of a release
@@ -446,7 +454,7 @@ be published by running `publish` again once its files are fixed.
 When a runner fails, run the same script on your machine, then upload the file by hand:
 
 ```sh
-gh release upload v0.16.0 dist/Flint-0.16.0-macos-arm64.zip --clobber
+gh release upload v0.16.0 dist/Flint-0.16.0-macos-arm64.zip dist/Flint-0.16.0-macos-arm64.dmg --clobber
 ```
 
 and write `SHA256SUMS` again (`scripts/release-draft.sh draft v0.16.0 <folder>` with

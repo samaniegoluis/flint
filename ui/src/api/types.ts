@@ -279,7 +279,7 @@ export interface AlertStatus {
 export type UpdateState = 'idle' | 'checking' | 'up_to_date' | 'available' | 'downloading' | 'ready' | 'error';
 export type UpdateAction = 'download' | 'how' | '';
 /** Why How to update: a .deb/.rpm (from a repository since milestone 54), a build from source, a folder Flint can't write, no package for this system. */
-export type UpdateHow = 'package' | 'repository' | 'source' | 'readonly' | 'no_asset' | '';
+export type UpdateHow = 'package' | 'repository' | 'source' | 'readonly' | 'move' | 'no_asset' | '';
 
 export interface UpdateStatus {
   state: UpdateState;

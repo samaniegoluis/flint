@@ -13,7 +13,7 @@ fn test_manifest(version: str) -> UpdateManifest {
 }
 
 fn mac_here(version: str, kind: str, writable: bool) -> UpdateHere {
-    return UpdateHere{ version: version, os: "mac", arch: "arm64", kind: kind, writable: writable, source: "" }
+    return UpdateHere{ version: version, os: "mac", arch: "arm64", kind: kind, writable: writable, source: "", place: "" }
 }
 
 test "versions read as Flint writes them" {
@@ -104,7 +104,7 @@ test "Download for a portable copy, How to update for anything else" {
     assert_eq(s.checked_at, 5)
     assert_eq(update_offer(m, mac_here("0.16.0", INSTALL_PORTABLE, false), true, 0).how, UPDATE_HOW_READONLY)
     assert_eq(update_offer(m, mac_here("0.16.0", INSTALL_SOURCE, true), true, 0).how, UPDATE_HOW_SOURCE)
-    deb := UpdateHere{ version: "0.16.0", os: "linux", arch: "x86_64", kind: "package:deb", writable: false, source: "" }
+    deb := UpdateHere{ version: "0.16.0", os: "linux", arch: "x86_64", kind: "package:deb", writable: false, source: "", place: "" }
     // Milestone 54: a package from a file (or one whose source could not be told)
     // downloads; one from a repository is the system updater's.
     d := update_offer(m, deb, true, 0)
@@ -122,7 +122,7 @@ test "Download for a portable copy, How to update for anything else" {
     mut plain := deb
     plain.kind = INSTALL_PACKAGE
     assert_eq(update_offer(m, plain, true, 0).how, UPDATE_HOW_PACKAGE)
-    win := UpdateHere{ version: "0.16.0", os: "windows", arch: "x86_64", kind: INSTALL_PORTABLE, writable: true, source: "" }
+    win := UpdateHere{ version: "0.16.0", os: "windows", arch: "x86_64", kind: INSTALL_PORTABLE, writable: true, source: "", place: "" }
     assert_eq(update_offer(m, win, true, 0).how, UPDATE_HOW_NO_ASSET)
     assert_eq(update_offer(m, mac_here("0.17.0", INSTALL_PORTABLE, true), true, 0).state, UPDATE_UP_TO_DATE)
     assert_eq(update_offer(m, mac_here("0.17.0-2-gabc1234", INSTALL_PORTABLE, true), true, 0).state, UPDATE_UP_TO_DATE)
@@ -183,4 +183,22 @@ test "the browser opens Flint's own pages only" {
 fn check_update_manifest(m: UpdateManifest) -> void! {
     try check_update_manifest_from(m, UPDATE_DOWNLOAD_PREFIX)
     return
+}
+
+test "a Mac app run from its disk image or translocated says to move it first (milestone 82)" {
+    assert_eq(install_place("mac", "/Volumes/Flint/Flint.app", false), INSTALL_PLACE_IMAGE)
+    // An external disk the person installed to, writable: it updates in place.
+    assert_eq(install_place("mac", "/Volumes/Work/Apps/Flint.app", true), "")
+    assert_eq(install_place("mac", "/private/var/folders/x/T/AppTranslocation/1F2E/d/Flint.app", false), INSTALL_PLACE_TRANSLOCATED)
+    assert_eq(install_place("mac", "/Applications/Flint.app", true), "")
+    assert_eq(install_place("mac", "/Applications/Flint.app", false), "")
+    assert_eq(install_place("linux", "/Volumes/Flint/flint", false), "")
+    m := test_manifest("0.17.0")
+    mut here := mac_here("0.16.0", INSTALL_PORTABLE, false)
+    here.place = INSTALL_PLACE_IMAGE
+    assert_eq(update_offer(m, here, true, 0).how, UPDATE_HOW_MOVE)
+    here.place = INSTALL_PLACE_TRANSLOCATED
+    assert_eq(update_offer(m, here, true, 0).how, UPDATE_HOW_MOVE)
+    // Elsewhere, read-only is as before.
+    assert_eq(update_offer(m, mac_here("0.16.0", INSTALL_PORTABLE, false), true, 0).how, UPDATE_HOW_READONLY)
 }

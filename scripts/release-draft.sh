@@ -66,7 +66,9 @@ notes() {
 
 ---
 
-The packages are not code-signed yet: the first launch needs one extra step, described in
+On macOS, open the `.dmg` and drag Flint to Applications: it is signed with a Developer ID
+and notarized by Apple. The Windows package is not code-signed yet: its first launch needs
+one extra step, described in
 [Install](https://github.com/samaniegoluis/flint/blob/main/site/src/content/docs/start/install.md). Check a download against `SHA256SUMS`.
 EOF
 }

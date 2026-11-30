@@ -35,6 +35,7 @@ describe('the update notice', () => {
     expect(updateHowText({ ...available, action: 'how', how: 'package' })).toContain('.deb or .rpm');
     expect(updateHowText({ ...available, action: 'how', how: 'source' })).toContain('built from source');
     expect(updateHowText({ ...available, action: 'how', how: 'readonly' })).toContain("can't replace this copy");
+    expect(updateHowText({ ...available, action: 'how', how: 'move' })).toContain('drag Flint to Applications');
     expect(updateHowText({ ...available, action: 'how', how: 'no_asset' })).toContain('no package for your system');
     expect(updatePopoverDetail(available)).toBe('You have 0.16.0. Download it here; nothing changes until you relaunch.');
     expect(updatePopoverDetail({ ...base, state: 'up_to_date' })).toBe('You have 0.16.0.');

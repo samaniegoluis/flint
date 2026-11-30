@@ -2030,6 +2030,7 @@
   "update.hint.up_to_date": "al día",
   "update.how.no_asset": "Esta versión no tiene un paquete para tu sistema: compílala desde el código fuente, o descárgala de la página de la versión.",
   "update.how.package": "Esta copia se instaló desde un paquete .deb o .rpm: descarga el paquete nuevo de la página de la versión e instálalo de la misma forma.",
+  "update.how.move": "Flint se está ejecutando desde su imagen de disco, o desde una copia que macOS hizo de él: arrastra Flint a Aplicaciones, ábrelo ahí y desde entonces se actualiza solo.",
   "update.how.readonly": "Flint no puede reemplazar esta copia donde está: descarga la versión nueva de la página de la versión y reemplázala.",
   "update.how.repository": "Esta copia vino de un repositorio de paquetes: el actualizador de tu sistema instala la versión nueva.",
   "update.how.source": "Esta copia se compiló desde el código fuente: descarga la versión nueva y compílala de nuevo.",

@@ -2030,6 +2030,7 @@
   "update.hint.up_to_date": "up to date",
   "update.how.no_asset": "This release has no package for your system: build it from source, or download it from the release page.",
   "update.how.package": "This copy was installed from a .deb or .rpm package: download the new package from the release page and install it the same way.",
+  "update.how.move": "Flint is running from its disk image, or from a copy macOS made of it: drag Flint to Applications, open it there, and it updates itself from then on.",
   "update.how.readonly": "Flint can't replace this copy where it is: download the new version from the release page and replace it.",
   "update.how.repository": "This copy came from a package repository: your system's updater installs the new version.",
   "update.how.source": "This copy was built from source: pull the new version and build it again.",
