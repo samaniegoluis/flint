@@ -15,6 +15,8 @@
 #endif
 #if defined(__APPLE__)
 #include <sys/sysctl.h>
+#include <dlfcn.h>
+#include <CoreFoundation/CoreFoundation.h>
 #endif
 
 namespace flint_machine {
@@ -62,10 +64,35 @@ inline std::string os_label() {
 
 inline bool has_battery() {
 #if defined(__APPLE__)
-    char model[128] = {0};
-    std::size_t n = sizeof model;
-    if (sysctlbyname("hw.model", model, &n, nullptr, 0) != 0) return false;
-    return std::string(model).find("MacBook") != std::string::npos;
+    // IOKit's power sources, loaded at run time so the CLI need not link IOKit; an
+    // Apple-silicon model name (`Mac15,6`) no longer says MacBook.
+    void* iokit = dlopen("/System/Library/Frameworks/IOKit.framework/IOKit", RTLD_LAZY | RTLD_LOCAL);
+    if (!iokit) return false;
+    using InfoFn = CFTypeRef (*)();
+    using ListFn = CFArrayRef (*)(CFTypeRef);
+    using DescFn = CFDictionaryRef (*)(CFTypeRef, CFTypeRef);
+    auto info_fn = reinterpret_cast<InfoFn>(dlsym(iokit, "IOPSCopyPowerSourcesInfo"));
+    auto list_fn = reinterpret_cast<ListFn>(dlsym(iokit, "IOPSCopyPowerSourcesList"));
+    auto desc_fn = reinterpret_cast<DescFn>(dlsym(iokit, "IOPSGetPowerSourceDescription"));
+    bool found = false;
+    if (info_fn && list_fn && desc_fn) {
+        CFTypeRef info = info_fn();
+        if (info) {
+            CFArrayRef list = list_fn(info);
+            if (list) {
+                for (CFIndex i = 0; i < CFArrayGetCount(list) && !found; i++) {
+                    CFDictionaryRef d = desc_fn(info, CFArrayGetValueAtIndex(list, i));
+                    if (!d) continue;
+                    CFStringRef type = static_cast<CFStringRef>(CFDictionaryGetValue(d, CFSTR("Type")));
+                    if (type && CFStringCompare(type, CFSTR("InternalBattery"), 0) == kCFCompareEqualTo) found = true;
+                }
+                CFRelease(list);
+            }
+            CFRelease(info);
+        }
+    }
+    dlclose(iokit);
+    return found;
 #elif defined(_WIN32)
     SYSTEM_POWER_STATUS ps;
     if (!GetSystemPowerStatus(&ps)) return false;
