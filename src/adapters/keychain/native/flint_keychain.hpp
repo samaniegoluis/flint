@@ -11,6 +11,7 @@
 // every other item keeps the keychain's default list, its creator only.
 // Return codes: 0 ok, 1 not found, 2 keychain unavailable, 3 other failure.
 #pragma once
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <span>
@@ -184,6 +185,11 @@ inline CFMutableDictionaryRef base_query(const std::string& service, const std::
     CFDictionarySetValue(q, kSecClass, kSecClassGenericPassword);
     CFDictionarySetValue(q, kSecAttrService, svc);
     CFDictionarySetValue(q, kSecAttrAccount, acc);
+    // The file-based keychain only, said explicitly: for an app that may use the
+    // data-protection keychain (Touch ID to open a vault, milestone 81), a query without
+    // it also matches items there, so deleting the file copy would delete a key behind
+    // presence too (keychain-presence-probe.sh). dp_query sets it to true.
+    CFDictionarySetValue(q, kSecUseDataProtectionKeychain, kCFBooleanFalse);
     CFRelease(svc);
     CFRelease(acc);
     return q;
@@ -498,12 +504,15 @@ inline bool ready() {
         LAContext* ctx = [[LAContext alloc] init];
         NSError* err = nil;
         if ([ctx canEvaluatePolicy:LAPolicyDeviceOwnerAuthenticationWithBiometrics error:&err]) {
+            // A search answers "not found" to a program without the entitlement; a
+            // delete answers errSecMissingEntitlement (-34018). The account never exists.
             CFMutableDictionaryRef q = dp_query("Flint", "flint-presence-ready-check");
-            CFDictionarySetValue(q, kSecReturnAttributes, kCFBooleanTrue);
-            OSStatus st = SecItemCopyMatching(q, nullptr);
+            OSStatus st = SecItemDelete(q);
             CFRelease(q);
             flint_kc::detail::last_status() = st;
             ok = st == errSecItemNotFound || st == errSecSuccess;
+        } else {
+            flint_kc::detail::last_status() = errSecNotAvailable;
         }
         drop(ctx);
     }
@@ -634,7 +643,6 @@ inline int load(const std::string& service, const std::string& account, std::vec
     if (rc != 0) return rc;
     if (all[0].empty()) return 1;
     out = std::move(all[0]);
-    std::fill(all[0].begin(), all[0].end(), 0);
     return 0;
 }
 
