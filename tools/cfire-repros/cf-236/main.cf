@@ -1,0 +1,14 @@
+package main
+
+fn bytes_of() -> []byte {
+    return [byte(9), 8]
+}
+
+fn main() {
+    // A slice compared with a literal of its own type, no variable in between.
+    if bytes_of() == [byte(9), 8] {
+        println("BUILT")
+    } else {
+        println("WRONG: the comparison said they differ")
+    }
+}
