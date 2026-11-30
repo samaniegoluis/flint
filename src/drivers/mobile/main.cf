@@ -12,7 +12,8 @@ package main
 // answer with application.desk_check_answer (mobile.cf); the `flow` check modes.
 // Milestone 10: the device's language (language.cf), for the page's catalog and the
 // Face ID prompt's words. Milestone 11: the `ws` check mode (check_ws.cf), cfire's WebSocket
-// client from iOS.
+// client from iOS. Milestone 14: the `relay` check mode (check_relay.cf), the core's relay
+// client over URLSessionWebSocketTask (adapters/relaysocket).
 
 import "ext:webui"
 import "core:json"
@@ -129,6 +130,10 @@ fn main() {
             } else if mode == "ws" {
                 scope.spawn || {
                     run_ws_check()
+                }
+            } else if mode == "relay" {
+                scope.spawn || {
+                    run_relay_check()
                 }
             } else if mode.len() > 0 && mode != "touch" && !flow_check {
                 eprintln("flint-mobile: unknown check '{mode}'")

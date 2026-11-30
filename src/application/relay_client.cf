@@ -1,0 +1,212 @@
+package application
+
+// The relay's client, the same for a phone and a desktop (Flint mobile,
+// docs/mobile/protocol.md §7.1, mobile milestone 14): one socket to the relay of the
+// server a pairing named (Principle 7 of docs/mobile/spec.md), opened with this end's
+// token, tried again after a drop with a growing wait, stopped for good when trying
+// again cannot help (a refused token, `unpaired`, another socket of the same end). The
+// caller turns it: each `relay_turn` does one thing (open, or wait for a frame) and says
+// what happened. Frames this end sends while the socket is down wait in an outbox and go
+// first once it is up. The socket is the port's (ports.RelaySocket); sealing is
+// mobile_envelope.cf's.
+
+import "core:json"
+import "../domain"
+import "../ports"
+
+// How long an open may take, and the most frames that wait for a socket (the oldest
+// are dropped first: the relay's mailbox holds 256 per pair, §7.3).
+pub RELAY_OPEN_TIMEOUT_MS: i64 = 10000
+pub RELAY_OUTBOX_MAX: usize = 256
+
+pub type RelayClient struct {
+    url: str
+    token: str
+    phone: bool
+    open: bool
+    // Failed opens or drops in a row, for the wait before the next try.
+    attempt: i64
+    next_try: i64
+    // Why it stopped for good, or "".
+    stopped: str
+    outbox: []str
+}
+
+// A client for the relay of the server at `base` (`https://…`, or `http://` on this
+// machine), as a phone (its device token) or a desktop (the vault token, naming
+// `machine`). Opens nothing until the first turn.
+pub fn relay_client(base: str, token: str, phone: bool, machine: str) -> RelayClient! {
+    mut name := machine
+    if phone {
+        name = ""
+    }
+    url := domain.relay_ws_url(base, name)
+    if url.len() == 0 {
+        return error("invalid: not a relay this client may reach: {base}")
+    }
+    if token.len() == 0 {
+        return error("invalid: the relay needs a token")
+    }
+    return RelayClient{ url: url, token: token, phone: phone, open: false, attempt: 0, next_try: 0, stopped: "", outbox: [] }
+}
+
+fn (mut self: RelayClient) queue_frame(text: str) {
+    if self.outbox.len() >= RELAY_OUTBOX_MAX {
+        mut kept: []str = []
+        for i in 1..self.outbox.len() {
+            kept.push(self.outbox[i])
+        }
+        self.outbox = kept
+    }
+    self.outbox.push(text)
+}
+
+fn relay_down(mut cl: RelayClient, r: domain.RelayRetry, status: i64, now: i64) -> domain.RelayEvent {
+    cl.open = false
+    mut ev := domain.relay_event(domain.RELAY_EVENT_DOWN)
+    ev.reason = r.reason
+    ev.status = status
+    if r.stop {
+        cl.stopped = r.reason
+        ev.kind = domain.RELAY_EVENT_STOPPED
+        return ev
+    }
+    cl.attempt += 1
+    cl.next_try = now + r.wait_ms
+    ev.retry_at = cl.next_try
+    return ev
+}
+
+// Sends what waited for the socket, oldest first; stops at the first that fails and
+// keeps it and the rest.
+fn relay_flush[S: ports.RelaySocket](mut cl: RelayClient, mut s: S) -> bool {
+    mut sent: usize = 0
+    for f in cl.outbox {
+        s.socket_send(f) or {
+            break
+        }
+        sent += 1
+    }
+    mut kept: []str = []
+    for i in sent..cl.outbox.len() {
+        kept.push(cl.outbox[i])
+    }
+    cl.outbox = kept
+    return cl.outbox.len() == 0
+}
+
+// One turn at `now` (ms): opens the socket when it is down and due, else waits up to
+// `wait_ms` for one frame. A frame that is none of §7.1's is skipped (`idle`).
+pub fn relay_turn[S: ports.RelaySocket](mut cl: RelayClient, mut s: S, now: i64, wait_ms: i64) -> domain.RelayEvent {
+    if cl.stopped.len() > 0 {
+        mut ev := domain.relay_event(domain.RELAY_EVENT_STOPPED)
+        ev.reason = cl.stopped
+        return ev
+    }
+    if !cl.open {
+        if now < cl.next_try {
+            mut ev := domain.relay_event(domain.RELAY_EVENT_DOWN)
+            ev.retry_at = cl.next_try
+            return ev
+        }
+        r := s.socket_open(cl.url, cl.token, RELAY_OPEN_TIMEOUT_MS)
+        if !r.ok {
+            return relay_down(mut cl, domain.relay_retry_after_open(r, cl.attempt), r.status, now)
+        }
+        cl.open = true
+        cl.attempt = 0
+        cl.next_try = 0
+        if !relay_flush(mut cl, mut s) {
+            s.socket_shut(1001)
+            return relay_down(mut cl, domain.relay_retry_after_close(0, cl.attempt), 0, now)
+        }
+        return domain.relay_event(domain.RELAY_EVENT_CONNECTED)
+    }
+    got := s.socket_recv(wait_ms)
+    if got.kind == domain.RELAY_RECV_CLOSED {
+        return relay_down(mut cl, domain.relay_retry_after_close(got.close_code, cl.attempt), 0, now)
+    }
+    if got.kind != domain.RELAY_RECV_TEXT {
+        return domain.relay_event(domain.RELAY_EVENT_IDLE)
+    }
+    f := json.parse[domain.RelayFrame](got.text) or {
+        return domain.relay_event(domain.RELAY_EVENT_IDLE)
+    }
+    if domain.relay_frame_kind(f).len() == 0 {
+        return domain.relay_event(domain.RELAY_EVENT_IDLE)
+    }
+    mut ev := domain.relay_event(domain.RELAY_EVENT_FRAME)
+    ev.frame = f
+    return ev
+}
+
+// Sends one text frame now if the socket is up, else keeps it for when it is. A send
+// that fails drops the socket (the next turn opens it again) and keeps the frame.
+pub fn relay_send[S: ports.RelaySocket](mut cl: RelayClient, mut s: S, text: str) -> void! {
+    if text.len() > domain.MOBILE_FRAME_MAX {
+        return error("invalid: a relay frame over {domain.MOBILE_FRAME_MAX} bytes")
+    }
+    if cl.stopped.len() > 0 {
+        return error("relay: stopped: {cl.stopped}")
+    }
+    if cl.open && cl.outbox.len() == 0 {
+        s.socket_send(text) or {
+            cl.open = false
+            s.socket_shut(1001)
+            cl.queue_frame(text)
+            return
+        }
+        return
+    }
+    cl.queue_frame(text)
+    return
+}
+
+pub fn relay_send_envelope[S: ports.RelaySocket](mut cl: RelayClient, mut s: S, e: domain.MobileEnvelope) -> void! {
+    try relay_send(mut cl, mut s, json.stringify(e))
+    return
+}
+
+// Acknowledges everything of a pair up to `seq` (§7.1): a phone's own pair, or a
+// desktop's `device`.
+pub fn relay_ack[S: ports.RelaySocket](mut cl: RelayClient, mut s: S, device: str, seq: i64) -> void! {
+    if cl.phone {
+        try relay_send(mut cl, mut s, json.stringify(domain.RelayPhoneAck{ ctl: "ack", seq: seq }))
+        return
+    }
+    try relay_send(mut cl, mut s, json.stringify(domain.RelayDeskAck{ ctl: "ack", device: device, seq: seq }))
+    return
+}
+
+// Takes an envelope frame on `ch`: opens it, acknowledges it (a repeat too, so the relay
+// lets go of it), and gives its message, or "" for a repeat.
+pub fn relay_take[C: ports.EnvelopeCrypto, S: ports.RelaySocket](c: C, mut cl: RelayClient, mut s: S, mut ch: MobileChannel, f: domain.RelayFrame) -> str! {
+    e := domain.relay_frame_envelope(f)
+    mut message := ""
+    mut old := false
+    match mobile_open(c, mut ch, e) {
+        Ok(m) => {
+            message = m
+        },
+        Err(err) => {
+            if err.message() != MOBILE_OPEN_OLD {
+                return error(err.message())
+            }
+            old = true
+        },
+    }
+    try relay_ack(mut cl, mut s, e.device, e.seq)
+    if old {
+        return ""
+    }
+    return message
+}
+
+// Closes the socket and stops for good (unpairing, the app quitting).
+pub fn relay_stop[S: ports.RelaySocket](mut cl: RelayClient, mut s: S) {
+    if cl.open {
+        s.socket_shut(1000)
+    }
+    cl.open = false
+    cl.stopped = "stopped"
+}

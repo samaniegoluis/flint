@@ -1,0 +1,93 @@
+package application
+
+// Sealing and opening the envelope (Flint mobile, docs/mobile/protocol.md §3.2, mobile
+// milestone 14), the same for the phone and the desktop: the message's JSON padded to
+// 512-byte blocks, sealed with XChaCha20-Poly1305 under this end's `tx` with the header
+// as additional data, and the `seq` rules. The keys come from the pairing (§3.1,
+// crypto_kx); keeping a channel's `seq` across restarts is the caller's (the desktop's
+// pairing store, the phone's Keychain item), from milestones 15 and 16.
+
+import "core:encoding/base64"
+import "../domain"
+import "../ports"
+
+// What `mobile_open` fails with for a `seq` at or below the last taken: a repeat of what
+// was already taken (the relay sends its mailbox again on each new socket until
+// acknowledged) or a replay. The caller acknowledges it again and drops it.
+pub MOBILE_OPEN_OLD: str = "mobile_open_old"
+
+// One end of one pair: which pair, which end, its session keys and its counters.
+pub type MobileChannel struct {
+    machine: str
+    device: str
+    phone: bool
+    // `tx` seals what this end sends, `rx` opens what the other end sent (§3.1).
+    tx: []byte
+    rx: []byte
+    seq: domain.MobileSeq
+}
+
+pub fn mobile_channel(machine: str, device: str, phone: bool, tx: []byte, rx: []byte, seq: domain.MobileSeq) -> MobileChannel {
+    return MobileChannel{ machine: machine, device: device, phone: phone, tx: tx, rx: rx, seq: seq }
+}
+
+// `message` (a §4 message's JSON) sealed for the other end, in `slot`, under the
+// channel's next `seq`.
+pub fn mobile_seal[C: ports.EnvelopeCrypto](c: C, mut ch: MobileChannel, slot: str, message: str) -> domain.MobileEnvelope! {
+    if slot != domain.MOBILE_SLOT_QUEUE && slot != domain.MOBILE_SLOT_STATE {
+        return error("internal: an envelope's slot is queue or state, not {slot}")
+    }
+    dir := domain.mobile_dir_from(ch.phone)
+    seq := ch.seq.seq_next()
+    padded := try c.pad(message.bytes(), domain.MOBILE_PAD_BLOCK)
+    sealed := try c.seal(ch.tx, padded, domain.envelope_ad(ch.machine, ch.device, dir, seq, slot))
+    nonce_len: usize = 24
+    if sealed.len() <= nonce_len {
+        return error("internal: a sealed envelope too short")
+    }
+    return domain.MobileEnvelope{
+        v: domain.MOBILE_ENVELOPE_V, machine: ch.machine, device: ch.device, dir: dir,
+        seq: seq, slot: slot,
+        nonce: base64.encode(sealed[0..nonce_len], url_safe: true),
+        box: base64.encode(sealed[nonce_len..], url_safe: true),
+    }
+}
+
+// The message inside `e`, which the other end of this channel sealed. Refuses another
+// pair, the wrong direction, an old `seq` (MOBILE_OPEN_OLD) and anything that does not
+// open under its header; takes the `seq` only once the box opened.
+pub fn mobile_open[C: ports.EnvelopeCrypto](c: C, mut ch: MobileChannel, e: domain.MobileEnvelope) -> str! {
+    problem := domain.envelope_header_problem(e)
+    if problem.len() > 0 {
+        return error("invalid: envelope header: {problem}")
+    }
+    if e.machine != ch.machine || e.device != ch.device {
+        return error("invalid: an envelope for another pair")
+    }
+    if e.dir != domain.mobile_dir_from(!ch.phone) {
+        return error("invalid: an envelope in this end's own direction")
+    }
+    if !ch.seq.seq_is_new(e.seq) {
+        return error(MOBILE_OPEN_OLD)
+    }
+    nonce := base64.decode(e.nonce) or {
+        return error("invalid: the envelope's nonce is not base64url")
+    }
+    box := base64.decode(e.box) or {
+        return error("invalid: the envelope's box is not base64url")
+    }
+    if nonce.len() != 24 {
+        return error("invalid: the envelope's nonce is not 24 bytes")
+    }
+    mut sealed: []byte = []
+    for b in nonce {
+        sealed.push(b)
+    }
+    for b in box {
+        sealed.push(b)
+    }
+    padded := try c.unseal(ch.rx, sealed, domain.envelope_ad(e.machine, e.device, e.dir, e.seq, e.slot))
+    message := try c.unpad(padded, domain.MOBILE_PAD_BLOCK)
+    ch.seq.seq_took(e.seq)
+    return str(message)
+}

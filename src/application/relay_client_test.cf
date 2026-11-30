@@ -1,0 +1,353 @@
+package application
+
+// The envelope's sealing and the relay client's turns (mobile milestone 14), on the
+// fake crypto and a scripted socket. libsodium's side is adapters/crypto's
+// (envelope_test.cf, against envelope.py's vectors); the real socket's is
+// scripts/mobile/link-e2e.sh and `sim.sh --check relay`.
+
+import "core:json"
+import "../domain"
+
+RC_MACHINE: str = "5d1a9e0c7b3f42e8a6c1d0f9b2e4a7c3"
+RC_DEVICE: str = "c0ffee11d2e34f56a7b8c9d0e1f2a3b4"
+
+// FakeCrypto's AEAD with ISO/IEC 7816-4 padding, as sodium_pad does it.
+type FakeEnvCrypto struct {
+    inner: FakeCrypto
+}
+
+fn (self: FakeEnvCrypto) seal(key: []byte, plaintext: []byte, aad: []byte) -> []byte! {
+    // A 24-byte fake nonce first, as libsodium's box has.
+    body := try self.inner.seal(key, plaintext, aad)
+    mut out := make([]byte, 24)
+    for b in body {
+        out.push(b)
+    }
+    return out
+}
+
+fn (self: FakeEnvCrypto) unseal(key: []byte, sealed: []byte, aad: []byte) -> []byte! {
+    if sealed.len() < 24 {
+        return error("invalid: short")
+    }
+    return try self.inner.unseal(key, sealed[24..], aad)
+}
+
+fn (self: FakeEnvCrypto) pad(data: []byte, block: usize) -> []byte! {
+    total := (data.len() / block + 1) * block
+    mut out := make([]byte, total)
+    for i in 0..data.len() {
+        out[i] = data[i]
+    }
+    out[data.len()] = u8(0x80)
+    return out
+}
+
+fn (self: FakeEnvCrypto) unpad(padded: []byte, block: usize) -> []byte! {
+    if padded.len() == 0 || padded.len() % block != 0 {
+        return error("invalid: blocks")
+    }
+    mut i := padded.len()
+    for i > 0 && padded[i - 1] == 0 {
+        i -= 1
+    }
+    if i == 0 || padded[i - 1] != u8(0x80) {
+        return error("invalid: padding")
+    }
+    mut out: []byte = []
+    for j in 0..(i - 1) {
+        out.push(padded[j])
+    }
+    return out
+}
+
+fn env_crypto() -> FakeEnvCrypto {
+    return FakeEnvCrypto{ inner: FakeCrypto{ derive_calls: 0 } }
+}
+
+// The phone's and the desktop's channels of one pair: each one's tx is the other's rx.
+fn phone_channel() -> MobileChannel {
+    return mobile_channel(RC_MACHINE, RC_DEVICE, true, [u8(7)], [u8(9)], domain.mobile_seq_new())
+}
+
+fn desk_channel() -> MobileChannel {
+    return mobile_channel(RC_MACHINE, RC_DEVICE, false, [u8(9)], [u8(7)], domain.mobile_seq_new())
+}
+
+test "a message sealed by one end opens at the other, padded to 512-byte blocks" {
+    c := env_crypto()
+    mut desk := desk_channel()
+    mut phone := phone_channel()
+    e := try mobile_seal(c, mut desk, "queue", "{\"type\":\"hello\"}")
+    assert_eq(e.dir, "m2p")
+    assert_eq(e.seq, i64(1))
+    assert_eq(e.v, i64(1))
+    assert_eq(domain.envelope_header_problem(e), "")
+    assert_eq(try mobile_open(c, mut phone, e), "{\"type\":\"hello\"}")
+    assert_eq(phone.seq.taken, i64(1))
+    back := try mobile_seal(c, mut phone, "state", "{\"type\":\"state_get\"}")
+    assert_eq(back.dir, "p2m")
+    assert_eq(back.slot, "state")
+    assert_eq(try mobile_open(c, mut desk, back), "{\"type\":\"state_get\"}")
+    // the same short message and a 400-byte one seal to boxes of one size
+    long := try mobile_seal(c, mut desk, "queue", "x".repeat(400))
+    assert_eq(long.box.len(), e.box.len())
+}
+
+test "an envelope opens once: a repeat is old, and so is anything at or below the last taken" {
+    c := env_crypto()
+    mut desk := desk_channel()
+    mut phone := phone_channel()
+    first := try mobile_seal(c, mut desk, "queue", "{\"n\":1}")
+    second := try mobile_seal(c, mut desk, "queue", "{\"n\":2}")
+    assert_eq(try mobile_open(c, mut phone, second), "{\"n\":2}")
+    mut got := ""
+    mobile_open(c, mut phone, second) or err {
+        got = err.message()
+    }
+    assert_eq(got, MOBILE_OPEN_OLD)
+    got = ""
+    mobile_open(c, mut phone, first) or err {
+        got = err.message()
+    }
+    assert_eq(got, MOBILE_OPEN_OLD)
+}
+
+test "a changed header, another pair or the end's own direction does not open, and takes no seq" {
+    c := env_crypto()
+    mut desk := desk_channel()
+    mut phone := phone_channel()
+    e := try mobile_seal(c, mut desk, "queue", "{\"n\":1}")
+    mut moved := e
+    moved.slot = "state"
+    mut opened := true
+    mobile_open(c, mut phone, moved) or { opened = false }
+    assert(!opened)
+    mut renumbered := e
+    renumbered.seq = 5
+    opened = true
+    mobile_open(c, mut phone, renumbered) or { opened = false }
+    assert(!opened)
+    assert_eq(phone.seq.taken, i64(0))
+    mut other := e
+    other.device = "a3c94f1e0b2d47c6958e1f0a7b3d2c64"
+    mut why := ""
+    mobile_open(c, mut phone, other) or err {
+        why = err.message()
+    }
+    assert_eq(why, "invalid: an envelope for another pair")
+    why = ""
+    mobile_open(c, mut desk, e) or err {
+        why = err.message()
+    }
+    assert_eq(why, "invalid: an envelope in this end's own direction")
+    // the untouched one still opens
+    assert_eq(try mobile_open(c, mut phone, e), "{\"n\":1}")
+}
+
+// ---- The client -------------------------------------------------------------------
+
+// A socket that plays back what a test scripts: the outcome of each open, the frames
+// each wait gives, and what was sent.
+type ScriptSocket struct {
+    opens: []domain.RelayOpen
+    recvs: []domain.RelayRecv
+    sent: []str
+    opened_urls: []str
+    tokens: []str
+    shut: []i64
+    fail_sends: i64
+}
+
+fn script_socket() -> ScriptSocket {
+    return ScriptSocket{ opens: [], recvs: [], sent: [], opened_urls: [], tokens: [], shut: [], fail_sends: 0 }
+}
+
+fn (mut self: ScriptSocket) socket_open(url: str, token: str, _timeout_ms: i64) -> domain.RelayOpen {
+    self.opened_urls.push(url)
+    self.tokens.push(token)
+    if self.opens.len() == 0 {
+        return domain.relay_opened()
+    }
+    r := self.opens[0]
+    mut rest: []domain.RelayOpen = []
+    for i in 1..self.opens.len() {
+        rest.push(self.opens[i])
+    }
+    self.opens = rest
+    return r
+}
+
+fn (mut self: ScriptSocket) socket_send(text: str) -> void! {
+    if self.fail_sends > 0 {
+        self.fail_sends -= 1
+        return error("closed")
+    }
+    self.sent.push(text)
+    return
+}
+
+fn (mut self: ScriptSocket) socket_recv(_timeout_ms: i64) -> domain.RelayRecv {
+    if self.recvs.len() == 0 {
+        return domain.relay_recv_idle()
+    }
+    r := self.recvs[0]
+    mut rest: []domain.RelayRecv = []
+    for i in 1..self.recvs.len() {
+        rest.push(self.recvs[i])
+    }
+    self.recvs = rest
+    return r
+}
+
+fn (mut self: ScriptSocket) socket_shut(code: i64) {
+    self.shut.push(code)
+}
+
+test "the socket URL is the pairing's server's: wss for https, ws only on this machine" {
+    assert_eq(domain.relay_ws_url("https://vault.example.net/", RC_MACHINE), "wss://vault.example.net/v1/relay/ws?machine={RC_MACHINE}")
+    assert_eq(domain.relay_ws_url("https://vault.example.net/flint", ""), "wss://vault.example.net/flint/v1/relay/ws")
+    assert_eq(domain.relay_ws_url("http://127.0.0.1:8787", ""), "ws://127.0.0.1:8787/v1/relay/ws")
+    assert_eq(domain.relay_ws_url("http://vault.example.net", ""), "")
+    assert_eq(domain.relay_ws_url("ftp://x", ""), "")
+    assert_eq(domain.relay_ws_url("https://x", "not-an-id"), "")
+    mut refused := false
+    relay_client("http://example.net", "t", true, "") or { refused = true }
+    assert(refused)
+}
+
+test "a phone opens with its token, reads frames, and skips what is not §7.1's" {
+    mut s := script_socket()
+    mut cl := try relay_client("https://vault.example.net", "device-token", true, RC_MACHINE)
+    s.recvs.push(domain.relay_recv_text("\{\"ctl\":\"machine\",\"machine\":\"{RC_MACHINE}\",\"online\":true,\"last_seen\":5,\"now\":9\}"))
+    s.recvs.push(domain.relay_recv_text("not json"))
+    s.recvs.push(domain.relay_recv_text("{\"ctl\":\"later\"}"))
+    assert_eq(relay_turn(mut cl, mut s, 1000, 100).kind, "connected")
+    assert_eq(s.opened_urls[0], "wss://vault.example.net/v1/relay/ws")
+    assert_eq(s.tokens[0], "device-token")
+    ev := relay_turn(mut cl, mut s, 1000, 100)
+    assert_eq(ev.kind, "frame")
+    assert_eq(domain.relay_frame_kind(ev.frame), "machine")
+    assert(ev.frame.online)
+    assert_eq(relay_turn(mut cl, mut s, 1000, 100).kind, "idle")
+    assert_eq(relay_turn(mut cl, mut s, 1000, 100).kind, "idle")
+    assert_eq(relay_turn(mut cl, mut s, 1000, 100).kind, "idle")
+}
+
+test "a drop is tried again after 1 s, then 2 s, and an open resets the wait" {
+    mut s := script_socket()
+    mut cl := try relay_client("https://v.example.net", "t", false, RC_MACHINE)
+    s.opens.push(domain.relay_not_opened(domain.RELAY_OPEN_UNREACHABLE, 0, "offline"))
+    s.opens.push(domain.relay_not_opened(domain.RELAY_OPEN_REFUSED, 503, "busy"))
+    mut ev := relay_turn(mut cl, mut s, 0, 100)
+    assert_eq(ev.kind, "down")
+    assert_eq(ev.reason, "unreachable")
+    assert_eq(ev.retry_at, i64(1000))
+    // not due yet: no open
+    assert_eq(relay_turn(mut cl, mut s, 500, 100).kind, "down")
+    assert_eq(s.opened_urls.len(), usize(1))
+    ev = relay_turn(mut cl, mut s, 1000, 100)
+    assert_eq(ev.reason, "refused 503")
+    assert_eq(ev.status, i64(503))
+    assert_eq(ev.retry_at, i64(3000))
+    assert_eq(relay_turn(mut cl, mut s, 3000, 100).kind, "connected")
+    s.recvs.push(domain.relay_recv_closed(1001))
+    ev = relay_turn(mut cl, mut s, 5000, 100)
+    assert_eq(ev.kind, "down")
+    assert_eq(ev.reason, "closed 1001")
+    assert_eq(ev.retry_at, i64(6000))
+}
+
+test "the wait doubles up to a minute, and a 429 waits the minute" {
+    assert_eq(domain.relay_retry_after_open(domain.relay_not_opened("timeout", 0, ""), 0).wait_ms, i64(1000))
+    assert_eq(domain.relay_retry_after_open(domain.relay_not_opened("timeout", 0, ""), 3).wait_ms, i64(8000))
+    assert_eq(domain.relay_retry_after_open(domain.relay_not_opened("timeout", 0, ""), 40).wait_ms, i64(60000))
+    r := domain.relay_retry_after_open(domain.relay_not_opened("refused", 429, ""), 0)
+    assert(!r.stop)
+    assert_eq(r.wait_ms, i64(60000))
+}
+
+test "a refused token, a machine not registered, unpaired, replaced or a refused frame stop for good" {
+    for status in [401, 403, 404] {
+        mut s := script_socket()
+        mut cl := try relay_client("https://v.example.net", "t", false, RC_MACHINE)
+        s.opens.push(domain.relay_not_opened(domain.RELAY_OPEN_REFUSED, i64(status), ""))
+        ev := relay_turn(mut cl, mut s, 0, 100)
+        assert_eq(ev.kind, "stopped")
+        assert_eq(ev.reason, "refused {status}")
+        // and it never opens again, so a bad token is counted once in the server's gate
+        assert_eq(relay_turn(mut cl, mut s, 999999, 100).kind, "stopped")
+        assert_eq(s.opened_urls.len(), usize(1))
+    }
+    for code in [4001, 4000, 1008, 1009] {
+        mut s := script_socket()
+        mut cl := try relay_client("https://v.example.net", "t", true, "")
+        assert_eq(relay_turn(mut cl, mut s, 0, 100).kind, "connected")
+        s.recvs.push(domain.relay_recv_closed(i64(code)))
+        ev := relay_turn(mut cl, mut s, 0, 100)
+        assert_eq(ev.kind, "stopped")
+        mut sent_failed := false
+        relay_send(mut cl, mut s, "{}") or { sent_failed = true }
+        assert(sent_failed)
+    }
+}
+
+test "frames sent while down wait in the outbox and go first, in order, once up" {
+    mut s := script_socket()
+    mut cl := try relay_client("https://v.example.net", "t", false, RC_MACHINE)
+    try relay_send(mut cl, mut s, "a")
+    try relay_send(mut cl, mut s, "b")
+    assert_eq(s.sent.len(), usize(0))
+    assert_eq(relay_turn(mut cl, mut s, 0, 100).kind, "connected")
+    assert_eq(s.sent, ["a", "b"])
+    try relay_send(mut cl, mut s, "c")
+    assert_eq(s.sent, ["a", "b", "c"])
+    // a send that fails drops the socket and keeps the frame for the next open
+    s.fail_sends = 1
+    try relay_send(mut cl, mut s, "d")
+    assert(!cl.open)
+    assert_eq(cl.outbox, ["d"])
+    assert_eq(relay_turn(mut cl, mut s, 0, 100).kind, "connected")
+    assert_eq(s.sent, ["a", "b", "c", "d"])
+    // the outbox keeps the newest RELAY_OUTBOX_MAX
+    relay_stop(mut cl, mut s)
+    mut cl2 := try relay_client("https://v.example.net", "t", false, RC_MACHINE)
+    for i in 0..(RELAY_OUTBOX_MAX + 3) {
+        try relay_send(mut cl2, mut s, "{i}")
+    }
+    assert_eq(cl2.outbox.len(), RELAY_OUTBOX_MAX)
+    assert_eq(cl2.outbox[0], "3")
+}
+
+test "an envelope is taken once and acknowledged, a repeat acknowledged again; acks are each end's" {
+    c := env_crypto()
+    mut desk := desk_channel()
+    mut phone := phone_channel()
+    mut s := script_socket()
+    mut cl := try relay_client("https://v.example.net", "t", true, "")
+    assert_eq(relay_turn(mut cl, mut s, 0, 100).kind, "connected")
+    e := try mobile_seal(c, mut desk, "queue", "{\"type\":\"hello\"}")
+    s.recvs.push(domain.relay_recv_text(json.stringify(e)))
+    s.recvs.push(domain.relay_recv_text(json.stringify(e)))
+    ev := relay_turn(mut cl, mut s, 0, 100)
+    assert_eq(domain.relay_frame_kind(ev.frame), "envelope")
+    assert_eq(try relay_take(c, mut cl, mut s, mut phone, ev.frame), "{\"type\":\"hello\"}")
+    again := relay_turn(mut cl, mut s, 0, 100)
+    assert_eq(try relay_take(c, mut cl, mut s, mut phone, again.frame), "")
+    assert_eq(s.sent, ["{\"ctl\":\"ack\",\"seq\":1}", "{\"ctl\":\"ack\",\"seq\":1}"])
+    // the desktop's ack names the device
+    mut s2 := script_socket()
+    mut dcl := try relay_client("https://v.example.net", "t", false, RC_MACHINE)
+    assert_eq(relay_turn(mut dcl, mut s2, 0, 100).kind, "connected")
+    try relay_ack(mut dcl, mut s2, RC_DEVICE, 4)
+    assert_eq(s2.sent[0], "\{\"ctl\":\"ack\",\"device\":\"{RC_DEVICE}\",\"seq\":4\}")
+    // a box that does not open is an error, and nothing is acknowledged for it
+    mut bad := try mobile_seal(c, mut desk, "queue", "{}")
+    bad.box = "AAAA"
+    s.recvs.push(domain.relay_recv_text(json.stringify(bad)))
+    b := relay_turn(mut cl, mut s, 0, 100)
+    mut failed := false
+    relay_take(c, mut cl, mut s, mut phone, b.frame) or { failed = true }
+    assert(failed)
+    assert_eq(s.sent.len(), usize(2))
+}

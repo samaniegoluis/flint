@@ -165,7 +165,7 @@ def verify(log):
             fails.append("the app's box opened under another seq")
         if unseal(k["desktop rx"], nonce, box, ad("m2p", P2M["seq"], P2M["slot"])) is not None:
             fails.append("the app's box opened in the other direction")
-    for name in ("refused changed box", "refused other seq"):
+    for name in ("refused changed box", "refused other seq", "refused repeat"):
         if name not in got:
             fails.append(f"the app did not log '{name}'")
     for f in fails:

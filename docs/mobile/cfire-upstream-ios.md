@@ -177,9 +177,15 @@ The same as `docs/cfire-upstream.md` (kinds, statuses, **At** lines with **[ran]
 - **Repro:** `scripts/mobile/sim.sh --check ws` (`src/drivers/mobile/check_ws.cf`): its
   `tls` probe against a local self-signed `wss://` echo server logs `ws tls connect:
   failed after …ms: OpenSSL library (libssl/libcrypto) not available on system`.
-- **Workaround:** none yet. Milestone 14 picks one: a shim over `URLSessionWebSocketTask`
-  (the system's TLS and trust store, headers allowed) in an `_ios.cf` adapter, or the
-  page's own `WebSocket` (WebKit's TLS) carrying what the core seals.
+- **Workaround (milestone 14, DM-043):** `src/adapters/relaysocket/`, the `RelaySocket`
+  port over `URLSessionWebSocketTask` in `native/flint_apple_ws.hpp`: the system's TLS
+  and trust store, `Authorization` at the upgrade (CF-213), a refused upgrade's status from
+  the task's response. Objective-C++ (cfire builds a program that imports `ext:webui` that
+  way on iOS and macOS), a stub in plain C++. Checked by `sim.sh --check relay`: `wss://`
+  to a loopback server whose CA is in the simulator's trust store carries a frame, an
+  untrusted certificate fails as `-1200`, and the real server behind its proxy answers
+  401. Network.framework was tried first (a spike): it sends the header, but any refused
+  upgrade comes back as the same POSIX error 53 with no status.
 - **At `v0.13.3` (the branch's move, 2026-11-29) [ran]:** unchanged: `sim.sh --check
   ws` logs the same `OpenSSL library (libssl/libcrypto) not available on system` for
   `wss://`, and `ws://` connects and holds.

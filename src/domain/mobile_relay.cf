@@ -1,0 +1,164 @@
+package domain
+
+// The relay's client side, the same for a phone and a desktop (Flint mobile,
+// docs/mobile/protocol.md §7.1, mobile milestone 14): what a socket reports, and when
+// to try again. Pure: the socket is a port (ports.RelaySocket), the loop is
+// application/relay_client.cf.
+
+// Why a socket did not open (`RelayOpen.reason`).
+pub RELAY_OPEN_REFUSED: str = "refused"         // an HTTP status in place of the 101
+pub RELAY_OPEN_UNREACHABLE: str = "unreachable" // DNS, refused, no route, offline
+pub RELAY_OPEN_TIMEOUT: str = "timeout"
+pub RELAY_OPEN_TLS: str = "tls"                 // the certificate or the handshake
+pub RELAY_OPEN_OTHER: str = "other"
+
+pub type RelayOpen struct {
+    ok: bool
+    // The upgrade's HTTP status when the server answered with one (`refused`), else 0.
+    status: i64
+    reason: str
+    // For the log: never a token.
+    detail: str
+}
+
+pub fn relay_opened() -> RelayOpen {
+    return RelayOpen{ ok: true, status: 101, reason: "", detail: "" }
+}
+
+pub fn relay_not_opened(reason: str, status: i64, detail: str) -> RelayOpen {
+    return RelayOpen{ ok: false, status: status, reason: reason, detail: detail }
+}
+
+// What waiting on an open socket gave (`RelayRecv.kind`).
+pub RELAY_RECV_TEXT: str = "text"
+pub RELAY_RECV_IDLE: str = "idle"     // nothing within the wait; still open
+pub RELAY_RECV_CLOSED: str = "closed" // the socket ended; `close_code` says how (0: no close frame)
+
+pub type RelayRecv struct {
+    kind: str
+    text: str
+    close_code: i64
+}
+
+pub fn relay_recv_text(text: str) -> RelayRecv {
+    return RelayRecv{ kind: RELAY_RECV_TEXT, text: text, close_code: 0 }
+}
+
+pub fn relay_recv_idle() -> RelayRecv {
+    return RelayRecv{ kind: RELAY_RECV_IDLE, text: "", close_code: 0 }
+}
+
+pub fn relay_recv_closed(code: i64) -> RelayRecv {
+    return RelayRecv{ kind: RELAY_RECV_CLOSED, text: "", close_code: code }
+}
+
+// §7.1's close codes, as built (milestone 13, DM-041).
+pub RELAY_CLOSE_REPLACED: i64 = 4000
+pub RELAY_CLOSE_UNPAIRED: i64 = 4001
+pub RELAY_CLOSE_POLICY: i64 = 1008
+pub RELAY_CLOSE_TOO_BIG: i64 = 1009
+
+// Waits between tries: 1 s, doubled each time, at most a minute; a 429 waits the minute.
+pub RELAY_RETRY_FIRST_MS: i64 = 1000
+pub RELAY_RETRY_MAX_MS: i64 = 60000
+
+// What to do after a socket failed to open or ended: try again after `wait_ms`, or stop
+// for good with `reason` (a person or a new pairing has to act; trying again would only
+// count bad tokens against this client in the server's gate, §7.2).
+pub type RelayRetry struct {
+    stop: bool
+    wait_ms: i64
+    reason: str
+}
+
+fn relay_backoff(attempt: i64) -> i64 {
+    mut wait := RELAY_RETRY_FIRST_MS
+    mut i: i64 = 0
+    for i < attempt && wait < RELAY_RETRY_MAX_MS {
+        wait = wait * 2
+        i += 1
+    }
+    if wait > RELAY_RETRY_MAX_MS {
+        return RELAY_RETRY_MAX_MS
+    }
+    return wait
+}
+
+// After a failed open, the `attempt`-th in a row (0 for the first).
+pub fn relay_retry_after_open(r: RelayOpen, attempt: i64) -> RelayRetry {
+    if r.reason == RELAY_OPEN_REFUSED {
+        // 401: the token; 403: a phone's token on a desktop's route; 404: the machine is
+        // not registered. None gets better by trying.
+        if r.status == 401 || r.status == 403 || r.status == 404 {
+            return RelayRetry{ stop: true, wait_ms: 0, reason: "refused {r.status}" }
+        }
+        if r.status == 429 {
+            return RelayRetry{ stop: false, wait_ms: RELAY_RETRY_MAX_MS, reason: "refused 429" }
+        }
+        return RelayRetry{ stop: false, wait_ms: relay_backoff(attempt), reason: "refused {r.status}" }
+    }
+    return RelayRetry{ stop: false, wait_ms: relay_backoff(attempt), reason: r.reason }
+}
+
+// After an open socket ended with `code`, the `attempt`-th end in a row.
+pub fn relay_retry_after_close(code: i64, attempt: i64) -> RelayRetry {
+    if code == RELAY_CLOSE_UNPAIRED {
+        return RelayRetry{ stop: true, wait_ms: 0, reason: "unpaired" }
+    }
+    if code == RELAY_CLOSE_REPLACED {
+        // Another socket of this end took over: two copies of the app, or the same one
+        // twice. Fighting for the socket would replace each other for ever.
+        return RelayRetry{ stop: true, wait_ms: 0, reason: "replaced" }
+    }
+    if code == RELAY_CLOSE_POLICY || code == RELAY_CLOSE_TOO_BIG {
+        // This client sent what the server will refuse again.
+        return RelayRetry{ stop: true, wait_ms: 0, reason: "closed {code}" }
+    }
+    return RelayRetry{ stop: false, wait_ms: relay_backoff(attempt), reason: "closed {code}" }
+}
+
+// What one turn of the client gave (`RelayEvent.kind`).
+pub RELAY_EVENT_IDLE: str = "idle"
+pub RELAY_EVENT_CONNECTED: str = "connected"
+pub RELAY_EVENT_FRAME: str = "frame"
+pub RELAY_EVENT_DOWN: str = "down"       // not connected; tries again at `retry_at`
+pub RELAY_EVENT_STOPPED: str = "stopped" // not connected and will not try again
+
+pub type RelayEvent struct {
+    kind: str
+    frame: RelayFrame
+    reason: str
+    status: i64
+    retry_at: i64
+}
+
+pub fn relay_event(kind: str) -> RelayEvent {
+    return RelayEvent{ kind: kind, frame: RelayFrame{}, reason: "", status: 0, retry_at: 0 }
+}
+
+// The relay's socket URL for a server's base URL (the one the pairing named, Principle 7
+// of the app's spec): `https://h/p` → `wss://h/p/v1/relay/ws`; `http://` → `ws://`,
+// only to a server on this machine (the checks'). A desktop names its machine (§7.1).
+// "" for anything else.
+pub fn relay_ws_url(base: str, machine: str) -> str {
+    mut b := base
+    for b.ends_with("/") {
+        b = b[0..b.len() - 1]
+    }
+    mut url := ""
+    if b.starts_with("https://") {
+        url = "wss://" + b[8..]
+    } else if b.starts_with("http://127.0.0.1:") || b.starts_with("http://localhost:") || b.starts_with("http://[::1]:") {
+        url = "ws://" + b[7..]
+    } else {
+        return ""
+    }
+    url = url + "/v1/relay/ws"
+    if machine.len() > 0 {
+        if !valid_relay_id(machine) {
+            return ""
+        }
+        url = url + "?machine=" + machine
+    }
+    return url
+}

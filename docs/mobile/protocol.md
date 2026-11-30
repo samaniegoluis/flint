@@ -598,6 +598,11 @@ As built (milestone 13, DM-041):
   `unpaired` (§2.3, also when `flint-vault-server relay remove` took the device away,
   within 5 s); 1001 two pings with nothing back. The server closes after its close frame
   and a read of up to a second (RFC 6455 §7.1.1).
+- **The client** (milestone 14, DM-043), the same at both ends: it tries again after a
+  drop, 1 s doubling to a minute (a 429 the minute), and stops for good on 401, 403 or
+  404 at the upgrade and on 4000, 4001, 1008 or 1009, so a refused token is counted once
+  in the gate. It acks what it took and acks a repeat again; frames sent while it is down
+  wait, the newest 256, and go first.
 
 ### 7.2 The routes
 

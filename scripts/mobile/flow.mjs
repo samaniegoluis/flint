@@ -107,8 +107,16 @@ class Page {
   }
 
   async load(url) {
+    const started = Date.now();
     await this.send('Page.navigate', { url });
-    await this.waitFor('document.body?.dataset.ready === "1"', 'the page to start');
+    try {
+      await this.waitFor('document.body?.dataset.ready === "1"', 'the page to start');
+    } catch (e) {
+      // Rule 9: a start that times out says where the page was (milestone 14's run).
+      const where = await this.eval('JSON.stringify({ state: document.readyState, url: location.href, body: !!document.body, ready: document.body?.dataset.ready ?? null, scripts: document.scripts.length })').catch((x) => `eval failed: ${x.message}`);
+      console.log(`diag: the page did not start in ${Date.now() - started} ms: ${where}`);
+      throw e;
+    }
   }
 
   /** Waits until a page expression is truthy; returns its value. */

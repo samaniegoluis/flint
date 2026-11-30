@@ -12,6 +12,7 @@
 #   scripts/mobile/sim.sh --check flow-tamper   # milestone 9: a tampered answer refused
 #   scripts/mobile/sim.sh --check flow-cancel   # milestone 12: Face ID cancelled, then Allow again
 #   scripts/mobile/sim.sh --check ws       # milestone 11: cfire's WebSocket client from iOS
+#   scripts/mobile/sim.sh --check relay    # milestone 14: the core's relay client, a paired phone
 #   scripts/mobile/sim.sh --lang es-MX     # milestone 10: the device in that language for the run
 #                                          # (home.<theme>.<tag>.png; Spanish shown for es*, English otherwise)
 #
@@ -71,7 +72,7 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 case "$check" in
-  ""|signer|crypto|touch|flow|flow-tamper|flow-cancel|ws) ;;
+  ""|signer|crypto|touch|flow|flow-tamper|flow-cancel|ws|relay) ;;
   *) echo "sim: unknown check '$check'" >&2; exit 2 ;;
 esac
 [[ -z "$lang" || "$lang" =~ ^[A-Za-z]{2,3}([-_][A-Za-z0-9]+)*$ ]] || { echo "sim: --lang takes a language tag (es-MX, fr)" >&2; exit 2; }
@@ -251,6 +252,113 @@ if [[ "$check" == ws ]]; then
     say "ws: wss:// connects and holds"
   else
     say "ws: wss:// fails on iOS: $(sed -n 's/^flint-mobile: ws tls connect: //p' "$log" | tr -d '\r' | head -1)"
+  fi
+  exit "$status"
+fi
+
+# The relay check (milestone 14), in place of the screenshots: the app as a paired phone,
+# the core's relay client over URLSessionWebSocketTask (check_relay.cf). On the Mac's
+# loopback: flint-vault-server with a device paired through the routes (relay-pair.sh)
+# and the desktop's end (link-check, FLINT_LINK_ROLE=desktop); two TLS echo servers, one
+# whose throwaway CA this script adds to the simulator's trust store (a day's validity,
+# its key deleted with the run; `simctl` cannot take a root back out) and one it does
+# not. FLINT_MOBILE_RELAY_REMOTE=https://… adds a real server opened with a token that is
+# no one's (one bad token in its gate); its host is never printed.
+if [[ "$check" == relay ]]; then
+  log="$out/relay.log"
+  desk_log="$out/relay.desktop.log"
+  rm -f "$log" "$desk_log"
+  rtmp="$(mktemp -d "${TMPDIR:-/tmp}/flint-sim-relay.XXXXXX")"
+  rpids=()
+  relay_cleanup() {
+    for p in "${rpids[@]+"${rpids[@]}"}"; do kill "$p" 2>/dev/null || true; wait "$p" 2>/dev/null || true; done
+    rm -rf "$rtmp"; cleanup
+  }
+  trap relay_cleanup EXIT
+  free_port() { python3 -I -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])'; }
+  (cd "$root" && source scripts/env.sh && cfire build flint-vault-server >/dev/null 2>&1) || fail "relay: flint-vault-server did not build"
+  (cd "$root/scripts/mobile/link-check" && source "$root/scripts/env.sh" && cfire build >/dev/null 2>&1) || fail "relay: link-check did not build"
+  # A CA and a leaf for 127.0.0.1 (iOS wants a SAN and serverAuth), and an untrusted one.
+  # RSA: `simctl keychain add-root-cert` refuses an EC root (-50, Xcode 27).
+  openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj "/CN=Flint relay check CA" \
+    -addext basicConstraints=critical,CA:TRUE -addext keyUsage=critical,keyCertSign \
+    -keyout "$rtmp/ca.key" -out "$rtmp/ca.pem" 2>/dev/null
+  openssl req -newkey rsa:2048 -nodes -subj /CN=127.0.0.1 \
+    -keyout "$rtmp/leaf.key" -out "$rtmp/leaf.csr" 2>/dev/null
+  printf 'subjectAltName=IP:127.0.0.1\nextendedKeyUsage=serverAuth\nkeyUsage=critical,digitalSignature,keyEncipherment\n' >"$rtmp/leaf.ext"
+  openssl x509 -req -in "$rtmp/leaf.csr" -CA "$rtmp/ca.pem" -CAkey "$rtmp/ca.key" -CAcreateserial -CAserial "$rtmp/ca.srl" -days 1 \
+    -extfile "$rtmp/leaf.ext" -out "$rtmp/leaf.pem" 2>/dev/null
+  cat "$rtmp/leaf.pem" "$rtmp/ca.pem" >"$rtmp/chain.pem"
+  openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 1 -subj /CN=127.0.0.1 \
+    -addext subjectAltName=IP:127.0.0.1 -keyout "$rtmp/other.key" -out "$rtmp/other.pem" 2>/dev/null
+  rm -f "$rtmp/ca.key"
+  xcrun simctl keychain "$udid" add-root-cert "$rtmp/ca.pem"
+  p_relay="$(free_port)"; p_tls="$(free_port)"; p_other="$(free_port)"
+  token="$(python3 -I -c 'import secrets; print(secrets.token_hex(32))')"
+  machine="$(python3 -I -c 'import secrets; print(secrets.token_hex(16))')"
+  mkdir -p "$rtmp/data"
+  FLINT_VAULT_TOKEN="$token" FLINT_VAULT_LISTEN="127.0.0.1:$p_relay" FLINT_VAULT_DATA="$rtmp/data" \
+    FLINT_VAULT_RELAY_PING_MS=1000 "$root/build/flint-vault-server" serve >"$rtmp/relay.log" 2>&1 & rpids+=($!)
+  python3 -I "$root/scripts/mobile/ws-echo-server.py" "$p_tls" --cert "$rtmp/chain.pem" --key "$rtmp/leaf.key" >"$rtmp/tls.log" 2>&1 & rpids+=($!)
+  python3 -I "$root/scripts/mobile/ws-echo-server.py" "$p_other" --cert "$rtmp/other.pem" --key "$rtmp/other.key" >"$rtmp/other.log" 2>&1 & rpids+=($!)
+  for _ in $(seq 50); do
+    grep -qs listening "$rtmp/relay.log" && grep -qs listening "$rtmp/tls.log" && grep -qs listening "$rtmp/other.log" && break
+    sleep 0.1
+  done
+  base="http://127.0.0.1:$p_relay"
+  FLINT_RELAY_TOKEN="$token" "$root/scripts/mobile/relay-pair.sh" "$base" "$machine" "$rtmp/pair" || fail "relay: pairing failed"
+  device="$(cat "$rtmp/pair/device")"
+  FLINT_LINK_ROLE=desktop FLINT_LINK_BASE="$base" FLINT_LINK_TOKEN="$token" FLINT_LINK_MACHINE="$machine" \
+    FLINT_LINK_DEVICE="$device" "$root/build/mobile/link-check" >"$desk_log" 2>&1 &
+  desk_pid=$!; rpids+=($desk_pid)
+  xcrun simctl ui "$udid" appearance light
+  SIMCTL_CHILD_FLINT_MOBILE_CHECK=relay \
+    SIMCTL_CHILD_FLINT_MOBILE_RELAY_BASE="$base" \
+    SIMCTL_CHILD_FLINT_MOBILE_RELAY_PHONE="$(cat "$rtmp/pair/phone-token")" \
+    SIMCTL_CHILD_FLINT_MOBILE_RELAY_MACHINE="$machine" \
+    SIMCTL_CHILD_FLINT_MOBILE_RELAY_DEVICE="$device" \
+    SIMCTL_CHILD_FLINT_MOBILE_RELAY_TLS_URL="wss://127.0.0.1:$p_tls/v1/relay/ws" \
+    SIMCTL_CHILD_FLINT_MOBILE_RELAY_UNTRUSTED_URL="wss://127.0.0.1:$p_other/v1/relay/ws" \
+    SIMCTL_CHILD_FLINT_MOBILE_RELAY_REMOTE="${FLINT_MOBILE_RELAY_REMOTE:-}" \
+    xcrun simctl launch --console-pty --terminate-running-process "$udid" "$bundle_id" >"$log" 2>&1 &
+  console=$!
+  for _ in $(seq 1 180); do
+    grep -q "flint-mobile: relay check done" "$log" 2>/dev/null && break
+    sleep 0.5
+  done
+  kill "$console" 2>/dev/null || true
+  wait "$console" 2>/dev/null || true
+  console=
+  desk_status=0
+  wait "$desk_pid" || desk_status=$?
+  xcrun simctl status_bar "$udid" clear
+  grep -q "flint-mobile: relay check done" "$log" || { say "relay: the check did not finish (90 s); the app's log:"; sed 's/^/  /' "$log" >&2; cat "$desk_log" >&2; exit 1; }
+  remote="${FLINT_MOBILE_RELAY_REMOTE:-}"
+  # The app's lines, the remote server's host left out.
+  grep '^flint-mobile: relay ' "$log" | tr -d '\r' | sed 's/^flint-mobile: /  /'
+  sed 's/^/  desktop: /' "$desk_log"
+  status=0
+  rcheck() {  # <what> <pattern in the app's log>
+    if grep -q "$2" "$log"; then say "relay: $1"; else say "relay: NOT $1" >&2; status=1; fi
+  }
+  rcheck "the phone connects with its device token (ws:// on loopback)" "flint-mobile: relay connect: connected"
+  rcheck "it is told its machine is online" "flint-mobile: relay machine online: true"
+  rcheck "it opens the desktop's sealed hello (the core, libsodium)" 'flint-mobile: relay opened m2p 1: {"type":"hello","name":"link-check"}'
+  rcheck "it seals its reply" "flint-mobile: relay sent p2m: 1"
+  rcheck "wss:// through the system's TLS carries a frame" "flint-mobile: relay tls trusted: open, echo text probe from tls trusted"
+  rcheck "an untrusted certificate is refused as tls" "flint-mobile: relay tls untrusted: tls"
+  if [[ -n "$remote" ]]; then
+    rcheck "the real server refuses a token that is no one's, and the client stops" "flint-mobile: relay remote: stopped refused 401"
+  else
+    say "relay: the real server not tried (FLINT_MOBILE_RELAY_REMOTE unset)"
+  fi
+  [[ $desk_status -eq 0 ]] && say "relay: the desktop's end passed" || { say "relay: the desktop's end failed" >&2; status=1; }
+  if grep -qE "$token|$(cat "$rtmp/pair/phone-token")" "$log" "$rtmp/relay.log"; then
+    say "relay: a token is in a log" >&2; status=1
+  fi
+  if [[ $status -ne 0 ]]; then
+    say "relay: the server's relay lines (rule 9: read before rerunning)"
+    grep -E 'relay|/v1/relay' "$rtmp/relay.log" | grep -v PREFER-ENUM >&2 || true
   fi
   exit "$status"
 fi

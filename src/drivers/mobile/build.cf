@@ -30,7 +30,9 @@ FlintMobile := build.Executable("FlintMobile", {
     // it calls. iOS-only, so it lives here and never in the root build.cf (Principle 8).
     // The desktop's language shim (CF-191, milestone 10): CoreFoundation's preferred
     // languages, the same call on iOS. Its header only, from where the desktop keeps it.
-    Includes:        ["../../adapters/signer/native"],
+    // The relay's socket (adapters/relaysocket, milestone 14): URLSessionWebSocketTask,
+    // Foundation's, which ext:webui already links on iOS.
+    Includes:        ["../../adapters/signer/native", "../../adapters/relaysocket/native"],
     Frameworks:      ["Security"],
     // libsodium for the crypto adapter (milestone 7): the static archive deps-ios.sh
     // builds for the target, found through PKG_CONFIG_PATH, which sim.sh and device.sh

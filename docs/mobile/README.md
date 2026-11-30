@@ -80,7 +80,11 @@ What the app does and its security model: `../flint-cloud/docs/mobile-approver.m
 | `src/adapters/pkgconfig/ios-sim/`, `ios/` | pkg-config files for the iOS targets (CF-031 pattern): `libsodium.pc`, the archive of `build/deps/ios-sim-arm64` or `ios-arm64` (milestone 7) |
 | `src/application/vaultserver/relay*.cf`, `src/drivers/vault-server/relay_ws.cf` | The relay on the server (milestones 11 and 13; DM-036, DM-040): the hub, the routes, the upgrade's admission, the session threads |
 | `src/ports/relay_store.cf`, `src/adapters/serverfs/relay_store.cf`, `relay_socket.cf` | The relay's records on disk, and the socket's wait and close (CF-233's shim, `native/flint_relay_socket.hpp`) |
-| `scripts/mobile/` | The branch's scripts; `repros/`, cfire repros in the shape of `tools/cfire-repros/` |
+| `src/domain/mobile_envelope.cf`, `mobile_relay.cf` | The envelope's header, additional data and `seq` rules (§3.2), the relay's frames (§7.1), the client's retry rules and socket URL (milestone 14) |
+| `src/application/mobile_envelope.cf`, `relay_client.cf` | Sealing and opening an envelope (`mobile_seal`, `mobile_open`), and the relay's client for both ends: `relay_turn`, `relay_send`, `relay_ack`, `relay_take` (milestone 14, DM-043) |
+| `src/ports/envelope_crypto.cf`, `relay_socket.cf` | The `EnvelopeCrypto` port (`Sodium` already is one) and the `RelaySocket` port, the raw socket (milestone 14): new files |
+| `src/adapters/relaysocket/` | `RelaySocket` over `URLSessionWebSocketTask` (CFI-008, CF-213; DM-043): Objective-C++, so the app and, from milestone 15, the macOS GUI; a stub elsewhere. No root target imports it |
+| `scripts/mobile/` | The branch's scripts; `repros/`, cfire repros in the shape of `tools/cfire-repros/`; `link-check/`, a workspace of its own: the relay's client on the Mac (milestone 14) |
 
 ## How to run
 
@@ -340,7 +344,53 @@ scripts/mobile/sim.sh --check ws               # cfire's client in the app: ws:/
   connects and holds; `wss://` fails, because cfire's TLS `dlopen`s OpenSSL, which iOS
   has none of (CFI-008); the relay refuses the client with 401 (no `Authorization`,
   CF-213). The script asserts the first and the third and reports the second as it is.
-- So the app's relay client cannot be `core:net/websocket` on 0.12.7 or 0.13.3. Milestone 14
-  chooses between a shim over `URLSessionWebSocketTask` (an `_ios.cf` adapter, the
-  system's TLS, headers allowed) and the page's own `WebSocket` carrying what the core
-  seals. It also chooses how the desktop's client sends its token while CF-213 is open.
+- So the app's relay client cannot be `core:net/websocket` on 0.12.7 or 0.13.3: milestone
+  14 put it on `URLSessionWebSocketTask` (DM-043), below.
+
+**The relay's client** (milestone 14, DM-043). The core seals and opens the envelope
+(`application/mobile_envelope.cf`: the message padded to 512-byte blocks, XChaCha20-Poly1305
+under the end's `tx`, the header as additional data, `seq` per direction) and runs the
+client (`application/relay_client.cf`), the same for both ends over `ports.RelaySocket`:
+
+- **Opening:** the end's token in `Authorization` at the upgrade, at most 10 s.
+  `https://` becomes `wss://`; `http://` only to `127.0.0.1` or `localhost` (the checks).
+  A desktop names its machine.
+- **Trying again:** after a drop or a failed open, 1 s doubling to a minute; a 429 waits the
+  minute. It **stops for good** on 401, 403 or 404 (a token or machine trying again cannot
+  fix, and each try is a bad token in the server's gate), on `unpaired` (4001), on another
+  socket of the same end (4000) and on a refused frame (1008, 1009).
+- **Sending:** frames sent while down wait in an outbox (the newest 256) and go first, in
+  order, once up.
+- **Taking:** `relay_take` opens an envelope and acks it; a repeat (the relay sends the
+  mailbox again on each socket until acked) is acked again and dropped.
+- **The socket:** `adapters/relaysocket` over `URLSessionWebSocketTask`: the system's TLS
+  and trust store, the header, a refused upgrade's HTTP status. It is Objective-C++, which
+  cfire builds for any program that imports `ext:webui` (the app, the macOS GUI); the
+  desktop's socket on Linux and Windows is milestone 15's (roadmap).
+
+```sh
+scripts/mobile/link-e2e.sh                     # both ends on the Mac against a server on loopback
+scripts/mobile/sim.sh --check relay            # the app as a paired phone; FLINT_MOBILE_RELAY_REMOTE=https://… adds a real server
+scripts/mobile/sim.sh --check crypto           # the envelope through the core in the app, against envelope.py
+FLINT_RELAY_TOKEN=… scripts/mobile/relay-pair.sh <base> <machine> <out-dir>   # a device paired through the routes
+```
+
+- `link-e2e.sh` builds `scripts/mobile/link-check` (a workspace of its own that imports
+  `ext:webui` only to be built as Objective-C++) and runs both ends through the core and
+  the Mac's libsodium, 17 checks:
+  - each end connects with its token; the presence and machine frames;
+  - a message each way;
+  - the mailbox after a reconnect, in order, and not sent again once acked;
+  - a message taken but not acked, sent again and dropped as a repeat;
+  - 401 and 404 stop; no server retries in a second;
+  - `relay remove` gives `unpaired` and a stop;
+  - no token in the server's log.
+- `sim.sh --check relay` runs `check_relay.cf`: the app pairs through `relay-pair.sh` with
+  a server on the Mac's loopback, while `link-check`'s desktop role plays the desktop. The
+  check:
+  - connects, opens the desktop's sealed hello and seals a reply the desktop opens;
+  - opens `wss://` through the system's TLS to an echo server whose throwaway CA (RSA:
+    `simctl` refuses an EC root) the script adds to the simulator's trust store;
+  - is refused as `tls` by an untrusted certificate;
+  - with `FLINT_MOBILE_RELAY_REMOTE`, a real server: the 401 of a token that is no one's,
+    read through its proxy. The host is never written into the repo or a log line.
