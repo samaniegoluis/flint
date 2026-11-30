@@ -4,7 +4,7 @@
 
 import type {
   AccessAnswer, AccessState, ActivityEntry, AppInfo, CliLinkStatus, RdpStats, RdpTypeInfo, RetentionDays, Catalog, CredPatch, CredView, GroupView, HostPatch, HostView, KeyView,
-  CopyResult, DesktopSpan, RemoteLinkView, RemoteProbe, RemoteStatus, SyncOutcome, FileEntry, MonitorPick, MonitorsView, PasswordStrength, RdpPointer, TunnelSave, TunnelView, KnownHostView, RecentView, Settings, AlertStatus, UiStateView, TokensState, UnlockRequest, VaultInfo, VaultStatus, WindowState, WhatsNew,
+  CopyResult, DesktopSpan, RemoteLinkView, RemoteProbe, RemoteStatus, SyncOutcome, FileEntry, MonitorPick, MonitorsView, PasswordStrength, RdpPointer, TunnelSave, TunnelView, KnownHostView, RecentView, Settings, AlertStatus, UiStateView, TokensState, TouchIdState, UnlockRequest, VaultInfo, VaultStatus, WindowState, WhatsNew,
 } from './types';
 
 type Rpc = (params?: unknown) => Promise<unknown>;
@@ -136,6 +136,9 @@ export const api = {
   /** Copies this computer's activity file, still encrypted, to `path` (milestone 39). */
   activityBackup: (path: string) => call('activity_backup', { path }),
   forgetKey: (path: string) => call('vault_forget_key', { path }),
+  /** Milestone 81: Touch ID to open a vault on this Mac. Off asks for Touch ID once. */
+  touchIdState: () => call<TouchIdState>('touch_id_state'),
+  touchIdSet: (on: boolean) => call<TouchIdState>('touch_id_set', { on }),
   forget: (path: string) => call('vault_forget', { path }),
   status: () => call<VaultStatus>('vault_status'),
   rename: (name: string) => call<VaultInfo>('vault_rename', { name }),

@@ -623,6 +623,11 @@ lines 63–143) is the shortest complete example. The steps and their WebView2 e
   Since milestone 80 the macOS branch also builds a `SecAccess` naming the app and the CLI
   by their signed identity for the server token (D-170): an `ext:keychain` would need an
   access option (trusted applications by path) to replace it.
+  Since milestone 81 it also keeps a vault key in the data-protection keychain behind a
+  `.userPresence` access control, read through Flint's own `LAContext` (D-171): that half
+  needs Objective-C (LocalAuthentication), so it exists only in the app's Objective-C++
+  build and the CLI and tests compile stubs (`__OBJC__`, CF-093). An `ext:keychain` would
+  need a presence option and a way to pass an evaluated authentication context.
 - **Ideal:** `ext:keychain` with `set`, `get` and `delete(service, account)`.
 
 ### CF-009 · missing · `resolved ✓`: repository licence

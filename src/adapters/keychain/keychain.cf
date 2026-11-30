@@ -4,11 +4,14 @@ package keychain
 // Service (libsecret) or Windows' Credential Manager. The native code is in
 // native/flint_keychain.hpp. On macOS a server token (`domain.keychain_shared`) is
 // created with an access list naming the app and the CLI by their signed identity
-// (D-099, milestone 80); scripts/macos/keychain-acl-probe.sh checks it.
+// (D-099, milestone 80); scripts/macos/keychain-acl-probe.sh checks it. With Touch ID to
+// open a vault (milestone 81, D-171) a vault key may live behind presence instead, in the
+// data-protection keychain; scripts/macos/keychain-presence-probe.sh checks that.
 
 // CFIRE-UPSTREAM: CF-008, CF-031
 import cpp "flint_keychain.hpp"
 import "core:os"
+import "core:sync"
 import "../../domain"
 
 // A function, not a global: a global initialiser elsewhere (the test warm-up) may run
@@ -26,17 +29,36 @@ fn keychain_service() -> str {
 }
 
 // `enabled: false` turns the keychain off (FLINT_KEYCHAIN=off): nothing is cached,
-// every unlock asks for the password.
+// every unlock asks for the password. Copies share `presence` and the reasons: the
+// app sets them at start and when the setting or the language changes.
 pub type OsKeychain struct {
     enabled: bool
+    // Touch ID to open a vault is on: a vault key saved goes behind presence.
+    presence: sync.Mutex[bool]
+    // What the presence dialog says, in the window's language (Principle 21).
+    open_reason: sync.Mutex[str]
+    off_reason: sync.Mutex[str]
 }
 
 pub fn new_os_keychain(enabled: bool) -> OsKeychain {
-    return OsKeychain{ enabled: enabled }
+    return OsKeychain{
+        enabled: enabled,
+        presence: make(sync.Mutex[bool], false),
+        open_reason: make(sync.Mutex[str], domain.vault_open_reason().text),
+        off_reason: make(sync.Mutex[str], domain.touch_id_off_reason().text),
+    }
+}
+
+// The texts of the presence dialog: opening a vault, and turning the setting off.
+fn (self: OsKeychain) set_presence_reasons(open: str, off: str) {
+    self.open_reason.set(open)
+    self.off_reason.set(off)
 }
 
 // `unavailable` and `refused` are the message ids for the action (store, read,
 // remove the vault key).
+// 4: the presence check was cancelled, failed or not answered in time, which unlock
+// reports as the keychain refusing (the master password is then needed).
 fn keychain_status_error(rc: i32, unavailable: str, refused: str) -> str {
     if rc == 2 {
         return domain.core_msg(unavailable, [])
@@ -50,9 +72,17 @@ fn (self: OsKeychain) keychain_save(account: str, secret: []byte) -> void! {
     }
     mut rc: i32 = 0
     shared := domain.keychain_shared(account)
+    behind := !shared && self.presence.get() && self.keychain_presence_ready()
     // CFIRE-UPSTREAM: CF-008
     cpp {
-        rc = flint_kc::save(keychain_service(), account, secret, shared);
+        if (behind) {
+            rc = flint_kc_presence::save(keychain_service(), account, secret);
+            if (rc == 0) flint_kc::forget(keychain_service(), account);
+        } else {
+            rc = flint_kc::save(keychain_service(), account, secret, shared);
+            // One copy only: a key behind presence would be read first.
+            if (rc == 0 && !shared) flint_kc_presence::forget(keychain_service(), account);
+        }
     }
     if rc != 0 {
         return error(keychain_status_error(rc, domain.MSG_KEYCHAIN_UNAVAILABLE_STORE, domain.MSG_KEYCHAIN_REFUSED_STORE))
@@ -66,9 +96,16 @@ fn (self: OsKeychain) keychain_load(account: str) -> []byte! {
     mut rc: i32 = 0
     mut found: []byte = []
     shared := domain.keychain_shared(account)
+    reason := self.open_reason.get()
     // CFIRE-UPSTREAM: CF-008
     cpp {
-        rc = flint_kc::load(keychain_service(), account, found, shared);
+        // A key behind presence is read first, and only after the person answers.
+        rc = shared ? 1 : flint_kc_presence::exists(keychain_service(), account);
+        if (rc == 0) {
+            rc = flint_kc_presence::load(keychain_service(), account, found, reason);
+        } else {
+            rc = flint_kc::load(keychain_service(), account, found, shared);
+        }
     }
     if rc == 1 {
         return []
@@ -87,10 +124,78 @@ fn (self: OsKeychain) keychain_forget(account: str) -> void! {
     // CFIRE-UPSTREAM: CF-008
     cpp {
         rc = flint_kc::forget(keychain_service(), account);
+        int behind = flint_kc_presence::forget(keychain_service(), account);
+        if (rc == 1 || rc == 2) rc = behind == 0 ? 0 : rc;
     }
     // 1: no entry. 2: no keychain to reach, so no cached key Flint could use either
     // (unlock treats an unreachable keychain the same way).
     if rc != 0 && rc != 1 && rc != 2 {
         return error(keychain_status_error(rc, domain.MSG_KEYCHAIN_UNAVAILABLE_REMOVE, domain.MSG_KEYCHAIN_REFUSED_REMOVE))
     }
+}
+
+fn (self: OsKeychain) keychain_presence_ready() -> bool {
+    if !self.enabled {
+        return false
+    }
+    mut ok := false
+    // CFIRE-UPSTREAM: CF-008, CF-093
+    cpp {
+        ok = flint_kc_presence::ready();
+    }
+    return ok
+}
+
+fn (self: OsKeychain) keychain_use_presence(on: bool) {
+    self.presence.set(on)
+}
+
+fn (self: OsKeychain) keychain_move(accounts: []str, on: bool) -> i64! {
+    if !self.enabled || accounts.len() == 0 {
+        return 0
+    }
+    if on && !self.keychain_presence_ready() {
+        return error(domain.core_msg(domain.MSG_TOUCH_ID_UNAVAILABLE, []))
+    }
+    mut rc: i32 = 0
+    mut moved: i64 = 0
+    reason := self.off_reason.get()
+    // CFIRE-UPSTREAM: CF-008, CF-093
+    cpp {
+        std::string svc = keychain_service();
+        std::vector<std::string> names;
+        for (const auto& a : accounts) names.emplace_back(a);
+        if (on) {
+            for (const auto& a : names) {
+                std::vector<std::uint8_t> key;
+                int r = flint_kc::load(svc, a, key, false);
+                if (r == 1) continue;
+                if (r != 0) { rc = r; break; }
+                r = flint_kc_presence::save(svc, a, key);
+                std::fill(key.begin(), key.end(), 0);
+                if (r != 0) { rc = r; break; }
+                flint_kc::forget(svc, a);
+                moved++;
+            }
+        } else {
+            std::vector<std::vector<std::uint8_t>> keys;
+            rc = flint_kc_presence::load_many(svc, names, keys, reason);
+            for (size_t i = 0; rc == 0 && i < names.size(); i++) {
+                if (keys[i].empty()) continue;
+                int r = flint_kc::save(svc, names[i], keys[i], false);
+                std::fill(keys[i].begin(), keys[i].end(), 0);
+                if (r != 0) { rc = r; break; }
+                flint_kc_presence::forget(svc, names[i]);
+                moved++;
+            }
+            for (auto& k : keys) std::fill(k.begin(), k.end(), 0);
+        }
+    }
+    if rc == 4 {
+        return error(domain.core_msg(domain.MSG_TOUCH_ID_NOT_CONFIRMED, []))
+    }
+    if rc != 0 {
+        return error(keychain_status_error(rc, domain.MSG_KEYCHAIN_UNAVAILABLE_STORE, domain.MSG_KEYCHAIN_REFUSED_STORE))
+    }
+    return moved
 }

@@ -163,6 +163,16 @@ pub type Keychain interface {
     keychain_save(account: str, secret: []byte) -> void!
     keychain_load(account: str) -> []byte!
     keychain_forget(account: str) -> void!
+    // Touch ID to open a vault (milestone 81, D-171). Whether this build can keep a
+    // vault key behind presence (a signed Mac with biometrics).
+    keychain_presence_ready() -> bool
+    // From now on, a vault key saved goes behind presence (on) or not (off). A key
+    // already behind presence always asks before it is read, whatever this says.
+    keychain_use_presence(on: bool)
+    // Moves the vault keys of `accounts` behind presence (on: asks nothing) or out of
+    // it (off: asks once for all of them). Returns how many moved; an account with no
+    // key is skipped.
+    keychain_move(accounts: []str, on: bool) -> i64!
 }
 
 // The local list of recent vaults (adapters/config), most recent first.

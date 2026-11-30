@@ -253,6 +253,14 @@ export interface Settings {
   close_action: '' | 'quit' | 'background';
   /** Milestone 66: the app's language; 'system' follows AppInfo.system_language. */
   language: 'system' | 'en' | 'es';
+  /** Milestone 81: Touch ID to open a vault. The app's: changed by `touch_id_set`, never by this form. */
+  touch_id_open: boolean;
+}
+
+/** Milestone 81 (D-171): whether this Mac can offer Touch ID to open a vault, and whether it is on. */
+export interface TouchIdState {
+  available: boolean;
+  on: boolean;
 }
 
 /** Milestone 63: what the last phone alert did (`alerts:status`, `alerts_status`). */

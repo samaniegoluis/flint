@@ -319,6 +319,17 @@ fn (self: RefusingKeychain) keychain_load(_account: str) -> []byte! {
 fn (self: RefusingKeychain) keychain_forget(_account: str) -> void! {
 }
 
+fn (self: RefusingKeychain) keychain_presence_ready() -> bool {
+    return false
+}
+
+fn (self: RefusingKeychain) keychain_use_presence(_on: bool) {
+}
+
+fn (self: RefusingKeychain) keychain_move(_accounts: []str, _on: bool) -> i64! {
+    return 0
+}
+
 test "a keychain that refuses the remembered key is told apart from none cached" {
     crypto := FakeCrypto{ derive_calls: 0 }
     mut store := new_fake_store()

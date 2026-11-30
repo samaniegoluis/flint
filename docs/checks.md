@@ -55,8 +55,10 @@ scripts/checks-for-diff.sh --self-test
   its test container or its cfire setup. **A path the script does not know** runs the
   whole set too: the script errs towards running more.
 - **Besides the whole set:** the keychain shim (`adapters/keychain/native/`) also runs
-  `scripts/macos/keychain-acl-probe.sh` on the Mac (milestone 80), which the whole set does
-  not hold; the probe's own files run it alone.
+  `scripts/macos/keychain-acl-probe.sh` (milestone 80) and
+  `scripts/macos/keychain-presence-probe.sh` (milestone 81) on the Mac, which the whole set
+  does not hold; each probe's own files run it alone, and `sign.sh` or the provisioning
+  profile run the Mac package and the presence probe.
 - **Also the whole set**, whatever the diff: at each spec's close (`lean-spec`'s next-spec
   run) and before a cfire upgrade. That is where a check the script left out shows up.
 
@@ -151,6 +153,7 @@ change reaches costs there. *[auto]* are cfire's generated json round-trips.
 | gui-e2e `clilink` | The CLI link from the app | 13 | 3.5 | 3.0 | — |
 | gui-e2e `update` | The update screens | 39 | 7.5 | 7.0 | — |
 | gui-e2e `selfupdate` | A real update applied, a bad SHA, a rollback, signed | 12 | 41.3 | skip | The `process` suite |
+| `scripts/macos/keychain-presence-probe.sh` | Touch ID to open a vault with no dialog: the signed app with its provisioning profile keeps a key behind presence, a silent read is refused, a copy without the profile and an ad-hoc copy cannot reach it (milestone 81, needs a Developer ID and the profile) | 12 | ~5 | — | — |
 | `scripts/macos/keychain-acl-probe.sh` | The server token's access list on a temporary keychain: the signed app and CLI read each other's token with no question, also after an update; other programs refused; an old item gains the list (milestone 80, needs a Developer ID) | 31 | ~10 | — | sync-e2e's app part with `FLINT_SYNC_E2E_SIGN=1` |
 | `scripts/release-test.sh` | `release.sh`, `cliff.toml`, `release-draft.sh` on a scratch repository | 56 | | | — |
 | `scripts/i18n-missing.sh` | The core's message ids against the page's catalogs | | | | — |

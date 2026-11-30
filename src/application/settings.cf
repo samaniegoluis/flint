@@ -28,6 +28,7 @@ pub fn load_settings[T: ports.SettingsStore](store: T) -> domain.Settings! {
     fixed.dim_unfocused = s.dim_unfocused
     fixed.notify_grants = s.notify_grants
     fixed.sudo_periods = s.sudo_periods
+    fixed.touch_id_open = s.touch_id_open
     if domain.approval_wait_valid(s.approval_wait) {
         fixed.approval_wait = s.approval_wait
     }
@@ -131,6 +132,8 @@ pub fn save_settings[T: ports.SettingsStore](mut store: T, s: domain.Settings) -
     saved.cli_offer_shown = stored.cli_offer_shown
     saved.update_toast_version = stored.update_toast_version
     saved.last_seen_version = stored.last_seen_version
+    // Touch ID to open a vault moves keys: set_touch_id_open (milestone 81).
+    saved.touch_id_open = stored.touch_id_open
     // The topic is the app's (milestone 63): ensure_alert_topic and new_alert_topic.
     saved.ntfy_topic = stored.ntfy_topic
     try store.settings_save(saved)
@@ -202,4 +205,71 @@ pub fn list_mono_fonts[F: ports.FontCatalog](fonts: F) -> []str! {
 pub fn window_close_action[T: ports.SettingsStore](store: T, has_tray: bool) -> str {
     s := load_settings(store) or domain.default_settings()
     return domain.close_decision(has_tray, s.close_action)
+}
+
+// ---- Touch ID to open a vault (milestone 81, D-171) ---------------------------------
+
+// What Settings → Vault shows: whether this machine can offer it, and whether it is on.
+pub type TouchIdState struct {
+    available: bool `json:"available"`
+    on:        bool `json:"on"`
+}
+
+// The keychain accounts of the vaults this machine knows (the recent list), whether or
+// not a key is remembered for them; a vault whose file is gone is skipped.
+fn known_vault_accounts[S: ports.VaultStore, R: ports.RecentStore](store: S, recents: R) -> []str! {
+    mut out: []str = []
+    for r in try list_recents(recents) {
+        if !store.vault_file_exists(r.path) {
+            continue
+        }
+        salt := store.vault_read_salt(r.path) or {
+            continue
+        }
+        out.push(vault_account(salt))
+    }
+    return out
+}
+
+// At start: the keychain keeps new vault keys behind presence only while the setting
+// is on and this build can (an unsigned or moved build cannot, and then asks for the
+// master password, as for a vault not remembered).
+pub fn apply_touch_id_setting[T: ports.SettingsStore, K: ports.Keychain](settings: T, keychain: K) -> TouchIdState! {
+    s := try load_settings(settings)
+    available := keychain.keychain_presence_ready()
+    keychain.keychain_use_presence(s.touch_id_open && available)
+    return TouchIdState{ available: available, on: s.touch_id_open && available }
+}
+
+// What Settings → Vault shows, without changing anything.
+pub fn touch_id_state[T: ports.SettingsStore, K: ports.Keychain](settings: T, keychain: K) -> TouchIdState! {
+    s := try load_settings(settings)
+    available := keychain.keychain_presence_ready()
+    return TouchIdState{ available: available, on: s.touch_id_open && available }
+}
+
+// Turns Touch ID to open a vault on or off on this machine. On moves every remembered
+// vault key behind presence and asks nothing; off asks for presence once and moves
+// them back. Nothing is saved unless the keys moved, so a cancelled Touch ID leaves
+// the setting on.
+pub fn set_touch_id_open[T: ports.SettingsStore, S: ports.VaultStore, K: ports.Keychain, R: ports.RecentStore](mut settings: T, store: S, keychain: K, recents: R, on: bool) -> TouchIdState! {
+    available := keychain.keychain_presence_ready()
+    if on && !available {
+        return error(domain.core_msg(domain.MSG_TOUCH_ID_UNAVAILABLE, []))
+    }
+    accounts := try known_vault_accounts(store, recents)
+    if on {
+        keychain.keychain_use_presence(true)
+        _ = keychain.keychain_move(accounts, true) or err {
+            keychain.keychain_use_presence(false)
+            return error("{err.message()}")
+        }
+    } else {
+        _ = try keychain.keychain_move(accounts, false)
+        keychain.keychain_use_presence(false)
+    }
+    mut s := try load_settings(settings)
+    s.touch_id_open = on
+    try settings.settings_save(s)
+    return TouchIdState{ available: available, on: on }
 }

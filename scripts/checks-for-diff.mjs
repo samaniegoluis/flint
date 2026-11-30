@@ -411,10 +411,12 @@ const WHOLE = [
 ];
 
 // Checks a path asks for besides the whole set: the keychain shim's access list runs its
-// probe (milestone 80), which the whole set does not hold.
+// probe (milestone 80), and Touch ID to open a vault its own (milestone 81), which the
+// whole set does not hold.
 const PROBE = 'script:FLINT_MACOS_SIGN_IDENTITY=<a Developer ID> scripts/macos/keychain-acl-probe.sh';
+const PRESENCE_PROBE = 'script:FLINT_MACOS_SIGN_IDENTITY=<a Developer ID> scripts/macos/keychain-presence-probe.sh';
 const ALSO = [
-  [/^src\/adapters\/keychain\/native\//, [['mac', PROBE]]],
+  [/^src\/adapters\/keychain\/native\//, [['mac', PROBE], ['mac', PRESENCE_PROBE]]],
 ];
 
 // Every other path: [regex, (match) → [{check, os}] ]. First match wins; no match is the
@@ -455,7 +457,9 @@ const PATHS = [
   [/^scripts\/sign-manifest\.sh$/, () => [m('gui:update'), m('gui:selfupdate'), m('script:scripts/sign-manifest.sh')]],
   [/^scripts\/server-image\.sh$|^packaging\/vault-server\//, () => [m('server-image')]],
   [/^scripts\/package\.sh$/, () => [m('package:macos'), m('package:linux', 'linux'), m('package:windows', 'windows')]],
+  [/^tools\/keychain-probe\/presence_probe\.mm$|^scripts\/macos\/keychain-presence-probe\.sh$/, () => [m(PRESENCE_PROBE)]],
   [/^tools\/keychain-probe\/|^scripts\/macos\/keychain-acl-probe\.sh$/, () => [m(PROBE)]],
+  [/^scripts\/macos\/sign\.sh$|^packaging\/macos\/(flint\.entitlements|flint\.provisionprofile)$/, () => [m('package:macos'), m(PRESENCE_PROBE)]],
   [/^scripts\/(deps-macos\.sh|macos\/)|^packaging\/macos\//, () => [m('package:macos')]],
   [/^scripts\/linux\/selfupdate-test\.sh$/, () => [m('selfupdate-linux', 'linux')]],
   [/^scripts\/linux\/(package[^/]*|package\.Dockerfile)$|^packaging\/linux\//, () => [m('package:linux', 'linux')]],
@@ -881,7 +885,17 @@ const CASES = [
   {
     name: "the keychain shim runs the whole set and its access-list probe (milestone 80)",
     change: { 'src/adapters/keychain/native/flint_keychain.hpp': '// changed\n' },
-    want: { mac: ['whole', PROBE], linux: ['whole'], windows: ['whole'] },
+    want: { mac: ['whole', PROBE, PRESENCE_PROBE], linux: ['whole'], windows: ['whole'] },
+  },
+  {
+    name: "the Touch ID probe runs itself only (milestone 81)",
+    change: { 'tools/keychain-probe/presence_probe.mm': '// changed\n' },
+    want: { mac: [PRESENCE_PROBE] }, not: { mac: ['whole', PROBE] }, none: ['linux', 'windows'],
+  },
+  {
+    name: "signing or the provisioning profile packages the Mac and runs the Touch ID probe (milestone 81)",
+    change: { 'packaging/macos/flint.provisionprofile': 'profile\n' },
+    want: { mac: ['package:macos', PRESENCE_PROBE] }, not: { mac: ['whole'] }, none: ['linux', 'windows'],
   },
   {
     name: 'the probe itself runs the probe only',
