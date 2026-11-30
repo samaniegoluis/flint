@@ -1,0 +1,24 @@
+package main
+
+// CF-234: a struct that holds a `net.TcpConn` passes `cfire check`, then the C++ backend
+// rejects the generated code (no default constructor for the field, a defaulted <=>).
+
+import "core:net"
+
+type End struct {
+    conn: net.TcpConn
+    buf:  str
+}
+
+fn open(port: u16) -> End! {
+    c := try net.connect("127.0.0.1", port)
+    return End{ conn: c, buf: "" }
+}
+
+fn main() {
+    e := open(1) or {
+        println("BUILT: no server, as expected")
+        return
+    }
+    println(e.buf)
+}

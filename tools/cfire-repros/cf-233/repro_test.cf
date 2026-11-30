@@ -1,0 +1,43 @@
+package main
+
+// CF-233: a server's session waits for a frame with a deadline, as a session that also
+// delivers what another socket sent must. `recv_text` past `set_timeout_ms` fails, and
+// the socket is gone with it: the client's next message can never be read.
+
+import "core:net/websocket"
+import "core:sync"
+import "core:time"
+
+fn main() {}
+
+test "a read that times out leaves the socket open for the next frame" {
+    seen := make(sync.Mutex[[]str], [])
+    mut srv := make(websocket.Server, 0, host: "127.0.0.1") or {
+        assert(false)
+        return
+    }
+    srv.serve_in_background(|mut ws: websocket.Conn| {
+        ws.set_timeout_ms(200)
+        first := ws.recv_text() or "timed out"
+        open_after := ws.is_open()
+        second := ws.recv_text() or "lost"
+        seen.with_lock(|mut l: []str| {
+            l.push("{first},{open_after},{second}")
+        })
+    })
+    mut c := websocket.connect("ws://127.0.0.1:{srv.port()}/") or {
+        srv.stop()
+        assert(false)
+        return
+    }
+    time.sleep_ms(400)
+    c.send_text("hello") or {}
+    time.sleep_ms(300)
+    c.close()
+    srv.stop()
+    out := seen.with_lock(|l: []str| -> str {
+        return l.join(";")
+    })
+    println("server saw: {out}")
+    assert_eq(out, "timed out,true,hello")
+}
