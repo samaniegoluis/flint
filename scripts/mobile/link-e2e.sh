@@ -3,7 +3,7 @@
 # core's envelope and relay client over the Apple socket (URLSessionWebSocketTask) with
 # the Mac's libsodium, against a flint-vault-server on loopback with a throwaway data
 # folder. This script starts the server, registers the machine and pairs a device
-# through the routes (curl), then runs the check as both ends: connecting with each
+# through the routes (relay-pair.sh), then runs the check as both ends: connecting with each
 # end's token, a message each way, the mailbox after a reconnect and its acks, a repeat,
 # a wrong token, a machine not registered, no server, and unpairing (`relay remove`).
 #
@@ -35,7 +35,6 @@ trap cleanup EXIT
 port="$(python3 -I -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')"
 token="$(python3 -I -c 'import secrets; print(secrets.token_hex(32))')"
 machine="$(python3 -I -c 'import secrets; print(secrets.token_hex(16))')"
-pairing="$(python3 -I -c 'import secrets; print(secrets.token_hex(16))')"
 log="$tmp/log"
 mkdir -p "$tmp/data"
 FLINT_VAULT_TOKEN="$token" FLINT_VAULT_LISTEN="127.0.0.1:$port" FLINT_VAULT_DATA="$tmp/data" \
@@ -45,26 +44,9 @@ for _ in $(seq 100); do grep -q listening "$log" 2>/dev/null && break; sleep 0.1
 grep -q listening "$log" || { echo "link-e2e: the server did not start:"; cat "$log"; exit 1; }
 base="http://127.0.0.1:$port"
 
-# The token goes to curl through a config on stdin, never on its command line.
-api() {  # <method> <path> [body]
-  local args=(-s -X "$1" "$base$2" -H 'Content-Type: application/json' -w '\n%{http_code}')
-  [[ $# -ge 3 ]] && args+=(--data "$3")
-  printf 'header = "Authorization: Bearer %s"\n' "$token" | curl -K - "${args[@]}"
-}
-status_of() { tail -1 <<<"$1"; }
-body_of() { sed '$d' <<<"$1"; }
-
-r="$(api POST "/v1/relay/machines/$machine")"
-[[ "$(status_of "$r")" == 200 ]] || { echo "link-e2e: registering the machine: $(status_of "$r")"; exit 1; }
-now_ms="$(python3 -I -c 'import time; print(int(time.time()*1000))')"
-r="$(api POST /v1/relay/pairings "{\"machine\":\"$machine\",\"pairing\":\"$pairing\",\"expires\":$((now_ms + 60000))}")"
-[[ "$(status_of "$r")" == 201 ]] || { echo "link-e2e: the pairing: $(status_of "$r")"; exit 1; }
-# The phone's offer: no token, the pairing id is the capability.
-offer="$(curl -s -X POST "$base/v1/relay/pairings/$pairing/offer" -H 'Content-Type: application/json' --data '{"sealed":"bGluay1jaGVjaw"}')"
-device="$(python3 -I -c 'import json,sys; print(json.load(sys.stdin)["device"])' <<<"$offer")"
-phone_token="$(python3 -I -c 'import json,sys; print(json.load(sys.stdin)["token"])' <<<"$offer")"
-r="$(api POST "/v1/relay/pairings/$pairing/confirm" "{\"device\":\"$device\"}")"
-[[ "$(status_of "$r")" == 200 ]] || { echo "link-e2e: confirming: $(status_of "$r")"; exit 1; }
+FLINT_RELAY_TOKEN="$token" "$root/scripts/mobile/relay-pair.sh" "$base" "$machine" "$tmp/pair"
+device="$(cat "$tmp/pair/device")"
+phone_token="$(cat "$tmp/pair/phone-token")"
 
 handoff="$tmp/handoff"
 : >"$handoff"

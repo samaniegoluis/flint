@@ -12,15 +12,17 @@ package main
 // 3. a p2m envelope sealed here, which the Mac must open (and refuse when changed).
 //
 // The seeds are public test values, so the keys logged are no one's: a real pairing's
-// keys come from kx_keypair and are never logged. The envelope's additional data is
-// built here for now; the protocol's messages move into the core with milestone 9.
+// keys come from kx_keypair and are never logged. The envelope is the core's (mobile
+// milestone 14): application.mobile_open and mobile_seal, with domain.envelope_ad.
 
 import "core:encoding/hex"
+import "core:encoding/base64"
 import "../../adapters/crypto" as flint_crypto
+import "../../application"
+import "../../domain"
 
 ENV_MACHINE: str = "5d1a9e0c7b3f42e8a6c1d0f9b2e4a7c3"
 ENV_DEVICE: str = "c0ffee11d2e34f56a7b8c9d0e1f2a3b4"
-ENV_BLOCK: usize = 512
 
 // Sealed on the Mac (envelope.py vectors) with the desktop's tx key: m2p, seq 42, queue.
 M2P_SEQ: u64 = 42
@@ -38,34 +40,6 @@ fn seed_from(from: u8) -> []byte {
         s[i] = from + u8(i)
     }
     return s
-}
-
-fn put_u32(mut out: []byte, n: u64) {
-    out.push(u8((n >> 24) & 255))
-    out.push(u8((n >> 16) & 255))
-    out.push(u8((n >> 8) & 255))
-    out.push(u8(n & 255))
-}
-
-fn put_text(mut out: []byte, s: str) {
-    put_u32(mut out, u64(s.len()))
-    for b in s.bytes() {
-        out.push(b)
-    }
-}
-
-// Protocol §3.2's additional data: text("flint/mobile-msg/v1") ‖ text(machine) ‖
-// text(device) ‖ text(dir) ‖ u64(seq) ‖ text(slot), big-endian lengths (§5.1).
-fn envelope_ad(dir: str, seq: u64, slot: str) -> []byte {
-    mut out: []byte = []
-    put_text(mut out, "flint/mobile-msg/v1")
-    put_text(mut out, ENV_MACHINE)
-    put_text(mut out, ENV_DEVICE)
-    put_text(mut out, dir)
-    put_u32(mut out, seq >> 32)
-    put_u32(mut out, seq & 4294967295)
-    put_text(mut out, slot)
-    return out
 }
 
 fn crypto_say(name: str, value: str) {
@@ -95,63 +69,72 @@ fn run_crypto_check() {
     crypto_say("phone rx", hex.encode(keys.rx))
     crypto_say("phone tx", hex.encode(keys.tx))
 
-    // 2. The Mac's envelope, opened with the phone's rx (k_m2p).
-    nonce := hex.decode(M2P_NONCE_HEX) or err {
+    // 2. The Mac's envelope, opened by the core with the phone's rx (k_m2p).
+    nonce := hex.decode(M2P_NONCE_HEX) or {
         say("crypto check failed: the m2p nonce is not hex")
         return
     }
-    box := hex.decode(M2P_BOX_HEX) or err {
+    box := hex.decode(M2P_BOX_HEX) or {
         say("crypto check failed: the m2p box is not hex")
         return
     }
-    mut sealed: []byte = []
-    for b in nonce {
-        sealed.push(b)
+    m2p := domain.MobileEnvelope{
+        v: 1, machine: ENV_MACHINE, device: ENV_DEVICE, dir: "m2p", seq: i64(M2P_SEQ),
+        slot: "queue", nonce: base64.encode(nonce, url_safe: true), box: base64.encode(box, url_safe: true),
     }
-    for b in box {
-        sealed.push(b)
-    }
-    padded := c.unseal(keys.rx, sealed, envelope_ad("m2p", M2P_SEQ, "queue")) or err {
+    mut phone_ch := application.mobile_channel(ENV_MACHINE, ENV_DEVICE, true, keys.tx, keys.rx, domain.mobile_seq_new())
+    opened := application.mobile_open(c, mut phone_ch, m2p) or err {
         say("crypto check failed: the Mac's m2p envelope did not open: {err.message()}")
         return
     }
-    msg := c.unpad(padded, ENV_BLOCK) or err {
-        say("crypto check failed: the Mac's m2p padding: {err.message()}")
-        return
-    }
-    opened := str(msg)
     crypto_say("opened m2p", opened)
     if opened != M2P_MESSAGE {
         say("crypto check failed: the Mac's m2p message reads differently")
         return
     }
-    mut changed := sealed
-    changed[changed.len() / 2] = changed[changed.len() / 2] ^ 1
+    mut changed_box := box
+    changed_box[changed_box.len() / 2] = changed_box[changed_box.len() / 2] ^ 1
+    mut changed := m2p
+    changed.box = base64.encode(changed_box, url_safe: true)
+    changed.seq = i64(M2P_SEQ) + 1
+    mut fresh := application.mobile_channel(ENV_MACHINE, ENV_DEVICE, true, keys.tx, keys.rx, domain.mobile_seq_new())
     mut changed_opened := true
-    c.unseal(keys.rx, changed, envelope_ad("m2p", M2P_SEQ, "queue")) or { changed_opened = false }
+    application.mobile_open(c, mut fresh, changed) or { changed_opened = false }
     if changed_opened {
         say("crypto check failed: a changed byte of the m2p box still opened")
         return
     }
     crypto_say("refused changed box", "yes")
+    mut renumbered := m2p
+    renumbered.seq = i64(M2P_SEQ) + 1
     mut renumbered_opened := true
-    c.unseal(keys.rx, sealed, envelope_ad("m2p", M2P_SEQ + 1, "queue")) or { renumbered_opened = false }
+    application.mobile_open(c, mut fresh, renumbered) or { renumbered_opened = false }
     if renumbered_opened {
         say("crypto check failed: the m2p box opened under another seq")
         return
     }
     crypto_say("refused other seq", "yes")
-
-    // 3. An envelope sealed here with the phone's tx (k_p2m), for the Mac to open.
-    plain := c.pad(P2M_MESSAGE.bytes(), ENV_BLOCK) or err {
-        say("crypto check failed: pad: {err.message()}")
+    mut repeated_opened := true
+    application.mobile_open(c, mut phone_ch, m2p) or { repeated_opened = false }
+    if repeated_opened {
+        say("crypto check failed: the m2p envelope opened twice")
         return
     }
-    out := c.seal(keys.tx, plain, envelope_ad("p2m", P2M_SEQ, "queue")) or err {
+    crypto_say("refused repeat", "yes")
+
+    // 3. An envelope the core seals with the phone's tx (k_p2m), for the Mac to open:
+    // seq 7, as envelope.py expects.
+    mut p2m_seq := domain.mobile_seq_new()
+    p2m_seq.sent = i64(P2M_SEQ) - 1
+    mut out_ch := application.mobile_channel(ENV_MACHINE, ENV_DEVICE, true, keys.tx, keys.rx, p2m_seq)
+    out := application.mobile_seal(c, mut out_ch, "queue", P2M_MESSAGE) or err {
         say("crypto check failed: seal: {err.message()}")
         return
     }
-    crypto_say("sealed p2m nonce", hex.encode(out[0..flint_crypto.NONCE_LEN]))
-    crypto_say("sealed p2m box", hex.encode(out[flint_crypto.NONCE_LEN..]))
+    out_nonce := base64.decode(out.nonce) or []
+    out_box := base64.decode(out.box) or []
+    crypto_say("sealed p2m seq", "{out.seq}")
+    crypto_say("sealed p2m nonce", hex.encode(out_nonce))
+    crypto_say("sealed p2m box", hex.encode(out_box))
     say("crypto check done")
 }

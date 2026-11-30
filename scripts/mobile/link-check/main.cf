@@ -13,6 +13,9 @@ package main
 //   FLINT_LINK_MACHINE, FLINT_LINK_DEVICE
 //   FLINT_LINK_HANDOFF   a file: this program writes `remove` and waits for `done`
 //                        while the script unpairs the device
+//   FLINT_LINK_ROLE      `desktop`: only the desktop's end, for `sim.sh --check relay`,
+//                        where the app in the simulator is the phone: wait for it, send
+//                        a hello, take its reply
 //
 // One `ok`/`FAIL` line per check, `link-check: N passed, M failed` last; exit 1 on a
 // failure. A failed check prints the client's events (`diag:`), never a token.
@@ -189,7 +192,50 @@ fn run() -> void! {
     return
 }
 
+// The desktop's end only: the phone is the app in the simulator (`sim.sh --check relay`).
+fn run_desktop() -> void! {
+    base := env("FLINT_LINK_BASE")
+    machine := env("FLINT_LINK_MACHINE")
+    device := env("FLINT_LINK_DEVICE")
+    c := try flint_crypto.new_sodium()
+    phone_kp := try c.kx_seed_keypair(seed(0))
+    desk_kp := try c.kx_seed_keypair(seed(32))
+    dk := try c.kx_server_session_keys(desk_kp, phone_kp.public_key)
+    mut desk_ch := application.mobile_channel(machine, device, false, dk.tx, dk.rx, domain.mobile_seq_new())
+    mut ds := relaysocket.new_apple_relay_socket()
+    mut desk := try application.relay_client(base, env("FLINT_LINK_TOKEN"), false, machine)
+    check("the desktop connects", "connected", turn_until(mut desk, mut ds, "connected", 5000).kind)
+    // The app takes a while to launch: wait for its socket.
+    deadline := time.now_ms() + 90000
+    mut online := false
+    for time.now_ms() < deadline && !online {
+        ev := turn_until(mut desk, mut ds, "frame", deadline - time.now_ms())
+        if ev.kind != "frame" {
+            break
+        }
+        online = domain.relay_frame_kind(ev.frame) == domain.RELAY_FRAME_PRESENCE && ev.frame.online && ev.frame.device == device
+    }
+    check("the app's phone comes online", "true", "{online}")
+    hello := try application.mobile_seal(c, mut desk_ch, "queue", "\{\"type\":\"hello\",\"name\":\"link-check\"\}")
+    try application.relay_send_envelope(mut desk, mut ds, hello)
+    f := next_envelope(mut desk, mut ds, 30000)
+    check("the desktop opens the app's sealed reply", "\{\"type\":\"state_get\",\"from\":\"ios\"\}", (application.relay_take(c, mut desk, mut ds, mut desk_ch, f) or "(failed)"))
+    application.relay_stop(mut desk, mut ds)
+    return
+}
+
 fn main() {
+    if env("FLINT_LINK_ROLE") == "desktop" {
+        run_desktop() or err {
+            FAILED += 1
+            println("FAIL the run: {err.message()}")
+        }
+        println("link-check: {PASSED} passed, {FAILED} failed")
+        if FAILED > 0 {
+            os.exit(1)
+        }
+        return
+    }
     run() or err {
         FAILED += 1
         println("FAIL the run: {err.message()}")
