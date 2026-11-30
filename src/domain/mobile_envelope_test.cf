@@ -1,0 +1,99 @@
+package domain
+
+import "core:encoding/hex"
+import "core:json"
+
+ENV_TEST_MACHINE: str = "5d1a9e0c7b3f42e8a6c1d0f9b2e4a7c3"
+ENV_TEST_DEVICE: str = "c0ffee11d2e34f56a7b8c9d0e1f2a3b4"
+
+test "the envelope's additional data is §3.2's, byte for byte (envelope.py's ad)" {
+    ad := envelope_ad(ENV_TEST_MACHINE, ENV_TEST_DEVICE, MOBILE_DIR_M2P, 42, MOBILE_SLOT_QUEUE)
+    assert_eq(hex.encode(ad), "00000013666c696e742f6d6f62696c652d6d73672f7631000000203564316139653063376233663432653861366331643066396232653461376333000000206330666665653131643265333466353661376238633964306531663261336234000000036d3270000000000000002a000000057175657565")
+}
+
+test "each header field changes the additional data" {
+    base := hex.encode(envelope_ad(ENV_TEST_MACHINE, ENV_TEST_DEVICE, "m2p", 42, "queue"))
+    assert(hex.encode(envelope_ad(ENV_TEST_DEVICE, ENV_TEST_DEVICE, "m2p", 42, "queue")) != base)
+    assert(hex.encode(envelope_ad(ENV_TEST_MACHINE, ENV_TEST_MACHINE, "m2p", 42, "queue")) != base)
+    assert(hex.encode(envelope_ad(ENV_TEST_MACHINE, ENV_TEST_DEVICE, "p2m", 42, "queue")) != base)
+    assert(hex.encode(envelope_ad(ENV_TEST_MACHINE, ENV_TEST_DEVICE, "m2p", 43, "queue")) != base)
+    assert(hex.encode(envelope_ad(ENV_TEST_MACHINE, ENV_TEST_DEVICE, "m2p", 42, "state")) != base)
+}
+
+fn good_envelope() -> MobileEnvelope {
+    return MobileEnvelope{ v: 1, machine: ENV_TEST_MACHINE, device: ENV_TEST_DEVICE, dir: "m2p", seq: 1, slot: "queue", nonce: "bm9uY2U", box: "Ym94" }
+}
+
+test "a header is checked as the relay checks it" {
+    assert_eq(envelope_header_problem(good_envelope()), "")
+    mut e := good_envelope()
+    e.v = 2
+    assert_eq(envelope_header_problem(e), "version 2")
+    e = good_envelope()
+    e.machine = "not-hex"
+    assert_eq(envelope_header_problem(e), "ids")
+    e = good_envelope()
+    e.dir = "x2y"
+    assert_eq(envelope_header_problem(e), "direction")
+    e = good_envelope()
+    e.slot = "later"
+    assert_eq(envelope_header_problem(e), "slot")
+    e = good_envelope()
+    e.seq = 0
+    assert_eq(envelope_header_problem(e), "seq")
+    e = good_envelope()
+    e.box = ""
+    assert_eq(envelope_header_problem(e), "empty")
+}
+
+test "seq starts at 1, only grows, and a repeat or an older one is not new" {
+    mut s := mobile_seq_new()
+    assert_eq(s.seq_next(), i64(1))
+    assert_eq(s.seq_next(), i64(2))
+    assert(s.seq_is_new(1))
+    s.seq_took(5)
+    assert(!s.seq_is_new(5))
+    assert(!s.seq_is_new(3))
+    assert(s.seq_is_new(6))
+    s.seq_took(4)
+    assert_eq(s.taken, i64(5))
+}
+
+test "the relay's frames are told apart by one parse" {
+    env := json.parse[RelayFrame]("\{\"v\":1,\"machine\":\"{ENV_TEST_MACHINE}\",\"device\":\"{ENV_TEST_DEVICE}\",\"dir\":\"m2p\",\"seq\":3,\"slot\":\"state\",\"nonce\":\"bm9uY2U\",\"box\":\"Ym94\"\}") or {
+        assert(false)
+        return
+    }
+    assert_eq(relay_frame_kind(env), RELAY_FRAME_ENVELOPE)
+    e := relay_frame_envelope(env)
+    assert_eq(e.seq, i64(3))
+    assert_eq(e.slot, "state")
+    assert_eq(envelope_header_problem(e), "")
+    pres := json.parse[RelayFrame]("\{\"ctl\":\"presence\",\"device\":\"{ENV_TEST_DEVICE}\",\"online\":true\}") or {
+        assert(false)
+        return
+    }
+    assert_eq(relay_frame_kind(pres), RELAY_FRAME_PRESENCE)
+    assert(pres.online)
+    mach := json.parse[RelayFrame]("\{\"ctl\":\"machine\",\"machine\":\"{ENV_TEST_MACHINE}\",\"online\":false,\"last_seen\":1795689600000,\"now\":1795689700000\}") or {
+        assert(false)
+        return
+    }
+    assert_eq(relay_frame_kind(mach), RELAY_FRAME_MACHINE)
+    assert_eq(mach.last_seen, i64(1795689600000))
+    unp := json.parse[RelayFrame]("{\"ctl\":\"unpaired\"}") or {
+        assert(false)
+        return
+    }
+    assert_eq(relay_frame_kind(unp), RELAY_FRAME_UNPAIRED)
+    other := json.parse[RelayFrame]("{\"ctl\":\"later\"}") or {
+        assert(false)
+        return
+    }
+    assert_eq(relay_frame_kind(other), "")
+}
+
+test "the acks are §7.1's" {
+    assert_eq(json.stringify(RelayPhoneAck{ ctl: "ack", seq: 42 }), "{\"ctl\":\"ack\",\"seq\":42}")
+    assert_eq(json.stringify(RelayDeskAck{ ctl: "ack", device: ENV_TEST_DEVICE, seq: 7 }), "\{\"ctl\":\"ack\",\"device\":\"{ENV_TEST_DEVICE}\",\"seq\":7\}")
+}
