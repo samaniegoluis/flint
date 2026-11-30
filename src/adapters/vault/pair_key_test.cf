@@ -1,0 +1,40 @@
+package vault
+
+// The pairing file's key in the activity file (pair_key.cf, mobile milestone 15,
+// DM-046): kept once, read back, and carried through a new master password with the
+// activity file, with no step of its own.
+
+import "core:fs"
+import "../../domain"
+
+test "the pairing key is kept once and follows the activity file through a re-key" {
+    path := temp_vault_path("v.flint")
+    mut store := new_sql_vault_store()
+    try store.vault_create(path, test_key(7), test_salt_bytes())
+    try attach_test_activity(mut store, path, 8)
+    try store.vault_set_meta(domain.VAULT_META_ID, TEST_VAULT_ID)
+    assert_eq((try store.pair_key_get()).len(), 0, "no key before the first pairing")
+    try store.pair_key_put(test_key(42))
+    try store.pair_key_put(test_key(43))
+    assert(try store.pair_key_get() == test_key(42), "the first key stays")
+    mut short := false
+    store.pair_key_put([byte(1)]) or { short = true }
+    assert(short)
+
+    secrets := try resealed(store)
+    try store.vault_rekey_prepare(path, test_key(17), other_salt(), secrets)
+    try store.activity_rekey_prepare(test_key(18), other_salt())
+    try store.vault_rekey_commit(path, test_key(17), other_salt())
+    try store.activity_rekey_commit(test_key(18))
+    assert(try store.pair_key_get() == test_key(42))
+    store.vault_detach()
+
+    try store.vault_attach(path, test_key(17), other_salt())
+    try store.activity_attach(TEST_VAULT_ID, test_key(18), test_salt_bytes())
+    assert(try store.pair_key_get() == test_key(42), "the new password reads the same key")
+    store.vault_detach()
+    mut locked := false
+    store.pair_key_get() or { locked = true }
+    assert(locked, "no key while the vault is locked")
+    try fs.remove(fs.dirname(path))
+}

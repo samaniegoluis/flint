@@ -1,0 +1,68 @@
+package config
+
+// The desktop's pairing file (Flint mobile, mobile milestone 15, DM-046):
+// `<config folder>/mobile/<vault id>.pairs`, already sealed by the caller
+// (application/mobile_pair.cf), base64url so core:fs's text writes carry it.
+// ports.PairFile.
+
+// CFIRE-UPSTREAM: CF-099
+import cpp "flint_fs.hpp"
+import "core:fs"
+import "core:encoding/base64"
+import "../../domain"
+
+pub type PairFileDir struct {
+    dir: str
+}
+
+// `config_dir`: the config folder (flint_config_dir()); the files go in its `mobile`.
+pub fn new_pair_file_dir(config_dir: str) -> PairFileDir {
+    return PairFileDir{ dir: config_dir + "/mobile" }
+}
+
+fn (self: PairFileDir) pair_path(vault_id: str) -> str! {
+    if !domain.valid_vault_id(vault_id) {
+        return error("internal: bad vault id")
+    }
+    return self.dir + "/" + vault_id + ".pairs"
+}
+
+fn (self: PairFileDir) pair_file_read(vault_id: str) -> []byte! {
+    path := try self.pair_path(vault_id)
+    if !fs.exists(path) {
+        return []
+    }
+    text := fs.read_text(path) or {
+        return error(domain.coded(domain.ERR_IO, "cannot read {path}"))
+    }
+    return base64.decode(text.trim()) or {
+        return error(domain.coded(domain.ERR_IO, "{path} is damaged"))
+    }
+}
+
+fn (self: PairFileDir) pair_file_write(vault_id: str, sealed: []byte) -> void! {
+    path := try self.pair_path(vault_id)
+    dir := self.dir
+    mut rc: i32 = 0
+    mut reason := ""
+    // The folder 0700 and the file 0600: core:fs takes no mode (CF-099).
+    // CFIRE-UPSTREAM: CF-099
+    cpp {
+        std::string err;
+        rc = flint_fs::make_dirs(dir, 0700, err);
+        reason = err;
+    }
+    if rc != 0 {
+        return error(domain.coded(domain.ERR_IO, "cannot create {dir}: {reason}"))
+    }
+    try write_file_atomic(path, base64.encode(sealed, url_safe: true) + "\n")
+    // CFIRE-UPSTREAM: CF-099
+    cpp {
+        std::string err;
+        rc = flint_fs::chmod_path(path, 0600, err);
+        reason = err;
+    }
+    if rc != 0 {
+        return error(domain.coded(domain.ERR_IO, "cannot make {path} private: {reason}"))
+    }
+}

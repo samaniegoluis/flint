@@ -1,0 +1,23 @@
+package ports
+
+// The relay's HTTP routes a desktop calls (Flint mobile, docs/mobile/protocol.md §7.2,
+// mobile milestone 15), with the vault token, on the server the vault syncs with
+// (`base`: its `https://` URL, or `http://` on this machine). Every call has a deadline
+// (main's Principle 8); a refusal comes back as a coded error, never with the token.
+
+import "../domain"
+
+pub type RelayApi interface {
+    // `POST /v1/relay/machines/<machine>`: registers or refreshes it (idempotent).
+    relay_register(base: str, token: str, machine: str) -> void!
+    // `POST /v1/relay/pairings`: a pending pairing until `expires` (ms).
+    relay_pairing_create(base: str, token: str, machine: str, pairing: str, expires: i64) -> void!
+    // `GET /v1/relay/pairings/<pairing>`.
+    relay_pairing_get(base: str, token: str, pairing: str) -> domain.RelayOfferReply!
+    // `POST /v1/relay/pairings/<pairing>/confirm` with `{device}`.
+    relay_pairing_confirm(base: str, token: str, pairing: str, device: str) -> void!
+    // `DELETE /v1/relay/pairings/<pairing>`; a pairing already gone is not an error.
+    relay_pairing_delete(base: str, token: str, pairing: str) -> void!
+    // `DELETE /v1/relay/devices/<device>`; a device already gone is not an error.
+    relay_device_delete(base: str, token: str, device: str) -> void!
+}

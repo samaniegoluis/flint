@@ -24,5 +24,8 @@ pub type PairCrypto interface {
     // This machine's session keys with a phone's box key (§3.1: the desktop is the
     // server of crypto_kx): `rx` opens what the phone sent, `tx` seals what it is sent.
     box_session_keys(keys: domain.MobileBoxKeys, phone_public: []byte) -> domain.MobileSessionKeys!
+    // XChaCha20-Poly1305, as EnvelopeCrypto's: the pairing file.
+    seal(key: []byte, plaintext: []byte, aad: []byte) -> []byte!
+    unseal(key: []byte, sealed: []byte, aad: []byte) -> []byte!
     wipe(mut buf: []byte)
 }

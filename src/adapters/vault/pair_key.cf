@@ -1,0 +1,47 @@
+package vault
+
+// The key of this machine's pairing file for the open vault (Flint mobile, mobile
+// milestone 15, DM-046): 32 random bytes kept as one row of the activity file's `meta`
+// table, beside its retention. The activity file is encrypted in full and re-keyed with
+// a new master password (rekey.cf), so the pairing file's key follows the password with
+// no step of its own, and the vault and the activity file keep their formats (no
+// migration: `meta` is a key-value table since activity migration 1). ports.PairKeyStore.
+
+import "core:encoding/hex"
+import "../../domain"
+
+PAIR_KEY_META: str = "mobile_pair_key"
+
+// The key, or [] when this vault has none yet (no phone was ever paired here).
+fn (self: SqlVaultStore) pair_key_get() -> []byte! {
+    try self.require_activity()
+    res := try self.act().query_cells("SELECT value FROM meta WHERE key = ?1;", [sql_text(PAIR_KEY_META)])
+    if res.len() == 0 {
+        return []
+    }
+    return hex.decode(cell_str(res[0][0])) or {
+        return error(domain.coded(domain.ERR_IO, "the pairing key in the activity file is damaged"))
+    }
+}
+
+// Keeps `key` unless the file already holds one (the first writer wins).
+fn (self: SqlVaultStore) pair_key_put(key: []byte) -> void! {
+    try self.require_activity()
+    if key.len() != 32 {
+        return error("internal: a pairing key is 32 bytes")
+    }
+    try self.act().run_sql("INSERT OR IGNORE INTO meta (key, value) VALUES (?1, ?2);", [sql_text(PAIR_KEY_META), sql_text(hex.encode(key))])
+}
+
+fn (self: LockedVaultStore) pair_key_get() -> []byte! {
+    inner := self.enter()
+    defer self.leave()
+    return try inner.pair_key_get()
+}
+
+fn (mut self: LockedVaultStore) pair_key_put(key: []byte) -> void! {
+    inner := self.enter()
+    defer self.leave()
+    try inner.pair_key_put(key)
+    return
+}

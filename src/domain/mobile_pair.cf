@@ -158,13 +158,6 @@ pub type PairedPhone struct {
     seq:       MobileSeq `json:"seq"`
 }
 
-// This machine's relay identity for one vault: its id and box key `D` (§1), made once.
-pub type PairMachine struct {
-    machine:    str    `json:"machine"`
-    box_public: []byte `json:"box_public"`
-    box_secret: []byte `json:"box_secret"`
-}
-
 // A short device id for the screen: `a7c2·f91e` from its first eight hex digits.
 pub fn device_short(device: str) -> str {
     if device.len() < 8 {
@@ -183,4 +176,42 @@ pub type MobileBoxKeys struct {
 pub type MobileSessionKeys struct {
     rx: []byte
     tx: []byte
+}
+
+// Everything the desktop keeps for one vault's phones: the machine's identity (made
+// with the first pairing) and each phone. Sealed whole into the pairing file. The keys
+// are base64url.
+pub type PairBook struct {
+    machine:    str         `json:"machine"`
+    box_public: str         `json:"box_public"`
+    box_secret: str         `json:"box_secret"`
+    phones:     []PairedPhone `json:"phones"`
+}
+
+// The pairing file's additional data: `text("flint/mobile-pairs/v1") ‖ text(vault id)`,
+// so one vault's file never opens as another's.
+pub MOBILE_PAIRS_DOMAIN: str = "flint/mobile-pairs/v1"
+
+pub fn pair_book_ad(vault_id: str) -> []byte {
+    mut out: []byte = []
+    put_text(mut out, MOBILE_PAIRS_DOMAIN)
+    put_text(mut out, vault_id)
+    return out
+}
+
+pub fn pair_book_find(b: PairBook, device: str) -> i64 {
+    for i, p in b.phones {
+        if p.device == device {
+            return i64(i)
+        }
+    }
+    return -1
+}
+
+// What `GET /v1/relay/pairings/<pairing>` gave (§7.2 as built): 200 with the sealed
+// offer and the device id it was given, 204 while none, 404 once gone.
+pub type RelayOfferReply struct {
+    status: i64
+    sealed: str
+    device: str
 }

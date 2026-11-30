@@ -1,0 +1,32 @@
+package config
+
+// The pairing file on disk (pair_file.cf, mobile milestone 15): written whole, read
+// back, private, and named only by a vault id.
+
+import "core:fs"
+import "core:os"
+import "core:encoding/hex"
+import "core:crypto/sha256"
+
+test "the pairing file round-trips, private, and only under a vault id" {
+    root := (os.getenv("FLINT_TEST_TMP") or "/tmp") + "/flint-pairs-" + hex.encode(sha256.random_bytes(6))
+    d := new_pair_file_dir(root)
+    id := "0123456789abcdef0123456789abcdef"
+    assert_eq((try d.pair_file_read(id)).len(), 0)
+    try d.pair_file_write(id, [byte(1), 2, 3, 250])
+    try d.pair_file_write(id, [byte(9), 8])
+    got := try d.pair_file_read(id)
+    assert_eq(got.len(), 2)
+    assert(got[0] == byte(9) && got[1] == byte(8))
+    path := root + "/mobile/" + id + ".pairs"
+    info := try fs.stat(path)
+    assert_eq(i64(info.mode) & 0o777, 0o600)
+    dir_info := try fs.stat(root + "/mobile")
+    assert_eq(i64(dir_info.mode) & 0o777, 0o700)
+    mut refused := false
+    d.pair_file_write("../x", [byte(1)]) or { refused = true }
+    assert(refused)
+    try fs.remove(path)
+    try fs.remove(root + "/mobile")
+    try fs.remove(root)
+}
