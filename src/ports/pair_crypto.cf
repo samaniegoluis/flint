@@ -1,0 +1,28 @@
+package ports
+
+// What pairing a phone needs (Flint mobile, docs/mobile/protocol.md §2, mobile
+// milestone 15): random ids and secrets, BLAKE2b plain and keyed, the machine's X25519
+// box key `D`, opening the phone's offer sealed to it, and the pair's session keys
+// (§3.1). A port of its own beside `Crypto` and `EnvelopeCrypto`, which stay as they are
+// (Principle 5 of docs/mobile/spec.md); adapters/crypto's `Sodium` is one, libsodium
+// only (main's Principle 4).
+
+import "../domain"
+
+pub type PairCrypto interface {
+    random_bytes(n: usize) -> []byte
+    // BLAKE2b of `data`, `out_len` bytes.
+    digest(data: []byte, out_len: usize) -> []byte!
+    // BLAKE2b-256 of `data` keyed with `key` (the offer's MAC, §2.2).
+    keyed_digest(key: []byte, data: []byte) -> []byte!
+    // Constant-time comparison.
+    equal(a: []byte, b: []byte) -> bool
+    // A fresh X25519 key pair (crypto_kx; crypto_box takes the same keys).
+    box_keypair() -> domain.MobileBoxKeys
+    // What `crypto_box_seal` sealed to `keys`' public half.
+    box_seal_open(keys: domain.MobileBoxKeys, sealed: []byte) -> []byte!
+    // This machine's session keys with a phone's box key (§3.1: the desktop is the
+    // server of crypto_kx): `rx` opens what the phone sent, `tx` seals what it is sent.
+    box_session_keys(keys: domain.MobileBoxKeys, phone_public: []byte) -> domain.MobileSessionKeys!
+    wipe(mut buf: []byte)
+}

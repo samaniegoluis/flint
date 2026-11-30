@@ -1,0 +1,186 @@
+package domain
+
+// Pairing a phone with this machine (Flint mobile, docs/mobile/protocol.md §2, mobile
+// milestone 15): the payload the desktop shows as a QR and a `flint-pair:1:…` link, the
+// phone's sealed offer, the MAC that proves the offer came from whoever saw the payload,
+// the 12-digit code both ends show, and the machine's key fingerprint. Pure: the hashes
+// and the box are libsodium's, through ports.PairCrypto (application/mobile_pair.cf);
+// here are the bytes they are taken over and the checks on what arrives.
+
+pub MOBILE_PAIR_SCHEME: str = "flint-pair:"
+pub MOBILE_PAIR_VERSION: i64 = 1
+// A pairing waits this long for the phone (§2.1's `e`; the server keeps it no longer).
+pub MOBILE_PAIR_TTL_MS: i64 = 600000
+// The hashes' context strings (§2.2): raw, then the data, as §5's command hash.
+pub MOBILE_PAIR_OFFER_DOMAIN: str = "flint/mobile-pair-offer/v1"
+pub MOBILE_PAIR_CODE_DOMAIN: str = "flint/mobile-pair-code/v1"
+pub MOBILE_KEY_ID_DOMAIN: str = "flint/mobile-key-id/v1"
+pub MOBILE_BOX_KEY_LEN: usize = 32
+pub MOBILE_PAIR_SECRET_LEN: usize = 32
+// The phone's P-256 public key, X9.63 uncompressed: 0x04 ‖ x ‖ y.
+pub MOBILE_SIGN_KEY_LEN: usize = 65
+pub MOBILE_PHONE_NAME_MAX: usize = 64
+
+// §2.1's payload. `s` and `k` are base64url without padding; `m` and `p` lower-case hex.
+pub type MobilePairPayload struct {
+    u: str `json:"u"`
+    m: str `json:"m"`
+    p: str `json:"p"`
+    s: str `json:"s"`
+    k: str `json:"k"`
+    e: i64 `json:"e"`
+}
+
+// §2.2's offer, as the phone seals it to `D`. `box` and `sign` base64url, `mac` too.
+pub type MobilePairOffer struct {
+    v:       i64 `json:"v"`
+    pairing: str `json:"pairing"`
+    box:     str `json:"box"`
+    sign:    str `json:"sign"`
+    name:    str `json:"name"`
+    mac:     str `json:"mac"`
+}
+
+// What the MAC is taken over (keyed with the pairing secret `s`):
+// `"flint/mobile-pair-offer/v1" ‖ lp(D) ‖ lp(P) ‖ lp(S) ‖ text(pairing) ‖ text(machine)`.
+pub fn pair_offer_mac_input(d: []byte, p: []byte, s: []byte, pairing: str, machine: str) -> []byte {
+    mut out: []byte = MOBILE_PAIR_OFFER_DOMAIN.bytes()
+    put_lp(mut out, d)
+    put_lp(mut out, p)
+    put_lp(mut out, s)
+    put_text(mut out, pairing)
+    put_text(mut out, machine)
+    return out
+}
+
+// What the pairing code is the hash of:
+// `"flint/mobile-pair-code/v1" ‖ lp(D) ‖ lp(P) ‖ lp(S) ‖ text(pairing)`.
+pub fn pair_code_input(d: []byte, p: []byte, s: []byte, pairing: str) -> []byte {
+    mut out: []byte = MOBILE_PAIR_CODE_DOMAIN.bytes()
+    put_lp(mut out, d)
+    put_lp(mut out, p)
+    put_lp(mut out, s)
+    put_text(mut out, pairing)
+    return out
+}
+
+// The code from its BLAKE2b-256: the first 8 bytes as a big-endian integer mod 10¹²,
+// in three groups of four (`4821 7730 9152`). "" for a digest shorter than 8 bytes.
+pub fn pair_code_from_digest(digest: []byte) -> str {
+    if digest.len() < 8 {
+        return ""
+    }
+    mut n: u64 = 0
+    for i in 0..8 {
+        n = (n << u64(8)) | u64(digest[i])
+    }
+    v := n % u64(1000000000000)
+    a := v / u64(100000000)
+    b := (v / u64(10000)) % u64(10000)
+    c := v % u64(10000)
+    return "{a:04} {b:04} {c:04}"
+}
+
+// What the machine's key fingerprint is the hash of: `"flint/mobile-key-id/v1" ‖ D`.
+pub fn key_id_input(d: []byte) -> []byte {
+    mut out: []byte = MOBILE_KEY_ID_DOMAIN.bytes()
+    for b in d {
+        out.push(b)
+    }
+    return out
+}
+
+// The fingerprint from its BLAKE2b-256: its first 6 bytes in hex (`9f3a51c077e2`, as
+// `hello`'s `key_id`).
+pub fn key_id_from_digest(digest: []byte) -> str {
+    if digest.len() < 6 {
+        return ""
+    }
+    hex_digits := "0123456789abcdef"
+    mut out := ""
+    for i in 0..6 {
+        b := digest[i]
+        out = out + str(hex_digits[usize(b >> 4)..usize(b >> 4) + 1]) + str(hex_digits[usize(b & 15)..usize(b & 15) + 1])
+    }
+    return out
+}
+
+// `9f3a51c077e2` as the screens show it: `9F3A 51C0 77E2`.
+pub fn key_id_display(id: str) -> str {
+    mut out := ""
+    for i in 0..id.len() {
+        if i > 0 && i % 4 == 0 {
+            out = out + " "
+        }
+        out = out + str(id[i..i + 1]).to_upper()
+    }
+    return out
+}
+
+// Why an opened offer is not one this pairing takes, or "". The MAC is checked apart,
+// with the secret (application/mobile_pair.cf).
+pub fn pair_offer_problem(o: MobilePairOffer, pairing: str, box_len: usize, sign: []byte) -> str {
+    if o.v != MOBILE_PAIR_VERSION {
+        return "version {o.v}"
+    }
+    if o.pairing != pairing {
+        return "another pairing"
+    }
+    if box_len != MOBILE_BOX_KEY_LEN {
+        return "box key"
+    }
+    if sign.len() != MOBILE_SIGN_KEY_LEN || sign[0] != u8(4) {
+        return "signing key"
+    }
+    if o.name.len() == 0 || o.name.len() > MOBILE_PHONE_NAME_MAX {
+        return "name"
+    }
+    for b in o.name.bytes() {
+        if b < u8(32) || b == u8(127) {
+            return "name"
+        }
+    }
+    return ""
+}
+
+// A phone paired with this machine, as the desktop keeps it (the pairing store, a file
+// of its own encrypted like the activity file). `box` and `sign` are the phone's public
+// keys (base64url); `seq` the envelope counters of this pair (§3.2).
+pub type PairedPhone struct {
+    device:    str  `json:"device"`
+    name:      str  `json:"name"`
+    paired_at: i64  `json:"paired_at"`
+    box:       str  `json:"box"`
+    sign:      str  `json:"sign"`
+    // *Approve from this phone*: off until the person turns it on (Principle 5 of
+    // docs/mobile/spec.md; milestone 17 sends approvals only to a phone with it on).
+    approve:   bool `json:"approve"`
+    seq:       MobileSeq `json:"seq"`
+}
+
+// This machine's relay identity for one vault: its id and box key `D` (§1), made once.
+pub type PairMachine struct {
+    machine:    str    `json:"machine"`
+    box_public: []byte `json:"box_public"`
+    box_secret: []byte `json:"box_secret"`
+}
+
+// A short device id for the screen: `a7c2·f91e` from its first eight hex digits.
+pub fn device_short(device: str) -> str {
+    if device.len() < 8 {
+        return device
+    }
+    return str(device[0..4]) + "·" + str(device[4..8])
+}
+
+// An X25519 key pair (the machine's `D`). The secret half is the holder's to wipe.
+pub type MobileBoxKeys struct {
+    public_key: []byte
+    secret_key: []byte
+}
+
+// One end's session keys for a pair (§3.1).
+pub type MobileSessionKeys struct {
+    rx: []byte
+    tx: []byte
+}
