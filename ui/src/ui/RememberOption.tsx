@@ -21,7 +21,7 @@ export function RememberOption({ checked, onChange, os, disabled = false }: {
     <label className={'opt' + (disabled ? ' is-disabled' : '')} data-remember>
       <input type="checkbox" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
       <span className="opt-t">
-        <span className="opt-l" style={{ maxWidth: 'none' }}>{t('remember_option.remember_on_this_computer')}</span>
+        <span className="opt-l" style={{ maxWidth: 'none' }}>{touchId ? t('remember_option.remember_with_touch_id') : t('remember_option.remember_on_this_computer')}</span>
         <span className="hint" style={{ lineHeight: 1.5 }} data-remember-touch-id={touchId ? '' : undefined}>{touchId
           ? tr('remember_option.behind_touch_id', { span: <span className="mono">flint</span> })
           : tr('remember_option.the_vault_key_goes_into', { keychain, span: <span className="mono">flint</span> })}</span>

@@ -1307,6 +1307,7 @@
   "remember_option.behind_touch_id": "La clave de la bóveda va al llavero de macOS detrás de Touch ID: Flint pide Touch ID para abrir esta bóveda, y la CLI {span} y los agentes que apruebes la usan a través de Flint. Para abrirla sin preguntar, desactiva Touch ID en Ajustes → Bóveda.",
   "remember_option.macos_keychain": "el Llavero de macOS",
   "remember_option.remember_on_this_computer": "Recordar en esta computadora",
+  "remember_option.remember_with_touch_id": "Recordar en esta computadora (abrir con Touch ID)",
   "remember_option.the_keyring": "el llavero",
   "remember_option.the_vault_key_goes_into": "La clave de la bóveda se guarda en {keychain}, así que Flint, la CLI {span} y los agentes que apruebes abren esta bóveda sin la contraseña maestra. Cualquiera que use esta computadora mientras esté desbloqueada también puede abrir Flint.",
   "replace_token_modal.checking": "Comprobando…",
