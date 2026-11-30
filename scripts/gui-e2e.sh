@@ -40,7 +40,7 @@ fi
 #                                                (milestone 27, D-068)
 #   scripts/repeat.sh vim 10                     one run N times, with its failure rate
 # Exit status: 0 all passed, 1 a run failed.
-runs=(terminal broadcast vault tunnels paste rdp webgl fullscreen vim clilink update selfupdate)
+runs=(terminal broadcast vault tunnels paste rdp webgl fullscreen vim clilink update selfupdate phone)
 # multimon (milestone 38) needs two monitors: on Linux an X display with two (the check's
 # container makes one, FLINT_E2E_MULTIMON_DISPLAY), on macOS a person's own screens with
 # FLINT_E2E_MULTIMON=1 (its windows take a Space on each).
@@ -80,8 +80,10 @@ fwd_pid=""
 rdp2_pid=""
 rfwd_pid=""
 feed_pid=""
+relay_pid=""
+phone_pid=""
 cleanup() {
-  for p in "$fwd_pid" "$rdp2_pid" "$rfwd_pid" "$feed_pid"; do
+  for p in "$fwd_pid" "$rdp2_pid" "$rfwd_pid" "$feed_pid" "$relay_pid" "$phone_pid"; do
     if [[ -n "$p" ]]; then kill "$p" 2>/dev/null; wait "$p" 2>/dev/null || true; fi
   done
   rm -rf "$tmp"
@@ -165,7 +167,8 @@ values = {"VAULT": os.environ["E2E_VAULT"], "PORT": os.environ["FLINT_TEST_SSH_P
           "RPORT": os.environ["E2E_RPORT"], "RPORT_FWD": os.environ["E2E_RPORT_FWD"],
           "CPORT": os.environ.get("FLINT_RDP_CLIP_PORT", "0"), "CCTL": os.environ.get("FLINT_RDP_CLIP_CONTROL", "0"),
           "VERSION": os.environ["E2E_VERSION"], "USER": os.environ["USER"], "KEY": key,
-          "RUN": os.environ["E2E_RUN"], "COVER": os.environ.get("FLINT_E2E_WEBGL_COVER", "0"), "NATIVEFS": os.environ.get("FLINT_E2E_NATIVE_FS", "0")}
+          "RUN": os.environ["E2E_RUN"], "COVER": os.environ.get("FLINT_E2E_WEBGL_COVER", "0"), "NATIVEFS": os.environ.get("FLINT_E2E_NATIVE_FS", "0"),
+          "RELAY_URL": os.environ.get("E2E_RELAY_URL", ""), "RELAY_TOKEN": os.environ.get("E2E_RELAY_TOKEN", ""), "PHONECTL": os.environ.get("E2E_PHONECTL", "0")}
 # The benchmark's real host, only into its own run's script (milestone 34).
 bench = os.environ["E2E_RUN"] == "rdpbench"
 for k, env in (("BHOST", "FLINT_RDP_TEST_HOST"), ("BUSER", "FLINT_RDP_TEST_USER"), ("BPW", "FLINT_RDP_TEST_PASSWORD")):
@@ -267,7 +270,11 @@ JSON
       [[ -n "$pid" ]] && { echo "diag: stacks of the app (pid $pid) 225 s in:"; sample "$pid" 3 2>&1 | grep -vE '^ *$' | head -400; } > "$4.stack" ) &
     stack_pid=$!
   fi
-  env ${cli_env[@]+"${cli_env[@]}"} FLINT_CONFIG_DIR="$3" FLINT_KEYCHAIN=off FLINT_GUI_E2E="$2" FLINT_GUI_E2E_TIMEOUT_MS="${5:-}" \
+  # phone (mobile milestone 15): the vault's server token lives in the OS keychain, under
+  # a service of the run's own; the page disconnects at its end, which removes it.
+  local kc=off kc_service="${FLINT_KEYCHAIN_SERVICE:-}"
+  if [[ "$1" == phone ]]; then kc=on; kc_service="Flint e2e phone"; fi
+  env ${cli_env[@]+"${cli_env[@]}"} FLINT_CONFIG_DIR="$3" FLINT_KEYCHAIN="$kc" FLINT_KEYCHAIN_SERVICE="$kc_service" FLINT_GUI_E2E="$2" FLINT_GUI_E2E_TIMEOUT_MS="${5:-}" \
     FLINT_GUI_E2E_VISIBLE="$visible" \
     "${app[@]}" 2>&1 | tee "$4" || st=$?
   [[ -n "$stack_pid" ]] && { kill "$stack_pid" 2>/dev/null; wait "$stack_pid" 2>/dev/null || true; }
@@ -555,7 +562,22 @@ for r in "${runs[@]}"; do
     echo "gui-e2e: skip the fullscreen run (no Flint RDP test server here)"
     continue
   fi
+  if [[ "$r" == phone ]]; then
+    # Mobile milestone 15: a flint-vault-server on loopback with a data folder of the
+    # run's own, and the scripted phone (scripts/mobile/pair-phone.py) the page drives.
+    free() { python3 -I -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])'; }
+    [[ -x build/flint-vault-server ]] || cfire build flint-vault-server >/dev/null
+    relay_port="$(free)"; phone_port="$(free)"
+    relay_token="$(python3 -I -c 'import secrets; print(secrets.token_hex(32))')"
+    mkdir -p "$tmp/relay-data"
+    FLINT_VAULT_TOKEN="$relay_token" FLINT_VAULT_LISTEN="127.0.0.1:$relay_port" FLINT_VAULT_DATA="$tmp/relay-data" \
+      FLINT_VAULT_RELAY_PING_MS=1000 build/flint-vault-server serve >"$tmp/relay.log" 2>&1 & relay_pid=$!
+    python3 -I "$root/scripts/mobile/pair-phone.py" serve "$phone_port" >"$tmp/phone.log" 2>&1 & phone_pid=$!
+    for _ in $(seq 1 100); do grep -q listening "$tmp/relay.log" 2>/dev/null && grep -q listening "$tmp/phone.log" 2>/dev/null && break; sleep 0.1; done
+    export E2E_RELAY_URL="http://127.0.0.1:$relay_port" E2E_RELAY_TOKEN="$relay_token" E2E_PHONECTL="$phone_port"
+  fi
   make_script "$tmp/$r.flint" "$r" "$tmp/$r.js"
+  unset E2E_RELAY_URL E2E_RELAY_TOKEN E2E_PHONECTL
   # vim passes in under 30 s; a freeze there then costs a minute, not four.
   cap="${FLINT_E2E_MAIN_MS:-}"
   [[ "$r" != vim ]] || cap=60000
@@ -573,6 +595,38 @@ for r in "${runs[@]}"; do
   fi
   if [[ "$r" == selfupdate ]]; then
     run_selfupdate "$tmp/$r.js" "$tmp/$r.log" || failed+=("$r")
+    continue
+  fi
+  if [[ "$r" == phone ]]; then
+    st=0
+    run_app "$r" "$tmp/$r.js" "$tmp/config-$r" "$tmp/$r.log" "$cap" || st=1
+    # No token in any log; the relay's and the phone's lines when it failed (rule 9).
+    if grep -qF "$relay_token" "$tmp/relay.log" "$tmp/phone.log" "$tmp/$r.log"; then
+      echo "e2e: fail: a log holds the server's token" >&2; st=1
+    fi
+    # Principle 5 of docs/mobile/spec.md: no relay socket from the desktop before a phone
+    # was paired, and it closes once none is.
+    first_ws="$(grep -n 'relay/ws 101 relay desktop' "$tmp/relay.log" | head -1 | cut -d: -f1)"
+    first_confirm="$(grep -n '/confirm 200' "$tmp/relay.log" | head -1 | cut -d: -f1)"
+    if [[ -z "$first_ws" || -z "$first_confirm" || "$first_ws" -lt "$first_confirm" ]]; then
+      echo "e2e: fail: the desktop's relay socket opened before a phone was paired (ws line ${first_ws:-none}, confirm ${first_confirm:-none})" >&2; st=1
+    else
+      echo "e2e: the desktop's relay socket opened only once a phone was paired"
+    fi
+    if ! grep -q 'flint-gui: relay: closed' "$tmp/$r.log"; then
+      echo "e2e: fail: the relay socket stayed open with no phone paired" >&2; st=1
+    fi
+    if [[ $st -ne 0 ]]; then
+      echo "--- the relay's lines"; grep -E 'relay' "$tmp/relay.log" | grep -v PREFER-ENUM | tail -20 || true
+      echo "--- the scripted phone"; tail -20 "$tmp/phone.log" || true
+      failed+=("$r")
+    fi
+    # Whatever the run left under its own keychain service goes (macOS).
+    if [[ "$(uname -s)" == Darwin ]]; then
+      while security delete-generic-password -s "Flint e2e phone" >/dev/null 2>&1; do :; done
+    fi
+    kill "$relay_pid" "$phone_pid" 2>/dev/null || true; wait "$relay_pid" "$phone_pid" 2>/dev/null || true
+    relay_pid=""; phone_pid=""
     continue
   fi
   run_app "$r" "$tmp/$r.js" "$tmp/config-$r" "$tmp/$r.log" "$cap" || failed+=("$r")

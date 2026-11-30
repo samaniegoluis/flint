@@ -15,6 +15,7 @@ The seeds are fixed test values, public on purpose: no real key is ever printed.
 $FLINT_LIBSODIUM names the dylib (default: Homebrew's).
 """
 import ctypes
+import ctypes.util as ctypes_util
 import json
 import os
 import subprocess
@@ -32,10 +33,13 @@ P2M = {"seq": 7, "slot": "queue", "msg": '{"type":"state_get"}'}
 
 def load():
     path = os.environ.get("FLINT_LIBSODIUM")
-    if not path:
+    if not path and sys.platform == "darwin":
         prefix = subprocess.run(["brew", "--prefix", "libsodium"], capture_output=True,
                                 text=True).stdout.strip() or "/opt/homebrew"
         path = os.path.join(prefix, "lib", "libsodium.dylib")
+    if not path:
+        # Linux and MSYS2 (mobile milestone 15: gui-e2e's phone run there).
+        path = ctypes_util.find_library("sodium") or ctypes_util.find_library("libsodium") or "libsodium.so.23"
     lib = ctypes.CDLL(path)
     if lib.sodium_init() < 0:
         sys.exit("envelope: sodium_init failed")

@@ -207,7 +207,7 @@ function PairModal({ onClose }: { onClose: () => void }) {
                     <li>{t('phone_settings.step_scan')}</li>
                   </ol>
                   <div className="row" style={{ gap: 'var(--sp-2)', minWidth: 0 }}>
-                    <span className="nt-topic mono ph-link" data-phone-link>{linkShort(link)}</span>
+                    <span className="nt-topic mono ph-link" title={link} data-phone-link>{linkShort(link)}</span>
                     <button type="button" className="btn btn-secondary btn-sm" data-phone-copy onClick={copy}><Icon name={copied ? 'check' : 'clip'} size="sm" />{copied ? t('notifications_settings.copied') : t('common.copy')}</button>
                   </div>
                   <span className="row hint" style={{ gap: 6 }} role="timer"><Icon name="clock" size="sm" />{tr('phone_settings.expires_in', { left: <span className="mono">{expiresIn(view.expires, now)}</span> })}</span>

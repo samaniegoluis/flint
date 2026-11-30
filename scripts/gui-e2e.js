@@ -45,6 +45,9 @@
   //             popover, a lost connection, leaving. Needs two monitors: Linux runs it
   //             under Xorg's dummy driver with two outputs, macOS on a person's screens
   //             with FLINT_E2E_MULTIMON=1
+  //   phone     mobile milestone 15 (29*): Settings → Phone with no server, connect one,
+  //             pair a scripted phone (the codes equal, its hello opened), Approve from
+  //             this phone, a forged answer refused, codes that differ, unpair
   //   rdpbench  milestone 34's benchmark against a real Windows host (scripts/rdp-bench.sh,
   //             never part of the default runs): harmless input only, the Start menu and
   //             Task view, in each graphics mode
@@ -53,7 +56,12 @@
   const COVER = '@@COVER@@';
   // fullscreen only: '1' when the window really goes full screen (FLINT_E2E_NATIVE_FS).
   const NATIVEFS = '@@NATIVEFS@@';
-  const RUNS = ['terminal', 'broadcast', 'vault', 'tunnels', 'paste', 'vim', 'rdp', 'webgl', 'fullscreen', 'multimon', 'rdpbench', 'clilink', 'update', 'selfupdate'];
+  const RUNS = ['terminal', 'broadcast', 'vault', 'tunnels', 'paste', 'vim', 'rdp', 'webgl', 'fullscreen', 'multimon', 'rdpbench', 'clilink', 'update', 'selfupdate', 'phone'];
+  // phone (mobile milestone 15): a flint-vault-server on loopback, its token, and the
+  // scripted phone's control port (scripts/mobile/pair-phone.py).
+  const RELAY_URL = '@@RELAY_URL@@';
+  const RELAY_TOKEN = '@@RELAY_TOKEN@@';
+  const PHONECTL = '@@PHONECTL@@';
   // The benchmark's host (rdpbench only; '' otherwise).
   const BHOST = '@@BHOST@@';
   const BUSER = '@@BUSER@@';
@@ -3021,6 +3029,89 @@
       await click('.menu .mi', 'Delete host');
       await click('.modal button', 'Delete host');
       await waitFor(() => !byText('.tree .ti', 'through'), 'through deleted');
+    }
+
+    if (RUN === 'phone') {
+      const phone = async (path, body) => {
+        const r = await fetch(`http://127.0.0.1:${PHONECTL}${path}`, body === undefined ? { cache: 'no-store' }
+          : { method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        const j = await r.json();
+        if (!r.ok) throw new Error(`the scripted phone's ${path}: ${j.error}`);
+        return j;
+      };
+      await setStep('Settings → Phone with no server (29a1)');
+      await click('.rail-btn', 'Settings');
+      await click('.nav-i', 'Phone');
+      await waitFor(() => q('[data-phone-no-server]'), '29a1: pairing needs a vault server');
+      await check(!q('[data-phone-pair]'), 'no Pair a phone without a server');
+
+      await setStep('connect the vault to the server');
+      await window.backend.vault_remote_connect({ url: RELAY_URL, token: RELAY_TOKEN, password: MASTER, label: '' });
+      await click('.nav-i', 'Notifications');
+      await click('.nav-i', 'Phone');
+      await waitFor(() => q('[data-phone-empty]'), '29a2: nothing paired yet');
+      const host = new URL(RELAY_URL).host;
+      await check(q('[data-phone-host]')?.textContent === host, `the server it will pair through is named (${q('[data-phone-host]')?.textContent})`);
+
+      await setStep('pair a phone (29b1, 29b2, 29b3)');
+      await click('[data-phone-pair]');
+      const linkEl = await waitFor(() => q('[data-phone-link]'), '29b1: the link', 15000);
+      const link = linkEl.getAttribute('title');
+      await check(link.startsWith('flint-pair:1:'), `a flint-pair:1: link (${link.slice(0, 16)}…)`);
+      await check(!!q('[data-phone-qr] path')?.getAttribute('d'), 'a QR code is drawn');
+      await check(/^Expires in \d+:\d\d$/.test(q('[role="timer"]')?.textContent ?? ''), `a countdown (${q('[role="timer"]')?.textContent})`);
+      const payload = JSON.parse(atob(link.slice(13).replace(/-/g, '+').replace(/_/g, '/')));
+      await check(payload.u === RELAY_URL && /^[0-9a-f]{32}$/.test(payload.m) && /^[0-9a-f]{32}$/.test(payload.p) && payload.e > Date.now(), "the payload names the server, the machine, the pairing and an expiry");
+      const offered = await phone('/pair', { link });
+      const codeEl = await waitFor(() => q('[data-phone-code]'), '29b2: the code', 15000);
+      await check(codeEl.dataset.phoneCode === offered.code, `the desktop's code is the phone's (${codeEl.dataset.phoneCode} vs ${offered.code})`);
+      await check(q('[data-phone-name]')?.textContent === offered.name, "the phone's name is shown");
+      await click('[data-phone-match]');
+      await waitFor(() => q('[data-phone-paired]'), '29b3: paired');
+      await check(q('[data-phone-done-approve]')?.getAttribute('aria-checked') === 'false', 'Approve from this phone is off');
+      const got = await phone('/hello', {});
+      await check(got.hello.type === 'hello' && got.hello.key_id === offered.key_id, `the phone opens the machine's hello, its key id the phone's (${got.hello.key_id})`);
+      await check(['macos', 'linux', 'windows'].includes(got.hello.os_family) && got.hello.name.length > 0 && got.hello.flint === VERSION, `hello names this machine (${got.hello.name}, ${got.hello.os}, ${got.hello.flint})`);
+      await check(got.padded % 512 === 0, `the hello is padded to 512 (${got.padded})`);
+      await click('[data-phone-done]');
+
+      await setStep('the paired phones (29a3)');
+      const row = await waitFor(() => q(`[data-phone-row="${offered.device}"]`), "the phone's row");
+      await check(row.textContent.includes(offered.name) && row.textContent.includes(offered.device.slice(0, 4) + '·' + offered.device.slice(4, 8)), "the row names the phone and its short id");
+      const kid = offered.key_id.toUpperCase().replace(/(.{4})(?=.)/g, '$1 ');
+      await check(q('[data-phone-key-id]')?.textContent === kid, `this computer's key is the one the phone computes (${q('[data-phone-key-id]')?.textContent})`);
+      await click(`[data-phone-approve="${offered.device}"]`);
+      await waitFor(() => q(`[data-phone-approve="${offered.device}"]`)?.getAttribute('aria-checked') === 'true', 'Approve from this phone turns on');
+
+      await setStep('a forged answer is refused (29b4b)');
+      await click('[data-phone-pair]');
+      const link2 = (await waitFor(() => q('[data-phone-link]'), 'a second link', 15000)).getAttribute('title');
+      await check(link2 !== link, 'a new pairing has a new link');
+      await phone('/pair', { link: link2, forge: true });
+      await waitFor(() => q('[data-phone-failure="refused"]'), '29b4b: refused', 15000);
+      await check(hasText("didn't come from the phone that saw this code"), "it says the answer didn't come from that phone");
+
+      await setStep('codes that differ (29b4c)');
+      await click('[data-phone-retry]');
+      const link3 = (await waitFor(() => q('[data-phone-link]'), 'a third link', 15000)).getAttribute('title');
+      await phone('/pair', { link: link3 });
+      await waitFor(() => q('[data-phone-code]'), 'the third code', 15000);
+      await click('[data-phone-mismatch]');
+      await waitFor(() => q('[data-phone-failure="mismatch"]'), '29b4c: cancelled', 10000);
+      await click('.modal-f button', 'Close');
+      await waitFor(() => !q('[data-phone-pair-modal]'), 'the modal closed');
+      await check(qa('[data-phone-row]').length === 1, 'still one phone: neither the forged nor the cancelled one was kept');
+
+      await setStep('unpair (29c1)');
+      await click(`[data-phone-more="${offered.device}"]`);
+      await click('.mi', 'Unpair');
+      await waitFor(() => q('[data-phone-unpair-confirm]'), '29c1: the confirmation');
+      await click('[data-phone-unpair]');
+      await waitFor(() => q('[data-phone-empty]'), 'back to 29a2', 10000);
+      const closed = await waitForAsync(async () => { const c = (await phone('/closed')).code; return c ? c : null; }, "the phone's socket closed", 15000);
+      await check(closed === 4001, `the phone's socket closed as unpaired (${closed})`);
+      // The server's token leaves the OS keychain with the link (its own e2e service).
+      await window.backend.vault_remote_disconnect({});
     }
 
     if (RUN === 'vault') {

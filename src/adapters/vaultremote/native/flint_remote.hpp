@@ -133,6 +133,9 @@ inline int request_full(const std::string& method, const std::string& url, const
         curl_easy_setopt(curl, CURLOPT_CUSTOMREQUEST, method.c_str());
         curl_easy_setopt(curl, CURLOPT_POSTFIELDS, reinterpret_cast<const char*>(body.data()));
         curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE_LARGE, static_cast<curl_off_t>(body.size()));
+    } else if (method == "DELETE") {
+        // DELETE: the relay's pairing and device routes (Flint mobile, mobile milestone 15).
+        curl_easy_setopt(curl, CURLOPT_CUSTOMREQUEST, "DELETE");
     } else {
         curl_easy_setopt(curl, CURLOPT_HTTPGET, 1L);
     }
