@@ -118,6 +118,7 @@ each pairing's own id for the signing key, and Cancel on the page under a finger
   identity and the phones' keys kept apart from the vault's key (a keychain item, like
   the server's token), or the loop holding the book it read at the last unlock.
   Milestone 17 decides, with the approvals.
+- **Two gui-e2e steps failed once each, cause unknown** (milestone 15, rule 9; neither touches the app's code): on the Mac, the `vault` run's *browser keys* ("Ctrl+R and F5 echoed by the remote"; known on Windows, never seen on the Mac before) passed in the next run, which now logs the terminal's tail when it times out (`diag:`); on the Windows VM, the `terminal` run's *files view* ("a file's path opens its folder with the file selected") passed in the diagnosis run of `terminal` and `phone` alone. For main's ROADMAP when the app is adopted, or earlier on the owner's word.
 - **The pairing QR is never scanned yet** (milestone 15): the page draws it, the app takes
   the link pasted (DM-034); the camera is the roadmap's item above.
 - **A `state` older than a queued message, at a reconnect** (milestone 14): the relay
