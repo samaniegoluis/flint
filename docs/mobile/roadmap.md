@@ -104,11 +104,6 @@ each pairing's own id for the signing key, and Cancel on the page under a finger
   background by a notification, or a proxy that refuses the upgrade. They come with push.
 - **The activity file's new fields** (`protocol.md` §11: `jump`, `waited`,
   `grant_duration`, `request`, `grant_stopped`): an appended migration, with the log.
-- **The relay's own suites in `scripts/test.sh -j`'s serial list** (milestone 13): main's
-  milestone 84 runs suites in parallel and keeps the timed ones serial (the vault
-  server's among them). `adapters/serverfs` now times sockets too (`relay_socket_test.cf`:
-  a ping, a close read late): when main with `-j` is integrated here, check that
-  `serverfs` is in that list, or that its timings hold in parallel (rule 9).
 - **The relay's mailboxes across a restart** (protocol §7.3): in memory by design; a
   restart loses them and the desktop sends its `state` again. If an approval ever waits
   across a server update, keep the `state` slots on disk.
