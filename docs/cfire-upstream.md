@@ -4511,3 +4511,48 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
   No tag: nothing native.
 - **Ideal:** the literal typed from the other side of `==` as an assignment types it, or a
   Sema error naming the comparison; never a pure `.cf` file the backend refuses.
+
+### CF-237 · improvement · `confirmed`: a new declaration in a package compiles every unit of every importer again
+- **Seen (2026-11-30, the checks' review) [read, then ran, `v0.13.3`, macOS]:** a package
+  lowers to one header, `pkg_<name>.hpp`, that every unit of the package and of each
+  importer includes (directly, or through the suite's `decls.hpp`). It holds every type,
+  constant and declaration, and the bodies of generics with their source lines
+  (`cfire::index_at(…, "…/merge.cf", 226)`). Each unit's object is keyed on the headers
+  it includes. So a `pub` constant or function added to any file of `domain`, or a line
+  moved in a file that holds a generic, compiles every unit of every suite and binary
+  again, whether or not that unit names it. Flint's `pkg_domain.hpp` is 308 KB; milestone
+  82 added `install_place` and `UPDATE_HOW_MOVE` to `domain/update.cf` and every unit
+  compiled again; `.cfire/obj` held 11 objects of `domain/bytes.cf` (which never changed)
+  after one day's work. On an idle Mac that is the cold time: `scripts/test.sh` ~61 s,
+  `cfire build` ~190 s (`docs/check-times.md`).
+- **Repro:** `tools/cfire-repros/cf-237/` (`check.sh`: `core` has `core.cf` and
+  `extra.cf`; `a`'s suite calls `core.add`; a second run with one more `pub` constant in
+  `extra.cf` prints `RECOMPILED: 2 unit(s)`: `a`'s unit and `core.cf`, neither naming it;
+  `KEPT` when fixed).
+- **Workaround:** none in Flint; `checks-for-diff.sh` runs only the suites the change
+  reaches, but they compile in full.
+- **Ideal:** a unit keyed on the declarations it uses (a per-unit dependency list), or a
+  header per source file so an importer includes what it names; and source lines out of
+  a generic's header body (a table the unit links), so moving a line recompiles only its
+  own unit.
+
+### CF-238 · bug · `confirmed`: an importer's private name changes the imported package's header, so the package compiles once per importer that collides
+- **Seen (2026-11-30, the checks' review) [read, then ran, `v0.13.3`, macOS]:** when the
+  importing package has a private function named like one of the imported package's
+  private ones, cfire renames the imported one in that importer's copy of the header
+  (`[[nodiscard]] auto cfire_pkg_domain__host_alias_of(…)` against `host_alias_of(…)`).
+  The header differs, so every unit of the imported package compiles again for that
+  importer, and CF-215's reuse is lost there. Flint has three such names:
+  `application/hosts.cf`'s `host_alias_of` and `group_within` (like `domain/merge.cf`'s
+  and `domain/access.cf`'s) and `application/vaultserver`'s `is_lower_hex`. That makes
+  three variants of `pkg_domain.hpp` among the 21 suites and binaries, so `domain`
+  compiles three times per change, and a binary (which imports `application`) reuses
+  none of the adapter suites' `domain` objects.
+- **Repro:** `tools/cfire-repros/cf-238/` (`check.sh`: `a` and `b` import `core`; `b`
+  declares its own `fn helper` like `core`'s private `helper`: `COPIES: core compiled 2
+  times`; `ONCE` when fixed; CF-215's repro, the same without the shared name, says
+  `SHARED`).
+- **Workaround:** rename Flint's three helpers (ROADMAP §5, with the next milestone that
+  touches `domain`). No tag: nothing native.
+- **Ideal:** the imported package's symbols renamed the same way in every importer (for
+  example always qualified), so its header does not depend on who includes it.

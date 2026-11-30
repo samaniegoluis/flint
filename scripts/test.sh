@@ -31,6 +31,7 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 whole_run=0
+. "$root/scripts/check-lock.sh" && flint_check_lock  # one check run at a time (D-176)
 if [[ $# -gt 0 ]]; then targets=("$@"); else targets=(src); whole_run=1; fi
 if [[ -z "$jobs" ]]; then
   cores="$(getconf _NPROCESSORS_ONLN 2>/dev/null || nproc 2>/dev/null || echo 2)"

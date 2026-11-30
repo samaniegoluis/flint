@@ -1,0 +1,8 @@
+package build
+
+import "core:build"
+
+// CF-237: a new declaration in a package recompiles every unit of every importer.
+X := build.Executable("x", {
+    Entry: "a/a_test.cf",
+})

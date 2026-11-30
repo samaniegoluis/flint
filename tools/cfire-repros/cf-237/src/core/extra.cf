@@ -1,0 +1,3 @@
+package core
+
+pub EXTRA: i64 = 1

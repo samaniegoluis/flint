@@ -1,0 +1,9 @@
+package core
+
+fn helper(v: i64) -> i64 {
+    return v + 1
+}
+
+pub fn add(a: i64, b: i64) -> i64 {
+    return helper(a) + b - 1
+}

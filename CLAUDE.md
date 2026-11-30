@@ -87,23 +87,33 @@ is `docs/build-log.md` plus `git log`.
    `scripts/repeat.sh <run> <N>` is a tool for two questions only, with a small N: whether
    a failure is deterministic (likely the change at hand) or intermittent, and whether a
    fix whose cause is known holds. What was found goes into the failure's ROADMAP entry.
-10. **A release at each milestone's close** (D-077). After `docs: close milestone NN`, run
-    `scripts/release.sh` (a dry run: the next version and its changelog section), write a
-    short summary of the version for a person, and run it again with `--apply --summary`.
-    It commits `CHANGELOG.md` and tags `vX.Y.Z`; it never pushes, so the tag goes up with
-    the branch (`git push origin main vX.Y.Z`) and the merge stays a fast-forward. A
-    milestone with no `feat` or `fix` makes no release.
-11. **Run the checks `scripts/checks-for-diff.sh` names; name what was skipped** (owner,
-    2026-11-27 and 2026-11-28, D-159, D-163; its trial, 85-89, settled 2026-11-29).
-    Before closing, run `scripts/checks-for-diff.sh` (against `main`: the branch and the
-    working tree) and run what it prints, per system; how it decides is in [`docs/checks.md`](docs/checks.md).
+10. **A release only at a spec's close** (D-173; was each milestone's, D-077). A milestone
+    closes with `docs: close milestone NN` and no tag. At a spec's close, after the whole
+    set passes, run `scripts/release.sh` (a dry run: the next version and its changelog
+    section), write a short summary of the version for a person, and run it again with
+    `--apply --summary`. It commits `CHANGELOG.md` and tags `vX.Y.Z`; it never pushes, so
+    the tag goes up with the branch (`git push origin main vX.Y.Z`) and the merge stays a
+    fast-forward. A release mid-spec only when the owner asks for one.
+11. **Two tiers of checks: the quick tier each milestone, the whole set at a spec's close**
+    (owner, 2026-11-30, D-174, D-175; how the script decides is in [`docs/checks.md`](docs/checks.md)).
+    - **Each milestone:** before closing, run `scripts/checks-for-diff.sh` (against `main`:
+      the branch and the working tree) and run what it prints. That is the Mac only: the
+      suites and e2e sections the diff reaches, and the guards for keys, the vault, the
+      socket and the window. It is trusted on its own. Linux and Windows lines it prints
+      as *owed* wait for the whole set. Docker is no check.
     - More than it asks is fine; less needs a reason in the build-log line (rule 3 still
       holds).
-    - A check it did not ask for that then fails is a miss of the script: a line in
+    - A check it did not ask for that then fails, or a failure the whole set finds that
+      the quick tier would have reached, is a miss of the script: a line in
       `docs/checks.md` (*Misses*) and a case in its `--self-test`, in the same milestone.
-    - The whole set (`scripts/test.sh`, every e2e and gui-e2e run, `scripts/linux-check.sh`,
-      the VM's battery and desktop runs) also runs at each spec's close (`lean-spec`'s
-      next-spec run) and before a cfire upgrade, whatever the diff.
+    - **The whole set** (`scripts/checks-for-diff.sh --whole`: every suite, e2e and
+      gui-e2e run on the Mac, Zorin's battery and the VM's battery and desktop runs) runs
+      at each spec's close (`lean-spec`'s next-spec run), before a release and before a
+      cfire upgrade, whatever the diff. It runs unattended: Zorin and the VM started
+      first, the Mac's runs meanwhile; the owner reads the verdict after.
+    - **One check run at a time** (D-176): the check scripts take `scripts/check-lock.sh`'s
+      lock; a second session waits. Never pass `FLINT_CHECK_LOCK=0` to get past a run
+      that is live.
 
 ## Language
 

@@ -29,6 +29,7 @@
 set -o pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
+. "$root/scripts/check-lock.sh" && flint_check_lock  # one check run at a time (D-176)
 
 # The sections (milestone 89), and what each needs run before it to stand alone.
 . "$root/scripts/e2e-sections.sh"
