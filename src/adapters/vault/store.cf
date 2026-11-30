@@ -421,6 +421,40 @@ fn (self: SqlVaultStore) tunnel_drop(id: str) -> void! {
     try self.drop_buried(domain.MERGE_KIND_TUNNEL, id)
 }
 
+// ---- Workspaces (migration 013, milestone 74) -------------------------------------
+
+// Joins place names with U+001F (a host alias never holds a control character).
+PLACE_NAMES_SEP: str = "\x1f"
+
+fn (self: SqlVaultStore) workspaces_all() -> []domain.Workspace! {
+    try self.require_open()
+    res := try self.conn().query_cells("SELECT id, name, layout, cols, rows, places, place_names, updated_at FROM workspaces ORDER BY name COLLATE NOCASE, id;", [])
+    mut list: []domain.Workspace = []
+    for r in res {
+        shape := domain.TabShape{ layout: cell_str(r[2]), cols: domain.tracks_from_text(cell_str(r[3])), rows: domain.tracks_from_text(cell_str(r[4])), places: cell_str(r[5]).split(",") }
+        list.push(domain.Workspace{ id: cell_str(r[0]), name: cell_str(r[1]), shape: shape, place_names: cell_str(r[6]).split(PLACE_NAMES_SEP), updated_at: cell_i64(r[7]) })
+    }
+    return list
+}
+
+fn (self: SqlVaultStore) workspace_put(w: domain.Workspace) -> void! {
+    try self.require_open()
+    try self.workspace_write(w, try self.next_stamp(domain.MERGE_KIND_WORKSPACE, w.id))
+    try self.unbury(domain.MERGE_KIND_WORKSPACE, w.id)
+}
+
+fn (self: SqlVaultStore) workspace_write(w: domain.Workspace, stamp: i64) -> void! {
+    try self.conn().run_sql("INSERT INTO workspaces (id, name, layout, cols, rows, places, place_names, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8) ON CONFLICT(id) DO UPDATE SET name = excluded.name, layout = excluded.layout, cols = excluded.cols, rows = excluded.rows, places = excluded.places, place_names = excluded.place_names, updated_at = excluded.updated_at;", [
+            sql_text(w.id), sql_text(w.name), sql_text(w.shape.layout), sql_text(domain.tracks_text(w.shape.cols)), sql_text(domain.tracks_text(w.shape.rows)),
+            sql_text(w.shape.places.join(",")), sql_text(w.place_names.join(PLACE_NAMES_SEP)), sql_int(stamp),
+    ])
+}
+
+fn (self: SqlVaultStore) workspace_drop(id: str) -> void! {
+    try self.require_open()
+    try self.drop_buried(domain.MERGE_KIND_WORKSPACE, id)
+}
+
 // ---- Tokens and the activity log (migration 004) ----------------------------------
 
 fn join_ids(ids: []str) -> str {

@@ -267,6 +267,26 @@ fn (self: LockedVaultStore) tunnel_drop(id: str) -> void! {
     return
 }
 
+fn (self: LockedVaultStore) workspaces_all() -> []domain.Workspace! {
+    inner := self.enter()
+    defer self.leave()
+    return try inner.workspaces_all()
+}
+
+fn (self: LockedVaultStore) workspace_put(w: domain.Workspace) -> void! {
+    inner := self.enter()
+    defer self.leave()
+    try inner.workspace_put(w)
+    return
+}
+
+fn (self: LockedVaultStore) workspace_drop(id: str) -> void! {
+    inner := self.enter()
+    defer self.leave()
+    try inner.workspace_drop(id)
+    return
+}
+
 fn (self: LockedVaultStore) tokens_all() -> []domain.Token! {
     inner := self.enter()
     defer self.leave()

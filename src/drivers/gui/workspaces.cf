@@ -1,0 +1,48 @@
+package main
+
+// Workspaces in the app (milestone 74, design 28c): the rail lists them, *Save as
+// workspace* and *Update workspace* save a tab, *New workspace* makes one from
+// scratch, the rail's menu renames and deletes. Each handler parses its request,
+// calls one use case (application/workspaces.cf) and returns its result
+// (Principle 2). Opening a workspace is the page's: it reads the list and connects
+// each place as a split's empty pane would.
+
+import "core:json"
+import "../../adapters/crypto" as flint_crypto
+import "../../adapters/vault"
+import "../../application"
+
+type WorkspaceRenameReq struct {
+    id:   str `json:"id"`
+    name: str `json:"name"`
+}
+
+type WorkspaceIdReq struct {
+    id: str `json:"id"`
+}
+
+fn rpc_workspaces_list(store: vault.LockedVaultStore, st: GuiState) -> str! {
+    try st.require_unlocked()
+    return json.stringify(try application.list_workspaces(store, store))
+}
+
+fn rpc_workspace_save(params: str, c: flint_crypto.Sodium, store: vault.LockedVaultStore, st: GuiState) -> str! {
+    try st.require_unlocked()
+    req := try parse_req[application.WorkspaceSave](params)
+    mut ws := store
+    return json.stringify(try application.save_workspace(c, store, mut ws, req))
+}
+
+fn rpc_workspace_rename(params: str, store: vault.LockedVaultStore, st: GuiState) -> str! {
+    try st.require_unlocked()
+    req := try parse_req[WorkspaceRenameReq](params)
+    mut ws := store
+    return json.stringify(try application.rename_workspace(store, mut ws, req.id, req.name))
+}
+
+fn rpc_workspace_rm(params: str, store: vault.LockedVaultStore, st: GuiState) -> str! {
+    try st.require_unlocked()
+    req := try parse_req[WorkspaceIdReq](params)
+    mut ws := store
+    return json.stringify(try application.delete_workspace(store, mut ws, req.id))
+}

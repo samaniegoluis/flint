@@ -28,6 +28,7 @@ pub MERGE_KIND_CRED: str = "credential"
 pub MERGE_KIND_KNOWN_HOST: str = "known_host"
 pub MERGE_KIND_TUNNEL: str = "tunnel"
 pub MERGE_KIND_TOKEN: str = "token"
+pub MERGE_KIND_WORKSPACE: str = "workspace"
 
 // A deleted record, kept as a marker so a copy that still holds it learns it is gone.
 // `id` is the record's id (a known host's address).
@@ -46,6 +47,8 @@ pub type VaultRecords struct {
     known_hosts: []KnownHost
     tunnels: []Tunnel
     tokens: []Token
+    // Milestone 74 (migration 013).
+    workspaces: []Workspace
     tombstones: []Tombstone
 }
 
@@ -150,6 +153,22 @@ fn (self: Token) merge_stamp() -> i64 { return self.updated_at }
 fn (self: Token) merge_print() -> str {
     return print_join([self.name, self.hash, print_bool(self.scope.all), join_with(self.scope.groups, ","), join_with(self.scope.hosts, ","),
             print_bool(self.read), print_bool(self.exec), print_bool(self.write), "{self.created_at}", "{self.expires_at}", "{self.revoked_at}"])
+}
+
+// Tracks print as their thousandths; places keep their positions, empty ones too.
+fn (self: Workspace) merge_id() -> str { return self.id }
+fn (self: Workspace) merge_stamp() -> i64 { return self.updated_at }
+fn (self: Workspace) merge_print() -> str {
+    return print_join([self.name, self.shape.layout, join_i64(self.shape.cols), join_i64(self.shape.rows),
+            join_with(self.shape.places, "\x1e"), join_with(self.place_names, "\x1e")])
+}
+
+fn join_i64(list: []i64) -> str {
+    mut parts: []str = []
+    for v in list {
+        parts.push("{v}")
+    }
+    return join_with(parts, ",")
 }
 
 // ---- Choosing each record's version ----------------------------------------------
@@ -357,12 +376,24 @@ pub fn merge_vaults(local: VaultRecords, other: VaultRecords) -> MergeResult {
             w.bury(MERGE_KIND_TOKEN, p.id, p.dead_at)
         }
     }
+    // Workspaces (milestone 74). A place whose host is gone keeps the id: it opens
+    // empty, and the workspace is not rewritten for it.
+    for p in merge_picks(local.workspaces, other.workspaces, tombstone_times(MERGE_KIND_WORKSPACE, local.tombstones, other.tombstones)) {
+        if p.side == 0 {
+            w.records.workspaces.push(local.workspaces[usize(p.li)])
+        } else if p.side == 1 {
+            w.records.workspaces.push(other.workspaces[usize(p.oi)])
+        } else {
+            w.bury(MERGE_KIND_WORKSPACE, p.id, p.dead_at)
+        }
+    }
 
     w.fix_groups()
     w.fix_keys_and_creds()
     w.fix_hosts()
     w.fix_tunnels()
     w.fix_known_hosts()
+    w.fix_workspaces()
 
     report := merge_report(local, w.records, w.notes)
     return MergeResult{ records: w.records, report: report }
@@ -762,6 +793,27 @@ fn (mut self: MergeWork) fix_known_hosts() {
     }
 }
 
+// A name taken twice: the workspace saved later becomes `Deploy (2)`.
+fn (mut self: MergeWork) fix_workspaces() {
+    mut names: []str = []
+    mut stamps: []i64 = []
+    mut ids: []str = []
+    for ws in self.records.workspaces {
+        names.push(ws.name)
+        stamps.push(ws.updated_at)
+        ids.push(ws.id)
+    }
+    fixed := unique_names(names, stamps, ids, true, WORKSPACE_NAME_MAX)
+    for i in 0..self.records.workspaces.len() {
+        ws := self.records.workspaces[i]
+        if fixed[i] != ws.name {
+            self.records.workspaces[i].name = fixed[i]
+            self.records.workspaces[i].updated_at = ws.updated_at + 1
+            self.note(MERGE_KIND_WORKSPACE, fixed[i], "renamed", "was {ws.name}")
+        }
+    }
+}
+
 // ---- The report --------------------------------------------------------------------
 
 // What `merged` changes in `local`, record by record, in kind order.
@@ -774,6 +826,7 @@ fn merge_report(local: VaultRecords, merged: VaultRecords, notes: []MergeChange)
     report_diff(mut r, MERGE_KIND_KNOWN_HOST, local.known_hosts, merged.known_hosts, known_names(local.known_hosts), known_names(merged.known_hosts))
     report_diff(mut r, MERGE_KIND_TUNNEL, local.tunnels, merged.tunnels, tunnel_names(local.tunnels, local.hosts), tunnel_names(merged.tunnels, merged.hosts))
     report_diff(mut r, MERGE_KIND_TOKEN, local.tokens, merged.tokens, token_names(local.tokens), token_names(merged.tokens))
+    report_diff(mut r, MERGE_KIND_WORKSPACE, local.workspaces, merged.workspaces, workspace_names(local.workspaces), workspace_names(merged.workspaces))
     return r
 }
 
@@ -855,6 +908,14 @@ fn token_names(list: []Token) -> []str {
     mut names: []str = []
     for t in list {
         names.push(t.name)
+    }
+    return names
+}
+
+fn workspace_names(list: []Workspace) -> []str {
+    mut names: []str = []
+    for ws in list {
+        names.push(ws.name)
     }
     return names
 }

@@ -132,6 +132,15 @@ pub type TunnelStore interface {
     mut tunnel_drop(id: str) -> void!
 }
 
+// Workspaces, in the open vault (adapters/vault, migration 013, milestone 74). Served
+// by the same store as `VaultStore`; a name is unique, whatever its case (a clash is
+// `conflict`). Removing a host leaves its places in a workspace, which open empty.
+pub type WorkspaceStore interface {
+    workspaces_all() -> []domain.Workspace!
+    mut workspace_put(w: domain.Workspace) -> void!
+    mut workspace_drop(id: str) -> void!
+}
+
 // A remote vault server, protocol /v1 (adapters/vaultremote, milestones 43 and 45).
 // `url` is the resource: a vault (remote_vault_url), the list (remote_vaults_url) or
 // a vault's label (remote_label_url). Every request has a deadline (Principle 8) and

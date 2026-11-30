@@ -1,0 +1,123 @@
+package vault
+
+// Workspaces in the vault (milestone 74, migration 013).
+
+import "core:fs"
+import "core:crypto/sha256"
+import "../../domain"
+import "../../ports"
+
+MIGRATION_013_SHA256: str = "4e08e187ff287d6f143d5132f6c1940129ed4125dc0038fa718a69b5eb68879b"
+
+WS_HOST_A: str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+
+fn marker_workspace(id: str, name: str) -> domain.Workspace {
+    return domain.Workspace{ id: id, name: name, shape: domain.TabShape{ layout: domain.LAYOUT_LARGE, cols: [1700, 1000], rows: [1000, 1000], places: [WS_HOST_A, "", WS_HOST_A] }, place_names: ["flint-wsplace-marker", "", "flint-wsplace-marker"], updated_at: 0 }
+}
+
+// Compiles only if SqlVaultStore satisfies the WorkspaceStore port.
+fn workspace_port_check[W: ports.WorkspaceStore](w: W) -> bool {
+    list := w.workspaces_all() or { return false }
+    return list.len() >= 0
+}
+
+test "migration 013 is frozen" {
+    m := vault_migrations()[12]
+    assert_eq(m.version, 13)
+    assert_eq(sha256.hash_hex(m.sql.bytes()), MIGRATION_013_SHA256)
+}
+
+test "a workspace round-trips with its empty place, and its name stays out of the file" {
+    path := temp_vault_path("v.flint")
+    mut store := new_sql_vault_store()
+    try store.vault_create(path, test_key(7), test_salt_bytes())
+    assert(workspace_port_check(store))
+    try store.workspace_put(marker_workspace("w1", "flint-wsname-marker"))
+    list := try store.workspaces_all()
+    assert_eq(list.len(), 1)
+    w := list[0]
+    assert_eq(w.name, "flint-wsname-marker")
+    assert_eq(w.shape.layout, domain.LAYOUT_LARGE)
+    assert_eq(w.shape.cols, [1700, 1000])
+    assert_eq(w.shape.rows, [1000, 1000])
+    assert_eq(w.shape.places.len(), 3)
+    assert_eq(w.shape.places[1], "")
+    assert_eq(w.place_names[2], "flint-wsplace-marker")
+    assert(w.updated_at > 0, "a write stamps the row")
+    domain.check_workspace(w) or err {
+        assert(false, err.message())
+    }
+    store.vault_detach()
+    raw := try fs.read_text(path)
+    for needle in ["flint-wsname-marker", "flint-wsplace-marker", "CREATE TABLE workspaces"] {
+        assert(!raw.contains(needle), "leaked: {needle}")
+    }
+    try fs.remove(fs.dirname(path))
+}
+
+test "a one-place workspace keeps its one place" {
+    path := temp_vault_path("v.flint")
+    mut store := new_sql_vault_store()
+    try store.vault_create(path, test_key(7), test_salt_bytes())
+    try store.workspace_put(domain.Workspace{ id: "w1", name: "Solo", shape: domain.TabShape{ layout: domain.LAYOUT_COLS, cols: [1000], rows: [1000], places: [""] }, place_names: [""] })
+    w := (try store.workspaces_all())[0]
+    assert_eq(w.shape.places.len(), 1)
+    assert_eq(w.place_names.len(), 1)
+    store.vault_detach()
+    try fs.remove(fs.dirname(path))
+}
+
+test "a workspace name is unique whatever its case, and a delete leaves a tombstone" {
+    path := temp_vault_path("v.flint")
+    mut store := new_sql_vault_store()
+    try store.vault_create(path, test_key(7), test_salt_bytes())
+    try store.workspace_put(marker_workspace("w1", "Deploy"))
+    mut clash := false
+    store.workspace_put(marker_workspace("w2", "deploy")) or {
+        clash = true
+    }
+    assert(clash, "the index refuses a second Deploy")
+    try store.workspace_drop("w1")
+    assert_eq((try store.workspaces_all()).len(), 0)
+    assert(try tomb_at(store, domain.MERGE_KIND_WORKSPACE, "w1") > 0)
+    // Saved again, it is no longer deleted.
+    try store.workspace_put(marker_workspace("w1", "Deploy"))
+    assert_eq(try tomb_at(store, domain.MERGE_KIND_WORKSPACE, "w1"), -1)
+    store.vault_detach()
+    try fs.remove(fs.dirname(path))
+}
+
+test "a host removed leaves its workspace places as they were" {
+    path := temp_vault_path("v.flint")
+    mut store := new_sql_vault_store()
+    try store.vault_create(path, test_key(7), test_salt_bytes())
+    mut h := marker_host()
+    h.id = WS_HOST_A
+    try store.host_put(h)
+    try store.workspace_put(marker_workspace("w1", "Deploy"))
+    try store.host_drop(WS_HOST_A)
+    w := (try store.workspaces_all())[0]
+    assert_eq(w.shape.places[0], WS_HOST_A)
+    store.vault_detach()
+    try fs.remove(fs.dirname(path))
+}
+
+test "the records a merge reads and writes back carry workspaces with their stamps" {
+    path := temp_vault_path("v.flint")
+    mut store := new_sql_vault_store()
+    try store.vault_create(path, test_key(7), test_salt_bytes())
+    try store.workspace_put(marker_workspace("w0", "Old"))
+    mut w := marker_workspace("w1", "Deploy")
+    w.updated_at = 4242
+    r := domain.VaultRecords{ workspaces: [w], tombstones: [domain.Tombstone{ kind: domain.MERGE_KIND_WORKSPACE, id: "w0", deleted_at: 9 }] }
+    try store.vault_begin()
+    try store.vault_replace_records(r)
+    try store.vault_commit()
+    back := try store.vault_records()
+    assert_eq(back.workspaces.len(), 1)
+    assert_eq(back.workspaces[0].id, "w1")
+    assert_eq(back.workspaces[0].updated_at, 4242)
+    assert_eq(back.tombstones.len(), 1)
+    store.vault_detach()
+    try fs.remove(fs.dirname(path))
+}
