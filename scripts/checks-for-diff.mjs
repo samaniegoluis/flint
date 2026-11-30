@@ -34,7 +34,7 @@ const OS_LABEL = { mac: 'macOS (this Mac)', linux: 'Linux (Zorin)', windows: 'Wi
 // the window runs on the Mac in place of the whole set.
 const GUARD_CLI = ['vault', 'keys', 'lock', 'vaults', 'tokens', 'keychain-off'];
 const GUARDS = ['build', ...GUARD_CLI.map((s) => `e2e:cli:${s}`), 'e2e:serve', 'gui:vault'];
-const GUI_RUNS = ['terminal', 'broadcast', 'vault', 'tunnels', 'paste', 'rdp', 'webgl', 'fullscreen', 'vim', 'clilink', 'update', 'selfupdate'];
+const GUI_RUNS = ['terminal', 'broadcast', 'workspaces', 'vault', 'tunnels', 'paste', 'rdp', 'webgl', 'fullscreen', 'vim', 'clilink', 'update', 'selfupdate'];
 const E2E = ['cli', 'serve', 'server', 'sync'];
 // The sections of cli-e2e and sync-e2e (milestone 89): `e2e:cli:<section>` runs that one
 // (FLINT_CLI_E2E_ONLY; the script adds what it needs), `e2e:cli` the whole run.
@@ -443,6 +443,7 @@ const PATHS = [
   [/^ui\/src\/i18n\/es\.json$/, () => [m('ui'), m('i18n')]],
   [/^ui\/src\/i18n\/en\.json$/, () => [m('ui'), m('i18n'), ...ALL_GUI]],
   [/^ui\/src\/tunnels\//, () => [m('ui'), m('gui:tunnels')]],
+  [/^ui\/src\/workspaces\//, () => [m('ui'), m('gui:workspaces')]],
   [/^ui\/src\/sessions\/broadcastInput\.ts$/, () => [m('ui'), m('gui:broadcast')]],
   [/^ui\/src\/sessions\/paste\.ts$/, () => [m('ui'), m('gui:paste')]],
   [/^ui\/src\/sessions\/(Rdp[^/]*|MonitorsUi\.tsx|monitors\.ts)$|^ui\/src\/editors\/RdpHostEditor\.tsx$|^ui\/src\/monitor\//, () => [m('ui'), m('gui:rdp')]],
@@ -808,6 +809,7 @@ const FIXTURE = {
   'src/drivers/gui/tunnels.cf': 'package main\n\nimport "../../application"\n\nfn rpc_tunnel_label(h: str) -> str {\n    return "tunnel"\n}\n',
   'src/drivers/gui/main.cf': 'package main\n\nimport "../../application"\nimport "../../adapters/ssh" as flint_ssh\n\nfn main() {\n    _ = rpc_tunnel_label("x")\n    _ = flint_ssh.new_link()\n}\n',
   'ui/src/tunnels/TunnelsView.tsx': 'export const x = 1;\n',
+  'ui/src/workspaces/WorkspaceRail.tsx': 'export const w = 1;\n',
   'ui/src/shell/Shell.tsx': 'export const y = 1;\n',
   'site/src/content/docs/index.mdx': '# Flint\n',
   'docs/spec.md': '# Spec\n',
@@ -881,6 +883,11 @@ const CASES = [
     name: "a page's tunnels folder runs vitest and the tunnels run; another folder runs every run",
     change: { 'ui/src/tunnels/TunnelsView.tsx': 'export const x = 2;\n' },
     want: { mac: ['ui', 'gui:tunnels'] }, not: { mac: ['gui:vault'] },
+  },
+  {
+    name: "a page's workspaces folder runs vitest and the workspaces run",
+    change: { 'ui/src/workspaces/WorkspaceRail.tsx': 'export const w = 2;\n' },
+    want: { mac: ['ui', 'gui:workspaces'] }, not: { mac: ['gui:vault', 'gui:terminal'] },
   },
   {
     name: 'a page file with no run of its own runs every gui-e2e run',

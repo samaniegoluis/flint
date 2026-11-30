@@ -50,6 +50,7 @@ export default defineConfig({
 					label: 'Guides',
 					items: [
 						{ label: 'The desktop app', slug: 'guides/desktop-app' },
+						{ label: 'Workspaces', slug: 'guides/workspaces' },
 						{ label: 'Vaults', slug: 'guides/vaults' },
 						{ label: 'Sync a vault across machines', slug: 'guides/remote-vault' },
 						{ label: 'Self-host a remote vault', slug: 'guides/vault-server' },

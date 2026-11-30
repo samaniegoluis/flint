@@ -81,10 +81,10 @@ export function agoLabel(ms: number, now: number): string {
 }
 
 /** The kinds of things a merge reports, each with its catalog entries. */
-const KINDS = new Set(['host', 'credential', 'key', 'tunnel', 'token', 'group', 'known_host']);
+const KINDS = new Set(['host', 'credential', 'key', 'tunnel', 'token', 'group', 'known_host', 'workspace']);
 
 /** The details dialog's order of kinds (design 23e2). */
-export const KIND_ORDER = ['host', 'group', 'credential', 'key', 'tunnel', 'token', 'known_host'];
+export const KIND_ORDER = ['host', 'group', 'credential', 'key', 'tunnel', 'token', 'known_host', 'workspace'];
 
 /** "host" or "hosts" for `n` of them. */
 export function kindLabel(kind: string, n: number): string {

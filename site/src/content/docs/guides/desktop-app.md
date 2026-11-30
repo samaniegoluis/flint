@@ -271,7 +271,8 @@ way there. The tab's title, the session toolbar
 
 <kbd>⌘W</kbd> closes the focused pane and hangs up its session; the last pane closes the
 tab. The tab's **×** closes the tab and every pane in it. A prompt that opens in a pane
-without the focus shows a note naming its pane. Layouts are not kept when Flint quits.
+without the focus shows a note naming its pane. Layouts are not kept when Flint quits;
+save a tab you open often as a [workspace](/guides/workspaces/).
 
 #### What does not take the keys is dimmed
 

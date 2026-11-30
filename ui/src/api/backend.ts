@@ -4,7 +4,7 @@
 
 import type {
   AccessAnswer, AccessState, ActivityEntry, AppInfo, CliLinkStatus, RdpStats, RdpTypeInfo, RetentionDays, Catalog, CredPatch, CredView, GroupView, HostPatch, HostView, KeyView,
-  CopyResult, DesktopSpan, RemoteLinkView, RemoteProbe, RemoteStatus, SyncOutcome, FileEntry, MonitorPick, MonitorsView, PasswordStrength, RdpPointer, TunnelSave, TunnelView, KnownHostView, RecentView, Settings, AlertStatus, UiStateView, TokensState, TouchIdState, UnlockRequest, VaultInfo, VaultStatus, WindowState, WhatsNew,
+  CopyResult, DesktopSpan, RemoteLinkView, RemoteProbe, RemoteStatus, SyncOutcome, FileEntry, MonitorPick, MonitorsView, PasswordStrength, RdpPointer, TunnelSave, TunnelView, WorkspaceSave, WorkspaceView, KnownHostView, RecentView, Settings, AlertStatus, UiStateView, TokensState, TouchIdState, UnlockRequest, VaultInfo, VaultStatus, WindowState, WhatsNew,
 } from './types';
 
 type Rpc = (params?: unknown) => Promise<unknown>;
@@ -267,6 +267,13 @@ export const api = {
    *  No `names`: the host's Open when I connect tunnels, or with `all` every one of them. */
   tunnelStart: (session: string, host: string, names: string[], all = false) =>
     call('tunnel_start', { session, host, names, all }),
+
+  /** Workspaces (milestone 74): saved tabs in the vault, in name order. */
+  workspacesList: () => call<WorkspaceView[]>('workspaces_list'),
+  /** A new one (`id` '') or *Update workspace*; tracks in thousandths, places by alias ('' empty). */
+  workspaceSave: (w: WorkspaceSave) => call<WorkspaceView>('workspace_save', w),
+  workspaceRename: (id: string, name: string) => call<WorkspaceView>('workspace_rename', { id, name }),
+  workspaceRm: (id: string) => call<WorkspaceView>('workspace_rm', { id }),
 };
 
 export function emptyHostPatch(): HostPatch {

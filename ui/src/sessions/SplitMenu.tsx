@@ -8,17 +8,19 @@ import { chordLabel, type Action } from '../lib/keymap';
 import { LAYOUTS, LAYOUT_TITLES, MAX_PANES, type Layout } from '../lib/layout';
 import { runAction } from '../shell/actions';
 import { sessions, type Tab } from './store';
+import { workspaces } from '../workspaces/store';
 import { Icon, type IconName } from '../ui/Icon';
 import { t } from '../i18n';
 
 // The layout's picture: the same grid, drawn small.
-export function LayoutIcon({ layout, small }: { layout: Layout; small?: boolean }) {
+export function LayoutIcon({ layout, small, className }: { layout: Layout; small?: boolean; className?: string }) {
   const size = small ? { width: 16, height: 11 } : {};
+  const cls = 'layout-ic' + (className ? ' ' + className : '');
   switch (layout) {
-    case 'cols': return <span className="layout-ic" style={{ gridTemplateColumns: '1fr 1fr', ...size }}><i /><i /></span>;
-    case 'rows': return <span className="layout-ic" style={{ gridTemplateRows: '1fr 1fr', ...size }}><i /><i /></span>;
-    case 'grid': return <span className="layout-ic" style={{ gridTemplateColumns: '1fr 1fr', gridTemplateRows: '1fr 1fr', ...size }}><i /><i /><i /><i /></span>;
-    case 'large': return <span className="layout-ic" style={{ gridTemplateColumns: '2fr 1fr', gridTemplateRows: '1fr 1fr', ...size }}><i style={{ gridRow: 'span 2' }} /><i /><i /></span>;
+    case 'cols': return <span className={cls} style={{ gridTemplateColumns: '1fr 1fr', ...size }}><i /><i /></span>;
+    case 'rows': return <span className={cls} style={{ gridTemplateRows: '1fr 1fr', ...size }}><i /><i /></span>;
+    case 'grid': return <span className={cls} style={{ gridTemplateColumns: '1fr 1fr', gridTemplateRows: '1fr 1fr', ...size }}><i /><i /><i /><i /></span>;
+    case 'large': return <span className={cls} style={{ gridTemplateColumns: '2fr 1fr', gridTemplateRows: '1fr 1fr', ...size }}><i style={{ gridRow: 'span 2' }} /><i /><i /></span>;
   }
 }
 
@@ -50,6 +52,9 @@ export function SplitMenu({ tab, onClose }: { tab: Tab; onClose: () => void }) {
     { key: 'bc', label: t('split_menu.broadcast_to_all_panes'), action: 'broadcastAll', icon: 'broadcast', disabled: up < 2 ? t('split_menu.broadcast_needs_two') : undefined, sep: true },
     { key: 'bcstop', label: t('split_menu.stop_broadcast'), action: 'stopBroadcast', icon: 'x', disabled: on ? undefined : t('split_menu.broadcast_is_off') },
     { key: 'next', label: t('split_menu.focus_next_pane'), action: 'focusNextPane', disabled: single, sep: true },
+    // Milestone 74: the tab as a workspace, or the workspace it stands for updated from it.
+    { key: 'wsSave', label: t('workspaces.save_as_workspace_ellipsis'), action: 'saveWorkspace', icon: 'workspace', sep: true },
+    ...(tab.workspace && workspaces.byId(tab.workspace) ? [{ key: 'wsUpdate', label: t('workspaces.update_workspace_name', { name: workspaces.byId(tab.workspace)!.name }), action: 'updateWorkspace' as Action, icon: 'workspace' as IconName }] : []),
     { key: 'close', label: n > 1 ? t('split_menu.close_pane') : t('split_menu.close_tab'), action: 'closeTab' },
   ];
   const [hot, setHot] = useState(0);

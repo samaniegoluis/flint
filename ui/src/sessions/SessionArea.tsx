@@ -21,6 +21,7 @@ import { FullScreenSplit } from './MonitorsUi';
 import { FullScreenBar } from './FullScreenBar';
 import { TabMenu } from './TabMenu';
 import { listenTyped, TypeMenuButton } from './RdpTypeMenu';
+import { useWorkspaces } from '../workspaces/store';
 import { t } from '../i18n';
 import { tr } from '../i18n/react';
 
@@ -66,6 +67,8 @@ export function SessionArea({ shown, fontSize, onPalette, onEditHost, onManageTu
   const paneCount = activeTab?.panes.length ?? 0;
   const paneNo = activeTab ? activeTab.panes.indexOf(activeTab.focus) + 1 : 0;
 
+  // Milestone 74 (28c1): a tab that stands for a workspace is titled by it.
+  const wsList = useWorkspaces().list;
   const firstHosts = useMemo(() => [...catalog.hosts].sort((a, b) => a.alias.localeCompare(b.alias)).slice(0, 6), [catalog.hosts]);
 
   if (tabs.length === 0) {
@@ -121,6 +124,9 @@ export function SessionArea({ shown, fontSize, onPalette, onEditHost, onManageTu
 
   const s = tab ? statusLabel(tab) : null;
   const ready = tab?.status === 'ready';
+  const wsName = (id: string) => (id ? wsList.find((w) => w.id === id)?.name ?? '' : '');
+  const activeWs = wsName(activeTab?.workspace ?? '');
+  const wsHint = activeWs ? <span className="hint" data-tab-workspace style={{ marginLeft: 'var(--sp-2)' }}>{t('workspaces.toolbar_hint', { name: activeWs })}</span> : null;
   return (
     <section className="main" aria-label={t('session_area.sessions')} hidden={!shown}>
       <div className="tabbar" role="tablist" aria-label={t('session_area.open_sessions')} ref={tablist} onKeyDown={onTabKey}>
@@ -134,18 +140,20 @@ export function SessionArea({ shown, fontSize, onPalette, onEditHost, onManageTu
           const st = waiting && fp.status === 'ready' ? statusLabel(waiting) : statusLabel(fp);
           const on = tabItem.id === active;
           const n = tabItem.panes.length;
+          const ws = wsName(tabItem.workspace);
           return (
             <button key={tabItem.id} className={'tab' + (on ? ' on' : '')} role="tab" aria-selected={on} tabIndex={on ? 0 : -1}
-              aria-label={n > 1 ? t('session_area.alias_n_panes', { alias: fp.alias, n }) : undefined}
+              aria-label={n > 1 ? t('session_area.alias_n_panes', { alias: ws || fp.alias, n }) : undefined} data-tab-workspace-name={ws || undefined}
               onClick={() => sessions.activate(tabItem.id)}
               onContextMenu={(e) => { e.preventDefault(); sessions.activate(tabItem.id); setTabMenu({ tab: tabItem.id, x: e.clientX, y: e.clientY }); }}
               onMouseDown={(e) => { if (e.button === 1) { e.preventDefault(); sessions.closeTab(tabItem.id); } }}>
               <span className={'st ' + st.dot} role="img" aria-label={t(`sessions.status_aria.${fp.status}`)} data-status={fp.status} />
               <HostTypeIcon type={fp.kind} />
-              {fp.alias || t('split_view.empty_pane')}
-              {fp.alias && <TunnelMark host={fp.alias} />}
+              {ws || fp.alias || t('split_view.empty_pane')}
+              {fp.alias && !ws && <TunnelMark host={fp.alias} />}
               {tabItem.broadcast.length > 0 && <span className="tab-bc" data-tab-bc title={t('session_area.broadcast_is_on')}><Icon name="broadcast" /></span>}
-              {n > 1 && <span className="tab-split" title={`${n} panes`}><LayoutIcon layout={tabItem.layout} small />{n}</span>}
+              {ws ? <span className="tab-split" title={t('workspaces.tab_title', { name: ws })}><Icon name="workspace" size="xs" />{n}</span>
+                : n > 1 && <span className="tab-split" title={`${n} panes`}><LayoutIcon layout={tabItem.layout} small />{n}</span>}
               {st.meta && <span className={'tab-meta ' + st.metaClass}>{st.meta}</span>}
               {on ? (
                 <span className="tx" role="button" aria-label={n > 1 ? t('session_area.close_tab_and_its_panes') : t('session_area.close_tab_chordlabel', { chordLabel: chordLabel('closeTab', os) })} onClick={(e) => { e.stopPropagation(); sessions.closeTab(tabItem.id); }}><Icon name="x" size="xs" /></span>
@@ -199,6 +207,7 @@ export function SessionArea({ shown, fontSize, onPalette, onEditHost, onManageTu
           <span className="st st-off" role="img" aria-label={t('sessions.status_aria.empty')} data-status="empty" />
           <span className="faint">{t('session_area.pane_no_host_yet', { n: paneNo })}</span>
           {paneCount > 1 && <span className="badge accent" data-pane-badge style={{ marginLeft: 'var(--sp-2)' }}>{tr('session_area.pane_paneno_of_panecount', { paneNo, paneCount })}</span>}
+          {wsHint}
           <span className="grow" />
           <span className="sep" />
           <span style={{ position: 'relative', display: 'flex' }}>
@@ -216,6 +225,7 @@ export function SessionArea({ shown, fontSize, onPalette, onEditHost, onManageTu
           {host?.user && <><span className="dotsep">·</span><span className="mono">{host.user}</span></>}
           {!ready && s.meta && <><span className="dotsep">·</span><span className={s.metaClass}>{s.meta}</span></>}
           {paneCount > 1 && <span className="badge accent" data-pane-badge style={{ marginLeft: 'var(--sp-2)' }}>{tr('session_area.pane_paneno_of_panecount', { paneNo, paneCount })}</span>}
+          {wsHint}
           {host && <span className="mono faint trunc tb-host" style={{ marginLeft: 'var(--sp-2)' }}>{host.hostname}:{host.port}{host.jump ? ` via ${host.jump}` : ''}</span>}
           <span className="grow" />
           <button className="tbtn" title={t('session_area.reconnect_chordlabel', { chordLabel: chordLabel('reconnect', os) })} onClick={() => sessions.reconnect(tab.id)}><Icon name="reconnect" size="sm" /><span className="tb-l">{t('session_area.reconnect')}</span><Kbd action="reconnect" /></button>

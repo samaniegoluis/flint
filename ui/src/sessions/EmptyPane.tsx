@@ -92,6 +92,12 @@ export function EmptyPane({ pane, focused, live, fromNo }: {
             onChange={(e) => { setQ(e.target.value); setHot(0); }} onKeyDown={onKey} />
           <span className="kbd">esc</span>
         </label>
+        {pane.missing && (
+          <div className="hp-note" data-picker-missing>
+            <Icon name="info" size="sm" className="faint" />
+            <span>{tr('workspaces.host_was_removed', { alias: <span className="mono">{pane.missing}</span> })}</span>
+          </div>
+        )}
         {list.rdp && (
           <div className="hp-note" data-picker-rdp>
             <Icon name="info" size="sm" />

@@ -100,11 +100,12 @@ own transaction; a vault from a newer Flint is refused rather than downgraded.
 | 9 | The activity log leaves the vault: `activity` is renamed `activity_moving`, and at the same unlock its rows (with their ids) and the `meta` row `activity_retention_days` are copied into this machine's [activity file](#the-activity-file), then dropped from the vault. A move cut short is finished at the next unlock, with no duplicate |
 | 10 | The `meta` row `vault_id`, empty: the next unlock writes the id the vault already had (a hash of its salt), and a new vault gets a random one. A new master password keeps it |
 | 11 | `updated_at` on groups, hosts, SSH keys, credentials, known hosts, tunnels and tokens (when the row was last written, in Unix milliseconds; 0 for a row not written since), and `tombstones` (kind, id and time of each deleted row), so two copies of a vault [merge record by record](#two-copies-of-one-vault) |
-
 | 12 | `hosts.rdp_audio` (an RDP host's remote sound: `local`, `remote` or `off`; empty reads as `local`, and every SSH host keeps it empty) and `hosts.rdp_microphone` (0 or 1: whether the remote computer may use this computer's microphone; 0 for every host saved before) |
+| 13 | `workspaces`: tabs saved by name ([Workspaces](/guides/workspaces/)): the layout, the divider positions in thousandths of a share, and the places in order, each a host id or empty, with the alias each host had when it was saved (only to name a host removed since). Names are unique, whatever their case. No foreign key: removing a host leaves its places, which open empty |
 
-A vault that has been opened by a Flint with migration 11 is refused by older builds, and
-one opened with migration 12 by a Flint before 0.27.
+A vault that has been opened by a Flint with migration 11 is refused by older builds, one
+opened with migration 12 by a Flint before 0.27, and one opened with migration 13 by any
+Flint without workspaces: update Flint on every machine that opens the vault.
 
 ## Two copies of one vault
 
@@ -122,9 +123,12 @@ or later a remote vault), merge record by record:
   brings the record back.
 - Every other record is kept, whether Flint shows it or not (revoked tokens, keys of
   servers no saved host points to).
+- A [workspace](/guides/workspaces/) is one record: its name, layout, divider positions and
+  places merge as a whole. A place whose host was removed keeps the host's id and opens
+  as an empty pane.
 - Then the vault's own rules: a name taken on both sides (an alias, a key or credential
-  name, a tunnel name in its host) is kept by the record written first, and the other is
-  renamed `web-01-2` (a group, `Prod (2)`). A reference to a record gone (a host's group,
+  name, a tunnel name in its host, a workspace name) is kept by the record written first, and the other is
+  renamed `web-01-2` (a group or a workspace, `Prod (2)`). A reference to a record gone (a host's group,
   jump host, credential or key; a credential's key) is cleared, a tunnel whose host is
   gone goes too, and two groups moved under each other are cut apart at the one moved
   last. A record the merge changed this way reads as written just after its last write,

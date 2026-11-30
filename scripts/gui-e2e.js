@@ -28,6 +28,10 @@
   //             a changed host key
   //   broadcast milestone 73: keys typed once into two panes (one in Kitty mode) read back
   //             in each pane's own encoding, paste, a pane that drops, stop
+  //   workspaces milestone 74: a 2 x 2 saved as a workspace, its tab closed, the vault
+  //             locked and unlocked, the workspace opened from the rail with every pane
+  //             connecting; a second open switches to its tab; rename, New workspace with
+  //             an empty place, a deleted host's place, Update, delete
   //   vault     test connection, initial command, palette, settings, known hosts,
   //             sidebar and groups, rename, lock, the tray
   //   tunnels   tunnels in the app (milestone 23)
@@ -53,7 +57,7 @@
   const COVER = '@@COVER@@';
   // fullscreen only: '1' when the window really goes full screen (FLINT_E2E_NATIVE_FS).
   const NATIVEFS = '@@NATIVEFS@@';
-  const RUNS = ['terminal', 'broadcast', 'vault', 'tunnels', 'paste', 'vim', 'rdp', 'webgl', 'fullscreen', 'multimon', 'rdpbench', 'clilink', 'update', 'selfupdate'];
+  const RUNS = ['terminal', 'broadcast', 'workspaces', 'vault', 'tunnels', 'paste', 'vim', 'rdp', 'webgl', 'fullscreen', 'multimon', 'rdpbench', 'clilink', 'update', 'selfupdate'];
   // The benchmark's host (rdpbench only; '' otherwise).
   const BHOST = '@@BHOST@@';
   const BUSER = '@@BUSER@@';
@@ -1240,6 +1244,145 @@
       await fill('.palette input', 'broadcast');
       await check(byText('[role="option"]', 'Broadcast to all panes') && !byText('[role="option"]', 'Stop broadcast'), 'the palette offers "Broadcast to all panes" while it is off');
       q('.palette input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    }
+
+    if (RUN === 'workspaces') {
+      // Milestone 74 (D-149 (3), design 28c): workspaces kept in the vault, opened from
+      // the rail. Only an explicit save, update, rename or delete writes the vault.
+      const mac = (await window.backend.app_info({})).os === 'mac';
+      const send = (code, layer = '') => (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', {
+        key: '', code, bubbles: true, cancelable: true,
+        ...(mac ? { metaKey: true, shiftKey: layer === 'shift', altKey: layer === 'alt' }
+          : { ctrlKey: true, shiftKey: layer !== 'alt', altKey: layer !== '' }),
+      }));
+      const panes = () => qa('.spane', activeRegion());
+      const wsItem = (name) => qa('.rail .rail-ws').find((b) => b.dataset.workspace === name);
+      const saves = () => window.__flintE2E.rpcLog.filter((m) => m === 'workspace_save' || m === 'workspace_rename' || m === 'workspace_rm').length;
+      const pickEnter = (el) => el.querySelector('[data-host-picker] input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true }));
+      const unlockAgain = async () => {
+        await click('.statusbar .sb-btn', 'Lock');
+        await waitFor(() => q('.lock-screen'), 'the lock screen');
+        await fill('#pw', MASTER);
+        await click('button[type="submit"]', 'Unlock');
+        await waitFor(() => !q('.lock-screen'), 'the vault unlocked again', 30000);
+      };
+
+      await setStep('workspaces: a 2 x 2 of hosts');
+      await check(!q('.rail .rail-ws') && !q('.rail .rail-ws-more'), 'a vault with no workspace shows none in the rail');
+      await click('.tab', 'local');
+      await waitFor(() => toolbarIs('ready'), 'the local tab');
+      activePane().querySelector('textarea').focus();
+      await click('[data-split-button]');
+      await click('[data-split-menu] .mi', 'Grid 2 × 2');
+      await waitFor(() => panes().length === 4, 'four places');
+      for (let i = 1; i < 4; i++) {
+        await waitFor(() => panes()[i].querySelector('[data-host-picker] input') || (panes()[i].querySelector('[data-empty-connect]')?.click(), null), `pane ${i + 1}'s picker`);
+        pickEnter(panes()[i]);
+        await waitFor(() => panes()[i].dataset.status === 'ready', `pane ${i + 1} connected`, 30000);
+      }
+      await check(panes().every((p) => p.dataset.status === 'ready'), 'four panes of local connected in a 2 x 2');
+
+      await setStep('workspaces: Save as workspace');
+      window.__flintE2E.rpcLog = [];
+      await click('[data-split-button]');
+      await click('[data-split-menu] .mi', 'Save as workspace…');
+      await waitFor(() => q('[data-save-workspace]'), 'the Save as workspace dialog');
+      await check(qa('[data-save-workspace] [data-ws-place]').length === 4 && qa('[data-save-workspace] [data-ws-place="local"]').length === 4, 'the dialog draws the tab: four places, each labelled local');
+      await fill('[data-save-workspace] [data-workspace-name]', 'Deploy');
+      await click('[data-workspace-save]');
+      await waitFor(() => wsItem('Deploy'), 'Deploy in the rail', 10000);
+      await check(!!wsItem('Deploy').querySelector('.rail-ws-open') && q('.tab.on')?.dataset.tabWorkspaceName === 'Deploy' && q('[data-tab-workspace]')?.textContent === 'workspace Deploy',
+        'saved: Deploy in the rail with its open edge, the tab titled Deploy, the toolbar names it');
+      const saved = (await window.backend.workspaces_list({}))[0];
+      await check(saved.layout === 'grid' && saved.places.length === 4 && saved.places.every((p) => p.host === 'local'), 'the vault holds a grid of four places on local');
+      // A split or a divider moved in a tab opened from a workspace never rewrites it.
+      const before = saves();
+      {
+        q('.tab.on')?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 200, clientY: 60 }));
+        await waitFor(() => q('[data-tab-menu]'), "the tab's menu");
+        await check(!!q('[data-tab-menu-item="wsSave"]') && !!q('[data-tab-menu-item="wsUpdate"]'), "the tab's menu offers Save as workspace… and Update workspace Deploy");
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        q('[data-tab-menu]')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        await waitFor(() => !q('[data-tab-menu]'), "the tab's menu closed");
+      }
+      activePane().querySelector('textarea').focus();
+      send('BracketRight');
+      await sleep(200);
+      await check(saves() === before, 'moving around a workspace\'s tab writes nothing to the vault');
+
+      await setStep('workspaces: closed, locked, opened from the rail');
+      q('.tab.on .tx')?.click();
+      await waitFor(() => !q('.tab[data-tab-workspace-name="Deploy"]'), 'the Deploy tab closed');
+      await check(!wsItem('Deploy').querySelector('.rail-ws-open'), 'with its tab closed, Deploy has no open edge');
+      await unlockAgain();
+      await waitFor(() => wsItem('Deploy'), 'Deploy in the rail after the unlock', 10000);
+      window.__flintE2E.rpcLog = [];
+      const tabsBefore = qa('.tab').length;
+      wsItem('Deploy').click();
+      await waitFor(() => q('.tab.on')?.dataset.tabWorkspaceName === 'Deploy', 'the Deploy tab', 10000);
+      await waitFor(() => panes().length === 4 && panes().every((p) => p.dataset.status === 'ready'), 'the four panes connected', 60000);
+      await check(qa('.tab').length === tabsBefore + 1 && window.__flintE2E.rpcLog.filter((m) => m === 'session_open').length === 4 && activeRegion().querySelector('.splits').style.gridTemplateColumns.split('fr').length - 1 === 2,
+        'opening Deploy from the rail opens a tab in its 2 x 2, all four panes connected');
+      await check(!q('[data-bc-bar]') && qa('.spane.bc').length === 0, 'an opened workspace starts with broadcast off (Principle 22)');
+      // Another tab in front (the one saved became Deploy), then Deploy again.
+      // (Duplicate: a host already open in a pane is only focused from the tree.)
+      activePane().querySelector('textarea').focus();
+      send('KeyD', 'alt');
+      await waitFor(() => q('.tab.on') && !q('.tab.on').dataset.tabWorkspaceName && toolbarIs('ready'), 'a plain local tab', 30000);
+      const tabsNow = qa('.tab').length;
+      wsItem('Deploy').click();
+      await waitFor(() => q('.tab.on')?.dataset.tabWorkspaceName === 'Deploy', 'back on Deploy');
+      await check(qa('.tab').length === tabsNow && window.__flintE2E.rpcLog.filter((m) => m === 'session_open').length === 5, 'a second open switches to its tab and connects nothing more');
+
+      await setStep('workspaces: rename');
+      wsItem('Deploy').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+      await waitFor(() => q('[data-workspace-menu]'), "the workspace's menu");
+      await click('[data-workspace-menu-item="rename"]');
+      await waitFor(() => q('.modal #ta'), 'the rename dialog');
+      await fill('.modal #ta', 'Daily work');
+      await click('.modal button[type="submit"]');
+      await waitFor(() => wsItem('Daily work'), 'Daily work in the rail', 10000);
+      await check(q('.tab.on')?.dataset.tabWorkspaceName === 'Daily work', 'renamed: the rail and the open tab follow');
+
+      await setStep('workspaces: New workspace with an empty place, then a host removed');
+      // A workspace made from scratch: side by side, local and pwhost.
+      const runAct = (name) => { q('.palette-btn').click(); return waitFor(() => q('.palette input'), 'the palette').then((inp) => { setValue(inp, name); return waitFor(() => byText('.palette [role="option"]', name), name).then((o) => o.click()); }); };
+      await runAct('New workspace…');
+      await waitFor(() => q('[data-new-workspace]'), 'the New workspace dialog');
+      await fill('[data-new-workspace] [data-workspace-name]', 'Half');
+      await click('[data-ws-layout="cols"]');
+      await click('[data-ws-place-button="0"]');
+      await click('[data-ws-pick-host="pwhost"]');
+      await check(q('[data-new-workspace] [data-ws-place="pwhost"]') && q('[data-new-workspace] .ws-thumb .is-empty'), 'New workspace: place 1 pwhost, place 2 left empty');
+      await click('[data-workspace-create]');
+      await waitFor(() => wsItem('Half'), 'Half in the rail', 10000);
+      await window.backend.host_rm({ name: 'pwhost' });
+      await unlockAgain();
+      await waitFor(() => wsItem('Half'), 'Half after the unlock', 10000);
+      wsItem('Half').click();
+      await waitFor(() => q('.tab.on')?.dataset.tabWorkspaceName === 'Half' && panes().length === 2, 'the Half tab');
+      await check(panes().every((p) => p.dataset.status === 'empty'), "a removed host's place and an empty place both open as empty panes");
+      await check(q('[data-picker-missing]')?.textContent.includes('pwhost was removed from this vault.'), "the removed host's place says so (28c5)");
+
+      await setStep('workspaces: Update from this tab, then delete');
+      await waitFor(() => panes()[0].querySelector('[data-host-picker] input'), "the first place's picker");
+      setValue(panes()[0].querySelector('[data-host-picker] input'), 'local');
+      await sleep(100);
+      pickEnter(panes()[0]);
+      await waitFor(() => panes()[0].dataset.status === 'ready', 'pane 1 on local', 30000);
+      await click('[data-split-button]');
+      await click('[data-split-menu] .mi', 'Update workspace Half');
+      await waitForAsync(async () => { const h = (await window.backend.workspaces_list({})).find((w) => w.name === 'Half'); return h && h.places[0].host === 'local' && h.places[1].host === '' ? h : null; }, 'Half updated', 10000);
+      await check(true, 'Update workspace saves the tab: local, then an empty place');
+      wsItem('Half').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+      await click('[data-workspace-menu-item="delete"]');
+      await waitFor(() => q('[data-workspace-delete-confirm]'), 'the delete confirm');
+      await check(hasText('It goes from the E2E Vault vault on every machine.'), 'the delete confirm says it leaves every machine');
+      await click('[data-workspace-delete]');
+      await waitFor(() => !wsItem('Half'), 'Half gone from the rail', 10000);
+      await check(qa('.spane', activeRegion()).length === 2 && !q('.tab.on')?.dataset.tabWorkspaceName, 'deleting a workspace leaves its open tab as a plain tab');
+      delete window.__flintE2E.rpcLog;
+      await log('workspaces: done');
     }
 
     if (RUN === 'vim') {

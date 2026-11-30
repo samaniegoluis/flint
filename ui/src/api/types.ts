@@ -614,6 +614,34 @@ export interface TunnelSave {
   open_on_connect: boolean;
 }
 
+/** One place of a workspace (milestone 74): the host to connect, '' for an empty place;
+ *  `missing` names the host it held when that host was removed (design 28c5). */
+export interface WorkspacePlace {
+  host: string;
+  missing: string;
+}
+
+export interface WorkspaceView {
+  id: string;
+  name: string;
+  layout: 'cols' | 'rows' | 'grid' | 'large';
+  /** Track sizes in thousandths (1000 is one share). */
+  cols: number[];
+  rows: number[];
+  places: WorkspacePlace[];
+}
+
+export interface WorkspaceSave {
+  /** '' makes a new workspace. */
+  id: string;
+  name: string;
+  layout: 'cols' | 'rows' | 'grid' | 'large';
+  cols: number[];
+  rows: number[];
+  /** Host aliases, '' for an empty place. */
+  places: string[];
+}
+
 /** The end of a start from the app (milestone 23). */
 export interface TunnelStartedEvent {
   session: string;

@@ -42,6 +42,10 @@ header's toggle, the **Split** menu or the command palette
 ([Broadcast input](/guides/desktop-app/#broadcast-input)). While broadcast is on, keys
 that are not Flint shortcuts go to every receiving pane.
 
+**Save as workspace…**, **Update workspace** and **New workspace…** have no shortcut
+either: they are in the **Split** menu, a tab's right-click menu and the command palette,
+and a workspace opens with a click in the rail ([Workspaces](/guides/workspaces/)).
+
 On Windows the shortcuts are the Linux ones, and the terminal also copies and pastes as
 Windows Terminal does: <kbd>Ctrl+Insert</kbd> copies, and so does <kbd>Ctrl+C</kbd>
 while text is selected (with nothing selected it interrupts the remote program);

@@ -360,7 +360,9 @@ if [[ "${FLINT_SYNC_E2E_APP:-$app_default}" == 1 ]]; then
     // A change made in the app: the loop uploads it once it settles.
     await sleep(1500);
     await window.backend.host_add(patch('app-made', '10.0.3.3'));
-    await window.backend.e2e_log({ name: 'diag: +' + (Date.now() - t0p) + ' ms app-made added' });
+    // Milestone 74: a workspace saved here reaches B with the vault (B's app opens it).
+    await window.backend.workspace_save({ id: '', name: 'From A', layout: 'cols', cols: [1400, 600], rows: [1000], places: ['app-made', ''] });
+    await window.backend.e2e_log({ name: 'diag: +' + (Date.now() - t0p) + ' ms app-made and the From A workspace added' });
     // Another machine's change: merged on the loop's own, by the 60 s interval.
     const start = Date.now();
     while (!(await has('from-b'))) {
@@ -396,6 +398,44 @@ JS
   check "the app merged B's change on its own (within the 60 s interval)" 'grep -q "^e2e: pass" "$tmp/app.log"'
   check "the app reported its syncs to the page" 'grep -q "heard .*uploaded" "$tmp/app.log" && grep -q "heard .*merged" "$tmp/app.log"'
   check "the token is not in the app's log" '! grep -q "$TOKEN" "$tmp/app.log"'
+  # Milestone 74: B takes A's workspace, and B's app opens it from the rail: a tab side
+  # by side at A's divider, app-made connecting, the empty place empty.
+  printf '%s\n' "$PW" | FLINT_CONFIG_DIR="$tmp/b" FLINT_KEYCHAIN_SERVICE="$(kc_service b)" no_tty "$flint" --vault "$VB" vault sync --master-stdin >/dev/null 2>&1
+  short_b="$(mktemp -d "$short_tmp/fl-syncb.XXXXXX")"
+  cp -R "$tmp/b/." "$short_b/"
+  cat > "$tmp/app-b.js" <<JS
+(async () => {
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const q = (sel) => document.querySelector(sel);
+  const until = async (f, what, ms = 30000) => { const t0 = Date.now(); for (;;) { const v = f(); if (v) return v; if (Date.now() - t0 > ms) throw new Error('no ' + what); await sleep(100); } };
+  try {
+    if (!q('#pw')) {
+      // No recent vault in B's folder: open B's vault as the Welcome screen would.
+      await until(() => q('#pw') || document.body.textContent.includes('Welcome'), 'the unlock or welcome screen');
+    }
+    if (!q('#pw')) throw new Error('B shows no unlock screen: ' + document.body.textContent.replace(/\s+/g, ' ').slice(0, 200));
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(q('#pw'), '$PW');
+    q('#pw').dispatchEvent(new Event('input', { bubbles: true }));
+    await sleep(50);
+    q('button[type="submit"]').click();
+    const item = await until(() => q('.rail .rail-ws[data-workspace="From A"]'), "A's workspace in B's rail");
+    item.click();
+    await until(() => q('.tab.on')?.dataset.tabWorkspaceName === 'From A', 'the From A tab');
+    const panes = [...document.querySelectorAll('.pane > div:not([style*="none"]) .spane')];
+    const cols = document.querySelector('.pane > div:not([style*="none"]) .splits')?.style.gridTemplateColumns ?? '';
+    await window.backend.e2e_log({ name: 'diag: B opened From A: ' + panes.map((p) => p.dataset.status).join(',') + ' cols ' + cols });
+    if (panes.length !== 2 || panes[1].dataset.status !== 'empty' || panes[0].dataset.status === 'empty' || !cols.startsWith('1.4fr')) throw new Error('From A did not open as saved');
+    await window.backend.e2e_report({ ok: true, detail: '' });
+  } catch (e) {
+    await window.backend.e2e_report({ ok: false, detail: String(e && e.message || e) });
+  }
+  window.runtime.Quit();
+})();
+JS
+  FLINT_CONFIG_DIR="$short_b" FLINT_KEYCHAIN_SERVICE="$(kc_service b)" FLINT_GUI_E2E="$tmp/app-b.js" "${app[@]}" >"$tmp/app-b.log" 2>&1
+  check "B's app opens the workspace A's app saved (milestone 74)" 'grep -q "^e2e: pass" "$tmp/app-b.log"'
+  grep -q "^e2e: pass" "$tmp/app-b.log" || { echo "---- app B log"; grep -v '^\s*$' "$tmp/app-b.log" | tail -20; }
+  rm -rf "$short_b"
   grep -q "^e2e: pass" "$tmp/app.log" || { echo "---- app log"; grep -v '^\s*$' "$tmp/app.log" | grep -v 'diag: sync tick' | tail -30; echo "---- loop ticks (first 6, last 6)"; grep 'diag: sync tick' "$tmp/app.log" | head -6; grep 'diag: sync tick' "$tmp/app.log" | tail -6; grep -c 'diag: sync tick' "$tmp/app.log"; echo "---- server log"; tail -15 "$tmp/server.log"; }
   cp "$short/remotes.json" "$tmp/a/remotes.json"
   rm -rf "$short"

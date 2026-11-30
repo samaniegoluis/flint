@@ -14,6 +14,7 @@ import { monitors } from './monitors';
 import { api, on } from '../api/backend';
 import { InputQueue } from '../lib/inputQueue';
 import { defaultTracks, layoutAfterClose, layoutForSplit, layoutPlaces, MAX_PANES, type Layout, type SplitDir } from '../lib/layout';
+import { tracksFit, type TabShape } from '../lib/tabShape';
 import type { DesktopReadyEvent, HostKeyPayload, HostType, RdpGraphicsEvent, RdpStateEvent, SessionPromptEvent, SessionStateEvent } from '../api/types';
 import { t } from '../i18n';
 
@@ -91,6 +92,11 @@ export interface Pane {
    * reconnected); its header says so until the broadcast stops or it is added again.
    */
   leftBroadcast: boolean;
+  /**
+   * Milestone 74 (28c5): an empty pane opened from a workspace whose host was removed
+   * names that host here; '' otherwise.
+   */
+  missing: string;
 }
 
 /** A tab: one to four panes in a layout. */
@@ -109,6 +115,12 @@ export interface Tab {
    * starts with it empty, and nothing writes it anywhere.
    */
   broadcast: string[];
+  /**
+   * Milestone 74: the workspace this tab was opened from or saved as ('' for none).
+   * Opening that workspace again switches to this tab. A drag or a split here never
+   * writes the workspace; only Update workspace does.
+   */
+  workspace: string;
 }
 
 interface Snapshot {
@@ -323,7 +335,7 @@ class SessionStore {
   }
 
   private newPane(tabId: string, alias: string, noCommand: boolean, kind: HostType = 'ssh'): Pane {
-    return { id: mint('p'), kind, desktop: null, tab: tabId, alias, session: '', status: 'connecting', prompt: null, changedKey: null, end: null, connectedAt: 0, endedAt: 0, noCommand, cwd: '', graphics: '', graphicsSwitching: false, graphicsNote: '', suggest: '', from: '', leftBroadcast: false };
+    return { id: mint('p'), kind, desktop: null, tab: tabId, alias, session: '', status: 'connecting', prompt: null, changedKey: null, end: null, connectedAt: 0, endedAt: 0, noCommand, cwd: '', graphics: '', graphicsSwitching: false, graphicsNote: '', suggest: '', from: '', leftBroadcast: false, missing: '' };
   }
 
   // A place waiting for a host (milestone 72): no session until `fill`.
@@ -344,10 +356,61 @@ class SessionStore {
   open(alias: string, noCommand = false, kind: HostType = 'ssh'): string {
     const id = mint('t');
     const pane = this.newPane(id, alias, noCommand, kind);
-    const tab: Tab = { id, panes: [pane.id], layout: 'cols', focus: pane.id, ...defaultTracks('cols', 1), broadcast: [] };
+    const tab: Tab = { id, panes: [pane.id], layout: 'cols', focus: pane.id, ...defaultTracks('cols', 1), broadcast: [], workspace: '' };
     this.set({ tabs: [...this.snap.tabs, tab], panes: [...this.snap.panes, pane], active: id });
     this.connect(pane.id);
     return pane.id;
+  }
+
+  /**
+   * The shape of a tab (milestone 74): its layout, tracks and each pane's host, ''
+   * for an empty pane. Null for a remote desktop's tab, which a workspace never holds.
+   */
+  shapeOf(tabId: string | null): TabShape | null {
+    const tab = this.tab(tabId);
+    if (!tab) return null;
+    const panes = tab.panes.map((id) => this.pane(id)).filter((p): p is Pane => !!p);
+    if (panes.some((p) => p.kind === 'rdp')) return null;
+    return { layout: tab.layout, cols: [...tab.cols], rows: [...tab.rows], places: panes.map((p) => (p.status === 'empty' ? '' : p.alias)) };
+  }
+
+  /**
+   * Opens a new tab in `shape` (milestone 74): each place with a host connects, each
+   * without one is an empty pane, its picker offering nothing first; `missing` names
+   * the host a place held when it was removed. The first place takes the focus.
+   * Broadcast starts off, as on every tab (Principle 22). Returns the tab's id.
+   */
+  openShape(shape: TabShape, workspace = '', missing: string[] = []): string | null {
+    const places = shape.places.slice(0, MAX_PANES);
+    if (places.length === 0) return null;
+    const id = mint('t');
+    const panes = places.map((alias, i) => {
+      if (alias) return this.newPane(id, alias, false);
+      return { ...this.emptyPane(id, undefined), missing: missing[i] ?? '' };
+    });
+    const n = panes.length;
+    const tracks = tracksFit(shape.layout, n, shape.cols, shape.rows) ? { cols: [...shape.cols], rows: [...shape.rows] } : defaultTracks(shape.layout, n);
+    const tab: Tab = { id, panes: panes.map((p) => p.id), layout: shape.layout, focus: panes[0].id, ...tracks, broadcast: [], workspace };
+    this.set({ tabs: [...this.snap.tabs, tab], panes: [...this.snap.panes, ...panes], active: id });
+    for (const p of panes) this.connect(p.id);
+    return id;
+  }
+
+  /** The open tab of a workspace, if any. */
+  tabOfWorkspace(workspace: string): Tab | undefined {
+    return workspace ? this.snap.tabs.find((t) => t.workspace === workspace) : undefined;
+  }
+
+  /** A tab saved as a workspace now stands for it (Save as workspace). */
+  setTabWorkspace(tabId: string, workspace: string) {
+    // One tab per workspace: another tab that stood for it no longer does.
+    this.set({ tabs: this.snap.tabs.map((t) => (t.id === tabId ? { ...t, workspace } : t.workspace === workspace ? { ...t, workspace: '' } : t)) });
+  }
+
+  /** A workspace was deleted, or is no longer in the vault: its tabs stay, as plain tabs. */
+  forgetWorkspaces(keep: Set<string>) {
+    if (!this.snap.tabs.some((t) => t.workspace && !keep.has(t.workspace))) return;
+    this.set({ tabs: this.snap.tabs.map((t) => (t.workspace && !keep.has(t.workspace) ? { ...t, workspace: '' } : t)) });
   }
 
   /**
@@ -411,7 +474,7 @@ class SessionStore {
     const p = this.pane(paneId);
     if (!p || p.status !== 'empty' || !alias) return;
     const noCommand = alias === p.suggest ? p.noCommand : false;
-    this.patch(paneId, { alias, noCommand, status: 'connecting', suggest: '', from: '' });
+    this.patch(paneId, { alias, noCommand, status: 'connecting', suggest: '', from: '', missing: '' });
     this.connect(paneId);
   }
 
