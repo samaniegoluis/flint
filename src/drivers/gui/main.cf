@@ -270,7 +270,7 @@ fn main() {
         mut a := app
         return rpc_access_answer(req, c, store, presence, st, mut a)
     }
-    app.bind_raw("vault_remembered") |params| { return rpc_vault_remembered(params, st) }
+    app.bind_raw("vault_remembered") |params| { return rpc_vault_remembered(params, store, kc, st) }
     app.bind_raw("window_state") |_params| { return rpc_window_state(st, presence) }
     // On a worker: Touch ID and polkit block until the person answers.
     app.bind_async[WindowUnlockReq]("window_unlock") |req| {

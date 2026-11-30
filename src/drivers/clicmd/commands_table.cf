@@ -37,7 +37,7 @@ fn command_table() -> []CommandDoc {
         command_doc("Vaults", "vault", "use", "vault use <name|path>", "Make a recent vault the current one.", "", "flint vault use Work"),
         command_doc("Vaults", "vault", "status", "vault status", "The vault's path, whether it is unlocked in Flint (and why not), its counts and its sync state. Run it first.", "read", "flint --json vault status"),
         command_doc("Vaults", "vault", "unlock", "vault unlock", "Ask Flint to unlock the vault, and wait for the person to do it, up to the approval wait.", "", "flint vault unlock"),
-        command_doc("Vaults", "vault", "lock", "vault lock", "Lock the vault in Flint and remove its remembered key. Ends every grant.", "", "flint vault lock"),
+        command_doc("Vaults", "vault", "lock", "vault lock", "Lock the vault in Flint and remove its remembered key where the CLI may. Ends every grant.", "", "flint vault lock"),
         command_doc("Vaults", "vault", "rename", "vault rename <new-name>", "Rename the vault; its file is not moved.", "write", "flint vault rename Personal"),
         command_doc("Vaults", "vault", "passwd", "vault passwd [--new-master-stdin]", "Change the master password; asks for the old and the new one.", "", "flint vault passwd"),
         command_doc("Vaults", "vault", "merge", "vault merge <copy.flint>", "Merge a conflict copy of the vault into it, record by record.", "", "flint vault merge ~/work.conflict-1.flint"),

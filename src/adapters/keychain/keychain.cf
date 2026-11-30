@@ -146,6 +146,18 @@ fn (self: OsKeychain) keychain_presence_ready() -> bool {
     return ok
 }
 
+fn (self: OsKeychain) keychain_behind_presence(account: str) -> bool {
+    if !self.enabled || domain.keychain_shared(account) {
+        return false
+    }
+    mut rc: i32 = 1
+    // CFIRE-UPSTREAM: CF-008, CF-093
+    cpp {
+        rc = flint_kc_presence::exists(keychain_service(), account);
+    }
+    return rc == 0
+}
+
 fn (self: OsKeychain) keychain_use_presence(on: bool) {
     self.presence.set(on)
 }

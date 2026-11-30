@@ -95,7 +95,7 @@ export const api = {
   unlock: (path: string, password: string, allow = false, remember = false) => call<VaultInfo>('vault_unlock', { path, password, allow, remember }),
   create: (path: string, name: string, password: string, remember = false) => call<VaultInfo>('vault_create', { path, name, password, remember }),
   /** Whether this run knows the vault's key is remembered: the unlock screen ticks the box. */
-  vaultRemembered: (path: string) => call<{ remembered: boolean }>('vault_remembered', { path }),
+  vaultRemembered: (path: string) => call<{ remembered: boolean; touch_id?: boolean }>('vault_remembered', { path }),
   /** The window's lock (milestone 14). */
   windowState: () => call<WindowState>('window_state'),
   /** Opens the locked window: the master password, or '' for Touch ID / polkit. */

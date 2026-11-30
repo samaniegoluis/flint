@@ -1305,6 +1305,7 @@
   "relaunch_confirm.relaunch": "Relaunch",
   "relaunch_confirm.relaunch_to_update": "Relaunch to update?",
   "remember_option.behind_touch_id": "The vault key goes into the macOS Keychain behind Touch ID: Flint asks for Touch ID to open this vault, and the {span} CLI and the agents you approve use it through Flint. To open it with no prompt, turn Touch ID off in Settings → Vault.",
+  "remember_option.keep_your_master_password": "Keep your master password somewhere safe: on another computer, or if this one loses the key, only the master password opens this vault. It cannot be recovered.",
   "remember_option.macos_keychain": "macOS Keychain",
   "remember_option.remember_on_this_computer": "Remember on this computer",
   "remember_option.remember_with_touch_id": "Remember on this computer (open with Touch ID)",

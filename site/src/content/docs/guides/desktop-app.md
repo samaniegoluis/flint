@@ -457,13 +457,15 @@ vault and in the list, and the file keeps its name and place (see
 **Lock** (<kbd>⌘L</kbd>) wipes the vault key from memory and shows the lock screen over
 the window. **Open sessions keep running** behind it and are there when you unlock; the
 `flint` CLI and new sessions wait. Once locked, the vault opens again only with its master
-password, never from the keychain, until Flint restarts. The unlock screen keeps
+password, never from the keychain, until Flint restarts, unless its key is behind Touch
+ID: then **Unlock with Touch ID** sits under the password field. The unlock screen keeps
 **Remember on this computer** ticked for a vault this computer remembers; untick it to
 remove its key. **Close vault** on the lock
 screen ends its sessions instead.
 
 On a Mac with Touch ID, Flint asks for Touch ID before it opens a vault it remembers, at
-launch too, and the unlock screen offers **Unlock with Touch ID** after a cancelled prompt;
+launch too, and the unlock screen offers **Unlock with Touch ID** after a cancelled prompt
+and after a lock (never a prompt on its own);
 **Settings → Vault → Touch ID** turns it off. See [Touch ID to open a vault](/guides/vaults/#touch-id-to-open-a-vault-macos).
 
 The vault also locks on its own: after **Settings → Vault → Lock after** (1 hour by

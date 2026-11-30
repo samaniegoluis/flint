@@ -224,7 +224,10 @@ fn serve_client(mut conn: flint_ipc.IpcConn, c: flint_crypto.Sodium, mut store: 
         if locked {
             answer = clicmd.APP_UNLOCKED
         }
-        _ = conn.send(clicmd.app_state_json(answer, ""), clicmd.SERVE_SEND_MS) or {}
+        // Whether this machine still remembers the key, which the CLI cannot remove
+        // (milestone 82): a key behind Touch ID, or one this run knows is remembered.
+        kept := st.holder.remembered(req.vault) || application.reopens_with_presence(store, kc, req.vault)
+        _ = conn.send(clicmd.app_state_full_json(clicmd.AppState{ state: answer, name: "", reason: "", detail: "", wait_ms: 0, remembered: kept }), clicmd.SERVE_SEND_MS) or {}
     }
 }
 

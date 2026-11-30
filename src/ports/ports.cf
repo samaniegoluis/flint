@@ -166,6 +166,9 @@ pub type Keychain interface {
     // Touch ID to open a vault (milestone 81, D-171). Whether this build can keep a
     // vault key behind presence (a signed Mac with biometrics).
     keychain_presence_ready() -> bool
+    // Whether `account`'s key is kept behind presence, so reading it asks the person
+    // first (milestone 82, D-172). Asks nothing; false when there is no such key.
+    keychain_behind_presence(account: str) -> bool
     // From now on, a vault key saved goes behind presence (on) or not (off). A key
     // already behind presence always asks before it is read, whatever this says.
     keychain_use_presence(on: bool)

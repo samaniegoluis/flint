@@ -36,6 +36,32 @@ test "create, lock and unlock a vault through the keychain" {
     assert(back.secrets_key == s.secrets_key)
 }
 
+test "vault lock from a binary the keychain refuses still locks, and says the key stays (milestone 82)" {
+    crypto := FakeCrypto{ derive_calls: 0 }
+    mut store := new_fake_store()
+    mut kc := new_fake_keychain()
+    recents := new_fake_recents()
+    _ = try create_vault(crypto, mut store, kc, recents, "/v/a.flint", "", "correct horse", true)
+    // Another Flint saved the key: removing it is refused, the lock is not.
+    kc.refuse_remove = true
+    mut plain := ""
+    lock_vault(mut store, kc, "/v/a.flint") or err { plain = "{err.message()}" }
+    assert_eq(domain.core_message_of(plain).id, domain.MSG_KEYCHAIN_REFUSED_REMOVE)
+    assert(try lock_vault_keeping_refused(mut store, kc, "/v/a.flint"), "the remembered key stays")
+    assert_eq(store.act_id, "")
+    // This binary's own key, or none: removed, nothing stays.
+    kc.refuse_remove = false
+    assert(!(try lock_vault_keeping_refused(mut store, kc, "/v/a.flint")))
+    assert(!(try lock_vault_keeping_refused(mut store, kc, "/v/a.flint")))
+    mut locked := ""
+    unlock_vault(crypto, mut store, kc, recents, "/v/a.flint", "", false) or err { locked = "{err.message()}" }
+    assert_eq(code_of_err(locked), "locked")
+    // Any other failure still fails.
+    mut missing := ""
+    lock_vault_keeping_refused(mut store, kc, "/v/missing.flint") or err { missing = "{err.message()}" }
+    assert(missing.len() > 0)
+}
+
 test "create validates its input" {
     crypto := FakeCrypto{ derive_calls: 0 }
     mut store := new_fake_store()
@@ -320,6 +346,10 @@ fn (self: RefusingKeychain) keychain_forget(_account: str) -> void! {
 }
 
 fn (self: RefusingKeychain) keychain_presence_ready() -> bool {
+    return false
+}
+
+fn (self: RefusingKeychain) keychain_behind_presence(_account: str) -> bool {
     return false
 }
 

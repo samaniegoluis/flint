@@ -224,7 +224,9 @@ fn run_command(p: ParsedArgs, sec: SecretInput, as_json: bool, c: flint_crypto.S
 // password typed for it (the terminal, or --master-stdin). The CLI never reads a key
 // from the OS keychain (D-038, Principle 11): the keychain is reached only to remove
 // a cached key (`vault lock`, `vault forget`).
-fn run_local(p: ParsedArgs, sec: SecretInput, as_json: bool) -> i32! {
+// `app_kept`: `vault lock` only, a running Flint said this machine still remembers
+// the vault's key (milestone 82).
+fn run_local(p: ParsedArgs, sec: SecretInput, as_json: bool, app_kept: bool) -> i32! {
     c := try flint_crypto.new_sodium()
     mut store := vault.new_locked_vault_store(config.flint_config_dir() + "/activity")
     verb := p.positional(1)
@@ -243,7 +245,9 @@ fn run_local(p: ParsedArgs, sec: SecretInput, as_json: bool) -> i32! {
         mut progress := process.new_stderr_transfer_sink(as_json)
         status = run_session_command(p, sec, as_json, c, mut store, local_vault_source(kc), recents, mut term, process.new_tty_prompter(), mut sink, mut local, mut progress, term_name)
     } else {
-        status = run_command(p, sec, as_json, c, mut store, local_vault_source(kc), recents)
+        mut src := local_vault_source(kc)
+        src.app_kept_key = app_kept
+        status = run_command(p, sec, as_json, c, mut store, src, recents)
     }
     // Milestone 43: a connected vault this command changed goes to its server now.
     match status {
@@ -277,10 +281,11 @@ pub fn run_cli(p: ParsedArgs, args: []str, as_json: bool) -> i32! {
         return 0
     }
     mut sec := try read_stdin_secrets(p)
+    mut app_kept := false
     if noun == "vault" && verb == "lock" {
         recents := config.new_json_recent_store(config.flint_config_dir())
         target := try application.resolve_vault(recents, vault_selector(p))
-        _ = lock_in_app(target)
+        app_kept = lock_in_app(target)
     }
     // Twice at most: a second time once Flint, asked to unlock, says it has.
     for attempt in 0..2 {
@@ -301,7 +306,7 @@ pub fn run_cli(p: ParsedArgs, args: []str, as_json: bool) -> i32! {
         }
         // Usage errors and everything else come out of the command itself; only a
         // vault left locked with nobody to type its password turns to Flint.
-        code := run_local(p, sec, as_json) or err {
+        code := run_local(p, sec, as_json, app_kept) or err {
             msg := "{err.message()}"
             if attempt == 1 || sec.has_master || process.has_terminal() || !needs_unlocked_vault(p) || domain.error_code_of(msg) != domain.ERR_LOCKED {
                 return error(msg)
@@ -328,5 +333,5 @@ pub fn run_cli(p: ParsedArgs, args: []str, as_json: bool) -> i32! {
         }
         return code
     }
-    return try run_local(p, sec, as_json)
+    return try run_local(p, sec, as_json, app_kept)
 }

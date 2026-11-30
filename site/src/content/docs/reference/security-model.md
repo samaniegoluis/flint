@@ -87,7 +87,7 @@ password for one command ([details](/guides/vaults/#flint-holds-the-unlocked-vau
 
 | Who | Today |
 |---|---|
-| You, in the app | Unlock with the master password. The app reopens the last vault on launch without it only if you ticked **Remember on this computer**, which saves the key in the OS keychain |
+| You, in the app | Unlock with the master password. The app reopens the last vault on launch without it only if you ticked **Remember on this computer**, which saves the key in the OS keychain; on a Mac with Touch ID that key opens only after Touch ID, at launch and, when you click **Unlock with Touch ID**, after a lock. Nothing recovers a forgotten master password |
 | You, in a terminal | Through the app while the vault is unlocked there; otherwise the master password, for that one command |
 | An AI agent you started | Only once you approve it in Flint's window: the hosts, actions and time you chose, as the host's login user. Never a password or a key. While the vault is locked, `locked`, and Flint's window asks you to unlock, naming the command |
 | Another program running as you | The same as an agent: Flint asks you before it runs anything, naming the program. On Linux, if you ticked **Remember on this computer**, it can read that key from the Secret Service, which has no per-app access list |

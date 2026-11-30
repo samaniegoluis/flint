@@ -259,6 +259,9 @@ type PathReply struct {
 
 type RememberedReply struct {
     remembered: bool `json:"remembered"`
+    // Its key is behind Touch ID, so a vault locked in this run may offer *Unlock with
+    // Touch ID* beside the master password (milestone 82, D-172).
+    touch_id: bool `json:"touch_id"`
 }
 
 // The window's lock (milestone 14), for the page: whether it is locked, the vault
@@ -517,8 +520,9 @@ fn rpc_vault_recents(store: vault.LockedVaultStore, recents: config.JsonRecentSt
 }
 
 // An empty password tries the keychain; the error code `locked` means it has no key.
-// A vault locked in this run never opens from the keychain: only its master password
-// unlocks it again (D-042). Unlock and create run on a worker (`bind_async`):
+// A vault locked in this run opens from the keychain only when its key is behind
+// presence, so the read asks for Touch ID first (D-172); otherwise only its master
+// password unlocks it again (D-042). Unlock and create run on a worker (`bind_async`):
 // Argon2id takes about a second, and the window keeps responding meanwhile. Each
 // holds the state for its whole run, so a command served over the socket never sees
 // the vault switch under it.
@@ -528,7 +532,7 @@ fn rpc_vault_unlock(req: UnlockReq, c: flint_crypto.Sodium, mut store: vault.Loc
         // keychain's key behind it (milestone 14).
         try st.require_open_window()
     }
-    if req.password.len() == 0 && st.holder.relocked(req.path) {
+    if req.password.len() == 0 && st.holder.relocked(req.path) && !application.reopens_with_presence(store, kc, req.path) {
         return error(domain.core_msg(domain.MSG_VAULT_RELOCKED, []))
     }
     st.hold()
@@ -669,10 +673,11 @@ fn rpc_vault_forget_key(params: str, mut store: vault.LockedVaultStore, kc: flin
 }
 
 // Whether the unlock screen ticks Remember on this computer for `path`: this run
-// knows its key is remembered (it opened from the keychain, or was ticked).
-fn rpc_vault_remembered(params: str, st: GuiState) -> str! {
+// knows its key is remembered (it opened from the keychain, or was ticked); and
+// whether that key is behind Touch ID (asks nothing).
+fn rpc_vault_remembered(params: str, store: vault.LockedVaultStore, kc: flint_keychain.OsKeychain, st: GuiState) -> str! {
     req := try parse_req[PathReq](params)
-    return json.stringify(RememberedReply{ remembered: st.holder.remembered(req.path) })
+    return json.stringify(RememberedReply{ remembered: st.holder.remembered(req.path), touch_id: application.reopens_with_presence(store, kc, req.path) })
 }
 
 // Drops a vault from the recent list (`flint vault forget`).

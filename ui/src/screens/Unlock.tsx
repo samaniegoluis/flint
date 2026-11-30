@@ -12,6 +12,7 @@ import { RememberOption, useTouchIdOn } from '../ui/RememberOption';
 import { isLive, sessions, useSessions } from '../sessions/store';
 import type { LockReason, RemoteStatus } from '../api/types';
 import { plainText } from '../ui/plainText';
+import { offersTouchIdUnlock } from '../lib/unlockTouchId';
 import { t } from '../i18n';
 import { tr } from '../i18n/react';
 import { coreText } from '../i18n/core';
@@ -25,7 +26,8 @@ const LOCK_REASONS: Record<LockReason, string> = {
 };
 
 // `locked`: the vault was locked in this window. The screen covers the main window,
-// whose sessions keep running, and only the master password opens it again (D-042).
+// whose sessions keep running, and only the master password opens it again (D-042),
+// or Touch ID when its remembered key is behind it, on the person's click (D-172).
 export function Unlock({ locked = false }: { locked?: boolean }) {
   const { target, unlock, openVaultFile, os, info, fail, go, lockReason, unlockRequest, dismissUnlockRequest, closeVault } = useApp();
   const { panes: tabs } = useSessions();
@@ -37,6 +39,8 @@ export function Unlock({ locked = false }: { locked?: boolean }) {
   const [switcher, setSwitcher] = useState(false);
   const [allowCaller, setAllowCaller] = useState(true);
   const [remember, setRemember] = useState(false);
+  // Its remembered key is behind Touch ID (milestone 82).
+  const [behindTouchId, setBehindTouchId] = useState(false);
   const touchId = useTouchIdOn(os);
   const [showCommand, setShowCommand] = useState(false);
   const input = useRef<HTMLInputElement>(null);
@@ -62,8 +66,9 @@ export function Unlock({ locked = false }: { locked?: boolean }) {
   // unlocking it after a lock keeps it remembered unless the box is unticked.
   useEffect(() => {
     setRemember(false);
+    setBehindTouchId(false);
     if (!target) return;
-    api.vaultRemembered(target.path).then((r) => setRemember(r.remembered)).catch(() => {});
+    api.vaultRemembered(target.path).then((r) => { setRemember(r.remembered); setBehindTouchId(!!r.touch_id); }).catch(() => {});
   }, [target?.path]);
   // A connected vault (milestone 44, design 23g): its server, and whether changes
   // made here wait for the next unlock. No key needed: a hash of the file says so.
@@ -99,8 +104,9 @@ export function Unlock({ locked = false }: { locked?: boolean }) {
   };
 
   // Milestone 81: a remembered vault behind Touch ID opens again with Touch ID after a
-  // cancelled prompt, without the master password. Never on a vault this run locked
-  // (D-042: only its master password opens it again).
+  // cancelled prompt, without the master password. Milestone 82 (D-172): also a vault
+  // this run locked, when its key is behind Touch ID; never a prompt on its own, the
+  // person picks the button or the field.
   const touchUnlock = async () => {
     if (busy) return;
     setBusy(true);
@@ -200,7 +206,7 @@ export function Unlock({ locked = false }: { locked?: boolean }) {
             {error && <span id="pwe" className="hint err row" role="alert" style={{ gap: 6 }}><Icon name="alert" size="xs" />{error}</span>}
             {remote?.pending && <span className="hint row" style={{ gap: 6 }} data-unlock-waiting><Icon name="cloud" size="xs" />{t('unlock.changes_from_this_machine_will')}</span>}
           </div>
-          {touchId && remember && !locked && (
+          {offersTouchIdUnlock({ locked, touchIdOn: touchId, behindTouchId, remember }) && (
             <button type="button" className="btn btn-secondary" data-unlock-touch-id onClick={() => { void touchUnlock(); }} disabled={busy}>
               <Icon name="lock" size="sm" />{t('unlock.unlock_with_touch_id')}
             </button>
