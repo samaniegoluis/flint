@@ -4,6 +4,21 @@ What changed in each version of Flint, newest first. Versions follow
 [SemVer](https://semver.org): a release with a new feature bumps the minor version, one
 with only fixes the patch. Written by `scripts/release.sh` from the commit history.
 
+## 0.41.0 — 2026-11-30
+
+Flint now asks for Touch ID before it opens a vault this Mac remembers. On a Mac with Touch ID, remembering a vault no longer means it opens with no password: its key is kept behind Touch ID, or the Mac's password, and the vaults you already remember move there the first time this version starts. To have them open with no prompt, turn Touch ID off in Settings → Vault.
+
+### Added
+
+- **vault:** Touch ID to open a remembered vault on a signed Mac (milestone 81)
+- **vault:** Touch ID on by default for a remembered vault, Unlock with Touch ID (milestone 81)
+- **ui:** Remember on this computer says it opens with Touch ID where it does (milestone 81)
+
+### Fixed
+
+- **keychain:** File-keychain queries never reach a key behind presence (milestone 81)
+
+
 ## 0.40.0 — 2026-11-30
 
 On macOS the app and the flint CLI share a remote vault's server token through the Keychain by their Developer ID signature, so neither asks for the other's token, across updates; other programs still ask.
