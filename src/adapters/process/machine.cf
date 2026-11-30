@@ -1,0 +1,34 @@
+package process
+
+// This machine as a paired phone sees it (Flint mobile, mobile milestone 15): `hello`'s
+// name, OS and battery (docs/mobile/protocol.md §4), from native/flint_machine.hpp.
+
+// CFIRE-UPSTREAM: CF-031
+import cpp "flint_machine.hpp"
+
+pub type MachineFacts struct {
+    name: str
+    os: str
+    // "macos", "linux" or "windows" (§4's os_family).
+    family: str
+    battery: bool
+}
+
+pub fn machine_facts() -> MachineFacts {
+    mut name := ""
+    mut label := ""
+    mut battery := false
+    // CFIRE-UPSTREAM: CF-031
+    cpp {
+        name = flint_machine::computer_name();
+        label = flint_machine::os_label();
+        battery = flint_machine::has_battery();
+    }
+    mut family := "linux"
+    if os_name() == "mac" {
+        family = "macos"
+    } else if os_name() == "windows" {
+        family = "windows"
+    }
+    return MachineFacts{ name: name, os: label, family: family, battery: battery }
+}

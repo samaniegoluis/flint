@@ -18,6 +18,7 @@ import { ChangeMasterPassword } from './ChangeMasterPassword';
 import { paletteVars, TERM_THEMES, themeLabel, themePalette } from '../lib/terminalThemes';
 import { MAC_MOD_KEYS, MOD_TARGETS, modMapOf, modMapText, type MacModKey, type ModTarget } from '../lib/rdpInput';
 import { NotificationsSettings } from './NotificationsSettings';
+import { PhoneSettings } from './PhoneSettings';
 import { AccessSettings } from '../access/AccessSettings';
 import { GRAPHICS_MODES } from '../lib/rdpStats';
 import { useSync } from '../sync/SyncProvider';
@@ -31,7 +32,7 @@ import { plainText } from '../ui/plainText';
 import { fmtNumber, t } from '../i18n';
 import { tr } from '../i18n/react';
 
-export type SettingsSection = 'appearance' | 'terminal' | 'remote' | 'shortcuts' | 'vault' | 'access' | 'notifications' | 'about';
+export type SettingsSection = 'appearance' | 'terminal' | 'remote' | 'shortcuts' | 'vault' | 'access' | 'notifications' | 'phone' | 'about';
 
 const SECTIONS: { id: SettingsSection; label: string; icon: IconName }[] = [
   { id: 'appearance', label: 'settings_page.section.appearance', icon: 'palette' },
@@ -42,6 +43,8 @@ const SECTIONS: { id: SettingsSection; label: string; icon: IconName }[] = [
   { id: 'access', label: 'settings_page.section.access', icon: 'shield-key' },
   // Milestone 63 (27a): the approval wait and phone alerts.
   { id: 'notifications', label: 'settings_page.section.notifications', icon: 'bell' },
+  // Mobile milestone 15 (29a): pairing the iPhone app.
+  { id: 'phone', label: 'settings_page.section.phone', icon: 'phone' },
   { id: 'about', label: 'settings_page.section.about', icon: 'info' },
 ];
 
@@ -74,6 +77,7 @@ export function SettingsPage({ section, setSection, onLock, onConfirm }: {
           {section === 'vault' && <VaultSettings onLock={onLock} onConfirm={onConfirm} />}
           {section === 'access' && <AccessSettings onConfirm={onConfirm} />}
           {section === 'notifications' && <NotificationsSettings />}
+          {section === 'phone' && <PhoneSettings onConnectServer={() => setSection('vault')} />}
           {section === 'about' && <About />}
         </div>
       </div>

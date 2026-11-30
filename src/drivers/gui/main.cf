@@ -182,6 +182,17 @@ fn main() {
     app.bind_raw("settings_get") |_params| { return rpc_settings_get(settings_store) }
     // Phone alerts (alerts.cf, milestone 63).
     app.bind_raw("window_attention") |params| { return rpc_window_attention(params, st) }
+    // Settings → Phone (mobile milestone 15, phone.cf).
+    phone_deps := new_phone_deps(c, store, kc)
+    phone := new_phone_state()
+    app.bind_raw("phone_status") |_params| { return rpc_phone_status(phone_deps, st) }
+    app.bind_raw("phone_pair_start") |_params| { return rpc_phone_pair_start(phone_deps, st, phone) }
+    app.bind_raw("phone_pair_poll") |_params| { return rpc_phone_pair_poll(phone_deps, st, phone) }
+    app.bind_raw("phone_pair_confirm") |_params| { return rpc_phone_pair_confirm(phone_deps, st, phone) }
+    app.bind_raw("phone_pair_mismatch") |_params| { return rpc_phone_pair_end(phone_deps, phone, application.PAIR_MISMATCH) }
+    app.bind_raw("phone_pair_cancel") |_params| { return rpc_phone_pair_end(phone_deps, phone, application.PAIR_CANCELLED) }
+    app.bind_raw("phone_unpair") |params| { return rpc_phone_unpair(params, phone_deps, st) }
+    app.bind_raw("phone_approve") |params| { return rpc_phone_approve(params, phone_deps, st) }
     app.bind_raw("alerts_status") |_params| { return rpc_alerts_status(st) }
     app.bind_raw("alerts_test") |_params| { return rpc_alerts_test(st) }
     app.bind_raw("alerts_new_topic") |_params| { return rpc_alerts_new_topic(c, mut settings_store, st) }
@@ -542,6 +553,15 @@ fn main() {
         scope.spawn || {
             mut a := alert_app
             run_alert_loop(alert_st, mut a)
+        }
+        // The relay to paired phones (mobile milestone 15, phone.cf): connected only
+        // while the vault is unlocked, syncs with a server and has a phone.
+        relay_app := app
+        relay_st := st
+        relay_deps := phone_deps
+        scope.spawn || {
+            mut a := relay_app
+            run_relay_loop(relay_deps, relay_st, mut a)
         }
         // The download's bytes so far (milestone 53), while one runs.
         progress_app := app

@@ -6,4 +6,4 @@ Name: flint-native-gui
 Description: Native shims of Flint's desktop app (Linux)
 Version: 1
 Requires: gtk+-3.0 x11
-Cflags: -I${pcfiledir}/../../uievents/native
+Cflags: -I${pcfiledir}/../../uievents/native -I${pcfiledir}/../../relaysocket/native

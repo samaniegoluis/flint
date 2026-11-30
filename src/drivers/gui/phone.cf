@@ -1,0 +1,393 @@
+package main
+
+// Settings → Phone (Flint mobile, mobile milestone 15; design 29*): pairing an iPhone
+// with this vault through the server it syncs with, the paired phones, *Approve from
+// this phone* (off), unpairing. And the relay's connection, one loop on its own thread
+// that holds the socket only while the vault is unlocked, connected to a server and has
+// at least one phone (Principle 5 of docs/mobile/spec.md): with none, nothing opens.
+// Every handler only parses, calls application/mobile_pair.cf and formats (Principle 2).
+
+import "ext:webui"
+import "core:json"
+import "core:sync"
+import "core:time"
+import "../../adapters/config"
+import "../../adapters/crypto" as flint_crypto
+import "../../adapters/keychain" as flint_keychain
+import "../../adapters/process"
+import "../../adapters/relaysocket"
+import "../../adapters/vault"
+import "../../adapters/vaultremote"
+import "../../application"
+import "../../domain"
+import "../version"
+
+// How long a relay turn waits for a frame before it looks at its hints again, and how
+// often it reads the pairing file again without being told.
+PHONE_TURN_MS: i64 = 500
+PHONE_RELOAD_MS: i64 = 30000
+// Polls in a row that may fail before 29b4d (a blip does not end a pairing).
+PHONE_POLL_FAILS_MAX: i64 = 3
+
+// The pairing on screen, if any. Held here only: the secret never reaches the page but
+// inside the link (DM-047), and no file.
+type PhoneState struct {
+    active: bool
+    pairing: application.DeskPairing
+    poll_fails: i64
+}
+
+fn new_phone_state() -> sync.Mutex[PhoneState] {
+    return make(sync.Mutex[PhoneState], PhoneState{ active: false, pairing: no_desk_pairing(), poll_fails: 0 })
+}
+
+fn no_desk_pairing() -> application.DeskPairing {
+    return application.DeskPairing{ vault_id: "", url: "", token: "", machine: "", pairing: "", secret: [], expires: 0, state: "",
+        device: "", name: "", box: [], sign: [], code: "" }
+}
+
+type PhoneRow struct {
+    device:    str  `json:"device"`
+    short:     str  `json:"short"`
+    name:      str  `json:"name"`
+    paired_at: i64  `json:"paired_at"`
+    approve:   bool `json:"approve"`
+}
+
+type PhoneStatus struct {
+    // The vault syncs with a server (29a1 when false).
+    server: bool     `json:"server"`
+    host:   str      `json:"host"`
+    phones: []PhoneRow `json:"phones"`
+    // `9F3A 51C0 77E2`, "" before the first pairing.
+    key_id: str      `json:"key_id"`
+}
+
+type PhonePairView struct {
+    state:   str `json:"state"`
+    link:    str `json:"link"`
+    expires: i64 `json:"expires"`
+    code:    str `json:"code"`
+    name:    str `json:"name"`
+    host:    str `json:"host"`
+    // For 29b4d: what the server's failure was ("" otherwise).
+    error:   str `json:"error"`
+}
+
+type PhoneDeviceReq struct {
+    device: str  `json:"device"`
+    on:     bool `json:"on"`
+}
+
+type PhoneDeps struct {
+    c: flint_crypto.Sodium
+    store: vault.LockedVaultStore
+    kc: flint_keychain.OsKeychain
+    links: config.JsonRemoteLinkStore
+    files: config.PairFileDir
+    api: vaultremote.HttpVaultRemote
+}
+
+fn new_phone_deps(c: flint_crypto.Sodium, store: vault.LockedVaultStore, kc: flint_keychain.OsKeychain) -> PhoneDeps {
+    dir := config.flint_config_dir()
+    return PhoneDeps{ c: c, store: store, kc: kc, links: config.new_json_remote_link_store(dir), files: config.new_pair_file_dir(dir), api: vaultremote.new_http_vault_remote() }
+}
+
+fn phone_server_of(d: PhoneDeps, st: GuiState) -> application.PhoneServer! {
+    s := st.vault_session()
+    return try application.phone_server(d.links, d.kc, s.path, s.id)
+}
+
+fn rpc_phone_status(d: PhoneDeps, st: GuiState) -> str! {
+    try st.require_unlocked()
+    s := st.vault_session()
+    mut out := PhoneStatus{ server: false, host: "", phones: [], key_id: "" }
+    if !application.remote_connected(d.links, s.path) {
+        return json.stringify(out)
+    }
+    list := try d.links.links_load()
+    out.server = true
+    out.host = application.phone_server_host(list[usize(domain.find_remote_link(list, s.path))].url)
+    book := try application.pair_book_load(d.c, d.store, d.files, s.id)
+    for p in book.phones {
+        out.phones.push(PhoneRow{ device: p.device, short: domain.device_short(p.device), name: p.name, paired_at: p.paired_at, approve: p.approve })
+    }
+    if book.phones.len() > 0 {
+        out.key_id = domain.key_id_display(application.pair_key_id(d.c, book))
+    }
+    return json.stringify(out)
+}
+
+fn phone_view(p: application.DeskPairing, link: str, err: str) -> PhonePairView {
+    return PhonePairView{ state: p.state, link: link, expires: p.expires, code: p.code, name: p.name, host: application.phone_server_host(p.url), error: err }
+}
+
+// *Pair a phone*: a new pairing on the vault's server, the link for the QR and Copy.
+fn rpc_phone_pair_start(d: PhoneDeps, st: GuiState, phone: sync.Mutex[PhoneState]) -> str! {
+    try st.require_unlocked()
+    s := st.vault_session()
+    server := try phone_server_of(d, st)
+    if !server.connected {
+        return error(domain.coded(domain.ERR_USAGE, "this vault does not sync with a server: connect one first"))
+    }
+    phone_end(d, phone, application.PAIR_CANCELLED)
+    mut keys := d.store
+    p := try application.desk_pair_start(d.c, mut keys, d.files, d.api, s.id, server.url, server.token, time.unix_seconds() * 1000)
+    link := try application.pair_link(d.c, d.store, d.files, p)
+    phone.with_lock(|mut ps: PhoneState| {
+        ps.active = true
+        ps.pairing = p
+        ps.poll_fails = 0
+    })
+    process.write_stderr("flint-gui: a phone pairing started on {application.phone_server_host(server.url)}\n")
+    return json.stringify(phone_view(p, link, ""))
+}
+
+// The page asks about once a second while the pairing waits.
+fn rpc_phone_pair_poll(d: PhoneDeps, st: GuiState, phone: sync.Mutex[PhoneState]) -> str! {
+    try st.require_unlocked()
+    mut p := phone.with_lock(|mut ps: PhoneState| -> application.DeskPairing {
+        return ps.pairing
+    })
+    if p.pairing.len() == 0 {
+        return json.stringify(phone_view(p, "", ""))
+    }
+    mut err := ""
+    application.desk_pair_poll(d.c, d.store, d.files, d.api, mut p, time.unix_seconds() * 1000) or e {
+        err = e.message()
+    }
+    fails := phone.with_lock(|mut ps: PhoneState| -> i64 {
+        if err.len() > 0 {
+            ps.poll_fails += 1
+        } else {
+            ps.poll_fails = 0
+        }
+        ps.pairing = p
+        return ps.poll_fails
+    })
+    if err.len() > 0 && fails >= PHONE_POLL_FAILS_MAX {
+        phone_end(d, phone, application.PAIR_CANCELLED)
+        mut v := phone_view(p, "", domain.error_text_of(err))
+        v.state = "unreachable"
+        return json.stringify(v)
+    }
+    if p.state != application.PAIR_WAITING && p.state != application.PAIR_ANSWERED {
+        phone_forget(phone)
+    }
+    return json.stringify(phone_view(p, "", ""))
+}
+
+// *They match*: the phone is kept, then told this machine's `hello` over the relay.
+fn rpc_phone_pair_confirm(d: PhoneDeps, st: GuiState, phone: sync.Mutex[PhoneState]) -> str! {
+    try st.require_unlocked()
+    mut p := phone.with_lock(|mut ps: PhoneState| -> application.DeskPairing {
+        return ps.pairing
+    })
+    mut keys := d.store
+    ph := try application.desk_pair_confirm(d.c, mut keys, d.files, d.api, mut p, time.unix_seconds() * 1000)
+    phone_forget(phone)
+    st.phone_hints.send("hello:" + ph.device)
+    process.write_stderr("flint-gui: a phone was paired ({domain.device_short(ph.device)})\n")
+    return json.stringify(phone_view(p, "", ""))
+}
+
+// *They don't match* (`mismatch`) or *Cancel* (`cancelled`).
+fn rpc_phone_pair_end(d: PhoneDeps, phone: sync.Mutex[PhoneState], state: str) -> str! {
+    p := phone_end(d, phone, state)
+    return json.stringify(phone_view(p, "", ""))
+}
+
+fn phone_end(d: PhoneDeps, phone: sync.Mutex[PhoneState], state: str) -> application.DeskPairing {
+    mut p := phone.with_lock(|mut ps: PhoneState| -> application.DeskPairing {
+        return ps.pairing
+    })
+    if p.pairing.len() > 0 {
+        application.desk_pair_end(d.c, d.api, mut p, state)
+    }
+    phone_forget(phone)
+    return p
+}
+
+fn phone_forget(phone: sync.Mutex[PhoneState]) {
+    phone.with_lock(|mut ps: PhoneState| {
+        mut secret := ps.pairing.secret
+        for i in 0..secret.len() {
+            secret[i] = u8(0)
+        }
+        ps.active = false
+        ps.pairing = no_desk_pairing()
+        ps.poll_fails = 0
+    })
+}
+
+fn rpc_phone_unpair(params: str, d: PhoneDeps, st: GuiState) -> str! {
+    try st.require_unlocked()
+    req := try parse_req[PhoneDeviceReq](params)
+    s := st.vault_session()
+    server := try phone_server_of(d, st)
+    if !server.connected {
+        return error(domain.coded(domain.ERR_USAGE, "this vault does not sync with a server"))
+    }
+    mut keys := d.store
+    try application.desk_unpair(d.c, mut keys, d.files, d.api, s.id, server.url, server.token, req.device)
+    st.phone_hints.send("book")
+    process.write_stderr("flint-gui: a phone was unpaired ({domain.device_short(req.device)})\n")
+    return ok_json()
+}
+
+fn rpc_phone_approve(params: str, d: PhoneDeps, st: GuiState) -> str! {
+    try st.require_unlocked()
+    req := try parse_req[PhoneDeviceReq](params)
+    s := st.vault_session()
+    mut keys := d.store
+    try application.desk_phone_approve(d.c, mut keys, d.files, s.id, req.device, req.on)
+    st.phone_hints.send("book")
+    return ok_json()
+}
+
+// What the relay loop connects for: the open vault, its server, its phones.
+type PhoneTarget struct {
+    ok: bool
+    vault_id: str
+    url: str
+    token: str
+    book: domain.PairBook
+}
+
+fn phone_target(d: PhoneDeps, st: GuiState) -> PhoneTarget {
+    none_ := PhoneTarget{ ok: false, vault_id: "", url: "", token: "", book: domain.PairBook{ machine: "", box_public: "", box_secret: "", phones: [] } }
+    if !st.holder.held().unlocked {
+        return none_
+    }
+    s := st.vault_session()
+    if !application.remote_connected(d.links, s.path) {
+        return none_
+    }
+    book := application.pair_book_load(d.c, d.store, d.files, s.id) or {
+        return none_
+    }
+    if book.phones.len() == 0 {
+        return none_
+    }
+    server := phone_server_of(d, st) or {
+        return none_
+    }
+    return PhoneTarget{ ok: true, vault_id: s.id, url: server.url, token: server.token, book: book }
+}
+
+fn phone_send_hello(d: PhoneDeps, t: PhoneTarget, device: str, mut cl: application.RelayClient, mut sock: relaysocket.SystemRelaySocket) {
+    f := process.machine_facts()
+    msg := application.desk_hello(d.c, t.book, f.name, f.os, f.family, f.battery, version.FLINT_VERSION, time.unix_seconds() * 1000)
+    mut keys := d.store
+    env := application.desk_seal(d.c, d.c, mut keys, d.files, t.vault_id, device, domain.MOBILE_SLOT_QUEUE, msg) or err {
+        process.write_stderr("flint-gui: relay: hello not sealed: {err.message()}\n")
+        return
+    }
+    application.relay_send_envelope(mut cl, mut sock, env) or err {
+        process.write_stderr("flint-gui: relay: hello not sent: {err.message()}\n")
+        return
+    }
+    process.write_stderr("flint-gui: relay: hello for {domain.device_short(device)}\n")
+}
+
+// The relay's connection (§7.1): opened when there is something to connect for, closed
+// as soon as there is not (a lock, the last phone unpaired, the vault disconnected).
+// Phone → machine messages are only acknowledged in this milestone: milestone 17 reads
+// answers. The page hears `phone:presence` when a phone comes or goes.
+fn run_relay_loop(d: PhoneDeps, st: GuiState, mut app: webui.App) {
+    mut sock := relaysocket.new_system_relay_socket()
+    mut have := false
+    mut cl := application.RelayClient{ url: "", token: "", phone: false, open: false, attempt: 0, next_try: 0, stopped: "", outbox: [] }
+    mut target := PhoneTarget{ ok: false, vault_id: "", url: "", token: "", book: domain.PairBook{ machine: "", box_public: "", box_secret: "", phones: [] } }
+    mut loaded_at: i64 = 0
+    mut hellos: []str = []
+    mut last_kind := ""
+    for !st.holder.quitting() {
+        mut wait: i64 = 1000
+        if have {
+            wait = 0
+        }
+        hint := st.phone_hints.recv_timeout(wait) or ""
+        now := time.now_ms()
+        if hint.starts_with("hello:") {
+            hellos.push(str(hint[6..]))
+        }
+        if hint.len() > 0 || now - loaded_at > PHONE_RELOAD_MS || !have {
+            target = phone_target(d, st)
+            loaded_at = now
+        }
+        if !target.ok || (have && target.url != "" && cl.token != target.token) {
+            if have {
+                application.relay_stop(mut cl, mut sock)
+                have = false
+                process.write_stderr("flint-gui: relay: closed (no phone, locked or no server)\n")
+            }
+            if !target.ok {
+                hellos = []
+                continue
+            }
+        }
+        if !have {
+            cl = application.relay_client(target.url, target.token, false, target.book.machine) or err {
+                process.write_stderr("flint-gui: relay: {err.message()}\n")
+                target.ok = false
+                continue
+            }
+            have = true
+        }
+        for dev in hellos {
+            phone_send_hello(d, target, dev, mut cl, mut sock)
+        }
+        hellos = []
+        ev := application.relay_turn(mut cl, mut sock, now, PHONE_TURN_MS)
+        if ev.kind != last_kind && ev.kind != domain.RELAY_EVENT_IDLE && ev.kind != domain.RELAY_EVENT_FRAME {
+            process.write_stderr("flint-gui: relay: {ev.kind} {ev.reason}\n")
+            last_kind = ev.kind
+        }
+        if ev.kind == domain.RELAY_EVENT_STOPPED {
+            // A refused token or another copy of this Flint holding the socket: wait
+            // for something to change (a hint) rather than try again.
+            have = false
+            target.ok = false
+            loaded_at = now + PHONE_RELOAD_MS
+            continue
+        }
+        if ev.kind != domain.RELAY_EVENT_FRAME {
+            continue
+        }
+        kind := domain.relay_frame_kind(ev.frame)
+        if kind == domain.RELAY_FRAME_PRESENCE {
+            app.emit("phone:presence", PhoneRow{ device: ev.frame.device, short: domain.device_short(ev.frame.device), name: "", paired_at: 0, approve: ev.frame.online })
+            continue
+        }
+        if kind == domain.RELAY_FRAME_ENVELOPE {
+            phone_take(d, target, mut cl, mut sock, ev.frame)
+        }
+    }
+    if have {
+        application.relay_stop(mut cl, mut sock)
+    }
+}
+
+// Opens and acknowledges what a phone sent; its `seq` is kept. Nothing reads it yet.
+fn phone_take(d: PhoneDeps, t: PhoneTarget, mut cl: application.RelayClient, mut sock: relaysocket.SystemRelaySocket, f: domain.RelayFrame) {
+    mut ch := application.desk_pair_channel(d.c, t.book, f.device) or {
+        return
+    }
+    msg := application.relay_take(d.c, mut cl, mut sock, mut ch, f) or err {
+        process.write_stderr("flint-gui: relay: a message from {domain.device_short(f.device)} refused: {err.message()}\n")
+        return
+    }
+    if msg.len() == 0 {
+        return
+    }
+    mut book := application.pair_book_load(d.c, d.store, d.files, t.vault_id) or {
+        return
+    }
+    i := domain.pair_book_find(book, f.device)
+    if i >= 0 {
+        book.phones[usize(i)].seq.taken = ch.seq.taken
+        mut keys := d.store
+        application.pair_book_save(d.c, mut keys, d.files, t.vault_id, book) or {}
+    }
+}

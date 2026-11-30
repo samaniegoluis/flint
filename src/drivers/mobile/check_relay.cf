@@ -39,7 +39,7 @@ fn relay_seed(from: u8) -> []byte {
 }
 
 // Turns until `kind`, a stop, or `max_ms`; the last event.
-fn relay_until(mut cl: application.RelayClient, mut s: relaysocket.AppleRelaySocket, kind: str, max_ms: i64) -> domain.RelayEvent {
+fn relay_until(mut cl: application.RelayClient, mut s: relaysocket.SystemRelaySocket, kind: str, max_ms: i64) -> domain.RelayEvent {
     deadline := time.now_ms() + max_ms
     mut ev := domain.relay_event(domain.RELAY_EVENT_IDLE)
     for time.now_ms() < deadline {
@@ -67,7 +67,7 @@ fn relay_pair_run() -> void! {
     desk_kp := try c.kx_seed_keypair(relay_seed(32))
     keys := try c.kx_client_session_keys(phone_kp, desk_kp.public_key)
     mut ch := application.mobile_channel(machine, device, true, keys.tx, keys.rx, domain.mobile_seq_new())
-    mut s := relaysocket.new_apple_relay_socket()
+    mut s := relaysocket.new_system_relay_socket()
     mut cl := try application.relay_client(base, (os.getenv("FLINT_MOBILE_RELAY_PHONE") or ""), true, "")
     up := relay_until(mut cl, mut s, domain.RELAY_EVENT_CONNECTED, 10000)
     relay_say("connect", "{up.kind} {up.reason}")
@@ -108,7 +108,7 @@ fn relay_tls_probe(label: str, url: str) {
         relay_say(label, "skipped: no url")
         return
     }
-    mut s := relaysocket.new_apple_relay_socket()
+    mut s := relaysocket.new_system_relay_socket()
     r := s.socket_open(url, "no-token", 5000)
     if !r.ok {
         relay_say(label, "{r.reason} {r.status} {r.detail}")
@@ -130,7 +130,7 @@ fn relay_remote_probe() {
         relay_say("remote", "skipped: no server")
         return
     }
-    mut s := relaysocket.new_apple_relay_socket()
+    mut s := relaysocket.new_system_relay_socket()
     mut cl := application.relay_client(base, "not-a-device-token", true, "") or err {
         relay_say("remote", "refused: {err.message()}")
         return

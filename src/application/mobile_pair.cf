@@ -295,3 +295,33 @@ type MobileHelloMessage struct {
     key_id: str `json:"key_id"`
     now: i64 `json:"now"`
 }
+
+// The server a vault's phones pair through: the one it syncs with, and its token from
+// the OS keychain (the vault's own; the phone never gets it).
+pub type PhoneServer struct {
+    connected: bool
+    url: str
+    token: str
+}
+
+pub fn phone_server[L: ports.RemoteLinkStore, K: ports.Keychain](links: L, keychain: K, path: str, vault_id: str) -> PhoneServer! {
+    list := try links.links_load()
+    i := domain.find_remote_link(list, path)
+    if i < 0 {
+        return PhoneServer{ connected: false, url: "", token: "" }
+    }
+    token := try load_token(keychain, vault_id)
+    return PhoneServer{ connected: true, url: list[usize(i)].url, token: token }
+}
+
+// The host part of the server's URL, for the screen (`sync.example.dev`).
+pub fn phone_server_host(url: str) -> str {
+    mut rest := url
+    if i := rest.index_of("://") {
+        rest = str(rest[i + 3..])
+    }
+    if j := rest.index_of("/") {
+        rest = str(rest[..j])
+    }
+    return rest
+}
