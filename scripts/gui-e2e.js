@@ -3898,6 +3898,15 @@
       await check(qa('.tab').length > 0 && !!q('.tab')?.closest('[inert]'), 'the tabs stay, behind the lock screen and out of reach');
       await check(hasText('keeps running') || hasText('keep running'), 'the lock screen says the sessions keep running');
       await check(q('[data-remember] input') && !q('[data-remember] input').checked, 'Remember on this computer is offered, unticked');
+      // Milestone 82 (D-172): with no key behind Touch ID, a vault locked in this run
+      // offers no Touch ID; ticked, Remember says the master password cannot be recovered.
+      await check(!q('[data-unlock-touch-id]') && (await window.backend.vault_remembered({ path: vaultPath })).touch_id === false,
+        'a vault locked in this run with no key behind Touch ID offers no Unlock with Touch ID');
+      await click('[data-remember] input');
+      await waitFor(() => q('[data-remember-keep-password]'), 'the line under a ticked Remember');
+      await check(hasText('It cannot be recovered.'), 'a ticked Remember says the master password cannot be recovered');
+      await click('[data-remember] input');
+      await waitFor(() => !q('[data-remember-keep-password]'), 'the line gone with Remember unticked');
       {
         let refused = '';
         try { await window.backend.catalog({}); } catch (e) { refused = String(e?.message ?? e); }
