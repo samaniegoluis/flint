@@ -29,11 +29,12 @@ export interface Download {
 
 /** Each system's packages, named as scripts/package.sh names them (D-111). */
 /** `short` names it in the line of the other systems' packages. */
-const PACKAGES: Record<System, { test: RegExp; label: string; short: string }[]> = {
+/** `first`: its label when it is the first button, as a zip is in a release with no disk image. */
+const PACKAGES: Record<System, { test: RegExp; label: string; short: string; first?: string }[]> = {
 	// Milestone 82: the disk image first; a release before it has only the zip.
 	macos: [
 		{ test: /^Flint-.+-macos-arm64\.dmg$/, label: 'Download for macOS', short: '.dmg' },
-		{ test: /^Flint-.+-macos-arm64\.zip$/, label: 'Download .zip', short: 'zip' },
+		{ test: /^Flint-.+-macos-arm64\.zip$/, label: 'Download .zip', short: 'zip', first: 'Download for macOS' },
 	],
 	windows: [{ test: /^Flint-.+-windows-x86_64\.zip$/, label: 'Download for Windows', short: 'zip' }],
 	linux: [
@@ -77,7 +78,7 @@ export function downloadsFor(release: Release, system: System): Download[] {
 		const a = release.assets.find((x) => p.test.test(x.name));
 		// Only links into GitHub's own release downloads.
 		if (a && a.browser_download_url.startsWith('https://github.com/')) {
-			out.push({ label: p.label, short: p.short, url: a.browser_download_url, name: a.name });
+			out.push({ label: out.length === 0 && p.first ? p.first : p.label, short: p.short, url: a.browser_download_url, name: a.name });
 		}
 	}
 	return out;

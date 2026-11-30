@@ -162,6 +162,16 @@ try {
 
 	// Download buttons per system, from the latest published release.
 	const ALL = ['Flint-0.16.0-macos-arm64.zip', 'flint_0.16.0_amd64.deb', 'flint-0.16.0.x86_64.rpm', 'SHA256SUMS'];
+	// Milestone 82: a release with the disk image offers it first, the zip beside it.
+	{
+		const { ctx, page } = await open({ width: 1280, height: 900 }, 'dark', { release: latest(['Flint-0.16.0-macos-arm64.dmg', ...ALL]), ua: UA.macos });
+		await page.goto(base + 'releases/');
+		const btn = page.locator('.flint-releases__get-buttons a');
+		await btn.first().waitFor({ timeout: 5000 });
+		check((await btn.count()) === 2 && (await btn.first().getAttribute('href')) === DL + 'Flint-0.16.0-macos-arm64.dmg' && /Download for macOS/.test(await btn.first().innerText()), 'macOS with a disk image: Download for macOS is the .dmg');
+		check((await btn.nth(1).getAttribute('href')) === DL + 'Flint-0.16.0-macos-arm64.zip' && /Download \.zip/.test(await btn.nth(1).innerText()), 'macOS with a disk image: the zip beside it');
+		await ctx.close();
+	}
 	for (const theme of ['dark', 'light']) {
 		const { ctx, page, errors } = await open({ width: 1280, height: 900 }, theme, { release: latest(ALL), ua: UA.macos });
 		await page.goto(base + 'releases/');
@@ -171,7 +181,7 @@ try {
 		check((await btn.first().getAttribute('href')) === DL + 'Flint-0.16.0-macos-arm64.zip', `${theme} macOS: it downloads the macOS zip`);
 		check(/Download for macOS/.test(await btn.first().innerText()), `${theme} macOS: labelled for macOS`);
 		const box = await page.locator('.flint-releases__get').innerText();
-		check(/Flint 0\.16\.0/i.test(box) && /Apple silicon/.test(box) && /not code-signed/i.test(box), `${theme} macOS: the version, what it needs, and that it is unsigned`);
+		check(/Flint 0\.16\.0/i.test(box) && /Apple silicon/.test(box) && /notarized/i.test(box) && !/not code-signed/i.test(box), `${theme} macOS: the version, what it needs, and that it is notarized`);
 		check((await page.locator('[data-download-signing-link]').getAttribute('href')) === '/start/install/#macos', `${theme} macOS: the extra step links Install for macOS`);
 		check(!(await page.locator('.flint-releases__get-source').isVisible()), `${theme} macOS: Build from source gives way`);
 		check((await page.locator('[data-download-release]').getAttribute('href')).endsWith('/releases/tag/v0.16.0'), `${theme} macOS: other systems and SHA256SUMS link to the release`);
