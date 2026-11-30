@@ -192,6 +192,15 @@ plain words: it saves the vault key in the OS keychain so Flint reopens without 
 master password. Without it no key is written there; the keys earlier versions cached on
 every unlock are removed once.
 
+On a Mac with Touch ID, a release of Flint keeps those keys (on by default; **Settings →
+Vault → Touch ID** turns it off, an explicit choice Flint confirms with Touch ID) in the
+data-protection keychain behind a *user presence* access control: macOS releases a key only
+after Touch ID or the Mac's password, one prompt per open, with a two-minute deadline. Only
+a release of Flint can use that keychain: it needs Flint's Developer ID signature and its
+provisioning profile, which no other program, ad-hoc build or the `flint` CLI carries.
+The first start of such a Flint moves the keys already remembered behind Touch ID. See
+[Touch ID to open a vault](/guides/vaults/#touch-id-to-open-a-vault-macos).
+
 ## The remote vault server
 
 [`flint-vault-server`](/guides/vault-server/) stores each vault file exactly as Flint
@@ -307,6 +316,6 @@ retried, and its failure never changes the request it was about.
 
 ## Next
 
-Windows (a named pipe and Windows Hello), a headless `flint serve`, and a Keychain item
-only Touch ID releases, which needs a signed build. The design and the reasons behind
+Windows (a named pipe and Windows Hello), a headless `flint serve`, and the same presence
+check before a remembered key on Linux (polkit, fingerprint). The design and the reasons behind
 the access model are in the repository: `docs/vault-access-model.md`.

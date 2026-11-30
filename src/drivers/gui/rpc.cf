@@ -436,7 +436,7 @@ fn rpc_settings_get(store: config.JsonSettingsStore) -> str! {
     return json.stringify(try application.load_settings(store))
 }
 
-fn rpc_settings_set(params: str, c: flint_crypto.Sodium, mut store: config.JsonSettingsStore, st: GuiState, presence: uievents.OsPresence, sys_lang: str, mut app: webui.App) -> str! {
+fn rpc_settings_set(params: str, c: flint_crypto.Sodium, mut store: config.JsonSettingsStore, st: GuiState, presence: uievents.OsPresence, kc: flint_keychain.OsKeychain, sys_lang: str, mut app: webui.App) -> str! {
     try st.require_open_window()
     req := try parse_req[domain.Settings](params)
     mut saved := try application.save_settings(mut store, req)
@@ -448,6 +448,7 @@ fn rpc_settings_set(params: str, c: flint_crypto.Sodium, mut store: config.JsonS
     st.holder.set_lock_after(saved.lock_after)
     // The OS presence dialog's reason follows a change of language at once.
     presence.set_language(domain.app_language(saved.language, sys_lang))
+    set_keychain_reasons(kc, presence)
     st.holder.set_notify_grants(saved.notify_grants)
     st.holder.set_sudo_periods(saved.sudo_periods)
     st.holder.set_approval_wait(domain.approval_wait_ms(saved.approval_wait, approval_wait_override_ms()))
@@ -494,6 +495,21 @@ fn rpc_fonts_mono(catalog: fonts.OsFontCatalog) -> str! {
     return json.stringify(FontList{ fonts: try application.list_mono_fonts(catalog) })
 }
 
+// ---- Touch ID to open a vault (milestone 81, D-171) ----------------------------------
+
+type TouchIdReq struct {
+    on: bool `json:"on"`
+}
+
+fn rpc_touch_id_state(settings: config.JsonSettingsStore, kc: flint_keychain.OsKeychain) -> str! {
+    return json.stringify(try application.touch_id_state(settings, kc))
+}
+
+fn rpc_touch_id_set(req: TouchIdReq, mut settings: config.JsonSettingsStore, store: vault.LockedVaultStore, kc: flint_keychain.OsKeychain, recents: config.JsonRecentStore, st: GuiState) -> application.TouchIdState! {
+    try st.require_open_window()
+    return try application.set_touch_id_open(mut settings, store, kc, recents, req.on)
+}
+
 // ---- Vaults -------------------------------------------------------------------------
 
 fn rpc_vault_recents(store: vault.LockedVaultStore, recents: config.JsonRecentStore) -> str! {
@@ -523,8 +539,11 @@ fn rpc_vault_unlock(req: UnlockReq, c: flint_crypto.Sodium, mut store: vault.Loc
     s := application.unlock_vault(c, mut store, kc, recents, req.path, req.password, req.remember) or err {
         msg := "{err.message()}"
         if req.password.len() == 0 && domain.locked_by_keychain(msg) {
-            // A Keychain *Deny* (milestone 61): `vault status` says so.
+            // A Keychain *Deny* (milestone 61), or a Touch ID cancelled (milestone 81):
+            // `vault status` says so. The key is there, so the unlock screen ticks
+            // Remember on this computer, and unticking it removes the key.
             st.holder.set_lock_reason(domain.LOCK_REASON_KEYCHAIN_DENIED)
+            st.holder.set_remembered(req.path, true)
         }
         return error(msg)
     }

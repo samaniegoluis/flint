@@ -200,6 +200,11 @@ server token's access list on a temporary keychain, never your login keychain: t
 the CLI read each other's token with no question, also after both are rebuilt and signed
 again, and every other program is refused.
 
+`scripts/macos/keychain-presence-probe.sh` (with `FLINT_MACOS_SIGN_IDENTITY` and the
+profile) checks Touch ID to open a vault without showing a dialog: the signed app with its
+profile moves a key behind presence, reading it without you is refused, and a copy without
+the profile, an ad-hoc copy and the CLI cannot reach it.
+
 The page's own unit tests (keyboard map, host tree, the palette's search) run with Vitest:
 
 ```sh
@@ -337,8 +342,13 @@ It signs ad hoc, which runs on your own Mac but which Gatekeeper refuses on anot
 exactly, with its Team ID in parentheses as `security find-identity -v -p codesigning`
 prints it. Then `scripts/macos/sign.sh` signs the CLI and the app inside out under the
 hardened runtime with a secure timestamp and `packaging/macos/flint.entitlements` (the
-microphone only), and fails unless both carry that Team ID. Notarizing is a second step,
-on the zip:
+microphone), and fails unless both carry that Team ID. With
+`packaging/macos/flint.provisionprofile`, a Developer ID provisioning profile for the app's
+bundle id, it also embeds the profile and gives the app (never the CLI) its application
+identifier and keychain access group, which [Touch ID to open a
+vault](/guides/vaults/#touch-id-to-open-a-vault-macos) needs; the profile must be your
+team's and name `engineer.samaniego.flint.desktop`, so with another team's identity remove
+it (the app then offers no Touch ID). Notarizing is a second step, on the zip:
 
 ```sh
 FLINT_MACOS_SIGN_IDENTITY="Developer ID Application: Your Name (TEAMID)" scripts/package.sh macos

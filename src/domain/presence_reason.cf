@@ -40,3 +40,17 @@ pub fn grant_allow_reason(label: str, vault: str) -> PresenceReason {
 pub fn rdp_type_password_reason(alias: str) -> PresenceReason {
     return PresenceReason{ id: PRESENCE_RDP_TYPE_PASSWORD, params: [alias], text: "type the password of {alias} into its remote desktop" }
 }
+
+// Touch ID to open a vault (milestone 81): the keychain asks before it releases a key
+// remembered behind presence. Neither names the vault: the keychain knows only its
+// account.
+pub PRESENCE_VAULT_OPEN: str = "vault.open"
+pub PRESENCE_TOUCH_ID_OFF: str = "touch_id.off"
+
+pub fn vault_open_reason() -> PresenceReason {
+    return PresenceReason{ id: PRESENCE_VAULT_OPEN, params: [], text: "open a vault this Mac remembers" }
+}
+
+pub fn touch_id_off_reason() -> PresenceReason {
+    return PresenceReason{ id: PRESENCE_TOUCH_ID_OFF, params: [], text: "open remembered vaults without Touch ID on this Mac" }
+}

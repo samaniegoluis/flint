@@ -1,0 +1,8 @@
+package build
+
+import "core:build"
+
+// CF-235: an interpolation inside a string whose other braces are not escaped
+X := build.Executable("x", {
+    Entry: "main.cf",
+})

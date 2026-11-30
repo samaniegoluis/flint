@@ -52,6 +52,11 @@ fn report_forget_cached_keys(mut settings_store: config.JsonSettingsStore, store
     }
 }
 
+// The keychain's presence dialog in the window's language (milestone 81).
+fn set_keychain_reasons(kc: flint_keychain.OsKeychain, presence: uievents.OsPresence) {
+    kc.set_presence_reasons(presence.reason_text(domain.vault_open_reason()), presence.reason_text(domain.touch_id_off_reason()))
+}
+
 fn main() {
     ui_dir := find_ui_dir()
     e2e_script: str = (os.getenv("FLINT_GUI_E2E") or "")
@@ -136,6 +141,15 @@ fn main() {
     if (os.getenv("FLINT_KEYCHAIN") or "") != "off" {
         report_forget_cached_keys(mut settings_store, store, kc, recents)
     }
+    // Touch ID to open a vault (milestone 81): what its dialog says, and whether the
+    // keys remembered from now on go behind it.
+    set_keychain_reasons(kc, presence)
+    mut touch := application.TouchIdState{ available: false, on: false, moved: 0 }
+    match application.apply_touch_id_setting(settings_store, store, kc, recents) {
+        Ok(v) => { touch = v },
+        Err(e) => { process.write_stderr("flint-gui: touch id to open a vault not applied: {domain.error_code_of("{e.message()}")}\n") },
+    }
+    process.write_stderr("flint-gui: touch id to open a vault: {touch.available} available, {touch.on} on, {touch.moved} remembered key(s) moved behind it\n")
 
     app.bind_raw("app_info") |_params| { return rpc_app_info(e2e) }
     // The page's answer to *Keep Flint running in the background?* was saved: ✕ again
@@ -171,7 +185,14 @@ fn main() {
     app.bind_raw("alerts_status") |_params| { return rpc_alerts_status(st) }
     app.bind_raw("alerts_test") |_params| { return rpc_alerts_test(st) }
     app.bind_raw("alerts_new_topic") |_params| { return rpc_alerts_new_topic(c, mut settings_store, st) }
-    app.bind_raw("settings_set") |params| { return rpc_settings_set(params, c, mut settings_store, st, presence, sys_lang, mut app) }
+    app.bind_raw("settings_set") |params| { return rpc_settings_set(params, c, mut settings_store, st, presence, kc, sys_lang, mut app) }
+    // Milestone 81: Touch ID to open a vault. Turning it off asks for Touch ID, so on a
+    // worker.
+    app.bind_raw("touch_id_state") |_params| { return rpc_touch_id_state(settings_store, kc) }
+    app.bind_async[TouchIdReq]("touch_id_set") |req| {
+        mut ss := settings_store
+        return rpc_touch_id_set(req, mut ss, store, kc, recents, st)
+    }
     // Milestone 48: the flint command from a packaged app.
     app.bind_raw("cli_status") |params| { return rpc_cli_status(params, mut settings_store) }
     // The update notice (update.cf, milestone 52).

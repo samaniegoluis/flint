@@ -74,6 +74,7 @@ the `Flint` program or to `Flint.app`); `FLINT_APP=off` never starts it.
 | A program runs `flint` while the vault is locked or Flint is closed | No. It gets `locked`, and Flint's window asks you |
 | On Linux, another program reads the app's remembered key from the Secret Service | Only if you ticked **Remember on this computer**: the Secret Service has no per-app access list. Without it no key is ever written there |
 | Someone at your unlocked computer opens Flint's window | Not when you closed it to the menu bar or tray: it asks for the master password or Touch ID. Yes while the window is open |
+| Someone at your unlocked Mac starts Flint and it reopens a remembered vault | Not with [Touch ID to open a vault](#touch-id-to-open-a-vault-macos) on: the key is released only after Touch ID. Yes without it |
 
 No program gets your passwords or keys through `flint`: no command prints them. What an
 approved program can do is run commands on the servers you allowed through `flint exec`. To narrow that, see
@@ -120,10 +121,42 @@ Before version 3 (milestone 14) Flint cached the key on every unlock. The first 
 newer Flint starts, it removes those keys once; tick the box at the next unlock to keep a
 vault remembered.
 
-On macOS, each new Flint build has a new code identity until releases are signed, so the
-first time the app reads a remembered key macOS asks whether Flint may use your
-confidential information. **Always Allow** asks for your login password and stops the
-dialog until the next build; **Deny** makes Flint ask for the master password instead.
+On macOS, a release of Flint is signed with a Developer ID, so a remembered key opens with
+no dialog across updates. A build of your own signed ad hoc is a new program to the
+Keychain each time: the first time it reads a remembered key macOS asks whether Flint may
+use your confidential information. **Always Allow** asks for your login password and stops
+the dialog until the next build; **Deny** makes Flint ask for the master password instead.
+
+### Touch ID to open a vault (macOS)
+
+On a Mac with Touch ID, a release of Flint keeps a remembered vault key behind **Touch
+ID**: it is released only after Touch ID, or your Mac's password when Touch ID cannot be
+used (the lid closed). So remembering a vault does not let anyone using your unlocked Mac
+open it. It is one Touch ID per open: Flint reopening the last vault at launch asks for it
+first. The master password still opens the vault as always.
+
+- **On by default** wherever it can be: a release of Flint (signed, with its provisioning
+  profile) on a Mac with Touch ID. Elsewhere (Linux, Windows, a build of your own)
+  *Remember on this computer* works as before, and the **Settings → Vault → Touch ID** row
+  does not show.
+- The first start of a Flint with Touch ID moves the keys this Mac already remembers
+  behind it, asking nothing; from then on opening them asks for Touch ID. A vault you
+  remember later goes there too: on such a Mac the box reads *Remember on this computer
+  (open with Touch ID)* and says so.
+- To open remembered vaults with no prompt instead, turn **Settings → Vault → Touch ID**
+  off. Flint says what that means (anyone using your unlocked Mac opens them, with no
+  Touch ID and no password), then asks for Touch ID once and moves the keys back.
+  Cancelled, nothing changes. Turning it on again moves them back behind Touch ID, asking
+  nothing.
+- Cancelling Touch ID at an open leaves the vault locked: **Unlock with Touch ID** asks
+  again, or type the master password. *Remember on this computer* stays ticked, since the
+  key is still there; untick it to remove the key.
+- The key is in the Mac's data-protection keychain with a *user presence* access control:
+  macOS itself, not Flint, refuses to hand it over without you. No other program, and no
+  copy of Flint that is not a release, can read it. **Forget on this device**, and
+  `flint vault lock` while Flint is running, remove it as before. With Flint closed,
+  `flint vault lock` cannot reach that keychain (the CLI never can): the key stays, still
+  behind Touch ID, until Flint's next lock or **Forget on this device**.
 
 ## The window's own lock
 

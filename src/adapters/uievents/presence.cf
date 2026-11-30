@@ -61,7 +61,19 @@ fn presence_text(lang: str, reason: domain.PresenceReason) -> str {
     if reason.id == domain.PRESENCE_RDP_TYPE_PASSWORD && p.len() == 1 {
         return "escribir la contraseña de {p[0]} en su escritorio remoto"
     }
+    if reason.id == domain.PRESENCE_VAULT_OPEN {
+        return "abrir una bóveda que este Mac recuerda"
+    }
+    if reason.id == domain.PRESENCE_TOUCH_ID_OFF {
+        return "abrir las bóvedas recordadas sin Touch ID en este Mac"
+    }
     return reason.text
+}
+
+// `reason` in the window's language, for a dialog another adapter shows (the keychain's
+// Touch ID to open a vault, milestone 81).
+fn (self: OsPresence) reason_text(reason: domain.PresenceReason) -> str {
+    return presence_text(self.lang.get(), reason)
 }
 
 // How the window confirms the owner is there: touchid, device, polkit or password.

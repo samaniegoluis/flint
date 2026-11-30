@@ -11,6 +11,7 @@
 // every other item keeps the keychain's default list, its creator only.
 // Return codes: 0 ok, 1 not found, 2 keychain unavailable, 3 other failure.
 #pragma once
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <span>
@@ -184,6 +185,11 @@ inline CFMutableDictionaryRef base_query(const std::string& service, const std::
     CFDictionarySetValue(q, kSecClass, kSecClassGenericPassword);
     CFDictionarySetValue(q, kSecAttrService, svc);
     CFDictionarySetValue(q, kSecAttrAccount, acc);
+    // The file-based keychain only, said explicitly: for an app that may use the
+    // data-protection keychain (Touch ID to open a vault, milestone 81), a query without
+    // it also matches items there, so deleting the file copy would delete a key behind
+    // presence too (keychain-presence-probe.sh). dp_query sets it to true.
+    CFDictionarySetValue(q, kSecUseDataProtectionKeychain, kCFBooleanFalse);
     CFRelease(svc);
     CFRelease(acc);
     return q;
@@ -441,3 +447,219 @@ inline int forget(const std::string& service, const std::string& account) {
 }  // namespace flint_kc
 
 #endif
+
+// ---- Touch ID to open a vault (milestone 81, D-171) ---------------------------------
+//
+// A vault key kept behind presence lives in the data-protection keychain with a
+// `SecAccessControl` of `.userPresence`: the system releases it only after Touch ID, or
+// the Mac's password where there is no sensor. Only a Flint.app signed with a Developer
+// ID and carrying its provisioning profile (packaging/macos/) may use that keychain;
+// anything else gets errSecMissingEntitlement and `ready()` says no. The CLI, a bare
+// executable with no profile, never reaches it (it never reads a vault key, Principle 11).
+//
+// The dialog is Flint's own LAContext, evaluated with a deadline (Principle 8) and the
+// window's language, then handed to the keychain so the read asks nothing more: one
+// Touch ID per open, and one for a whole `load_many` (turning the setting off).
+// LocalAuthentication needs Objective-C, so the presence half exists only in the app's
+// Objective-C++ build; the CLI and the tests compile the stubs at the end.
+// Return codes as above, plus 4: the person cancelled, failed or did not answer in time.
+namespace flint_kc_presence {
+
+inline constexpr int WAIT_MS = 120000;
+
+#if defined(__APPLE__) && defined(__OBJC__)
+}  // namespace flint_kc_presence
+#import <Foundation/Foundation.h>
+#import <LocalAuthentication/LocalAuthentication.h>
+namespace flint_kc_presence {
+
+inline CFMutableDictionaryRef dp_query(const std::string& service, const std::string& account) {
+    CFMutableDictionaryRef q = flint_kc::base_query(service, account);
+    CFDictionarySetValue(q, kSecUseDataProtectionKeychain, kCFBooleanTrue);
+    return q;
+}
+
+// A context that may not show any UI: a query with it finds an item without asking.
+inline LAContext* silent_context() {
+    LAContext* ctx = [[LAContext alloc] init];
+    ctx.interactionNotAllowed = YES;
+    return ctx;
+}
+
+inline void drop(LAContext* ctx) {
+#if !__has_feature(objc_arc)
+    [ctx release];
+#else
+    (void)ctx;
+#endif
+}
+
+// Whether this build can keep a key behind presence: the Mac has biometrics and this
+// program may use the data-protection keychain. Kept for the process's life.
+inline bool ready() {
+    static int answer = -1;
+    if (answer >= 0) return answer == 1;
+    bool ok = false;
+    @autoreleasepool {
+        LAContext* ctx = [[LAContext alloc] init];
+        NSError* err = nil;
+        if ([ctx canEvaluatePolicy:LAPolicyDeviceOwnerAuthenticationWithBiometrics error:&err]) {
+            // A search answers "not found" to a program without the entitlement; a
+            // delete answers errSecMissingEntitlement (-34018). The account never exists.
+            CFMutableDictionaryRef q = dp_query("Flint", "flint-presence-ready-check");
+            OSStatus st = SecItemDelete(q);
+            CFRelease(q);
+            flint_kc::detail::last_status() = st;
+            ok = st == errSecItemNotFound || st == errSecSuccess;
+        } else {
+            flint_kc::detail::last_status() = errSecNotAvailable;
+        }
+        drop(ctx);
+    }
+    answer = ok ? 1 : 0;
+    return ok;
+}
+
+// 0: an item behind presence is there; 1: none; 2/3 as above. Never asks.
+inline int exists(const std::string& service, const std::string& account) {
+    int rc = 1;
+    @autoreleasepool {
+        LAContext* ctx = silent_context();
+        CFMutableDictionaryRef q = dp_query(service, account);
+        CFDictionarySetValue(q, kSecReturnAttributes, kCFBooleanTrue);
+        CFDictionarySetValue(q, kSecUseAuthenticationContext, (__bridge const void*)ctx);
+        CFTypeRef out = nullptr;
+        OSStatus st = SecItemCopyMatching(q, &out);
+        CFRelease(q);
+        if (out) CFRelease(out);
+        drop(ctx);
+        // An item whose attributes need the person to answer is still there.
+        if (st == errSecInteractionNotAllowed || st == errSecAuthFailed) st = errSecSuccess;
+        rc = flint_kc::map_status(st);
+    }
+    return rc;
+}
+
+inline int forget(const std::string& service, const std::string& account) {
+    CFMutableDictionaryRef q = dp_query(service, account);
+    OSStatus st = SecItemDelete(q);
+    CFRelease(q);
+    return flint_kc::map_status(st);
+}
+
+// Replaces the item with one only presence releases. Saving asks nothing.
+inline int save(const std::string& service, const std::string& account, std::span<const std::uint8_t> secret) {
+    forget(service, account);
+    CFErrorRef cerr = nullptr;
+    SecAccessControlRef ac = SecAccessControlCreateWithFlags(nullptr,
+        kSecAttrAccessibleWhenUnlockedThisDeviceOnly, kSecAccessControlUserPresence, &cerr);
+    if (!ac) {
+        if (cerr) CFRelease(cerr);
+        return 3;
+    }
+    CFMutableDictionaryRef q = dp_query(service, account);
+    CFDataRef data = CFDataCreate(nullptr, reinterpret_cast<const UInt8*>(secret.data()), static_cast<CFIndex>(secret.size()));
+    CFDictionarySetValue(q, kSecValueData, data);
+    CFDictionarySetValue(q, kSecAttrAccessControl, ac);
+    CFStringRef label = flint_kc::cf_str("Flint vault key");
+    CFDictionarySetValue(q, kSecAttrLabel, label);
+    CFRelease(label);
+    OSStatus st = SecItemAdd(q, nullptr);
+    CFRelease(data);
+    CFRelease(ac);
+    CFRelease(q);
+    return flint_kc::map_status(st);
+}
+
+// Asks the person once, with a deadline. 0 confirmed, 4 not.
+inline int evaluate(LAContext* ctx, const std::string& reason) {
+    dispatch_semaphore_t done = dispatch_semaphore_create(0);
+    __block int result = 4;
+    NSString* text = [NSString stringWithUTF8String:reason.c_str()];
+    [ctx evaluatePolicy:LAPolicyDeviceOwnerAuthentication
+        localizedReason:text
+                  reply:^(BOOL ok, NSError*) {
+                    result = ok ? 0 : 4;
+                    dispatch_semaphore_signal(done);
+                  }];
+    long timed_out = dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, (int64_t)WAIT_MS * NSEC_PER_MSEC));
+    if (timed_out != 0) {
+        [ctx invalidate];
+        return 4;
+    }
+    return result;
+}
+
+inline int read_with(LAContext* ctx, const std::string& service, const std::string& account, std::vector<std::uint8_t>& out) {
+    CFMutableDictionaryRef q = dp_query(service, account);
+    CFDictionarySetValue(q, kSecReturnData, kCFBooleanTrue);
+    CFDictionarySetValue(q, kSecMatchLimit, kSecMatchLimitOne);
+    CFDictionarySetValue(q, kSecUseAuthenticationContext, (__bridge const void*)ctx);
+    CFTypeRef result = nullptr;
+    OSStatus st = SecItemCopyMatching(q, &result);
+    CFRelease(q);
+    if (st == errSecSuccess && result) {
+        auto data = static_cast<CFDataRef>(result);
+        const auto* p = CFDataGetBytePtr(data);
+        out.assign(p, p + CFDataGetLength(data));
+    }
+    if (result) CFRelease(result);
+    if (st == errSecUserCanceled || st == errSecAuthFailed || st == errSecInteractionNotAllowed) return 4;
+    return flint_kc::map_status(st);
+}
+
+// Reads each account's key behind one presence check. `out[i]` stays empty for an
+// account with none. 0 when the person confirmed (or nothing needed asking).
+inline int load_many(const std::string& service, const std::vector<std::string>& accounts,
+                     std::vector<std::vector<std::uint8_t>>& out, const std::string& reason) {
+    out.assign(accounts.size(), {});
+    std::vector<size_t> present;
+    for (size_t i = 0; i < accounts.size(); i++) {
+        int e = exists(service, accounts[i]);
+        if (e == 0) present.push_back(i);
+        else if (e != 1) return e;
+    }
+    if (present.empty()) return 0;
+    int rc = 0;
+    @autoreleasepool {
+        LAContext* ctx = [[LAContext alloc] init];
+        rc = evaluate(ctx, reason);
+        if (rc == 0) {
+            ctx.interactionNotAllowed = YES;
+            for (size_t i : present) {
+                int r = read_with(ctx, service, accounts[i], out[i]);
+                if (r != 0 && r != 1) { rc = r; break; }
+            }
+        }
+        [ctx invalidate];
+        drop(ctx);
+    }
+    return rc;
+}
+
+inline int load(const std::string& service, const std::string& account, std::vector<std::uint8_t>& out, const std::string& reason) {
+    std::vector<std::vector<std::uint8_t>> all;
+    int rc = load_many(service, {account}, all, reason);
+    if (rc != 0) return rc;
+    if (all[0].empty()) return 1;
+    out = std::move(all[0]);
+    return 0;
+}
+
+#else
+
+// Linux, Windows, and the CLI's and tests' C++ build on macOS: nothing is behind presence.
+inline bool ready() { return false; }
+inline int exists(const std::string&, const std::string&) { return 1; }
+inline int forget(const std::string&, const std::string&) { return 1; }
+inline int save(const std::string&, const std::string&, std::span<const std::uint8_t>) { return 3; }
+inline int load(const std::string&, const std::string&, std::vector<std::uint8_t>&, const std::string&) { return 1; }
+inline int load_many(const std::string&, const std::vector<std::string>& accounts,
+                     std::vector<std::vector<std::uint8_t>>& out, const std::string&) {
+    out.assign(accounts.size(), {});
+    return 0;
+}
+
+#endif
+
+}  // namespace flint_kc_presence

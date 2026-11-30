@@ -529,24 +529,67 @@ fn (mut self: FakeStore) tunnel_drop(id: str) -> void! {
 type FakeKeychain struct {
     dir: str
     enabled: bool
+    // Touch ID to open a vault (milestone 81): whether this "build" can keep a key
+    // behind presence, and whether the person confirms when asked. State that changes
+    // (the presence switch, keys behind it, each ask) lives in files under `dir`.
+    ready: bool
+    confirm: bool
 }
 
 fn new_fake_keychain() -> FakeKeychain {
     dir := test_tmp() + "/flint-fake-kc-" + sha256.random_hex(8)
-    _ = fs.mkdir_all(dir)
-    return FakeKeychain{ dir: dir, enabled: true }
+    _ = fs.mkdir_all(dir + "/behind")
+    return FakeKeychain{ dir: dir, enabled: true, ready: false, confirm: true }
+}
+
+fn (self: FakeKeychain) asks() -> i64 {
+    text := fs.read_text(self.dir + "/asks") or { return 0 }
+    return i64(text.len())
+}
+
+fn (self: FakeKeychain) ask() -> bool {
+    prev := fs.read_text(self.dir + "/asks") or ""
+    _ = fs.write_text(self.dir + "/asks", prev + "x")
+    return self.confirm
+}
+
+fn (self: FakeKeychain) behind(account: str) -> bool {
+    return fs.exists(self.dir + "/behind/" + account)
+}
+
+fn (self: FakeKeychain) plain(account: str) -> bool {
+    return fs.exists(self.dir + "/" + account)
 }
 
 fn (self: FakeKeychain) keychain_save(account: str, secret: []byte) -> void! {
     if !self.enabled {
         return error(domain.coded(domain.ERR_KEYCHAIN, "off"))
     }
+    if self.ready && fs.exists(self.dir + "/presence-on") {
+        try fs.write_text(self.dir + "/behind/" + account, hex.encode(secret))
+        if self.plain(account) {
+            try fs.remove(self.dir + "/" + account)
+        }
+        return
+    }
     try fs.write_text(self.dir + "/" + account, hex.encode(secret))
+    if self.behind(account) {
+        try fs.remove(self.dir + "/behind/" + account)
+    }
 }
 
 fn (self: FakeKeychain) keychain_load(account: str) -> []byte! {
+    if !self.enabled {
+        return []
+    }
+    if self.behind(account) {
+        if !self.ask() {
+            return error(domain.core_msg(domain.MSG_KEYCHAIN_REFUSED_READ, []))
+        }
+        return try hex.decode(try fs.read_text(self.dir + "/behind/" + account))
+    }
     p := self.dir + "/" + account
-    if !self.enabled || !fs.exists(p) {
+    if !fs.exists(p) {
         return []
     }
     text := try fs.read_text(p)
@@ -558,6 +601,52 @@ fn (self: FakeKeychain) keychain_forget(account: str) -> void! {
     if fs.exists(p) {
         try fs.remove(p)
     }
+    if self.behind(account) {
+        try fs.remove(self.dir + "/behind/" + account)
+    }
+}
+
+fn (self: FakeKeychain) keychain_presence_ready() -> bool {
+    return self.enabled && self.ready
+}
+
+fn (self: FakeKeychain) keychain_use_presence(on: bool) {
+    if on {
+        _ = fs.write_text(self.dir + "/presence-on", "1")
+    } else if fs.exists(self.dir + "/presence-on") {
+        _ = fs.remove(self.dir + "/presence-on")
+    }
+}
+
+fn (self: FakeKeychain) keychain_move(accounts: []str, on: bool) -> i64! {
+    mut moved: i64 = 0
+    if on {
+        for a in accounts {
+            if self.plain(a) {
+                try fs.write_text(self.dir + "/behind/" + a, try fs.read_text(self.dir + "/" + a))
+                try fs.remove(self.dir + "/" + a)
+                moved += 1
+            }
+        }
+        return moved
+    }
+    mut any := false
+    for a in accounts {
+        if self.behind(a) {
+            any = true
+        }
+    }
+    if any && !self.ask() {
+        return error(domain.core_msg(domain.MSG_TOUCH_ID_NOT_CONFIRMED, []))
+    }
+    for a in accounts {
+        if self.behind(a) {
+            try fs.write_text(self.dir + "/" + a, try fs.read_text(self.dir + "/behind/" + a))
+            try fs.remove(self.dir + "/behind/" + a)
+            moved += 1
+        }
+    }
+    return moved
 }
 
 type FakeRecents struct {

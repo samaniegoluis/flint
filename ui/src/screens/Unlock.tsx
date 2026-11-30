@@ -8,7 +8,7 @@ import { Icon, Logo } from '../ui/Icon';
 import { Kbd } from '../ui/Kbd';
 import { actionFor } from '../lib/keymap';
 import { VaultMenu } from '../shell/VaultSwitcher';
-import { RememberOption } from '../ui/RememberOption';
+import { RememberOption, useTouchIdOn } from '../ui/RememberOption';
 import { isLive, sessions, useSessions } from '../sessions/store';
 import type { LockReason, RemoteStatus } from '../api/types';
 import { plainText } from '../ui/plainText';
@@ -37,6 +37,7 @@ export function Unlock({ locked = false }: { locked?: boolean }) {
   const [switcher, setSwitcher] = useState(false);
   const [allowCaller, setAllowCaller] = useState(true);
   const [remember, setRemember] = useState(false);
+  const touchId = useTouchIdOn(os);
   const [showCommand, setShowCommand] = useState(false);
   const input = useRef<HTMLInputElement>(null);
 
@@ -94,6 +95,21 @@ export function Unlock({ locked = false }: { locked?: boolean }) {
       // A timeout, not requestAnimationFrame: the field is enabled again only after
       // this render, and a hidden headless page never runs animation frames (CF-050).
       setTimeout(() => { input.current?.focus(); input.current?.select(); }, 0);
+    }
+  };
+
+  // Milestone 81: a remembered vault behind Touch ID opens again with Touch ID after a
+  // cancelled prompt, without the master password. Never on a vault this run locked
+  // (D-042: only its master password opens it again).
+  const touchUnlock = async () => {
+    if (busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      await unlock(target.path, '');
+    } catch (err) {
+      setError(coreText(toFlintError(err)));
+      setBusy(false);
     }
   };
 
@@ -184,6 +200,11 @@ export function Unlock({ locked = false }: { locked?: boolean }) {
             {error && <span id="pwe" className="hint err row" role="alert" style={{ gap: 6 }}><Icon name="alert" size="xs" />{error}</span>}
             {remote?.pending && <span className="hint row" style={{ gap: 6 }} data-unlock-waiting><Icon name="cloud" size="xs" />{t('unlock.changes_from_this_machine_will')}</span>}
           </div>
+          {touchId && remember && !locked && (
+            <button type="button" className="btn btn-secondary" data-unlock-touch-id onClick={() => { void touchUnlock(); }} disabled={busy}>
+              <Icon name="lock" size="sm" />{t('unlock.unlock_with_touch_id')}
+            </button>
+          )}
           <RememberOption checked={remember} onChange={setRemember} os={os} disabled={busy} />
           {locked && <span className="hint row" style={{ gap: 6 }}><Icon name="info" size="xs" />{t('unlock.the_vault_key_left_memory')}</span>}
           <div className="row" style={{ justifyContent: 'center', flexWrap: 'wrap', gap: 'var(--sp-2) var(--sp-4)', paddingTop: 'var(--sp-5)', borderTop: '1px solid var(--border-subtle)', position: 'relative' }}>

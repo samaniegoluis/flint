@@ -98,6 +98,12 @@ pub type Settings struct {
     // the OS's language, read at start (os_language); the page holds every translation
     // and the core stays English (Principle 21). Older files read the default.
     language:           str  `json:"language" default:"system"`
+    // Milestone 81 (D-171): Touch ID to open a vault. On (the default), where this
+    // Flint can keep a key behind presence, a vault key this machine remembers is
+    // released only after Touch ID (or the Mac's password); off is the person's
+    // explicit choice. Changed only through set_touch_id_open, never by the page's
+    // settings form, which moves the keys. Older files read the default.
+    touch_id_open:      bool `json:"touch_id_open" default:"true"`
 }
 
 RDP_MAC_KEYS: []str = ["mac", "windows", "custom"]
@@ -130,7 +136,7 @@ TERM_LINE_HEIGHT_MIN: i64 = 100
 TERM_LINE_HEIGHT_MAX: i64 = 200
 
 pub fn default_settings() -> Settings {
-    return Settings{ theme: "system", accent: "ember", density: "default", follow_motion: true, reopen_last_vault: true, term_font: "", term_font_size: 13, term_line_height: 100, term_cursor: "block", term_cursor_blink: true, term_theme: "default", lock_after: LOCK_AFTER_DEFAULT, keys_cleared: false, webview_cleared: false, paste_limit_mb: PASTE_LIMIT_DEFAULT_MB, rdp_mac_keys: "mac", rdp_mac_custom: "", rdp_graphics: "auto", sync_interval: SYNC_INTERVAL_DEFAULT, toast_corner: "bottom-right", cli_offer_shown: false, update_check: true, update_toast_version: "", last_seen_version: "", server_stats: true, server_stats_colour: true, dim_unfocused: true, notify_grants: true, sudo_periods: false, approval_wait: APPROVAL_WAIT_DEFAULT, ntfy_on: false, ntfy_server: NTFY_SERVER_DEFAULT, ntfy_topic: "", ntfy_phone: "iphone", close_action: "", language: "system" }
+    return Settings{ theme: "system", accent: "ember", density: "default", follow_motion: true, reopen_last_vault: true, term_font: "", term_font_size: 13, term_line_height: 100, term_cursor: "block", term_cursor_blink: true, term_theme: "default", lock_after: LOCK_AFTER_DEFAULT, keys_cleared: false, webview_cleared: false, paste_limit_mb: PASTE_LIMIT_DEFAULT_MB, rdp_mac_keys: "mac", rdp_mac_custom: "", rdp_graphics: "auto", sync_interval: SYNC_INTERVAL_DEFAULT, toast_corner: "bottom-right", cli_offer_shown: false, update_check: true, update_toast_version: "", last_seen_version: "", server_stats: true, server_stats_colour: true, dim_unfocused: true, notify_grants: true, sudo_periods: false, approval_wait: APPROVAL_WAIT_DEFAULT, ntfy_on: false, ntfy_server: NTFY_SERVER_DEFAULT, ntfy_topic: "", ntfy_phone: "iphone", close_action: "", language: "system", touch_id_open: true }
 }
 
 pub fn one_of(value: str, allowed: []str) -> bool {

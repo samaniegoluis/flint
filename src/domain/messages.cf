@@ -58,6 +58,9 @@ pub MSG_KEYCHAIN_UNAVAILABLE_REMOVE: str = "keychain.unavailable_remove"
 pub MSG_KEYCHAIN_REFUSED_STORE: str = "keychain.refused_store"
 pub MSG_KEYCHAIN_REFUSED_READ: str = "keychain.refused_read"
 pub MSG_KEYCHAIN_REFUSED_REMOVE: str = "keychain.refused_remove"
+// Touch ID to open a vault (milestone 81).
+pub MSG_TOUCH_ID_UNAVAILABLE: str = "keychain.touch_id_unavailable"
+pub MSG_TOUCH_ID_NOT_CONFIRMED: str = "keychain.touch_id_not_confirmed"
 // RDP: connecting, credentials and the certificate.
 pub MSG_RDP_AUTH: str = "rdp.auth"
 pub MSG_RDP_UNREACHABLE: str = "rdp.unreachable"
@@ -117,6 +120,8 @@ pub fn message_defs() -> []MessageDef {
         MessageDef{ id: MSG_KEYCHAIN_REFUSED_STORE, code: ERR_KEYCHAIN, text: "the OS keychain refused to store the vault key" },
         MessageDef{ id: MSG_KEYCHAIN_REFUSED_READ, code: ERR_KEYCHAIN, text: "the OS keychain refused to read the vault key" },
         MessageDef{ id: MSG_KEYCHAIN_REFUSED_REMOVE, code: ERR_KEYCHAIN, text: "the OS keychain refused to remove the vault key" },
+        MessageDef{ id: MSG_TOUCH_ID_UNAVAILABLE, code: ERR_UNSUPPORTED, text: "Touch ID to open a vault needs a signed Flint on a Mac with Touch ID" },
+        MessageDef{ id: MSG_TOUCH_ID_NOT_CONFIRMED, code: ERR_DENIED, text: "Touch ID was not confirmed; the remembered vaults still ask for it" },
         MessageDef{ id: MSG_RDP_AUTH, code: ERR_AUTH, text: "the server refused the user or password (\{detail})" },
         MessageDef{ id: MSG_RDP_UNREACHABLE, code: ERR_NETWORK, text: "could not reach the server (\{detail})" },
         MessageDef{ id: MSG_RDP_TIMEOUT, code: ERR_TIMEOUT, text: "the server did not answer in time" },

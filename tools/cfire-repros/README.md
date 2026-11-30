@@ -34,3 +34,6 @@ package's `[auto]` json round-trips).
 The mobile branch's milestone 13 (the relay on `flint-vault-server`) added 233 (a server
 session's `websocket.Conn` read with a deadline: `timed out,true,hello` when fixed) and
 234 (a `check.sh`: a struct holding a `net.TcpConn` builds).
+
+The mobile branch's milestone 14 (the relay's client) added 235 (a `check.sh`: an
+interpolation inside a JSON literal whose braces are not escaped).
