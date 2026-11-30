@@ -23,6 +23,8 @@ import ctypes
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+# envelope.py and ws-client.py are loaded by path: no __pycache__ beside them.
+sys.dont_write_bytecode = True
 
 
 def load(name, file):
