@@ -18,7 +18,7 @@ test "Touch ID is not offered where the keychain cannot keep a key behind presen
     recents := new_fake_recents()
     account := try remembered_vault(crypto, mut store, kc, recents, "/v/a.flint")
     mut settings := FakeSettingsStore{ saved: domain.default_settings() }
-    st := try apply_touch_id_setting(settings, kc)
+    st := try apply_touch_id_setting(settings, store, kc, recents)
     assert(!st.available && !st.on)
     mut refused := 0
     set_touch_id_open(mut settings, store, kc, recents, true) or err {
@@ -26,7 +26,6 @@ test "Touch ID is not offered where the keychain cannot keep a key behind presen
         refused += 1
     }
     assert_eq(refused, 1)
-    assert(!settings.saved.touch_id_open)
     assert(kc.plain(account) && !kc.behind(account))
 }
 
@@ -125,13 +124,45 @@ test "turning Touch ID off asks once and moves the keys back" {
     assert_eq(kc.asks(), before_open)
 }
 
-test "at start the setting applies only where the build can keep keys behind presence" {
+test "Touch ID is on by default, and at start a key remembered before moves behind it without asking" {
+    assert(domain.default_settings().touch_id_open)
+    crypto := FakeCrypto{ derive_calls: 0 }
+    mut store := new_fake_store()
     mut kc := new_fake_keychain()
-    mut settings := FakeSettingsStore{ saved: domain.default_settings() }
-    settings.saved.touch_id_open = true
-    st := try apply_touch_id_setting(settings, kc)
+    recents := new_fake_recents()
+    // Remembered by a Flint (or a build) that could not keep it behind presence.
+    account := try remembered_vault(crypto, mut store, kc, recents, "/v/a.flint")
+    settings := FakeSettingsStore{ saved: domain.default_settings() }
+    st := try apply_touch_id_setting(settings, store, kc, recents)
     assert(!st.available && !st.on)
+    assert_eq(st.moved, i64(0))
+    assert(kc.plain(account))
+
+    // The first start of a Flint that can: moved, nothing asked.
     kc.ready = true
-    st2 := try apply_touch_id_setting(settings, kc)
+    st2 := try apply_touch_id_setting(settings, store, kc, recents)
     assert(st2.available && st2.on)
+    assert_eq(st2.moved, i64(1))
+    assert(kc.behind(account) && !kc.plain(account))
+    assert_eq(kc.asks(), i64(0))
+    // Opening it asks once.
+    _ = try unlock_vault(crypto, mut store, kc, recents, "/v/a.flint", "", false)
+    assert_eq(kc.asks(), i64(1))
+    store.vault_detach()
+}
+
+test "turned off, a start leaves the remembered keys where they are" {
+    crypto := FakeCrypto{ derive_calls: 0 }
+    mut store := new_fake_store()
+    mut kc := new_fake_keychain()
+    kc.ready = true
+    recents := new_fake_recents()
+    mut settings := FakeSettingsStore{ saved: domain.default_settings() }
+    _ = try set_touch_id_open(mut settings, store, kc, recents, false)
+    account := try remembered_vault(crypto, mut store, kc, recents, "/v/a.flint")
+    assert(kc.plain(account))
+    st := try apply_touch_id_setting(settings, store, kc, recents)
+    assert(st.available && !st.on)
+    assert_eq(st.moved, i64(0))
+    assert(kc.plain(account) && !kc.behind(account))
 }

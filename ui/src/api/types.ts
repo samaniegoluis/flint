@@ -261,6 +261,8 @@ export interface Settings {
 export interface TouchIdState {
   available: boolean;
   on: boolean;
+  /** How many remembered keys the call moved. */
+  moved: number;
 }
 
 /** Milestone 63: what the last phone alert did (`alerts:status`, `alerts_status`). */

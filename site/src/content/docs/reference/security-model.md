@@ -192,12 +192,13 @@ plain words: it saves the vault key in the OS keychain so Flint reopens without 
 master password. Without it no key is written there; the keys earlier versions cached on
 every unlock are removed once.
 
-On a Mac, **Settings → Vault → Touch ID** (off by default) keeps those keys in the
+On a Mac with Touch ID, a release of Flint keeps those keys (on by default; **Settings →
+Vault → Touch ID** turns it off, an explicit choice Flint confirms with Touch ID) in the
 data-protection keychain behind a *user presence* access control: macOS releases a key only
 after Touch ID or the Mac's password, one prompt per open, with a two-minute deadline. Only
 a release of Flint can use that keychain: it needs Flint's Developer ID signature and its
 provisioning profile, which no other program, ad-hoc build or the `flint` CLI carries.
-Turning it off asks for Touch ID once. See
+The first start of such a Flint moves the keys already remembered behind Touch ID. See
 [Touch ID to open a vault](/guides/vaults/#touch-id-to-open-a-vault-macos).
 
 ## The remote vault server

@@ -129,19 +129,27 @@ the dialog until the next build; **Deny** makes Flint ask for the master passwor
 
 ### Touch ID to open a vault (macOS)
 
-A remembered vault opens with no prompt, so anyone using your Mac while it is unlocked can
-open it. **Settings → Vault → Touch ID** closes that: on, a vault key this Mac remembers is
-released only after **Touch ID**, or your Mac's password when Touch ID cannot be used (the
-lid closed). It is one Touch ID per open: Flint reopening the last vault at launch, or an
-unlock with an empty password. The master password still opens the vault as always.
+On a Mac with Touch ID, a release of Flint keeps a remembered vault key behind **Touch
+ID**: it is released only after Touch ID, or your Mac's password when Touch ID cannot be
+used (the lid closed). So remembering a vault does not let anyone using your unlocked Mac
+open it. It is one Touch ID per open: Flint reopening the last vault at launch asks for it
+first. The master password still opens the vault as always.
 
-- It is this Mac's choice, for every vault it remembers, and **off by default**. The row
-  shows only in a release of Flint (signed, with its provisioning profile) on a Mac with
-  Touch ID.
-- Turning it on moves every remembered key behind Touch ID, asking nothing. A vault you
-  remember from then on goes there too.
-- Turning it off asks for Touch ID once and moves the keys back. Cancelled, nothing changes.
-- Cancelling Touch ID at an open leaves the vault locked and asks for the master password.
+- **On by default** wherever it can be: a release of Flint (signed, with its provisioning
+  profile) on a Mac with Touch ID. Elsewhere (Linux, Windows, a build of your own)
+  *Remember on this computer* works as before, and the **Settings → Vault → Touch ID** row
+  does not show.
+- The first start of a Flint with Touch ID moves the keys this Mac already remembers
+  behind it, asking nothing; from then on opening them asks for Touch ID. A vault you
+  remember later goes there too, as the box under *Remember on this computer* says.
+- To open remembered vaults with no prompt instead, turn **Settings → Vault → Touch ID**
+  off. Flint says what that means (anyone using your unlocked Mac opens them, with no
+  Touch ID and no password), then asks for Touch ID once and moves the keys back.
+  Cancelled, nothing changes. Turning it on again moves them back behind Touch ID, asking
+  nothing.
+- Cancelling Touch ID at an open leaves the vault locked: **Unlock with Touch ID** asks
+  again, or type the master password. *Remember on this computer* stays ticked, since the
+  key is still there; untick it to remove the key.
 - The key is in the Mac's data-protection keychain with a *user presence* access control:
   macOS itself, not Flint, refuses to hand it over without you. No other program, and no
   copy of Flint that is not a release, can read it. **Forget on this device**, and

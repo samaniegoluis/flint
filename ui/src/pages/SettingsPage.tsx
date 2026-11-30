@@ -660,7 +660,7 @@ function ServerRow({ onConfirm, onChangePassword }: { onConfirm: (c: Confirm) =>
 
 // Milestone 81 (D-171): Touch ID to open a vault. Shown only where this Flint can keep
 // a key behind it (a signed Mac with Touch ID); this Mac's, for every vault it remembers.
-function TouchIdRow() {
+function TouchIdRow({ onConfirm }: { onConfirm: (c: Confirm) => void }) {
   const { notify, fail } = useApp();
   const [st, setSt] = useState<TouchIdState | null>(null);
   const [busy, setBusy] = useState(false);
@@ -680,7 +680,13 @@ function TouchIdRow() {
   return (
     <Row title={t('settings_page.touch_id')} desc={t('settings_page.touch_id_desc')}>
       <div data-touch-id aria-busy={busy}>
-        <Toggle on={st.on} onChange={(v) => { if (!busy) void change(v); }} label={t('settings_page.touch_id_toggle')} />
+        <Toggle on={st.on} onChange={(v) => {
+          if (busy) return;
+          // Off is the explicit choice to open remembered vaults with no prompt: said
+          // first, then Touch ID confirms it (D-171).
+          if (v) void change(true);
+          else onConfirm({ title: t('settings_page.touch_id_off_title'), body: t('settings_page.touch_id_off_body'), action: t('settings_page.touch_id_off_action'), run: () => change(false) });
+        }} label={t('settings_page.touch_id_toggle')} />
       </div>
     </Row>
   );
@@ -725,7 +731,7 @@ function VaultSettings({ onLock, onConfirm }: { onLock: () => void; onConfirm: (
           })}>{t('settings_page.forget_on_this_device')}</button>}
         </div>
       </Row>
-      {os === 'mac' && <TouchIdRow />}
+      {os === 'mac' && <TouchIdRow onConfirm={onConfirm} />}
       <ServerRow onConfirm={onConfirm} onChangePassword={() => setChanging(true)} />
       <Row title={t('common.lock')} desc={t('settings_page.clears_the_vault_key_from')}>
         <div><button className="btn btn-secondary" onClick={onLock}>{tr('settings_page.iconlock_nowkbd', { icon: <Icon name="lock" size="sm" />, kbd: <Kbd action="lock" /> })}</button></div>

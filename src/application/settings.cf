@@ -213,6 +213,8 @@ pub fn window_close_action[T: ports.SettingsStore](store: T, has_tray: bool) -> 
 pub type TouchIdState struct {
     available: bool `json:"available"`
     on:        bool `json:"on"`
+    // How many remembered keys this call moved (behind presence, or out of it).
+    moved:     i64  `json:"moved"`
 }
 
 // The keychain accounts of the vaults this machine knows (the recent list), whether or
@@ -231,21 +233,29 @@ fn known_vault_accounts[S: ports.VaultStore, R: ports.RecentStore](store: S, rec
     return out
 }
 
-// At start: the keychain keeps new vault keys behind presence only while the setting
-// is on and this build can (an unsigned or moved build cannot, and then asks for the
-// master password, as for a vault not remembered).
-pub fn apply_touch_id_setting[T: ports.SettingsStore, K: ports.Keychain](settings: T, keychain: K) -> TouchIdState! {
+// At start: the keychain keeps vault keys behind presence only while the setting is
+// on (the default) and this build can (an unsigned or moved build cannot, and then
+// asks for the master password, as for a vault not remembered). On, a key remembered
+// before, by an earlier Flint or while this build could not, moves behind presence
+// now, asking nothing (D-171: the first start of a Flint with Touch ID). Returns how
+// many moved in `moved`.
+pub fn apply_touch_id_setting[T: ports.SettingsStore, S: ports.VaultStore, K: ports.Keychain, R: ports.RecentStore](settings: T, store: S, keychain: K, recents: R) -> TouchIdState! {
     s := try load_settings(settings)
     available := keychain.keychain_presence_ready()
-    keychain.keychain_use_presence(s.touch_id_open && available)
-    return TouchIdState{ available: available, on: s.touch_id_open && available }
+    on := s.touch_id_open && available
+    keychain.keychain_use_presence(on)
+    mut moved: i64 = 0
+    if on {
+        moved = try keychain.keychain_move(try known_vault_accounts(store, recents), true)
+    }
+    return TouchIdState{ available: available, on: on, moved: moved }
 }
 
 // What Settings → Vault shows, without changing anything.
 pub fn touch_id_state[T: ports.SettingsStore, K: ports.Keychain](settings: T, keychain: K) -> TouchIdState! {
     s := try load_settings(settings)
     available := keychain.keychain_presence_ready()
-    return TouchIdState{ available: available, on: s.touch_id_open && available }
+    return TouchIdState{ available: available, on: s.touch_id_open && available, moved: 0 }
 }
 
 // Turns Touch ID to open a vault on or off on this machine. On moves every remembered
@@ -258,18 +268,19 @@ pub fn set_touch_id_open[T: ports.SettingsStore, S: ports.VaultStore, K: ports.K
         return error(domain.core_msg(domain.MSG_TOUCH_ID_UNAVAILABLE, []))
     }
     accounts := try known_vault_accounts(store, recents)
+    mut moved: i64 = 0
     if on {
         keychain.keychain_use_presence(true)
-        _ = keychain.keychain_move(accounts, true) or err {
+        moved = keychain.keychain_move(accounts, true) or err {
             keychain.keychain_use_presence(false)
             return error("{err.message()}")
         }
     } else {
-        _ = try keychain.keychain_move(accounts, false)
+        moved = try keychain.keychain_move(accounts, false)
         keychain.keychain_use_presence(false)
     }
     mut s := try load_settings(settings)
     s.touch_id_open = on
     try settings.settings_save(s)
-    return TouchIdState{ available: available, on: on }
+    return TouchIdState{ available: available, on: on, moved: moved }
 }

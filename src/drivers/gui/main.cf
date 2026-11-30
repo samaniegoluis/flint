@@ -144,8 +144,12 @@ fn main() {
     // Touch ID to open a vault (milestone 81): what its dialog says, and whether the
     // keys remembered from now on go behind it.
     set_keychain_reasons(kc, presence)
-    touch := application.apply_touch_id_setting(settings_store, kc) or application.TouchIdState{ available: false, on: false }
-    process.write_stderr("flint-gui: touch id to open a vault: {touch.available} available, {touch.on} on\n")
+    mut touch := application.TouchIdState{ available: false, on: false, moved: 0 }
+    match application.apply_touch_id_setting(settings_store, store, kc, recents) {
+        Ok(v) => { touch = v },
+        Err(e) => { process.write_stderr("flint-gui: touch id to open a vault not applied: {domain.error_code_of("{e.message()}")}\n") },
+    }
+    process.write_stderr("flint-gui: touch id to open a vault: {touch.available} available, {touch.on} on, {touch.moved} remembered key(s) moved behind it\n")
 
     app.bind_raw("app_info") |_params| { return rpc_app_info(e2e) }
     // The page's answer to *Keep Flint running in the background?* was saved: ✕ again

@@ -462,8 +462,9 @@ password, never from the keychain, until Flint restarts. The unlock screen keeps
 remove its key. **Close vault** on the lock
 screen ends its sessions instead.
 
-On a Mac, **Settings → Vault → Touch ID** asks for Touch ID before Flint opens a vault it
-remembers, at launch too; see [Touch ID to open a vault](/guides/vaults/#touch-id-to-open-a-vault-macos).
+On a Mac with Touch ID, Flint asks for Touch ID before it opens a vault it remembers, at
+launch too, and the unlock screen offers **Unlock with Touch ID** after a cancelled prompt;
+**Settings → Vault → Touch ID** turns it off. See [Touch ID to open a vault](/guides/vaults/#touch-id-to-open-a-vault-macos).
 
 The vault also locks on its own: after **Settings → Vault → Lock after** (1 hour by
 default; 1 minute to 4 hours, or never) with nobody using Flint or its CLI, when the

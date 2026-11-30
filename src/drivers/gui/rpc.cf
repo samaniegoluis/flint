@@ -539,8 +539,11 @@ fn rpc_vault_unlock(req: UnlockReq, c: flint_crypto.Sodium, mut store: vault.Loc
     s := application.unlock_vault(c, mut store, kc, recents, req.path, req.password, req.remember) or err {
         msg := "{err.message()}"
         if req.password.len() == 0 && domain.locked_by_keychain(msg) {
-            // A Keychain *Deny* (milestone 61): `vault status` says so.
+            // A Keychain *Deny* (milestone 61), or a Touch ID cancelled (milestone 81):
+            // `vault status` says so. The key is there, so the unlock screen ticks
+            // Remember on this computer, and unticking it removes the key.
             st.holder.set_lock_reason(domain.LOCK_REASON_KEYCHAIN_DENIED)
+            st.holder.set_remembered(req.path, true)
         }
         return error(msg)
     }
