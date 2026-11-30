@@ -606,8 +606,8 @@ for r in "${runs[@]}"; do
     fi
     # Principle 5 of docs/mobile/spec.md: no relay socket from the desktop before a phone
     # was paired, and it closes once none is.
-    first_ws="$(grep -n 'relay/ws 101 relay desktop' "$tmp/relay.log" | head -1 | cut -d: -f1)"
-    first_confirm="$(grep -n '/confirm 200' "$tmp/relay.log" | head -1 | cut -d: -f1)"
+    first_ws="$(grep -n 'relay/ws 101 relay desktop' "$tmp/relay.log" | head -1 | cut -d: -f1 || true)"
+    first_confirm="$(grep -n '/confirm 200' "$tmp/relay.log" | head -1 | cut -d: -f1 || true)"
     if [[ -z "$first_ws" || -z "$first_confirm" || "$first_ws" -lt "$first_confirm" ]]; then
       echo "e2e: fail: the desktop's relay socket opened before a phone was paired (ws line ${first_ws:-none}, confirm ${first_confirm:-none})" >&2; st=1
     else

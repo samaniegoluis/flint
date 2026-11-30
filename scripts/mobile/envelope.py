@@ -39,7 +39,14 @@ def load():
         path = os.path.join(prefix, "lib", "libsodium.dylib")
     if not path:
         # Linux and MSYS2 (mobile milestone 15: gui-e2e's phone run there).
-        path = ctypes_util.find_library("sodium") or ctypes_util.find_library("libsodium") or "libsodium.so.23"
+        path = ctypes_util.find_library("sodium") or ctypes_util.find_library("libsodium")
+    if not path and os.environ.get("MSYSTEM_PREFIX"):
+        # MSYS2 (the Windows VM): find_library does not look in its bin.
+        import glob
+        found = sorted(glob.glob(os.path.join(os.environ["MSYSTEM_PREFIX"], "bin", "libsodium*.dll")))
+        path = found[-1] if found else None
+    if not path:
+        path = "libsodium.so.23"
     lib = ctypes.CDLL(path)
     if lib.sodium_init() < 0:
         sys.exit("envelope: sodium_init failed")
