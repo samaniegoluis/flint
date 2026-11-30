@@ -1,7 +1,7 @@
 package main
 
 // The relay's client against a real flint-vault-server (mobile milestone 14): a desktop
-// and a phone, each an application.RelayClient over an AppleRelaySocket, sealing with
+// and a phone, each an application.RelayClient over an SystemRelaySocket, sealing with
 // the Mac's libsodium through the core (application/mobile_envelope.cf). The phone's
 // keys are protocol §3.1's from the public test seeds (envelope.py's), so nothing here is
 // anyone's. scripts/mobile/link-e2e.sh starts the server, registers the machine, pairs
@@ -55,7 +55,7 @@ fn seed(from: u8) -> []byte {
 }
 
 // Turns `cl` until an event of `kind` or `max_ms`; the last event otherwise.
-fn turn_until(mut cl: application.RelayClient, mut s: relaysocket.AppleRelaySocket, kind: str, max_ms: i64) -> domain.RelayEvent {
+fn turn_until(mut cl: application.RelayClient, mut s: relaysocket.SystemRelaySocket, kind: str, max_ms: i64) -> domain.RelayEvent {
     deadline := time.now_ms() + max_ms
     mut ev := domain.relay_event(domain.RELAY_EVENT_IDLE)
     for time.now_ms() < deadline {
@@ -76,7 +76,7 @@ fn turn_until(mut cl: application.RelayClient, mut s: relaysocket.AppleRelaySock
 }
 
 // The next envelope frame for `cl`, skipping control frames, or an empty frame.
-fn next_envelope(mut cl: application.RelayClient, mut s: relaysocket.AppleRelaySocket, max_ms: i64) -> domain.RelayFrame {
+fn next_envelope(mut cl: application.RelayClient, mut s: relaysocket.SystemRelaySocket, max_ms: i64) -> domain.RelayFrame {
     deadline := time.now_ms() + max_ms
     for time.now_ms() < deadline {
         ev := turn_until(mut cl, mut s, domain.RELAY_EVENT_FRAME, deadline - time.now_ms())
@@ -102,10 +102,10 @@ fn run() -> void! {
     mut phone_ch := application.mobile_channel(machine, device, true, pk.tx, pk.rx, domain.mobile_seq_new())
     mut desk_ch := application.mobile_channel(machine, device, false, dk.tx, dk.rx, domain.mobile_seq_new())
 
-    mut ds := relaysocket.new_apple_relay_socket()
+    mut ds := relaysocket.new_system_relay_socket()
     mut desk := try application.relay_client(base, env("FLINT_LINK_TOKEN"), false, machine)
     check("the desktop connects with the vault token", "connected", turn_until(mut desk, mut ds, "connected", 5000).kind)
-    mut ps := relaysocket.new_apple_relay_socket()
+    mut ps := relaysocket.new_system_relay_socket()
     mut phone := try application.relay_client(base, env("FLINT_LINK_PHONE"), true, "")
     check("the phone connects with its device token", "connected", turn_until(mut phone, mut ps, "connected", 5000).kind)
     m := turn_until(mut phone, mut ps, "frame", 3000)
@@ -131,7 +131,7 @@ fn run() -> void! {
         e := try application.mobile_seal(c, mut desk_ch, "queue", "\{\"n\":{n}\}")
         try application.relay_send_envelope(mut desk, mut ds, e)
     }
-    mut ps2 := relaysocket.new_apple_relay_socket()
+    mut ps2 := relaysocket.new_system_relay_socket()
     mut phone2 := try application.relay_client(base, env("FLINT_LINK_PHONE"), true, "")
     check("the phone connects again", "connected", turn_until(mut phone2, mut ps2, "connected", 5000).kind)
     a := next_envelope(mut phone2, mut ps2, 3000)
@@ -141,7 +141,7 @@ fn run() -> void! {
     check("the mailbox, oldest first", "\{\"n\":1\} \{\"n\":2\}", "{got_a} {got_b}")
     application.relay_stop(mut phone2, mut ps2)
     time.sleep_ms(300)
-    mut ps3 := relaysocket.new_apple_relay_socket()
+    mut ps3 := relaysocket.new_system_relay_socket()
     mut phone3 := try application.relay_client(base, env("FLINT_LINK_PHONE"), true, "")
     turn_until(mut phone3, mut ps3, "connected", 5000)
     nothing := next_envelope(mut phone3, mut ps3, 1500)
@@ -154,7 +154,7 @@ fn run() -> void! {
     check("the phone opens n 3 without acknowledging it", "\{\"n\":3\}", (application.mobile_open(c, mut phone_ch, domain.relay_frame_envelope(f3)) or "(failed)"))
     application.relay_stop(mut phone3, mut ps3)
     time.sleep_ms(300)
-    mut ps4 := relaysocket.new_apple_relay_socket()
+    mut ps4 := relaysocket.new_system_relay_socket()
     mut phone4 := try application.relay_client(base, env("FLINT_LINK_PHONE"), true, "")
     turn_until(mut phone4, mut ps4, "connected", 5000)
     again := next_envelope(mut phone4, mut ps4, 3000)
@@ -162,15 +162,15 @@ fn run() -> void! {
     check("and the phone takes it as a repeat, acknowledging it", "", (application.relay_take(c, mut phone4, mut ps4, mut phone_ch, again) or "(failed)"))
 
     // Refusals that stop for good, and a server that is not there.
-    mut bs := relaysocket.new_apple_relay_socket()
+    mut bs := relaysocket.new_system_relay_socket()
     mut bad := try application.relay_client(base, "not-the-token", false, machine)
     stopped := turn_until(mut bad, mut bs, "connected", 3000)
     check("a wrong token stops at the first refusal", "stopped refused 401", "{stopped.kind} {stopped.reason}")
-    mut us := relaysocket.new_apple_relay_socket()
+    mut us := relaysocket.new_system_relay_socket()
     mut unknown := try application.relay_client(base, env("FLINT_LINK_TOKEN"), false, "00000000000000000000000000000000")
     nf := turn_until(mut unknown, mut us, "connected", 3000)
     check("a machine not registered stops at 404", "stopped refused 404", "{nf.kind} {nf.reason}")
-    mut gs := relaysocket.new_apple_relay_socket()
+    mut gs := relaysocket.new_system_relay_socket()
     mut gone := try application.relay_client("http://127.0.0.1:1", "t", true, "")
     down := application.relay_turn(mut gone, mut gs, time.now_ms(), 200)
     check("no server: down, unreachable, tried again in a second", "down unreachable true", "{down.kind} {down.reason} {down.retry_at > time.now_ms()}")
@@ -202,7 +202,7 @@ fn run_desktop() -> void! {
     desk_kp := try c.kx_seed_keypair(seed(32))
     dk := try c.kx_server_session_keys(desk_kp, phone_kp.public_key)
     mut desk_ch := application.mobile_channel(machine, device, false, dk.tx, dk.rx, domain.mobile_seq_new())
-    mut ds := relaysocket.new_apple_relay_socket()
+    mut ds := relaysocket.new_system_relay_socket()
     mut desk := try application.relay_client(base, env("FLINT_LINK_TOKEN"), false, machine)
     check("the desktop connects", "connected", turn_until(mut desk, mut ds, "connected", 5000).kind)
     // The app takes a while to launch: wait for its socket.

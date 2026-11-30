@@ -930,3 +930,31 @@ export interface ServerSample {
   has_uptime: boolean; uptime_secs: number;
   has_disk: boolean; disk_total: number; disk_used: number; disk_avail: number;
 }
+
+/** Mobile milestone 15 (29a): the vault's paired phones (`phone_status`). */
+export interface PhoneRow {
+  device: string;
+  /** `a7c2·f91e` */
+  short: string;
+  name: string;
+  paired_at: number;
+  approve: boolean;
+}
+export interface PhoneStatus {
+  /** The vault syncs with a server; 29a1 when false. */
+  server: boolean;
+  host: string;
+  phones: PhoneRow[];
+  /** `9F3A 51C0 77E2`, '' before the first pairing. */
+  key_id: string;
+}
+/** A pairing as the core holds it (29b). `link` comes only from `phone_pair_start`. */
+export interface PhonePairView {
+  state: import('../lib/phone').PairState;
+  link: string;
+  expires: number;
+  code: string;
+  name: string;
+  host: string;
+  error: string;
+}

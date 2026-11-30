@@ -1,0 +1,571 @@
+package application
+
+// Pairing's use cases (mobile_pair.cf, mobile milestone 15) over fakes: a crypto whose
+// "box" and "MAC" are plain enough to forge on purpose, the pairing file and key in
+// memory, and a relay API that answers as told. libsodium's side is adapters/crypto's
+// pair_test.cf; the whole path with real keys is scripts/mobile/pair-phone.py against a
+// server on this machine.
+
+import "core:json"
+import "core:sync"
+import "core:encoding/base64"
+import "../domain"
+
+type PairFakeCrypto struct {
+    counter: sync.Mutex[i64]
+}
+
+fn pair_fake_crypto() -> PairFakeCrypto {
+    return PairFakeCrypto{ counter: make(sync.Mutex[i64], i64(0)) }
+}
+
+fn (self: PairFakeCrypto) random_bytes(n: usize) -> []byte {
+    k := self.counter.with_lock(|mut c: i64| -> i64 {
+        c += 1
+        return c
+    })
+    mut out: []byte = []
+    for i in 0..n {
+        out.push(u8((i64(i) + k * 7) % 251))
+    }
+    return out
+}
+
+fn pair_bytes_eq(a: []byte, from: usize, b: []byte) -> bool {
+    if a.len() < from + b.len() {
+        return false
+    }
+    for i in 0..b.len() {
+        if a[from + i] != b[i] {
+            return false
+        }
+    }
+    return true
+}
+
+fn pair_fold(seed: u8, data: []byte) -> []byte {
+    mut out: []byte = []
+    for i in 0..32 {
+        out.push(u8((i * 13) % 256) ^ seed)
+    }
+    for i, b in data {
+        out[i % 32] = out[i % 32] ^ b ^ u8(i % 256)
+    }
+    return out
+}
+
+fn (self: PairFakeCrypto) digest(data: []byte, out_len: usize) -> []byte! {
+    full := pair_fold(u8(1), data)
+    mut out: []byte = []
+    for i in 0..out_len {
+        out.push(full[i % 32])
+    }
+    return out
+}
+
+fn (self: PairFakeCrypto) keyed_digest(key: []byte, data: []byte) -> []byte! {
+    mut joined := key
+    for b in data {
+        joined.push(b)
+    }
+    return pair_fold(u8(2), joined)
+}
+
+fn (self: PairFakeCrypto) equal(a: []byte, b: []byte) -> bool {
+    return a == b
+}
+
+fn (self: PairFakeCrypto) box_keypair() -> domain.MobileBoxKeys {
+    pk := self.random_bytes(32)
+    mut sk: []byte = []
+    for b in pk {
+        sk.push(b ^ u8(0x5a))
+    }
+    return domain.MobileBoxKeys{ public_key: pk, secret_key: sk }
+}
+
+// "Sealed to D" is D's public key followed by the message.
+fn pair_fake_seal_to(public_key: []byte, msg: []byte) -> []byte {
+    mut out := public_key
+    for b in msg {
+        out.push(b)
+    }
+    return out
+}
+
+fn (self: PairFakeCrypto) box_seal_open(keys: domain.MobileBoxKeys, sealed: []byte) -> []byte! {
+    if sealed.len() <= 32 || !pair_bytes_eq(sealed, 0, keys.public_key) {
+        return error("invalid: the sealed box does not open with this key")
+    }
+    mut out: []byte = []
+    for i in 32..sealed.len() {
+        out.push(sealed[i])
+    }
+    return out
+}
+
+fn (self: PairFakeCrypto) box_session_keys(keys: domain.MobileBoxKeys, phone_public: []byte) -> domain.MobileSessionKeys! {
+    return domain.MobileSessionKeys{ rx: pair_fold(u8(3), phone_public), tx: pair_fold(u8(4), keys.public_key) }
+}
+
+// "Sealed" is the additional data's length, the additional data, then the plaintext
+// with every byte flipped by the key's first.
+fn (self: PairFakeCrypto) seal(key: []byte, plaintext: []byte, aad: []byte) -> []byte! {
+    mut out: []byte = [u8(aad.len() % 256)]
+    for b in aad {
+        out.push(b)
+    }
+    for b in plaintext {
+        out.push(b ^ key[0])
+    }
+    return out
+}
+
+fn (self: PairFakeCrypto) unseal(key: []byte, sealed: []byte, aad: []byte) -> []byte! {
+    n := usize(sealed[0])
+    if n != aad.len() % 256 || !pair_bytes_eq(sealed, 1, aad) {
+        return error("invalid: wrong additional data")
+    }
+    mut out: []byte = []
+    for i in 1 + aad.len()..sealed.len() {
+        out.push(sealed[i] ^ key[0])
+    }
+    return out
+}
+
+fn (self: PairFakeCrypto) pad(data: []byte, block: usize) -> []byte! {
+    return data
+}
+
+fn (self: PairFakeCrypto) unpad(padded: []byte, block: usize) -> []byte! {
+    return padded
+}
+
+fn (self: PairFakeCrypto) wipe(mut buf: []byte) {
+    for i in 0..buf.len() {
+        buf[i] = u8(0)
+    }
+}
+
+type PairMemKeys struct {
+    key: sync.Mutex[[]byte]
+}
+
+fn (self: PairMemKeys) pair_key_get() -> []byte! {
+    return self.key.with_lock(|mut k: []byte| -> []byte {
+        return k
+    })
+}
+
+fn (mut self: PairMemKeys) pair_key_put(key: []byte) -> void! {
+    self.key.with_lock(|mut k: []byte| {
+        if k.len() == 0 {
+            k = key
+        }
+    })
+}
+
+type PairFileRow struct {
+    id: str
+    data: []byte
+}
+
+type PairMemFiles struct {
+    files: sync.Mutex[[]PairFileRow]
+}
+
+fn (self: PairMemFiles) pair_file_read(vault_id: str) -> []byte! {
+    return self.files.with_lock(|mut rows: []PairFileRow| -> []byte {
+        for r in rows {
+            if r.id == vault_id {
+                return r.data
+            }
+        }
+        return []
+    })
+}
+
+fn (self: PairMemFiles) pair_file_write(vault_id: str, sealed: []byte) -> void! {
+    self.files.with_lock(|mut rows: []PairFileRow| {
+        mut kept: []PairFileRow = []
+        for r in rows {
+            if r.id != vault_id {
+                kept.push(r)
+            }
+        }
+        kept.push(PairFileRow{ id: vault_id, data: sealed })
+        rows = kept
+    })
+}
+
+type PairApiLog struct {
+    calls: []str
+    // The next GET's answer.
+    status: i64
+    sealed: str
+    device: str
+    // Every call fails as a server out of reach.
+    down: bool
+}
+
+type PairFakeApi struct {
+    log: sync.Mutex[PairApiLog]
+}
+
+fn pair_fake_api() -> PairFakeApi {
+    return PairFakeApi{ log: make(sync.Mutex[PairApiLog], PairApiLog{ calls: [], status: 204, sealed: "", device: "", down: false }) }
+}
+
+fn (self: PairFakeApi) note(call: str) -> void! {
+    down := self.log.with_lock(|mut l: PairApiLog| -> bool {
+        if !l.down {
+            l.calls.push(call)
+        }
+        return l.down
+    })
+    if down {
+        return error(domain.coded(domain.ERR_NETWORK, "cannot reach the vault's server at sync.example.dev: timed out"))
+    }
+}
+
+fn (self: PairFakeApi) set_down(down: bool) {
+    self.log.with_lock(|mut l: PairApiLog| {
+        l.down = down
+    })
+}
+
+fn (self: PairFakeApi) set_reply(status: i64, sealed: str, device: str) {
+    self.log.with_lock(|mut l: PairApiLog| {
+        l.status = status
+        l.sealed = sealed
+        l.device = device
+    })
+}
+
+fn (self: PairFakeApi) relay_register(base: str, token: str, machine: str) -> void! {
+    try self.note("register {machine}")
+}
+
+fn (self: PairFakeApi) relay_pairing_create(base: str, token: str, machine: str, pairing: str, expires: i64) -> void! {
+    try self.note("create {pairing}")
+}
+
+fn (self: PairFakeApi) relay_pairing_get(base: str, token: str, pairing: str) -> domain.RelayOfferReply! {
+    try self.note("get {pairing}")
+    return self.log.with_lock(|mut l: PairApiLog| -> domain.RelayOfferReply {
+        return domain.RelayOfferReply{ status: l.status, sealed: l.sealed, device: l.device }
+    })
+}
+
+fn (self: PairFakeApi) relay_pairing_confirm(base: str, token: str, pairing: str, device: str) -> void! {
+    try self.note("confirm {device}")
+}
+
+fn (self: PairFakeApi) relay_pairing_delete(base: str, token: str, pairing: str) -> void! {
+    try self.note("delete {pairing}")
+}
+
+fn (self: PairFakeApi) relay_device_delete(base: str, token: str, device: str) -> void! {
+    try self.note("unpair {device}")
+}
+
+fn (self: PairFakeApi) called(call: str) -> bool {
+    return self.log.with_lock(|mut l: PairApiLog| -> bool {
+        return l.calls.contains(call)
+    })
+}
+
+PAIR_VAULT: str = "0123456789abcdef0123456789abcdef"
+PAIR_DEVICE: str = "c0ffee11d2e34f56a7b8c9d0e1f2a3b4"
+PAIR_URL: str = "https://sync.example.dev"
+
+type PairWorld struct {
+    c: PairFakeCrypto
+    keys: PairMemKeys
+    files: PairMemFiles
+    api: PairFakeApi
+}
+
+fn pair_world() -> PairWorld {
+    no_key: []byte = []
+    no_rows: []PairFileRow = []
+    return PairWorld{
+        c: pair_fake_crypto(),
+        keys: PairMemKeys{ key: make(sync.Mutex[[]byte], no_key) },
+        files: PairMemFiles{ files: make(sync.Mutex[[]PairFileRow], no_rows) },
+        api: pair_fake_api(),
+    }
+}
+
+fn pair_sign_key() -> []byte {
+    mut s: []byte = [u8(4)]
+    for i in 0..64 {
+        s.push(u8(i))
+    }
+    return s
+}
+
+// What a phone sends for pairing `p` (`mac_key` in place of the secret to forge one).
+fn pair_phone_offer(w: PairWorld, p: DeskPairing, pairing: str, mac_key: []byte) -> str {
+    book := pair_book_load(w.c, w.keys, w.files, PAIR_VAULT) or {
+        return ""
+    }
+    d := base64.decode(book.box_public) or []
+    box := w.c.random_bytes(32)
+    sign := pair_sign_key()
+    mac := w.c.keyed_digest(mac_key, domain.pair_offer_mac_input(d, box, sign, pairing, p.machine)) or []
+    offer := domain.MobilePairOffer{ v: 1, pairing: pairing, box: pair_b64(box), sign: pair_b64(sign), name: "Luis's iPhone", mac: pair_b64(mac) }
+    return pair_b64(pair_fake_seal_to(d, json.stringify(offer).bytes()))
+}
+
+fn pair_answer(w: PairWorld, sealed: str) {
+    w.api.set_reply(200, sealed, PAIR_DEVICE)
+}
+
+test "a pairing makes the machine once, registers it and its pairing, and links to it" {
+    mut w := pair_world()
+    p := desk_pair_start(w.c, mut w.keys, w.files, w.api, PAIR_VAULT, PAIR_URL, "tok", 1000) or {
+        assert(false)
+        return
+    }
+    assert_eq(p.state, PAIR_WAITING)
+    assert_eq(p.expires, 1000 + domain.MOBILE_PAIR_TTL_MS)
+    assert(domain.valid_relay_id(p.machine))
+    assert(w.api.called("register {p.machine}"))
+    assert(w.api.called("create {p.pairing}"))
+    link := pair_link(w.c, w.keys, w.files, p) or ""
+    assert(link.starts_with("flint-pair:1:"))
+    raw := base64.decode(str(link[13..])) or []
+    payload := json.parse[domain.MobilePairPayload](str(raw)) or {
+        assert(false)
+        return
+    }
+    assert_eq(payload.u, PAIR_URL)
+    assert_eq(payload.m, p.machine)
+    assert_eq(payload.p, p.pairing)
+    assert_eq(payload.s, pair_b64(p.secret))
+    assert_eq(payload.e, p.expires)
+    // The second pairing keeps the machine and its key.
+    book := pair_book_load(w.c, w.keys, w.files, PAIR_VAULT) or {
+        assert(false)
+        return
+    }
+    assert_eq(payload.k, book.box_public)
+    q := desk_pair_start(w.c, mut w.keys, w.files, w.api, PAIR_VAULT, PAIR_URL, "tok", 2000) or {
+        assert(false)
+        return
+    }
+    assert_eq(q.machine, p.machine)
+    assert(q.pairing != p.pairing)
+    assert(pair_key_id(w.c, book).len() == 12)
+}
+
+test "the phone's offer gives the code; They match keeps the phone, its switch off" {
+    mut w := pair_world()
+    mut p := desk_pair_start(w.c, mut w.keys, w.files, w.api, PAIR_VAULT, PAIR_URL, "tok", 1000) or {
+        assert(false)
+        return
+    }
+    desk_pair_poll(w.c, w.keys, w.files, w.api, mut p, 1500) or { assert(false) }
+    assert_eq(p.state, PAIR_WAITING)
+    pair_answer(w, pair_phone_offer(w, p, p.pairing, p.secret))
+    desk_pair_poll(w.c, w.keys, w.files, w.api, mut p, 2000) or { assert(false) }
+    assert_eq(p.state, PAIR_ANSWERED)
+    assert_eq(p.name, "Luis's iPhone")
+    assert_eq(p.device, PAIR_DEVICE)
+    assert_eq(p.code.len(), 14)
+    phone := desk_pair_confirm(w.c, mut w.keys, w.files, w.api, mut p, 3000) or {
+        assert(false)
+        return
+    }
+    assert(w.api.called("confirm {PAIR_DEVICE}"))
+    assert_eq(p.state, PAIR_PAIRED)
+    assert(!phone.approve)
+    assert_eq(p.secret, make([]byte, domain.MOBILE_PAIR_SECRET_LEN))
+    book := pair_book_load(w.c, w.keys, w.files, PAIR_VAULT) or {
+        assert(false)
+        return
+    }
+    assert_eq(book.phones.len(), 1)
+    assert_eq(book.phones[0].name, "Luis's iPhone")
+    assert_eq(book.phones[0].paired_at, 3000)
+}
+
+test "an offer MACed without the secret, or for another pairing, is refused and the pairing dropped" {
+    mut w := pair_world()
+    mut p := desk_pair_start(w.c, mut w.keys, w.files, w.api, PAIR_VAULT, PAIR_URL, "tok", 1000) or {
+        assert(false)
+        return
+    }
+    pair_answer(w, pair_phone_offer(w, p, p.pairing, w.c.random_bytes(32)))
+    desk_pair_poll(w.c, w.keys, w.files, w.api, mut p, 2000) or { assert(false) }
+    assert_eq(p.state, PAIR_REFUSED)
+    assert(w.api.called("delete {p.pairing}"))
+    assert_eq(p.code, "")
+
+    mut q := desk_pair_start(w.c, mut w.keys, w.files, w.api, PAIR_VAULT, PAIR_URL, "tok", 1000) or {
+        assert(false)
+        return
+    }
+    pair_answer(w, pair_phone_offer(w, q, p.pairing, q.secret))
+    desk_pair_poll(w.c, w.keys, w.files, w.api, mut q, 2000) or { assert(false) }
+    assert_eq(q.state, PAIR_REFUSED)
+
+    mut r := desk_pair_start(w.c, mut w.keys, w.files, w.api, PAIR_VAULT, PAIR_URL, "tok", 1000) or {
+        assert(false)
+        return
+    }
+    pair_answer(w, "bm90IGEgYm94")
+    desk_pair_poll(w.c, w.keys, w.files, w.api, mut r, 2000) or { assert(false) }
+    assert_eq(r.state, PAIR_REFUSED)
+    book := pair_book_load(w.c, w.keys, w.files, PAIR_VAULT) or {
+        assert(false)
+        return
+    }
+    assert_eq(book.phones.len(), 0)
+}
+
+test "a pairing expires at ten minutes, or when the server forgot it" {
+    mut w := pair_world()
+    mut p := desk_pair_start(w.c, mut w.keys, w.files, w.api, PAIR_VAULT, PAIR_URL, "tok", 1000) or {
+        assert(false)
+        return
+    }
+    at := p.expires
+    desk_pair_poll(w.c, w.keys, w.files, w.api, mut p, at) or { assert(false) }
+    assert_eq(p.state, PAIR_EXPIRED)
+    assert(w.api.called("delete {p.pairing}"))
+    mut q := desk_pair_start(w.c, mut w.keys, w.files, w.api, PAIR_VAULT, PAIR_URL, "tok", 1000) or {
+        assert(false)
+        return
+    }
+    w.api.set_reply(404, "", "")
+    desk_pair_poll(w.c, w.keys, w.files, w.api, mut q, 2000) or { assert(false) }
+    assert_eq(q.state, PAIR_EXPIRED)
+}
+
+test "a server out of reach fails the call and leaves the pairing waiting" {
+    mut w := pair_world()
+    w.api.set_down(true)
+    mut failed := ""
+    desk_pair_start(w.c, mut w.keys, w.files, w.api, PAIR_VAULT, PAIR_URL, "tok", 1000) or err {
+        failed = err.message()
+    }
+    assert_eq(domain.error_code_of(failed), domain.ERR_NETWORK)
+    w.api.set_down(false)
+    mut p := desk_pair_start(w.c, mut w.keys, w.files, w.api, PAIR_VAULT, PAIR_URL, "tok", 1000) or {
+        assert(false)
+        return
+    }
+    w.api.set_down(true)
+    mut polled := true
+    desk_pair_poll(w.c, w.keys, w.files, w.api, mut p, 2000) or { polled = false }
+    assert(!polled)
+    assert_eq(p.state, PAIR_WAITING)
+}
+
+test "They don't match drops the pairing on the server and keeps nothing" {
+    mut w := pair_world()
+    mut p := desk_pair_start(w.c, mut w.keys, w.files, w.api, PAIR_VAULT, PAIR_URL, "tok", 1000) or {
+        assert(false)
+        return
+    }
+    pair_answer(w, pair_phone_offer(w, p, p.pairing, p.secret))
+    desk_pair_poll(w.c, w.keys, w.files, w.api, mut p, 2000) or { assert(false) }
+    desk_pair_end(w.c, w.api, mut p, PAIR_MISMATCH)
+    assert_eq(p.state, PAIR_MISMATCH)
+    assert(w.api.called("delete {p.pairing}"))
+    mut confirmed := true
+    desk_pair_confirm(w.c, mut w.keys, w.files, w.api, mut p, 3000) or { confirmed = false }
+    assert(!confirmed)
+    book := pair_book_load(w.c, w.keys, w.files, PAIR_VAULT) or {
+        assert(false)
+        return
+    }
+    assert_eq(book.phones.len(), 0)
+}
+
+fn pair_two_phones(mut w: PairWorld) -> void! {
+    for i in 0..2 {
+        mut p := try desk_pair_start(w.c, mut w.keys, w.files, w.api, PAIR_VAULT, PAIR_URL, "tok", 1000)
+        pair_answer(w, pair_phone_offer(w, p, p.pairing, p.secret))
+        w.api.set_reply(200, pair_phone_offer(w, p, p.pairing, p.secret), "{i}0ffee11d2e34f56a7b8c9d0e1f2a3b4")
+        try desk_pair_poll(w.c, w.keys, w.files, w.api, mut p, 2000)
+        _ = try desk_pair_confirm(w.c, mut w.keys, w.files, w.api, mut p, 3000)
+    }
+}
+
+test "unpairing one phone keeps the other, and fails whole when the server is out of reach" {
+    mut w := pair_world()
+    pair_two_phones(mut w) or { assert(false) }
+    w.api.set_down(true)
+    mut failed := false
+    desk_unpair(w.c, mut w.keys, w.files, w.api, PAIR_VAULT, PAIR_URL, "tok", "00ffee11d2e34f56a7b8c9d0e1f2a3b4") or { failed = true }
+    assert(failed)
+    w.api.set_down(false)
+    desk_unpair(w.c, mut w.keys, w.files, w.api, PAIR_VAULT, PAIR_URL, "tok", "00ffee11d2e34f56a7b8c9d0e1f2a3b4") or { assert(false) }
+    assert(w.api.called("unpair 00ffee11d2e34f56a7b8c9d0e1f2a3b4"))
+    book := pair_book_load(w.c, w.keys, w.files, PAIR_VAULT) or {
+        assert(false)
+        return
+    }
+    assert_eq(book.phones.len(), 1)
+    assert_eq(book.phones[0].device, "10ffee11d2e34f56a7b8c9d0e1f2a3b4")
+}
+
+test "Approve from this phone turns on and off for that phone only" {
+    mut w := pair_world()
+    pair_two_phones(mut w) or { assert(false) }
+    desk_phone_approve(w.c, mut w.keys, w.files, PAIR_VAULT, "10ffee11d2e34f56a7b8c9d0e1f2a3b4", true) or { assert(false) }
+    book := pair_book_load(w.c, w.keys, w.files, PAIR_VAULT) or {
+        assert(false)
+        return
+    }
+    assert(!book.phones[0].approve)
+    assert(book.phones[1].approve)
+}
+
+test "each sealed message takes the next seq, kept in the pairing file" {
+    mut w := pair_world()
+    pair_two_phones(mut w) or { assert(false) }
+    a := desk_seal(w.c, w.c, mut w.keys, w.files, PAIR_VAULT, "00ffee11d2e34f56a7b8c9d0e1f2a3b4", domain.MOBILE_SLOT_QUEUE, "{}") or {
+        assert(false)
+        return
+    }
+    b := desk_seal(w.c, w.c, mut w.keys, w.files, PAIR_VAULT, "00ffee11d2e34f56a7b8c9d0e1f2a3b4", domain.MOBILE_SLOT_QUEUE, "{}") or {
+        assert(false)
+        return
+    }
+    assert_eq(a.seq, 1)
+    assert_eq(b.seq, 2)
+    assert_eq(b.dir, domain.MOBILE_DIR_M2P)
+    book := pair_book_load(w.c, w.keys, w.files, PAIR_VAULT) or {
+        assert(false)
+        return
+    }
+    assert_eq(book.phones[0].seq.sent, 2)
+    assert_eq(book.phones[1].seq.sent, 0)
+}
+
+test "the pairing file opens only as its own vault's" {
+    mut w := pair_world()
+    pair_two_phones(mut w) or { assert(false) }
+    other := "fedcba9876543210fedcba9876543210"
+    sealed := w.files.pair_file_read(PAIR_VAULT) or []
+    w.files.pair_file_write(other, sealed) or { assert(false) }
+    mut failed := false
+    pair_book_load(w.c, w.keys, w.files, other) or { failed = true }
+    assert(failed)
+}
+
+test "hello names the machine and its key id" {
+    mut w := pair_world()
+    pair_two_phones(mut w) or { assert(false) }
+    book := pair_book_load(w.c, w.keys, w.files, PAIR_VAULT) or {
+        assert(false)
+        return
+    }
+    h := desk_hello(w.c, book, "MacBook Pro", "macOS 15", "macos", true, "0.41.0", 5)
+    assert(h.contains("\"type\":\"hello\""))
+    assert(h.contains("\"key_id\":\"{pair_key_id(w.c, book)}\""))
+}

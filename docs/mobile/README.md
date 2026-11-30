@@ -40,6 +40,9 @@ What the app does and its security model: `../flint-cloud/docs/mobile-approver.m
   `scripts/test.sh` only when the diff touches a file the desktop, the CLI or the server
   uses (a shared file not only the app's, the server, the desktop); `main` runs every
   check anyway when the app reaches it. No full run at a spec's end just because it ended.
+- **Keys, a file, the socket or a shim are no longer a reason for the whole set**
+  (DM-048, superseding spec 3's *Checks* row): the suites touched, the run that covers
+  the change, and on each system only what compiles differently there.
 - **Additive changes only** (spec 3's Principle 5, owner review, DM-035) to the server (`src/drivers/vault-server/` and what it uses)
   and to the desktop: new routes, files, settings. Nothing existing reshaped.
 - **No Apple account in the repo:** no team id, Apple ID or certificate name in code,
@@ -83,8 +86,11 @@ What the app does and its security model: `../flint-cloud/docs/mobile-approver.m
 | `src/domain/mobile_envelope.cf`, `mobile_relay.cf` | The envelope's header, additional data and `seq` rules (§3.2), the relay's frames (§7.1), the client's retry rules and socket URL (milestone 14) |
 | `src/application/mobile_envelope.cf`, `relay_client.cf` | Sealing and opening an envelope (`mobile_seal`, `mobile_open`), and the relay's client for both ends: `relay_turn`, `relay_send`, `relay_ack`, `relay_take` (milestone 14, DM-043) |
 | `src/ports/envelope_crypto.cf`, `relay_socket.cf` | The `EnvelopeCrypto` port (`Sodium` already is one) and the `RelaySocket` port, the raw socket (milestone 14): new files |
-| `src/adapters/relaysocket/` | `RelaySocket` over `URLSessionWebSocketTask` (CFI-008, CF-213; DM-043): Objective-C++, so the app and, from milestone 15, the macOS GUI; a stub elsewhere. No root target imports it |
-| `scripts/mobile/` | The branch's scripts; `repros/`, cfire repros in the shape of `tools/cfire-repros/`; `link-check/`, a workspace of its own: the relay's client on the Mac (milestone 14) |
+| `src/adapters/relaysocket/` | `RelaySocket` on the system's WebSocket (`native/flint_relay_ws.hpp`): `URLSessionWebSocketTask` on Apple systems (CFI-008, CF-213; DM-043), libcurl's WebSocket on Linux and Windows (`flint_curl_ws.hpp`, DM-045). The app and the desktop's GUI import it; the CLI and the server never do |
+| `src/domain/mobile_pair.cf`, `src/application/mobile_pair.cf` | Pairing, the desktop's side (milestone 15, protocol §2): the payload, the offer's MAC, the code, the key id, the pairing file (`PairBook`); the use cases `desk_pair_start`, `_poll`, `_confirm`, `_end`, `desk_unpair`, `desk_phone_approve`, `desk_seal`, `desk_hello` |
+| `src/ports/pair_crypto.cf`, `pair_store.cf`, `relay_api.cf` | The ports pairing needs (milestone 15): libsodium's box and keyed BLAKE2b (`Sodium`, `adapters/crypto/kx.cf`), the pairing file and its key (`adapters/config/pair_file.cf`, `adapters/vault/pair_key.cf`, DM-046), the relay's routes (`adapters/vaultremote/relay_api.cf`) |
+| `src/drivers/gui/phone.cf`, `ui/src/pages/PhoneSettings.tsx`, `ui/src/lib/phone.ts` | Settings → Phone (designs 29*) and the desktop's relay loop (milestone 15); `adapters/process/machine.cf` names the machine in `hello` |
+| `scripts/mobile/` | The branch's scripts; `repros/`, cfire repros in the shape of `tools/cfire-repros/`; `link-check/`, a workspace of its own: the relay's client on the Mac (milestone 14); `pair-phone.py`, a scripted phone, and `curl-ws/`, the libcurl socket's harness (milestone 15) |
 
 ## How to run
 
@@ -365,8 +371,9 @@ client (`application/relay_client.cf`), the same for both ends over `ports.Relay
   mailbox again on each socket until acked) is acked again and dropped.
 - **The socket:** `adapters/relaysocket` over `URLSessionWebSocketTask`: the system's TLS
   and trust store, the header, a refused upgrade's HTTP status. It is Objective-C++, which
-  cfire builds for any program that imports `ext:webui` (the app, the macOS GUI); the
-  desktop's socket on Linux and Windows is milestone 15's (roadmap).
+  cfire builds for any program that imports `ext:webui` (the app, the macOS GUI). On
+  Linux and Windows the desktop's socket is libcurl's WebSocket (milestone 15, DM-045),
+  through the same libcurl as the remote vault's shim.
 
 ```sh
 scripts/mobile/link-e2e.sh                     # both ends on the Mac against a server on loopback
@@ -394,3 +401,46 @@ FLINT_RELAY_TOKEN=… scripts/mobile/relay-pair.sh <base> <machine> <out-dir>   
   - is refused as `tls` by an untrusted certificate;
   - with `FLINT_MOBILE_RELAY_REMOTE`, a real server: the 401 of a token that is no one's,
     read through its proxy. The host is never written into the repo or a log line.
+
+**Pairing, the desktop's side** (milestone 15, protocol §2, DM-045 to DM-047). *Settings →
+Phone* (designs 29a–29d) pairs an iPhone with the open vault through the server it syncs
+with; a vault kept only on this computer gets 29a1 and a link to Settings → Vault.
+
+- **Start:** the machine's id and box key `D` are made with the first pairing and kept in
+  the vault's pairing file; the machine is registered and a pairing made on the server
+  for ten minutes; the page gets the `flint-pair:1:` link (QR and Copy). The link holds
+  the pairing's secret `s`, so it reaches the page only from `phone_pair_start`, while the
+  modal waits, and no log names it (DM-047).
+- **The answer:** the page asks once a second; the core opens the phone's offer with `D`,
+  checks its MAC with `s`, its keys' shape and its name, and shows the 12-digit code.
+  An offer that fails any of it is refused (29b4b) and the pairing dropped on the server.
+- **They match:** the server activates the phone's token; the phone (`P`, `S`, its device
+  id, name, `seq` counters, *Approve from this phone* off) goes into the pairing file,
+  and the relay loop sends it `hello`, sealed. *They don't match*, *Cancel* or ten minutes
+  drop the pairing on the server and keep nothing.
+- **The pairing file** is `<config folder>/mobile/<vault id>.pairs` (0600 in a 0700
+  folder), XChaCha20-Poly1305 under a 32-byte key kept as one row of the activity file's
+  `meta`, so it is as encrypted as the activity file and a new master password carries it
+  with no step of its own; its additional data names the vault (DM-046).
+- **The relay's connection** is one loop in the GUI (`phone.cf`): open only while the
+  vault is unlocked, syncs with a server and has a phone; closed on a lock, on the last
+  unpair, on a disconnect. Messages from a phone are opened, acked and their `seq` kept;
+  milestone 17 reads answers.
+- **Unpair** removes the device on the server (its socket closes `unpaired`, 4001) and
+  then here; the other phones are untouched.
+
+```sh
+FLINT_E2E_ONLY=phone scripts/gui-e2e.sh      # the screen against a scripted phone and a local server (32 checks)
+scripts/mobile/curl-ws-e2e.sh                # libcurl's socket against a local server (Homebrew's curl on the Mac)
+python3 -I scripts/mobile/envelope.py pair   # §2's MAC, code and key id for the fixed test keys
+```
+
+- The `phone` run starts a `flint-vault-server` and `pair-phone.py` (the phone's side of
+  §2 with the Mac's libsodium, over a control port the page calls) and checks: 29a1, the
+  vault connected, 29a2, the link's payload, the code equal on both ends, 29b3, the
+  phone opening the machine's `hello` (its key id the phone's, padded to 512), 29a3 and
+  its key id, *Approve from this phone* on, a forged MAC refused (29b4b), codes that
+  differ (29b4c), unpair (29c1) and the phone's socket closed 4001. The script then
+  checks the desktop's socket opened only after a phone was paired and closed after the
+  last unpair, and no log holds the server's token. The token is kept in the OS keychain
+  under the run's own service (`Flint e2e phone`), removed at the end.

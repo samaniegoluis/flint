@@ -308,6 +308,9 @@ type GuiState struct {
     update_hints: sync.Channel[str]
     // Milestone 63: the alerts to publish, by kind (alerts.cf).
     alert_hints: sync.Channel[str]
+    // Mobile milestone 15: tells the relay loop a phone was paired (`hello:<device>`)
+    // or the phones changed (`book`) (phone.cf).
+    phone_hints: sync.Channel[str]
 }
 
 fn no_vault_session() -> application.VaultSession {
@@ -315,7 +318,7 @@ fn no_vault_session() -> application.VaultSession {
 }
 
 fn new_gui_state() -> GuiState {
-    return GuiState{ holder: vault.new_session_holder(), sync_hints: make(sync.Channel[str]), update_hints: make(sync.Channel[str]), alert_hints: make(sync.Channel[str]) }
+    return GuiState{ holder: vault.new_session_holder(), sync_hints: make(sync.Channel[str]), update_hints: make(sync.Channel[str]), alert_hints: make(sync.Channel[str]), phone_hints: make(sync.Channel[str]) }
 }
 
 fn (self: GuiState) unlocked() -> bool {

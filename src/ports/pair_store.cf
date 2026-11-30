@@ -1,0 +1,20 @@
+package ports
+
+// Where the desktop keeps its phones (Flint mobile, docs/mobile/protocol.md §1, mobile
+// milestone 15, DM-046): one file per vault, `<config folder>/mobile/<vault id>.pairs`,
+// sealed with a key the activity file holds. Two ports, so the vault's store and the
+// config folder each keep one job; application/mobile_pair.cf seals and opens.
+
+pub type PairKeyStore interface {
+    // The open vault's pairing key, or [] while it has none.
+    pair_key_get() -> []byte!
+    // Keeps `key` unless one is kept already.
+    mut pair_key_put(key: []byte) -> void!
+}
+
+pub type PairFile interface {
+    // The sealed file of `vault_id`, or [] when there is none.
+    pair_file_read(vault_id: str) -> []byte!
+    // Replaces it whole (written beside, then renamed; 0600 in a 0700 folder).
+    pair_file_write(vault_id: str, sealed: []byte) -> void!
+}

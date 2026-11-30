@@ -111,13 +111,16 @@ each pairing's own id for the signing key, and Cancel on the page under a finger
   background by a notification, or a proxy that refuses the upgrade. They come with push.
 - **The activity file's new fields** (`protocol.md` §11: `jump`, `waited`,
   `grant_duration`, `request`, `grant_stopped`): an appended migration, with the log.
-- **The desktop's relay socket on Linux and Windows** (milestone 14, DM-043): the client
-  is the core's and the macOS GUI takes `adapters/relaysocket` (URLSession); Linux and
-  Windows need a `RelaySocket` of their own when milestone 15 opens the desktop's
-  connection. cfire's `websocket.connect` if CF-213 is fixed by then (a header, a
-  deadline, the refusal's status), else libcurl's `curl_ws_*` beside the sync's shim
-  (CF-146; Debian's 8.14.1 has `ws` and `wss`; macOS's system libcurl 8.7.1 has neither,
-  so the Mac stays on URLSession). Decided at milestone 15's plan.
+- **The phone sees a locked machine as off** (milestone 15): the pairing file's key lives
+  in the activity file, which opens only with the vault, so the desktop's relay loop
+  connects only while the vault is unlocked. `state` `lock` (protocol §8) and an
+  approval waiting on an unlock need the socket while locked: the machine's relay
+  identity and the phones' keys kept apart from the vault's key (a keychain item, like
+  the server's token), or the loop holding the book it read at the last unlock.
+  Milestone 17 decides, with the approvals.
+- **Two gui-e2e steps failed once each, cause unknown** (milestone 15, rule 9; neither touches the app's code): on the Mac, the `vault` run's *browser keys* ("Ctrl+R and F5 echoed by the remote"; known on Windows, never seen on the Mac before) passed in the next run, which now logs the terminal's tail when it times out (`diag:`); on the Windows VM, the `terminal` run's *files view* ("a file's path opens its folder with the file selected") passed in the diagnosis run of `terminal` and `phone` alone. For main's ROADMAP when the app is adopted, or earlier on the owner's word.
+- **The pairing QR is never scanned yet** (milestone 15): the page draws it, the app takes
+  the link pasted (DM-034); the camera is the roadmap's item above.
 - **A `state` older than a queued message, at a reconnect** (milestone 14): the relay
   sends a mailbox's queue, then its `state` slot, while `seq` is one counter per direction
   (§3.2); a `state` sealed before the last queued message arrives after it, at or below

@@ -8,11 +8,14 @@ an adapter that calls it wrong, shows up as a mismatch.
                                                        # sealed on the Mac (for check.cf)
   python3 -I scripts/mobile/envelope.py verify <log>   # the app's `flint-mobile: crypto …`
                                                        # lines against the Mac's values
+  python3 -I scripts/mobile/envelope.py pair           # §2's MAC, code and key id for the
+                                                       # fixed keys (the core's pairing tests)
 
 The seeds are fixed test values, public on purpose: no real key is ever printed.
 $FLINT_LIBSODIUM names the dylib (default: Homebrew's).
 """
 import ctypes
+import ctypes.util as ctypes_util
 import json
 import os
 import subprocess
@@ -30,10 +33,20 @@ P2M = {"seq": 7, "slot": "queue", "msg": '{"type":"state_get"}'}
 
 def load():
     path = os.environ.get("FLINT_LIBSODIUM")
-    if not path:
+    if not path and sys.platform == "darwin":
         prefix = subprocess.run(["brew", "--prefix", "libsodium"], capture_output=True,
                                 text=True).stdout.strip() or "/opt/homebrew"
         path = os.path.join(prefix, "lib", "libsodium.dylib")
+    if not path:
+        # Linux and MSYS2 (mobile milestone 15: gui-e2e's phone run there).
+        path = ctypes_util.find_library("sodium") or ctypes_util.find_library("libsodium")
+    if not path and os.environ.get("MSYSTEM_PREFIX"):
+        # MSYS2 (the Windows VM): find_library does not look in its bin.
+        import glob
+        found = sorted(glob.glob(os.path.join(os.environ["MSYSTEM_PREFIX"], "bin", "libsodium*.dll")))
+        path = found[-1] if found else None
+    if not path:
+        path = "libsodium.so.23"
     lib = ctypes.CDLL(path)
     if lib.sodium_init() < 0:
         sys.exit("envelope: sodium_init failed")
@@ -125,6 +138,47 @@ def vectors():
     print(f"m2p box: {box.hex()}")
 
 
+PAIRING = "7e3b0d9c4a5f4e21b8c6d1a0f3e2b5c4"   # protocol §2.1's example
+PAIR_SECRET = bytes(range(64, 96))
+SIGN_PUBLIC = bytes([4]) + bytes(range(100, 164))
+
+
+def lp(b):
+    return len(b).to_bytes(4, "big") + b
+
+
+def blake(data, key=None):
+    out = buf(32)
+    k, klen = (key, len(key)) if key else (None, 0)
+    assert S.crypto_generichash(out, ctypes.c_size_t(32), data, ctypes.c_ulonglong(len(data)),
+                                k, ctypes.c_size_t(klen)) == 0
+    return out.raw
+
+
+def pair_mac(d, p, sign, pairing, machine, secret):
+    return blake(b"flint/mobile-pair-offer/v1" + lp(d) + lp(p) + lp(sign) + text(pairing)
+                 + text(machine), secret)
+
+
+def pair_code(d, p, sign, pairing):
+    n = int.from_bytes(blake(b"flint/mobile-pair-code/v1" + lp(d) + lp(p) + lp(sign)
+                             + text(pairing))[:8], "big") % 10**12
+    s = f"{n:012d}"
+    return f"{s[0:4]} {s[4:8]} {s[8:12]}"
+
+
+def key_id(d):
+    return blake(b"flint/mobile-key-id/v1" + d)[:6].hex()
+
+
+def pair_vectors():
+    k = keys()
+    d, p = k["desktop public"], k["phone public"]
+    print(f"mac: {pair_mac(d, p, SIGN_PUBLIC, PAIRING, MACHINE, PAIR_SECRET).hex()}")
+    print(f"code: {pair_code(d, p, SIGN_PUBLIC, PAIRING)}")
+    print(f"key id: {key_id(d)}")
+
+
 def verify(log):
     got, done = {}, False
     for raw in open(log, encoding="utf-8", errors="replace"):
@@ -180,6 +234,8 @@ def verify(log):
 if __name__ == "__main__":
     if len(sys.argv) == 2 and sys.argv[1] == "vectors":
         vectors()
+    elif len(sys.argv) == 2 and sys.argv[1] == "pair":
+        pair_vectors()
     elif len(sys.argv) == 3 and sys.argv[1] == "verify":
         sys.exit(verify(sys.argv[2]))
     else:

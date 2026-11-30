@@ -1,0 +1,109 @@
+package vaultremote
+
+// ports.RelayApi over the same libcurl shim as the vault's routes (CF-146): the relay's
+// pairing and device routes of flint-vault-server (Flint mobile, docs/mobile/protocol.md
+// §7.2, mobile milestone 15). Short deadlines: the bodies are a few hundred bytes.
+
+import "core:json"
+import "../../domain"
+
+RELAY_API_CONNECT_MS: i64 = 10000
+RELAY_API_REQUEST_MS: i64 = 15000
+
+type RelayPairingBody struct {
+    machine: str `json:"machine"`
+    pairing: str `json:"pairing"`
+    expires: i64 `json:"expires"`
+}
+
+type RelayDeviceBody struct {
+    device: str `json:"device"`
+}
+
+type RelayOfferBody struct {
+    sealed: str `json:"sealed"`
+    device: str `json:"device"`
+}
+
+fn relay_base(base: str) -> str {
+    mut b := base
+    for b.ends_with("/") {
+        b = str(b[0..b.len() - 1])
+    }
+    return b
+}
+
+fn (self: HttpVaultRemote) relay_call(method: str, url: str, token: str, body: str) -> RemoteReply! {
+    quick := HttpVaultRemote{ connect_ms: RELAY_API_CONNECT_MS, request_ms: RELAY_API_REQUEST_MS }
+    mut headers := auth_header(token)
+    if body.len() > 0 {
+        headers = headers + "Content-Type: application/json\n"
+    }
+    return try quick.send(method, url, headers, body.bytes())
+}
+
+fn relay_refusal(r: RemoteReply, url: str) -> str {
+    host := url_host(url)
+    if r.status == 404 {
+        return domain.coded(domain.ERR_NOT_FOUND, "the server at {host} has no phone relay (flint-vault-server too old?) or forgot this pairing")
+    }
+    if r.status == 507 {
+        return domain.coded(domain.ERR_REFUSED, "the server at {host} holds as many phones or machines as it takes")
+    }
+    return refusal(r, host)
+}
+
+fn (self: HttpVaultRemote) relay_register(base: str, token: str, machine: str) -> void! {
+    url := relay_base(base) + "/v1/relay/machines/" + machine
+    r := try self.relay_call("POST", url, token, "")
+    if r.status != 200 {
+        return error(relay_refusal(r, url))
+    }
+}
+
+fn (self: HttpVaultRemote) relay_pairing_create(base: str, token: str, machine: str, pairing: str, expires: i64) -> void! {
+    url := relay_base(base) + "/v1/relay/pairings"
+    r := try self.relay_call("POST", url, token, json.stringify(RelayPairingBody{ machine: machine, pairing: pairing, expires: expires }))
+    if r.status != 201 {
+        return error(relay_refusal(r, url))
+    }
+}
+
+fn (self: HttpVaultRemote) relay_pairing_get(base: str, token: str, pairing: str) -> domain.RelayOfferReply! {
+    url := relay_base(base) + "/v1/relay/pairings/" + pairing
+    r := try self.relay_call("GET", url, token, "")
+    if r.status == 204 || r.status == 404 {
+        return domain.RelayOfferReply{ status: r.status, sealed: "", device: "" }
+    }
+    if r.status != 200 {
+        return error(relay_refusal(r, url))
+    }
+    got := json.parse[RelayOfferBody](str(r.body)) or {
+        return error(domain.coded(domain.ERR_INVALID, "{url_host(url)} did not answer as a Flint relay"))
+    }
+    return domain.RelayOfferReply{ status: 200, sealed: got.sealed, device: got.device }
+}
+
+fn (self: HttpVaultRemote) relay_pairing_confirm(base: str, token: str, pairing: str, device: str) -> void! {
+    url := relay_base(base) + "/v1/relay/pairings/" + pairing + "/confirm"
+    r := try self.relay_call("POST", url, token, json.stringify(RelayDeviceBody{ device: device }))
+    if r.status != 200 {
+        return error(relay_refusal(r, url))
+    }
+}
+
+fn (self: HttpVaultRemote) relay_pairing_delete(base: str, token: str, pairing: str) -> void! {
+    url := relay_base(base) + "/v1/relay/pairings/" + pairing
+    r := try self.relay_call("DELETE", url, token, "")
+    if r.status != 204 && r.status != 404 {
+        return error(relay_refusal(r, url))
+    }
+}
+
+fn (self: HttpVaultRemote) relay_device_delete(base: str, token: str, device: str) -> void! {
+    url := relay_base(base) + "/v1/relay/devices/" + device
+    r := try self.relay_call("DELETE", url, token, "")
+    if r.status != 204 && r.status != 404 {
+        return error(relay_refusal(r, url))
+    }
+}
