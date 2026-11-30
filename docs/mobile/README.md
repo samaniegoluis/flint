@@ -40,6 +40,9 @@ What the app does and its security model: `../flint-cloud/docs/mobile-approver.m
   `scripts/test.sh` only when the diff touches a file the desktop, the CLI or the server
   uses (a shared file not only the app's, the server, the desktop); `main` runs every
   check anyway when the app reaches it. No full run at a spec's end just because it ended.
+- **Keys, a file, the socket or a shim are no longer a reason for the whole set**
+  (DM-048, superseding spec 3's *Checks* row): the suites touched, the run that covers
+  the change, and on each system only what compiles differently there.
 - **Additive changes only** (spec 3's Principle 5, owner review, DM-035) to the server (`src/drivers/vault-server/` and what it uses)
   and to the desktop: new routes, files, settings. Nothing existing reshaped.
 - **No Apple account in the repo:** no team id, Apple ID or certificate name in code,

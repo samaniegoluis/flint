@@ -87,9 +87,13 @@ rm -rf "$cache/keep/repeat" && mkdir -p "$cache/keep/repeat"
 PATH="$PATH:/usr/sbin" FLINT_E2E_STACK=1 FLINT_REPEAT_KEEP="$cache/keep/repeat" scripts/repeat.sh $FLINT_LINUX_REPEAT
 elif want gui; then
 echo "== desktop app end-to-end under Xvfb"
-# On a keyring: the phone run (mobile milestone 15) keeps the vault server's token there;
-# every other run turns the keychain off itself.
-with_keyring "PATH=\$PATH:/usr/sbin scripts/gui-e2e.sh" | tee /tmp/gui-e2e.log
+# The phone run (mobile milestone 15) keeps the vault server's token in the keychain, so
+# it alone runs on a keyring; every other run is as before.
+if [[ ",${FLINT_E2E_ONLY:-}," == ",phone," ]]; then
+  with_keyring "PATH=\$PATH:/usr/sbin scripts/gui-e2e.sh" | tee /tmp/gui-e2e.log
+else
+  PATH="$PATH:/usr/sbin" scripts/gui-e2e.sh | tee /tmp/gui-e2e.log
+fi
 grep -q "^gui-e2e: pass" /tmp/gui-e2e.log
 fi
 # The CLI as a client of the running app, the app under Xvfb (scripts/serve-e2e.sh).
