@@ -3261,7 +3261,8 @@
         press(ta, { key: 'F5', code: 'F5', keyCode: 116 });
         await enter();
         // The tty echoes ^R as its reprint key (a new line), then cat prints F5's sequence.
-        await waitFor(() => /cat -v;[^\n]*\n\^R\n[\s\S]*\^\[\[15~/.test(termText()), 'Ctrl+R and F5 echoed by the remote');
+        await waitFor(() => /cat -v;[^\n]*\n\^R\n[\s\S]*\^\[\[15~/.test(termText()), 'Ctrl+R and F5 echoed by the remote')
+          .catch(async (e) => { await log('diag: browser keys: the terminal ends ' + JSON.stringify(termText().slice(-300))); throw e; });
         await check(true, 'Ctrl+R and F5 in the terminal reach the remote program');
         // Ctrl+D ends cat (Ctrl+C would abort the shell's whole command list).
         press(ta, { key: 'd', code: 'KeyD', keyCode: 68, ctrlKey: true });

@@ -419,8 +419,12 @@ JS
     await sleep(50);
     q('button[type="submit"]').click();
     const item = await until(() => q('.rail .rail-ws[data-workspace="From A"]'), "A's workspace in B's rail");
+    const tabsState = () => [...document.querySelectorAll('.tab')].map((t) => (t.classList.contains('on') ? '*' : '') + (t.dataset.tabWorkspaceName || t.textContent.slice(0, 30))).join(' | ');
+    await window.backend.e2e_log({ name: 'diag: before the click: tabs ' + tabsState() + '; list ' + JSON.stringify(await window.backend.workspaces_list({})) });
     item.click();
-    await until(() => q('.tab.on')?.dataset.tabWorkspaceName === 'From A', 'the From A tab');
+    await sleep(500);
+    await window.backend.e2e_log({ name: 'diag: 500 ms after the click: tabs ' + tabsState() + '; page ' + document.body.textContent.replace(/\s+/g, ' ').slice(0, 300) });
+    await until(() => q('.tab.on')?.dataset.tabWorkspaceName === 'From A', 'the From A tab', 10000).catch(async (e) => { await window.backend.e2e_log({ name: 'diag: at the timeout: tabs ' + tabsState() }); throw e; });
     const panes = [...document.querySelectorAll('.pane > div:not([style*="none"]) .spane')];
     const cols = document.querySelector('.pane > div:not([style*="none"]) .splits')?.style.gridTemplateColumns ?? '';
     await window.backend.e2e_log({ name: 'diag: B opened From A: ' + panes.map((p) => p.dataset.status).join(',') + ' cols ' + cols });
