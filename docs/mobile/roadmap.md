@@ -70,6 +70,13 @@ each pairing's own id for the signing key, and Cancel on the page under a finger
   scans again and the answer is allowed. The cancel path in `main.js` is the same in
   c0242b45 but for the notice. flow-cancel stays as the guard; if it is seen again,
   read its notes (`click`, `allow`, `answer start`) and the coreauthd log first.
+- **`flow.sh`'s first start timed out once** (milestone 14, rule 9, to watch): the first
+  scenario of an English run (`run: Allow (1 hour) on the Mac`) did not see the page's
+  `data-ready` within 5 s, after the Mac had been building for an hour; the Spanish run
+  right after, `shots.sh` and three English runs then passed (0 of 3; `ui/` unchanged in
+  that milestone). `flow.mjs` now prints where the page was when a start times out
+  (`diag: the page did not start …`: its readyState, URL, body and `data-ready`). If it
+  comes back: read that line; a cold headless Chromium may want a longer first wait.
 - **A cold boot's Face ID reads as "not available"** (milestone 12): the first prompt
   after a fresh boot that iOS fails to bring up in 5 s (coreauthd: `UI activation timed
   out`, LA -1000) is refused `signer_unavailable`, and the notice says *Face ID isn't

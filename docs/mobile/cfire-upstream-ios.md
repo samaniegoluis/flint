@@ -178,7 +178,7 @@ The same as `docs/cfire-upstream.md` (kinds, statuses, **At** lines with **[ran]
   `tls` probe against a local self-signed `wss://` echo server logs `ws tls connect:
   failed after …ms: OpenSSL library (libssl/libcrypto) not available on system`.
 - **Workaround (milestone 14, DM-043):** `src/adapters/relaysocket/`, the `RelaySocket`
-  port over `URLSessionWebSocketTask` in `native/flint_relay_socket.hpp`: the system's TLS
+  port over `URLSessionWebSocketTask` in `native/flint_apple_ws.hpp`: the system's TLS
   and trust store, `Authorization` at the upgrade (CF-213), a refused upgrade's status from
   the task's response. Objective-C++ (cfire builds a program that imports `ext:webui` that
   way on iOS and macOS), a stub in plain C++. Checked by `sim.sh --check relay`: `wss://`

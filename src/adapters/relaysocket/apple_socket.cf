@@ -1,7 +1,7 @@
 package relaysocket
 
 // The `RelaySocket` port on Apple systems (ports/relay_socket.cf, mobile milestone 14):
-// URLSessionWebSocketTask through native/flint_relay_socket.hpp, for the app on iOS and,
+// URLSessionWebSocketTask through native/flint_apple_ws.hpp, for the app on iOS and,
 // from milestone 15, the desktop's GUI on macOS. Both are built as Objective-C++ (they
 // import ext:webui); anywhere else every open answers "other: unavailable". The desktop's
 // socket on Linux and Windows is milestone 15's to choose (docs/mobile/roadmap.md).
@@ -9,19 +9,19 @@ package relaysocket
 // `cfire test` do not import this package (Principle 8 of docs/mobile/spec.md).
 
 // CFIRE-UPSTREAM: CFI-008, CF-213
-import cpp "flint_relay_socket.hpp"
+import cpp "flint_apple_ws.hpp"
 import "../../domain"
 
 pub type AppleRelaySocket struct {
     // Shared by every copy of this value (CF-026's pattern): one socket.
-    native: shared[cpp.flint_relay::Socket]
+    native: shared[cpp.flint_apple_ws::Socket]
 }
 
 pub fn new_apple_relay_socket() -> AppleRelaySocket {
     mut s := AppleRelaySocket{}
     // CFIRE-UPSTREAM: CF-026
     cpp {
-        s.native = std::make_shared<flint_relay::Socket>();
+        s.native = std::make_shared<flint_apple_ws::Socket>();
     }
     return s
 }
@@ -32,7 +32,7 @@ fn (mut self: AppleRelaySocket) socket_open(url: str, token: str, timeout_ms: i6
     mut detail := ""
     // CFIRE-UPSTREAM: CFI-008
     cpp {
-        rc = flint_relay::open(self.native, url, token, timeout_ms, status, detail);
+        rc = flint_apple_ws::open(self.native, url, token, timeout_ms, status, detail);
     }
     if rc == 0 {
         return domain.relay_opened()
@@ -54,7 +54,7 @@ fn (mut self: AppleRelaySocket) socket_send(text: str) -> void! {
     mut rc: i32 = 0
     // CFIRE-UPSTREAM: CFI-008
     cpp {
-        rc = flint_relay::send(self.native, text);
+        rc = flint_apple_ws::send(self.native, text);
     }
     if rc != 0 {
         return error("relay: the socket is not open")
@@ -68,7 +68,7 @@ fn (mut self: AppleRelaySocket) socket_recv(timeout_ms: i64) -> domain.RelayRecv
     mut code: i64 = 0
     // CFIRE-UPSTREAM: CFI-008
     cpp {
-        rc = flint_relay::recv(self.native, timeout_ms, text, code);
+        rc = flint_apple_ws::recv(self.native, timeout_ms, text, code);
     }
     if rc == 0 {
         return domain.relay_recv_text(text)
@@ -82,6 +82,6 @@ fn (mut self: AppleRelaySocket) socket_recv(timeout_ms: i64) -> domain.RelayRecv
 fn (mut self: AppleRelaySocket) socket_shut(code: i64) {
     // CFIRE-UPSTREAM: CFI-008
     cpp {
-        flint_relay::shut(self.native, code);
+        flint_apple_ws::shut(self.native, code);
     }
 }

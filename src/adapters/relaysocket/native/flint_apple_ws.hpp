@@ -29,7 +29,7 @@
 #include <mutex>
 #endif
 
-namespace flint_relay {
+namespace flint_apple_ws {
 
 #if defined(__OBJC__)
 
@@ -46,10 +46,10 @@ struct State {
     std::deque<std::string> inbox;
 };
 
-}  // namespace flint_relay
+}  // namespace flint_apple_ws
 
 @interface FlintRelaySocketDelegate : NSObject <NSURLSessionWebSocketDelegate>
-@property(nonatomic, assign) std::shared_ptr<flint_relay::State> state;
+@property(nonatomic, assign) std::shared_ptr<flint_apple_ws::State> state;
 @end
 
 @implementation FlintRelaySocketDelegate
@@ -87,7 +87,7 @@ struct State {
 }
 @end
 
-namespace flint_relay {
+namespace flint_apple_ws {
 
 struct Socket {
     std::mutex mu;
@@ -280,4 +280,4 @@ inline void shut(std::shared_ptr<Socket>, std::int64_t) {}
 
 #endif
 
-}  // namespace flint_relay
+}  // namespace flint_apple_ws
