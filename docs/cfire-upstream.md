@@ -4495,3 +4495,19 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
 - **Ideal:** one reading of `{…}` in every position, or a Sema error when a string's
   braces cannot all be an interpolation or an escape; never a literal that differs by
   where the string is passed.
+
+### CF-236 · bug · `confirmed`: a slice compared with a slice literal passes Sema and fails in the C++ backend
+- **Seen (mobile milestone 15) [ran, `v0.13.3`, macOS]:** a test of the pairing file
+  compared what it read back with a literal, `assert(try d.pair_file_read(id) == [byte(9), 8])`.
+  `cfire check` passes; `cfire test` fails with `no matching function for call to
+  'assert_binop_at'`. Outside `assert` the same comparison, `ok := bytes_of() == [byte(9), 8]`,
+  fails as `internal compiler error: C++ backend rejected generated code for a pure .cf file
+  that Sema accepted (cfire/INTERNAL-BACKEND-ERROR)`. With the literal in a typed variable
+  first (`want: []byte = [byte(9), 8]`, then `bytes_of() == want`) it builds and holds.
+- **Repro:** `tools/cfire-repros/cf-236/` (a `check.sh`: `main.cf` compares a function's
+  `[]byte` with `[byte(9), 8]`; `BUILT` when it builds and holds, open while the backend
+  rejects it).
+- **Workaround:** the literal in a typed variable, or the elements compared one by one.
+  No tag: nothing native.
+- **Ideal:** the literal typed from the other side of `==` as an assignment types it, or a
+  Sema error naming the comparison; never a pure `.cf` file the backend refuses.
