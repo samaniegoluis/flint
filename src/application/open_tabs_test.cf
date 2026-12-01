@@ -1,0 +1,109 @@
+package application
+
+import "../domain"
+
+fn tabs_settings(on: bool) -> FakeSettingsStore {
+    mut s := domain.default_settings()
+    s.reopen_tabs = on
+    return FakeSettingsStore{ saved: s }
+}
+
+fn grid_tab(places: []str) -> OpenTabView {
+    return OpenTabView{ kind: "ssh", workspace: "", layout: domain.LAYOUT_GRID, cols: [1000, 1000], rows: [1000, 1000], places: places }
+}
+
+fn one_tab(kind: str, alias: str) -> OpenTabView {
+    return OpenTabView{ kind: kind, workspace: "", layout: domain.LAYOUT_COLS, cols: [1000], rows: [1000], places: [alias] }
+}
+
+test "open tabs: kept as host ids, back as aliases, the active one followed" {
+    crypto := FakeCrypto{ derive_calls: 0 }
+    mut store := new_fake_store()
+    s := ssh_fixture(crypto, mut store)
+    try rdp_fake(crypto, mut store, s, "")
+    mut ui := no_ui()
+    settings := tabs_settings(true)
+    ws := "00112233445566778899aabbccddeeff"
+    mut grid := grid_tab(["web", "bastion", "", "nope"])
+    grid.workspace = ws
+    back := try save_open_tabs(mut ui, store, settings, s.id, OpenTabsView{ tabs: [one_tab("ssh", "web"), grid, one_tab("rdp", "win")], active: 1 })
+    assert_eq(back.tabs.len(), 3)
+    assert_eq(back.active, 1)
+    assert_eq(back.tabs[1].places, ["web", "bastion", "", ""])
+    assert_eq(back.tabs[1].workspace, ws)
+    assert_eq(back.tabs[2].kind, "rdp")
+    assert_eq(back.tabs[2].places, ["win"])
+    // The file holds ids only: no alias of the vault (Principle 5).
+    kept := ui.saved.vaults[0]
+    assert_eq(kept.vault, s.id)
+    assert_eq(kept.tabs[1].places[0], host_id_of(store, "web"))
+    for t in kept.tabs {
+        for p in t.places {
+            assert(p.len() == 0 || domain.is_hex_id(p))
+        }
+    }
+    // Another vault reads none.
+    assert_eq((try open_tabs(ui, store, settings, "fedcba9876543210fedcba9876543210")).tabs.len(), usize(0))
+}
+
+test "open tabs: a removed host leaves its place empty; a remote desktop without its host is a terminal tab" {
+    crypto := FakeCrypto{ derive_calls: 0 }
+    mut store := new_fake_store()
+    s := ssh_fixture(crypto, mut store)
+    try rdp_fake(crypto, mut store, s, "")
+    mut ui := no_ui()
+    settings := tabs_settings(true)
+    _ = try save_open_tabs(mut ui, store, settings, s.id, OpenTabsView{ tabs: [grid_tab(["web", "bastion", "web", ""]), one_tab("rdp", "win")], active: 0 })
+    try store.host_drop(host_id_of(store, "bastion"))
+    try store.host_drop(host_id_of(store, "win"))
+    v := try open_tabs(ui, store, settings, s.id)
+    assert_eq(v.tabs[0].places, ["web", "", "web", ""])
+    assert_eq(v.tabs[1].kind, "ssh")
+    assert_eq(v.tabs[1].places, [""])
+}
+
+test "open tabs: an RDP host in a terminal place, a bad shape or an unknown kind is not kept" {
+    crypto := FakeCrypto{ derive_calls: 0 }
+    mut store := new_fake_store()
+    s := ssh_fixture(crypto, mut store)
+    try rdp_fake(crypto, mut store, s, "")
+    mut ui := no_ui()
+    settings := tabs_settings(true)
+    bad_shape := OpenTabView{ kind: "ssh", workspace: "", layout: domain.LAYOUT_GRID, cols: [1000], rows: [1000, 1000], places: ["web", "web"] }
+    v := try save_open_tabs(mut ui, store, settings, s.id, OpenTabsView{ tabs: [bad_shape, one_tab("files", "web"), grid_tab(["win", "web", "", ""]), one_tab("rdp", "web"), one_tab("rdp", "nope")], active: 2 })
+    assert_eq(v.tabs.len(), 1)
+    assert_eq(v.active, 0)
+    assert_eq(v.tabs[0].places, ["", "web", "", ""])
+    mut msg := ""
+    save_open_tabs(mut ui, store, settings, "../x", OpenTabsView{ tabs: [], active: -1 }) or err { msg = "{err.message()}" }
+    assert(msg.len() > 0)
+}
+
+test "open tabs: Reopen tabs at start off keeps none, and forgets what every vault kept" {
+    crypto := FakeCrypto{ derive_calls: 0 }
+    mut store := new_fake_store()
+    s := ssh_fixture(crypto, mut store)
+    mut ui := no_ui()
+    _ = try save_open_tabs(mut ui, store, tabs_settings(true), s.id, OpenTabsView{ tabs: [one_tab("ssh", "web")], active: 0 })
+    assert_eq((try open_tabs(ui, store, tabs_settings(false), s.id)).tabs.len(), usize(0))
+    assert_eq(try forget_open_tabs(mut ui), 1)
+    assert_eq(ui.saved.vaults[0].tabs.len(), usize(0))
+    assert_eq((try open_tabs(ui, store, tabs_settings(true), s.id)).tabs.len(), usize(0))
+    _ = try save_open_tabs(mut ui, store, tabs_settings(false), s.id, OpenTabsView{ tabs: [one_tab("ssh", "web")], active: 0 })
+    assert_eq(ui.saved.vaults[0].tabs.len(), usize(0))
+    assert_eq(try forget_open_tabs(mut ui), 0)
+}
+
+test "open tabs: a layout write keeps them, and they keep the collapsed groups" {
+    crypto := FakeCrypto{ derive_calls: 0 }
+    mut store := new_fake_store()
+    s := ssh_fixture(crypto, mut store)
+    mut ui := no_ui()
+    g := "00112233445566778899aabbccddeeff"
+    _ = try save_ui_state(mut ui, s.id, UiStateView{ sidebar_open: true, sidebar_width: 264, collapsed: [g] })
+    _ = try save_open_tabs(mut ui, store, tabs_settings(true), s.id, OpenTabsView{ tabs: [one_tab("ssh", "web")], active: 0 })
+    assert_eq(ui.saved.vaults[0].collapsed, [g])
+    _ = try save_ui_state(mut ui, s.id, UiStateView{ sidebar_open: false, sidebar_width: 264, collapsed: [] })
+    assert_eq(ui.saved.vaults[0].tabs.len(), usize(1))
+    assert_eq(ui.saved.vaults[0].active, 0)
+}

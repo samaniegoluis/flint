@@ -439,7 +439,7 @@ fn rpc_settings_get(store: config.JsonSettingsStore) -> str! {
     return json.stringify(try application.load_settings(store))
 }
 
-fn rpc_settings_set(params: str, c: flint_crypto.Sodium, mut store: config.JsonSettingsStore, st: GuiState, presence: uievents.OsPresence, kc: flint_keychain.OsKeychain, sys_lang: str, mut app: webui.App) -> str! {
+fn rpc_settings_set(params: str, c: flint_crypto.Sodium, mut store: config.JsonSettingsStore, mut ui: config.JsonUiStateStore, st: GuiState, presence: uievents.OsPresence, kc: flint_keychain.OsKeychain, sys_lang: str, mut app: webui.App) -> str! {
     try st.require_open_window()
     req := try parse_req[domain.Settings](params)
     mut saved := try application.save_settings(mut store, req)
@@ -452,6 +452,10 @@ fn rpc_settings_set(params: str, c: flint_crypto.Sodium, mut store: config.JsonS
     // The OS presence dialog's reason follows a change of language at once.
     presence.set_language(domain.app_language(saved.language, sys_lang))
     set_keychain_reasons(kc, presence)
+    if !saved.reopen_tabs {
+        // *Reopen tabs at start* off: no vault's tabs stay on this machine (milestone 75).
+        _ = application.forget_open_tabs(mut ui) or 0
+    }
     st.holder.set_notify_grants(saved.notify_grants)
     st.holder.set_sudo_periods(saved.sudo_periods)
     st.holder.set_approval_wait(domain.approval_wait_ms(saved.approval_wait, approval_wait_override_ms()))

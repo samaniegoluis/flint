@@ -1,0 +1,164 @@
+package application
+
+// Restore open sessions (spec v19, milestone 75, D-178): the tabs a vault had open
+// are kept per machine in ui-state.json (D-030), so they come back at that vault's
+// first unlock after a start. The page speaks host aliases, as everywhere; the file
+// holds host ids only, so no name from inside the vault reaches the disk
+// (Principle 5). A host removed since leaves its place empty. Broadcast is not part
+// of a tab here and never is (Principle 22). *Reopen tabs at start* off keeps nothing.
+
+import "../domain"
+import "../ports"
+
+// One tab as the page sees it: `places` are aliases, "" for an empty place.
+pub type OpenTabView struct {
+    kind:      str   `json:"kind"`
+    workspace: str   `json:"workspace"`
+    layout:    str   `json:"layout"`
+    cols:      []i64 `json:"cols"`
+    rows:      []i64 `json:"rows"`
+    places:    []str `json:"places"`
+}
+
+// The open tabs in order and the active one's index (-1: none).
+pub type OpenTabsView struct {
+    tabs:   []OpenTabView `json:"tabs"`
+    active: i64           `json:"active"`
+}
+
+fn no_open_tabs() -> OpenTabsView {
+    return OpenTabsView{ tabs: [], active: -1 }
+}
+
+// The stored tab as the page opens it, with the vault's hosts today: a place whose
+// host is gone (or is now a remote desktop) is empty; a remote desktop tab whose host
+// is gone, or is no longer one, comes back as a terminal tab of one place.
+fn open_tab_view(hosts: []domain.Host, t: domain.OpenTab) -> OpenTabView {
+    mut v := OpenTabView{ kind: t.kind, workspace: t.workspace, layout: t.layout, cols: t.cols, rows: t.rows, places: [] }
+    for id in t.places {
+        mut alias := ""
+        idx := host_index_by_id(hosts, id)
+        if id.len() > 0 && idx >= 0 {
+            h := hosts[usize(idx)]
+            if domain.is_rdp_host(h) == (t.kind == domain.OPEN_TAB_RDP) {
+                alias = h.alias
+            } else if t.kind == domain.OPEN_TAB_RDP {
+                alias = h.alias
+                v.kind = domain.OPEN_TAB_SSH
+            }
+        } else if t.kind == domain.OPEN_TAB_RDP {
+            v.kind = domain.OPEN_TAB_SSH
+        }
+        v.places.push(alias)
+    }
+    return v
+}
+
+// The tab the page sent, as the file keeps it: aliases turned into host ids, an
+// unknown alias an empty place. A remote desktop tab with no remote desktop host is
+// not kept. Returns false when the tab is not one to keep.
+fn stored_open_tab(hosts: []domain.Host, v: OpenTabView) -> (domain.OpenTab, bool) {
+    mut t := domain.OpenTab{ kind: v.kind, workspace: v.workspace, layout: v.layout, cols: v.cols, rows: v.rows, places: [] }
+    for alias in v.places {
+        mut id := ""
+        idx := host_index_by_alias(hosts, alias)
+        if alias.len() > 0 && idx >= 0 {
+            h := hosts[usize(idx)]
+            if domain.is_rdp_host(h) == (v.kind == domain.OPEN_TAB_RDP) {
+                id = h.id
+            }
+        }
+        t.places.push(id)
+    }
+    return (t, domain.open_tab_ok(t))
+}
+
+fn reopen_tabs_on[T: ports.SettingsStore](settings: T) -> bool {
+    s := load_settings(settings) or {
+        return domain.default_settings().reopen_tabs
+    }
+    return s.reopen_tabs
+}
+
+// The open tabs kept for vault `vault`, as aliases; none with *Reopen tabs at start*
+// off or no vault.
+pub fn open_tabs[U: ports.UiStateStore, S: ports.VaultStore, T: ports.SettingsStore](ui: U, store: S, settings: T, vault: str) -> OpenTabsView! {
+    if vault.len() == 0 || !reopen_tabs_on(settings) {
+        return no_open_tabs()
+    }
+    s := load_ui_state(ui)
+    for v in s.vaults {
+        if v.vault == vault {
+            cat := try load_catalog(store)
+            mut res := OpenTabsView{ tabs: [], active: v.active }
+            for t in v.tabs {
+                res.tabs.push(open_tab_view(cat.hosts, t))
+            }
+            return res
+        }
+    }
+    return no_open_tabs()
+}
+
+// Keeps `view` as vault `vault`'s open tabs (host ids only), replacing what was kept;
+// with *Reopen tabs at start* off, keeps none. The vault moves to the front of the
+// list, as a layout write does. Returns what was kept, as aliases.
+pub fn save_open_tabs[U: ports.UiStateStore, S: ports.VaultStore, T: ports.SettingsStore](mut ui: U, store: S, settings: T, vault: str, view: OpenTabsView) -> OpenTabsView! {
+    if !domain.is_hex_id(vault) {
+        return error(domain.coded(domain.ERR_INVALID, "internal: bad vault id"))
+    }
+    mut tabs: []domain.OpenTab = []
+    mut active: i64 = -1
+    if reopen_tabs_on(settings) {
+        cat := try load_catalog(store)
+        for i, v in view.tabs {
+            (t, ok) := stored_open_tab(cat.hosts, v)
+            if !ok {
+                continue
+            }
+            if i64(i) == view.active {
+                active = i64(tabs.len())
+            }
+            tabs.push(t)
+        }
+    }
+    current := load_ui_state(ui)
+    mut next := current
+    next.vaults = []
+    mut entry := domain.VaultUiState{ vault: vault, collapsed: [], tabs: tabs, active: active }
+    for v in current.vaults {
+        if v.vault == vault {
+            entry.collapsed = v.collapsed
+        }
+    }
+    next.vaults.push(entry)
+    for v in current.vaults {
+        if v.vault != vault {
+            next.vaults.push(v)
+        }
+    }
+    try ui.ui_state_save(domain.clean_ui_state(next))
+    return try open_tabs(ui, store, settings, vault)
+}
+
+// *Reopen tabs at start* turned off: every vault's kept tabs are dropped from this
+// machine at once. Returns how many vaults had some.
+pub fn forget_open_tabs[U: ports.UiStateStore](mut ui: U) -> i64! {
+    current := load_ui_state(ui)
+    mut next := current
+    next.vaults = []
+    mut n: i64 = 0
+    for v in current.vaults {
+        mut e := v
+        if e.tabs.len() > 0 {
+            n += 1
+        }
+        e.tabs = []
+        e.active = -1
+        next.vaults.push(e)
+    }
+    if n > 0 {
+        try ui.ui_state_save(domain.clean_ui_state(next))
+    }
+    return n
+}

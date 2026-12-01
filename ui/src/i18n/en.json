@@ -2216,5 +2216,9 @@
   "workspaces.update_workspace_name": "Update workspace {name}",
   "workspaces.updated": "Workspace {name} updated from this tab.",
   "workspaces.what_is_saved": "Layout, divider positions and one host per place. Sessions and what's on screen aren't saved.",
-  "workspaces.workspaces": "Workspaces"
+  "workspaces.workspaces": "Workspaces",
+  "settings_page.tabs": "Tabs",
+  "settings_page.tabs_what_opens_at_start": "What Flint opens at start.",
+  "settings_page.reopen_tabs_at_start": "Reopen tabs at start",
+  "settings_page.reopen_tabs_hint": "The tabs open when Flint quit come back in their layouts and connect, once the vault is unlocked. This computer keeps only host ids and layouts; off, it keeps nothing."
 }

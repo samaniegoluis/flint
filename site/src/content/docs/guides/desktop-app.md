@@ -222,6 +222,27 @@ exit status, a failed login, a lost connection) with **Reconnect** (<kbd>⌘R</k
 keeps the scrollback. **Duplicate** (<kbd>⌥⌘D</kbd>, <kbd>Ctrl+Alt+D</kbd> on Linux)
 opens another session to the same host in a new tab.
 
+### Tabs come back at start
+
+When Flint starts again (after you quit it, or after an update's **Relaunch**), the tabs
+that were open come back as soon as the vault is unlocked: in their order, with their
+layouts and divider positions, the tab that was active in front, and every pane
+connecting to its host again, with the same prompts as any connect. A remote desktop tab
+comes back as a tab of its own. A pane whose host was deleted since comes back empty,
+with its host picker; an empty pane comes back empty. A tab opened from a
+[workspace](/guides/workspaces/) still stands for it. Broadcast input is never kept: every
+restored tab starts with it off.
+
+Each vault keeps its own tabs, and they come back at its first unlock after Flint
+starts. Unlocking after a lock does not reopen anything, since locking leaves the
+sessions running. Opening another vault later brings back that vault's tabs too.
+What comes back is the tabs, not their sessions: the scrollback and what was running on
+the server are not saved.
+
+Turn it off with **Settings → Appearance → Reopen tabs at start** (on by default). Off,
+this machine keeps no tabs, and the ones it kept are forgotten at once. What is kept is
+in [Layout on this machine](#layout-on-this-machine): host ids and layouts, never a name.
+
 ### Tunnels from a session
 
 The session toolbar's **Tunnels** button counts the host's tunnels that are up; its menu
@@ -540,7 +561,8 @@ Settings belong to this machine, not to the vault, and save as you change them.
   accent colour; row density;
   the corner [toasts](#toasts) appear in (any of the four; bottom corners sit
   above the status bar, top corners under the tab bar); whether to follow the system's
-  reduce-motion setting; reopening the last vault.
+  reduce-motion setting; reopening the last vault; **Reopen tabs at start** (on; see
+  [Tabs come back at start](#tabs-come-back-at-start)).
 - **Terminal**: the colours (Default, Catppuccin, Tokyo Night, Aura, Dracula or Nord, each
   in a dark and a light variant that follows the app's theme), the font (any monospaced
   font installed on this machine, or the bundled JetBrains Mono), size, line height,
@@ -632,8 +654,9 @@ The sidebar (open or closed, and its width) and the collapsed groups of each vau
 kept in `ui-state.json` in the same config folder, not in the vault: a vault synced
 between machines is not rewritten each time you fold a group, and each machine keeps its
 own layout. It also lists the RDP hosts whose server takes only the graphics pipeline, so
-*Automatic* goes straight to it ([Remote desktop](/guides/remote-desktop/#graphics)). The
-file holds only ids: a vault is named by its id (kept inside it), and a group or a host
+*Automatic* goes straight to it ([Remote desktop](/guides/remote-desktop/#graphics)), and
+each vault's open tabs for [the next start](#tabs-come-back-at-start): their kind, layout,
+divider positions and the host id in each pane. The file holds only ids: a vault is named by its id (kept inside it), and a group or a host
 by its random id, so it never contains a vault, group or host name or an address. A vault that is moved
 or renamed keeps its layout, and so does a renamed group. If the file is damaged, Flint
 starts from the default layout.

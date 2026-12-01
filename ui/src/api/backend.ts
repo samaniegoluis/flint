@@ -4,7 +4,7 @@
 
 import type {
   AccessAnswer, AccessState, ActivityEntry, AppInfo, CliLinkStatus, RdpStats, RdpTypeInfo, RetentionDays, Catalog, CredPatch, CredView, GroupView, HostPatch, HostView, KeyView,
-  CopyResult, DesktopSpan, RemoteLinkView, RemoteProbe, RemoteStatus, SyncOutcome, FileEntry, MonitorPick, MonitorsView, PasswordStrength, RdpPointer, TunnelSave, TunnelView, WorkspaceSave, WorkspaceView, KnownHostView, RecentView, Settings, AlertStatus, UiStateView, TokensState, TouchIdState, UnlockRequest, VaultInfo, VaultStatus, WindowState, WhatsNew,
+  CopyResult, DesktopSpan, OpenTabsView, RemoteLinkView, RemoteProbe, RemoteStatus, SyncOutcome, FileEntry, MonitorPick, MonitorsView, PasswordStrength, RdpPointer, TunnelSave, TunnelView, WorkspaceSave, WorkspaceView, KnownHostView, RecentView, Settings, AlertStatus, UiStateView, TokensState, TouchIdState, UnlockRequest, VaultInfo, VaultStatus, WindowState, WhatsNew,
 } from './types';
 
 type Rpc = (params?: unknown) => Promise<unknown>;
@@ -88,6 +88,9 @@ export const api = {
   fonts: () => call<{ fonts: string[] }>('fonts_mono'),
   uiStateGet: () => call<UiStateView>('ui_state_get'),
   uiStateSet: (s: UiStateView & { vault: string }) => call<UiStateView>('ui_state_set', s),
+  /** Milestone 75: the open vault's tabs kept for this start, and keeping them (for `vault`'s path only). */
+  openTabsGet: () => call<OpenTabsView>('open_tabs_get'),
+  openTabsSet: (vault: string, v: OpenTabsView) => call<OpenTabsView>('open_tabs_set', { vault, ...v }),
 
   recents: () => call<RecentView[]>('vault_recents'),
   /** `allow` also grants the CLI caller that asked for this unlock (milestone 12).

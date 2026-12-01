@@ -46,6 +46,10 @@ one to open it:
 The rail shows five workspaces. With more, **More** lists all of them with a filter and
 **New workspace…**.
 
+You do not need a workspace for the tabs you had open: Flint reopens them at its next
+start on its own ([Tabs come back at start](/guides/desktop-app/#tabs-come-back-at-start)).
+A workspace is for a tab you want to open again by name, on any machine.
+
 ## Change, rename or delete one
 
 A tab opened from a workspace is a tab like any other: split it, close a pane or drag a

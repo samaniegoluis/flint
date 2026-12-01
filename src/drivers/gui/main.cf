@@ -185,7 +185,7 @@ fn main() {
     app.bind_raw("alerts_status") |_params| { return rpc_alerts_status(st) }
     app.bind_raw("alerts_test") |_params| { return rpc_alerts_test(st) }
     app.bind_raw("alerts_new_topic") |_params| { return rpc_alerts_new_topic(c, mut settings_store, st) }
-    app.bind_raw("settings_set") |params| { return rpc_settings_set(params, c, mut settings_store, st, presence, kc, sys_lang, mut app) }
+    app.bind_raw("settings_set") |params| { return rpc_settings_set(params, c, mut settings_store, mut ui_state_store, st, presence, kc, sys_lang, mut app) }
     // Milestone 81: Touch ID to open a vault. Turning it off asks for Touch ID, so on a
     // worker.
     app.bind_raw("touch_id_state") |_params| { return rpc_touch_id_state(settings_store, kc) }
@@ -207,6 +207,9 @@ fn main() {
     app.bind_raw("fonts_mono") |_params| { return rpc_fonts_mono(font_catalog) }
     app.bind_raw("ui_state_get") |_params| { return rpc_ui_state_get(ui_state_store, store, st) }
     app.bind_raw("ui_state_set") |params| { return rpc_ui_state_set(params, mut ui_state_store, store, st) }
+    // Milestone 75: the open tabs, kept per vault for the next start.
+    app.bind_raw("open_tabs_get") |_params| { return rpc_open_tabs_get(ui_state_store, store, settings_store, st) }
+    app.bind_raw("open_tabs_set") |params| { return rpc_open_tabs_set(params, mut ui_state_store, store, settings_store, st) }
 
     app.bind_raw("vault_recents") |_params| { return rpc_vault_recents(store, recents) }
     // On a worker: captures are read-only there, and the copies share the store's

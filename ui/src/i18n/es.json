@@ -2216,5 +2216,9 @@
   "workspaces.update_workspace_name": "Actualizar el espacio de trabajo {name}",
   "workspaces.updated": "Espacio de trabajo {name} actualizado desde esta pestaña.",
   "workspaces.what_is_saved": "La disposición, la posición de los divisores y un host por lugar. Las sesiones y lo que hay en pantalla no se guardan.",
-  "workspaces.workspaces": "Espacios de trabajo"
+  "workspaces.workspaces": "Espacios de trabajo",
+  "settings_page.tabs": "Pestañas",
+  "settings_page.tabs_what_opens_at_start": "Lo que Flint abre al iniciar.",
+  "settings_page.reopen_tabs_at_start": "Reabrir las pestañas al iniciar",
+  "settings_page.reopen_tabs_hint": "Las pestañas abiertas al salir de Flint vuelven con su disposición y se conectan, una vez desbloqueada la bóveda. Este equipo guarda solo ids de host y disposiciones; desactivado, no guarda nada."
 }

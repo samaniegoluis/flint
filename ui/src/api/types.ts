@@ -235,6 +235,8 @@ export interface Settings {
   server_stats_colour: boolean;
   /** Milestone 72 (D-150): dim the split panes without the focus, and every pane while the window has none. */
   dim_unfocused: boolean;
+  /** Milestone 75 (D-178): the tabs open at the last quit come back at a vault's first unlock. */
+  reopen_tabs: boolean;
   /** Milestone 56 (26d1): new grants notify each command they allow. */
   notify_grants: boolean;
   /** Milestone 57 (25e1/25e2): *Allow sudo for a while*; off by default. */
@@ -957,4 +959,22 @@ export interface ServerSample {
   has_load: boolean; load1: number; load5: number; load15: number;
   has_uptime: boolean; uptime_secs: number;
   has_disk: boolean; disk_total: number; disk_used: number; disk_avail: number;
+}
+
+/** One tab kept for the next start (milestone 75): places are host aliases, '' empty. */
+export interface OpenTabView {
+  kind: 'ssh' | 'rdp';
+  /** The workspace the tab stood for, '' for none. */
+  workspace: string;
+  layout: 'cols' | 'rows' | 'grid' | 'large';
+  /** Track sizes in thousandths, as a workspace's. */
+  cols: number[];
+  rows: number[];
+  places: string[];
+}
+
+export interface OpenTabsView {
+  tabs: OpenTabView[];
+  /** The active tab's index, -1 for none. */
+  active: number;
 }

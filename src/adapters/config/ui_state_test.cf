@@ -40,6 +40,21 @@ test "ui state round-trips through an atomic JSON file and survives damage" {
     assert_eq(kept.rdp_pipeline_hosts.len(), usize(1))
     assert_eq(kept.rdp_pipeline_hosts[0], a)
 
+    // Milestone 75: a vault's open tabs are kept as host ids, and a file before it reads none.
+    h := "00112233445566778899aabbccddeeff"
+    tab := domain.OpenTab{ kind: domain.OPEN_TAB_SSH, workspace: "", layout: domain.LAYOUT_COLS, cols: [1000, 1700], rows: [1000], places: [h, ""] }
+    try store.ui_state_save(domain.UiState{ sidebar_open: true, sidebar_width: 264, vaults: [domain.VaultUiState{ vault: a, collapsed: [], tabs: [tab], active: 0 }], rdp_pipeline_hosts: [] })
+    tabs := try store.ui_state_load()
+    assert_eq(tabs.vaults[0].tabs.len(), usize(1))
+    assert_eq(tabs.vaults[0].tabs[0].cols[1], i64(1700))
+    assert_eq(tabs.vaults[0].tabs[0].places[0], h)
+    assert_eq(tabs.vaults[0].tabs[0].places[1], "")
+    assert_eq(tabs.vaults[0].active, i64(0))
+    try fs.write_text(dir + "/ui-state.json", "{\"version\":1,\"sidebar_open\":true,\"sidebar_width\":264,\"vaults\":[{\"vault\":\"" + a + "\",\"collapsed\":[]}]}")
+    before := try store.ui_state_load()
+    assert_eq(before.vaults[0].tabs.len(), usize(0))
+    assert_eq(before.vaults[0].active, i64(-1))
+
     try fs.write_text(dir + "/ui-state.json", "{\"version\":1,\"sidebar_op")
     damaged := try store.ui_state_load()
     assert(damaged.sidebar_open)

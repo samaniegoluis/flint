@@ -39,6 +39,7 @@ import { ApprovalDialog, useAccessState } from '../access/ApprovalDialog';
 import { TunnelsView } from '../tunnels/TunnelsView';
 import { tunnels, upOn, useTunnels } from '../tunnels/store';
 import { workspaces } from '../workspaces/store';
+import { restorer } from '../sessions/restore';
 import { WorkspaceRail } from '../workspaces/WorkspaceRail';
 import { NewWorkspaceDialog, SaveWorkspaceDialog } from '../workspaces/WorkspaceDialogs';
 import { UpdateStatusItem } from '../update/UpdateStatusItem';
@@ -107,6 +108,14 @@ export function Shell() {
   // removed changes what a place opens (milestone 74).
   useEffect(() => { workspaces.clear(); }, [vault?.path]);
   useEffect(() => { if (phase === 'main') workspaces.refresh().catch(() => {}); }, [phase, catalog]);
+  // Milestone 75 (D-178): the open vault's tabs come back at its first unlock in this run
+  // and are kept from then on, while it is open and unlocked.
+  const reopenTabs = useRef(settings.reopen_tabs);
+  reopenTabs.current = settings.reopen_tabs;
+  useEffect(() => {
+    if (phase !== 'main' || !vault?.path) return;
+    return restorer.enter(vault.path, () => reopenTabs.current);
+  }, [phase, vault?.path]);
   const approval = access.state?.pending[0] ?? null;
   const grantCount = access.state?.grants.length ?? 0;
   const waiting = access.state?.pending.length ?? 0;
