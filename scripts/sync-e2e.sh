@@ -407,6 +407,9 @@ JS
 (async () => {
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const q = (sel) => document.querySelector(sel);
+  const origErr = console.error.bind(console);
+  console.error = (...a) => { window.backend.e2e_log({ name: 'diag: console.error ' + a.map((x) => (x && x.stack) || String(x)).join(' ').slice(0, 1500) }); origErr(...a); };
+  window.addEventListener('error', (e) => window.backend.e2e_log({ name: 'diag: error ' + (e.error && e.error.stack || e.message) }));
   const until = async (f, what, ms = 30000) => { const t0 = Date.now(); for (;;) { const v = f(); if (v) return v; if (Date.now() - t0 > ms) throw new Error('no ' + what); await sleep(100); } };
   try {
     if (!q('#pw')) {
@@ -428,7 +431,7 @@ JS
     const panes = [...document.querySelectorAll('.pane > div:not([style*="none"]) .spane')];
     const cols = document.querySelector('.pane > div:not([style*="none"]) .splits')?.style.gridTemplateColumns ?? '';
     await window.backend.e2e_log({ name: 'diag: B opened From A: ' + panes.map((p) => p.dataset.status).join(',') + ' cols ' + cols });
-    if (panes.length !== 2 || panes[1].dataset.status !== 'empty' || panes[0].dataset.status === 'empty' || !cols.startsWith('1.4fr')) throw new Error('From A did not open as saved');
+    if (panes.length !== 2 || panes[1].dataset.status !== 'empty' || panes[0].dataset.status === 'empty' || !cols.includes('1.4fr') || !cols.includes('0.6fr')) throw new Error('From A did not open as saved');
     await window.backend.e2e_report({ ok: true, detail: '' });
   } catch (e) {
     await window.backend.e2e_report({ ok: false, detail: String(e && e.message || e) });

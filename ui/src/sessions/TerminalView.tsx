@@ -158,9 +158,10 @@ export function TerminalView({ tabId, active, focus, fontSize }: { tabId: string
     document.fonts?.addEventListener('loadingdone', onFontsLoaded);
     redrawGlyphsSoon();
     redrawOthers(redrawMine);
-    // The headless end-to-end run reads the terminal's buffer (scripts/gui-e2e.js).
-    const e2e = (window as unknown as { __flintE2E?: { terms: Record<string, Terminal> } }).__flintE2E;
-    if (e2e) e2e.terms[tabId] = term;
+    // The headless end-to-end run reads the terminal's buffer (scripts/gui-e2e.js). The
+    // app makes __flintE2E under any e2e page (sync-e2e's too), with no `terms` of its own.
+    const e2e = (window as unknown as { __flintE2E?: { terms?: Record<string, Terminal> } }).__flintE2E;
+    if (e2e) (e2e.terms ??= {})[tabId] = term;
     try {
       fit.fit();
       sessions.resize(tabId, term.cols, term.rows);
