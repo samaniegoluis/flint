@@ -63,11 +63,15 @@ with every file and its `SHA256SUMS`. Each one holds the desktop app and the `fl
 The table below links the latest release's files (`scripts/release.sh` writes it).
 
 <!-- downloads:start -->
-| System | Package | Good to know |
+
+Flint 0.42.0:
+
+| System | Download | Good to know |
 |---|---|---|
-| macOS 13.3+, Apple silicon | `Flint.app`, zipped | Signed with a Developer ID and notarized from 0.38.0 |
-| Windows 10 and 11, x64 | A portable folder, zipped | SmartScreen asks once (**More info** → **Run anyway**); needs the WebView2 Runtime, which Windows 11 has |
-| Ubuntu 24.04+, Debian 13+, Fedora 43+ | `.deb`, `.rpm` | Installed with `apt` or `dnf`; a new version is installed the same way |
+| macOS 13.3+, Apple silicon | [.dmg](https://github.com/samaniegoluis/flint/releases/download/v0.42.0/Flint-0.42.0-macos-arm64.dmg) · [.zip](https://github.com/samaniegoluis/flint/releases/download/v0.42.0/Flint-0.42.0-macos-arm64.zip) | Signed with a Developer ID and notarized: open the disk image and drag Flint to Applications |
+| Windows 10 and 11, x64 | [.zip](https://github.com/samaniegoluis/flint/releases/download/v0.42.0/Flint-0.42.0-windows-x86_64.zip) | A portable folder; SmartScreen asks once (**More info** → **Run anyway**); needs the WebView2 Runtime, which Windows 11 has |
+| Ubuntu 24.04+, Debian 13+, Fedora 43+, x64 | [.deb](https://github.com/samaniegoluis/flint/releases/download/v0.42.0/flint_0.42.0_amd64.deb) · [.rpm](https://github.com/samaniegoluis/flint/releases/download/v0.42.0/flint-0.42.0.x86_64.rpm) | Installed with `apt` or `dnf`; a new version is installed the same way |
+
 <!-- downloads:end -->
 
 The app tells you when a new version is out; on macOS and Windows it downloads it,
