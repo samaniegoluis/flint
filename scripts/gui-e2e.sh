@@ -535,7 +535,7 @@ run_restore() {
     [[ "$st" == 0 ]] || break
     local ui="$cfg/ui-state.json"
     if [[ "$i" == 1 ]]; then
-      python3 -I - "$ui" <<'PY' >> "$log" || st=1
+      python3 -I - "$ui" <<'PY' | tee -a "$log" || st=1
 import json, re, sys
 raw = open(sys.argv[1], encoding="utf-8").read()
 for marker in ("local", "pwhost", "127.0.0.1", "E2E Vault"):
@@ -548,7 +548,7 @@ if len(tabs) != 2 or not all(p == "" or re.fullmatch(r"[0-9a-f]{32}", p) for p i
 print("e2e: ui-state.json keeps the two tabs by host id only, no host name, no broadcast")
 PY
     elif [[ "$i" == 2 ]]; then
-      python3 -I - "$ui" <<'PY' >> "$log" || st=1
+      python3 -I - "$ui" <<'PY' | tee -a "$log" || st=1
 import json, sys
 s = json.load(open(sys.argv[1], encoding="utf-8"))
 if any(v.get("tabs") for v in s["vaults"]):
