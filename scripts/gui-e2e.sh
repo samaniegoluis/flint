@@ -40,7 +40,7 @@ fi
 #                                                (milestone 27, D-068)
 #   scripts/repeat.sh vim 10                     one run N times, with its failure rate
 # Exit status: 0 all passed, 1 a run failed.
-runs=(terminal broadcast workspaces vault tunnels paste rdp webgl fullscreen vim clilink update selfupdate)
+runs=(terminal broadcast workspaces restore vault tunnels paste rdp webgl fullscreen vim clilink update selfupdate)
 # multimon (milestone 38) needs two monitors: on Linux an X display with two (the check's
 # container makes one, FLINT_E2E_MULTIMON_DISPLAY), on macOS a person's own screens with
 # FLINT_E2E_MULTIMON=1 (its windows take a Space on each).
@@ -521,6 +521,53 @@ PY
   echo "$(wc -w <<<"${FLINT_E2E_SELFUPDATE:-$scenarios}" | tr -d ' ') checks passed" >> "$log"
 }
 
+# restore (milestone 75, D-178): three launches on one config folder and vault. The
+# first makes two tabs (a 2 x 2 with an empty place, a moved divider) and quits; then
+# ui-state.json must hold both tabs by host id and no host name (Principle 5). The
+# second unlocks: the tabs come back connected, then Reopen tabs at start goes off,
+# which empties them on disk; the third unlocks to no tab.
+run_restore() {
+  local js="$1" cfg="$2" log="$3" cap="$4" i st=0
+  : > "$log"
+  for i in 1 2 3; do
+    run_app restore "$js" "$cfg" "$log.$i" "$cap" || st=1
+    cat "$log.$i" >> "$log"
+    [[ "$st" == 0 ]] || break
+    local ui="$cfg/ui-state.json"
+    if [[ "$i" == 1 ]]; then
+      python3 -I - "$ui" <<'PY' >> "$log" || st=1
+import json, re, sys
+raw = open(sys.argv[1], encoding="utf-8").read()
+for marker in ("local", "pwhost", "127.0.0.1", "E2E Vault"):
+    if marker in raw:
+        print(f"e2e: fail: ui-state.json holds '{marker}'"); sys.exit(1)
+tabs = [t for v in json.loads(raw)["vaults"] for t in v.get("tabs", [])]
+places = [p for t in tabs for p in t["places"]]
+if len(tabs) != 2 or not all(p == "" or re.fullmatch(r"[0-9a-f]{32}", p) for p in places) or "broadcast" in raw:
+    print(f"e2e: fail: ui-state.json's tabs are not two tabs of host ids: {tabs}"); sys.exit(1)
+print("e2e: ui-state.json keeps the two tabs by host id only, no host name, no broadcast")
+PY
+    elif [[ "$i" == 2 ]]; then
+      python3 -I - "$ui" <<'PY' >> "$log" || st=1
+import json, sys
+s = json.load(open(sys.argv[1], encoding="utf-8"))
+if any(v.get("tabs") for v in s["vaults"]):
+    print("e2e: fail: tabs left in ui-state.json with the setting off"); sys.exit(1)
+print("e2e: with the setting off ui-state.json keeps no tab")
+PY
+    fi
+    [[ "$st" == 0 ]] || break
+  done
+  if [[ "$st" != 0 ]]; then
+    grep '^e2e: fail' "$log" | tail -3
+    echo "gui-e2e (restore): FAILED" >&2
+    return 1
+  fi
+  local n
+  n="$(grep -o '[0-9]* checks passed' "$log" | awk '{ s += $1 } END { print s }')"
+  echo "$n checks passed" >> "$log"
+}
+
 # A packaged app (FLINT_E2E_NOBUILD on a release build, or a Linux package installed and
 # linked into build/gui) carries install-kind, which a build from source never does
 # (build-gui.sh): it checks only Flint's own feed with Flint's key (D-116, Principle 15),
@@ -573,6 +620,10 @@ for r in "${runs[@]}"; do
   fi
   if [[ "$r" == selfupdate ]]; then
     run_selfupdate "$tmp/$r.js" "$tmp/$r.log" || failed+=("$r")
+    continue
+  fi
+  if [[ "$r" == restore ]]; then
+    run_restore "$tmp/$r.js" "$tmp/config-$r" "$tmp/$r.log" "$cap" || failed+=("$r")
     continue
   fi
   run_app "$r" "$tmp/$r.js" "$tmp/config-$r" "$tmp/$r.log" "$cap" || failed+=("$r")

@@ -57,7 +57,7 @@
   const COVER = '@@COVER@@';
   // fullscreen only: '1' when the window really goes full screen (FLINT_E2E_NATIVE_FS).
   const NATIVEFS = '@@NATIVEFS@@';
-  const RUNS = ['terminal', 'broadcast', 'workspaces', 'vault', 'tunnels', 'paste', 'vim', 'rdp', 'webgl', 'fullscreen', 'multimon', 'rdpbench', 'clilink', 'update', 'selfupdate'];
+  const RUNS = ['terminal', 'broadcast', 'workspaces', 'restore', 'vault', 'tunnels', 'paste', 'vim', 'rdp', 'webgl', 'fullscreen', 'multimon', 'rdpbench', 'clilink', 'update', 'selfupdate'];
   // The benchmark's host (rdpbench only; '' otherwise).
   const BHOST = '@@BHOST@@';
   const BUSER = '@@BUSER@@';
@@ -290,6 +290,54 @@
       // app quits here and update-apply takes over.
       rl.click();
       return;
+    }
+
+    // Milestone 75 (D-178): the restore run is three launches on one config folder
+    // (scripts/gui-e2e.sh). The first makes the tabs and quits; the next ones find the
+    // vault and unlock it: with Reopen tabs at start on, the tabs come back connected,
+    // then the setting goes off; with it off, nothing comes back.
+    if (RUN === 'restore') {
+      const which = await waitForAsync(async () => (hasText('Welcome to Flint') ? 'first' : q('#pw') ? 'again' : null), 'the welcome or the unlock screen', 30000);
+      if (which === 'again') {
+        const reopen = (await window.backend.settings_get({})).reopen_tabs;
+        await setStep(reopen ? 'restore: the second start' : 'restore: the third start, the setting off');
+        await check(qa('.tab').length === 0, 'no tab before the vault is unlocked');
+        await fill('#pw', MASTER);
+        await click('button[type="submit"]', 'Unlock');
+        await waitFor(() => !q('#pw') && q('.statusbar'), 'the vault unlocked', 30000);
+        if (reopen) {
+          await waitFor(() => qa('.tab').length === 2, 'two tabs back', 20000);
+          const grid = activeRegion();
+          const spanes = () => qa('.spane', grid);
+          await waitFor(() => spanes().length === 4 && spanes().filter((p) => p.dataset.status === 'ready').length === 3, 'three panes of the grid connected', 30000);
+          await check(spanes().map((p) => p.dataset.status).join(',') === 'ready,empty,ready,ready', `the grid tab came back first and in front, its empty place empty (${spanes().map((p) => p.dataset.status).join(',')})`);
+          const kept = await window.backend.open_tabs_get({});
+          await check(kept.tabs.length === 2 && kept.tabs[0].layout === 'grid' && kept.active === 0, 'the core still keeps both tabs, the grid active');
+          await check(kept.tabs[0].cols[0] !== kept.tabs[0].cols[1], `the moved divider came back (${kept.tabs[0].cols.join(',')})`);
+          await check(!q('[data-bc-bar]') && !q('[data-bc-tag]'), 'broadcast is off in a restored tab (Principle 22)');
+          qa('.tab')[1].click();
+          await waitFor(() => toolbarIs('ready'), 'the second tab connected', 30000);
+          await check(qa('.spane', activeRegion()).length <= 1, 'the second tab came back as one pane, connected');
+          await runInTerminal('echo restored-$((6*7))', 'restored-42');
+          await check(true, 'a restored pane is a live session');
+          await setStep('restore: Reopen tabs at start off');
+          await click('.rail-btn', 'Settings');
+          await click('.nav-i', 'Appearance');
+          const sw = await waitFor(() => q('[data-setting="reopen_tabs"]'), 'the Reopen tabs setting');
+          await check(sw.getAttribute('aria-checked') === 'true', 'Reopen tabs at start is on by default');
+          sw.click();
+          await waitForAsync(async () => ((await window.backend.settings_get({})).reopen_tabs === false ? true : null), 'the setting saved off');
+          await check((await window.backend.open_tabs_get({})).tabs.length === 0, 'off, the kept tabs are forgotten at once');
+        } else {
+          await sleep(2500);
+          await check(qa('.tab').length === 0, 'with Reopen tabs at start off, no tab comes back');
+          await check((await window.backend.open_tabs_get({})).tabs.length === 0, 'and none is kept');
+        }
+        await log(`${passed} checks passed`);
+        await window.backend.e2e_report({ ok: true, detail: '' });
+        window.runtime.Quit();
+        return;
+      }
     }
 
     await setStep('welcome');
@@ -1244,6 +1292,47 @@
       await fill('.palette input', 'broadcast');
       await check(byText('[role="option"]', 'Broadcast to all panes') && !byText('[role="option"]', 'Stop broadcast'), 'the palette offers "Broadcast to all panes" while it is off');
       q('.palette input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    }
+
+    if (RUN === 'restore') {
+      // The first launch (see the start of this script): a 2 x 2 of local with one
+      // place left empty and a divider moved, then a second tab of local, the grid in
+      // front, then quit.
+      const mac = (await window.backend.app_info({})).os === 'mac';
+      const send = (code, layer = '') => (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', {
+        key: '', code, bubbles: true, cancelable: true,
+        ...(mac ? { metaKey: true, shiftKey: layer === 'shift', altKey: layer === 'alt' }
+          : { ctrlKey: true, shiftKey: layer !== 'alt', altKey: layer !== '' }),
+      }));
+      const panes = () => qa('.spane', activeRegion());
+      const pickEnter = (el) => el.querySelector('[data-host-picker] input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true }));
+      await setStep('restore: a grid and a second tab');
+      await click('.tab', 'local');
+      await waitFor(() => toolbarIs('ready'), 'the local tab');
+      activePane().querySelector('textarea').focus();
+      await click('[data-split-button]');
+      await click('[data-split-menu] .mi', 'Grid 2 × 2');
+      await waitFor(() => panes().length === 4, 'four places');
+      for (const i of [2, 3]) {
+        await waitFor(() => panes()[i].querySelector('[data-host-picker] input') || (panes()[i].querySelector('[data-empty-connect]')?.click(), null), `pane ${i + 1}'s picker`);
+        pickEnter(panes()[i]);
+        await waitFor(() => panes()[i].dataset.status === 'ready', `pane ${i + 1} connected`, 30000);
+      }
+      const gridTab = q('.tab.on');
+      // The column divider moved right with its arrow key, as a person can.
+      const div = await waitFor(() => q('.sp-div.cols', activeRegion()), 'the column divider');
+      for (let i = 0; i < 3; i++) div.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', code: 'ArrowRight', bubbles: true, cancelable: true }));
+      (await waitFor(() => panes()[0].querySelector('textarea'), 'the first pane')).focus();
+      send('KeyD', 'alt');
+      await waitFor(() => qa('.tab').length === 2 && toolbarIs('ready'), 'a second tab of local', 30000);
+      gridTab.click();
+      await waitFor(() => q('.tab.on') === gridTab, 'the grid tab in front');
+      const kept = await waitForAsync(async () => { const v = await window.backend.open_tabs_get({}); return v.tabs.length === 2 && v.active === 0 && v.tabs[0].cols[0] > v.tabs[0].cols[1] ? v : null; }, 'both tabs kept', 10000);
+      await check(kept.tabs[0].places.join(',') === 'local,,local,local' && kept.tabs[1].places.join(',') === 'local', `the core keeps the grid with its empty place, and the second tab (${JSON.stringify(kept.tabs.map((t) => t.places))})`);
+      await log(`${passed} checks passed`);
+      await window.backend.e2e_report({ ok: true, detail: '' });
+      window.runtime.Quit();
+      return;
     }
 
     if (RUN === 'workspaces') {
