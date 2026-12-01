@@ -29,6 +29,8 @@ pub type UiState struct {
     // closed during setup in Compatible and connected with the pipeline, so "auto"
     // takes the pipeline for them from then on, on this machine.
     rdp_pipeline_hosts: []str     `json:"rdp_pipeline_hosts"`
+    // Milestone 76: the main window's size and place on this machine (window_place.cf).
+    window:        WindowUiState  `json:"window"`
 }
 
 // The bounds match the design's --sidebar-min / --sidebar-max.
@@ -47,7 +49,7 @@ UI_STATE_MAX_COLLAPSED: usize = 2048
 UI_STATE_MAX_PIPELINE_HOSTS: usize = 256
 
 pub fn default_ui_state() -> UiState {
-    return UiState{ sidebar_open: true, sidebar_width: SIDEBAR_WIDTH_DEFAULT, files_width: FILES_WIDTH_DEFAULT, vaults: [], rdp_pipeline_hosts: [] }
+    return UiState{ sidebar_open: true, sidebar_width: SIDEBAR_WIDTH_DEFAULT, files_width: FILES_WIDTH_DEFAULT, vaults: [], rdp_pipeline_hosts: [], window: WindowUiState{ saved: false, filled: false, x: 0, y: 0, w: 0, h: 0 } }
 }
 
 // A 128-bit id as 32 lowercase hex characters: row ids and vault ids alike.
@@ -142,7 +144,7 @@ fn clean_collapsed(ids: []str) -> []str {
 // repeated vault and group ids left out, the vault list capped. A hand-edited or
 // partly damaged file therefore loads as the parts of it that still make sense.
 pub fn clean_ui_state(s: UiState) -> UiState {
-    mut res := UiState{ sidebar_open: s.sidebar_open, sidebar_width: clamp_sidebar_width(s.sidebar_width), files_width: clamp_files_width(s.files_width), fullscreen_note_seen: s.fullscreen_note_seen, monitors: clean_monitor_ids(s.monitors), monitors_note_seen: s.monitors_note_seen, vaults: [], rdp_pipeline_hosts: clean_pipeline_hosts(s.rdp_pipeline_hosts) }
+    mut res := UiState{ sidebar_open: s.sidebar_open, sidebar_width: clamp_sidebar_width(s.sidebar_width), files_width: clamp_files_width(s.files_width), fullscreen_note_seen: s.fullscreen_note_seen, monitors: clean_monitor_ids(s.monitors), monitors_note_seen: s.monitors_note_seen, vaults: [], rdp_pipeline_hosts: clean_pipeline_hosts(s.rdp_pipeline_hosts), window: clean_window_state(s.window) }
     for v in s.vaults {
         if res.vaults.len() >= UI_STATE_MAX_VAULTS {
             break

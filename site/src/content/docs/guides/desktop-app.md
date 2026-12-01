@@ -56,6 +56,23 @@ Below about 1040 px of window width the sidebar starts hidden and opens over the
 Flint remembers the layout on this machine: whether the sidebar is open, its width, and
 which groups are collapsed in each vault. See [Layout on this machine](#layout-on-this-machine).
 
+### The window's size
+
+The first time Flint opens on a machine, its window takes 85 % of the screen's height (the
+part the menu bar and Dock, or the taskbar, leave free), 16:10 wide but never more than
+85 % of its width, centred on the screen your pointer is on. After that it opens the way
+you left it:
+
+- **It filled the screen** when you quit or closed it (maximized on Windows or Linux,
+  zoomed on the Mac, snapped to the whole screen by a tiling tool, or in full screen): it
+  opens filling the screen again, the one it was on if it is still connected. A window
+  that was in full screen opens filling the screen, not in full screen.
+- **Otherwise** it opens at its last size and place, when they still fit a connected
+  screen. A size that no longer fits (a smaller screen, a monitor that is gone) falls back
+  to the first launch's size, centred.
+
+Each machine keeps its own (see [Layout on this machine](#layout-on-this-machine)).
+
 ### Right-click and the browser's keys
 
 Flint's window is not a browser. A right-click in a text field opens Flint's own menu:
@@ -657,7 +674,9 @@ between machines is not rewritten each time you fold a group, and each machine k
 own layout. It also lists the RDP hosts whose server takes only the graphics pipeline, so
 *Automatic* goes straight to it ([Remote desktop](/guides/remote-desktop/#graphics)), and
 each vault's open tabs for [the next start](#tabs-come-back-at-start): their kind, layout,
-divider positions and the host id in each pane. The file holds only ids: a vault is named by its id (kept inside it), and a group or a host
+divider positions and the host id in each pane, the monitors a desktop across monitors
+last used, and [the window's size](#the-windows-size): whether it filled the screen, and
+its size and place as numbers. The file holds only ids: a vault is named by its id (kept inside it), and a group or a host
 by its random id, so it never contains a vault, group or host name or an address. A vault that is moved
 or renamed keeps its layout, and so does a renamed group. If the file is damaged, Flint
-starts from the default layout.
+starts from the default layout and the first launch's window size.

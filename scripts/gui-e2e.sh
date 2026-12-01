@@ -38,9 +38,12 @@ fi
 #                                                a second after nothing happens in it, so a
 #                                                wait that times out there never reports
 #                                                (milestone 27, D-068)
+#   FLINT_E2E_WINDOW_HOLD_MS=20000 FLINT_E2E_ONLY=window  the window run holds each launch's
+#                                                window that long before it quits, for a
+#                                                person to look at it
 #   scripts/repeat.sh vim 10                     one run N times, with its failure rate
 # Exit status: 0 all passed, 1 a run failed.
-runs=(terminal broadcast workspaces restore vault tunnels paste rdp webgl fullscreen vim clilink update selfupdate)
+runs=(terminal broadcast workspaces restore window vault tunnels paste rdp webgl fullscreen vim clilink update selfupdate)
 # multimon (milestone 38) needs two monitors: on Linux an X display with two (the check's
 # container makes one, FLINT_E2E_MULTIMON_DISPLAY), on macOS a person's own screens with
 # FLINT_E2E_MULTIMON=1 (its windows take a Space on each).
@@ -165,7 +168,7 @@ values = {"VAULT": os.environ["E2E_VAULT"], "PORT": os.environ["FLINT_TEST_SSH_P
           "RPORT": os.environ["E2E_RPORT"], "RPORT_FWD": os.environ["E2E_RPORT_FWD"],
           "CPORT": os.environ.get("FLINT_RDP_CLIP_PORT", "0"), "CCTL": os.environ.get("FLINT_RDP_CLIP_CONTROL", "0"),
           "VERSION": os.environ["E2E_VERSION"], "USER": os.environ["USER"], "KEY": key,
-          "RUN": os.environ["E2E_RUN"], "COVER": os.environ.get("FLINT_E2E_WEBGL_COVER", "0"), "NATIVEFS": os.environ.get("FLINT_E2E_NATIVE_FS", "0")}
+          "RUN": os.environ["E2E_RUN"], "PHASE": os.environ.get("E2E_PHASE", ""), "HOLD": os.environ.get("FLINT_E2E_WINDOW_HOLD_MS", "0"), "COVER": os.environ.get("FLINT_E2E_WEBGL_COVER", "0"), "NATIVEFS": os.environ.get("FLINT_E2E_NATIVE_FS", "0")}
 # The benchmark's real host, only into its own run's script (milestone 34).
 bench = os.environ["E2E_RUN"] == "rdpbench"
 for k, env in (("BHOST", "FLINT_RDP_TEST_HOST"), ("BUSER", "FLINT_RDP_TEST_USER"), ("BPW", "FLINT_RDP_TEST_PASSWORD")):
@@ -568,6 +571,55 @@ PY
   echo "$n checks passed" >> "$log"
 }
 
+# window (milestone 76, D-179): four launches on one config folder, no vault. The first
+# opens at the first launch's size and is filled; ui-state.json must then say filled.
+# The second opens filling its screen and is set to a size by hand, which ui-state.json
+# keeps; the third opens at that size. Then ui-state.json is damaged, and the fourth
+# opens at the first launch's size again.
+run_window() {
+  local cfg="$1" log="$2" cap="$3" phase st=0
+  : > "$log"
+  for phase in first filled manual damaged; do
+    if [[ "$phase" == damaged ]]; then
+      printf '{"version":1,"sidebar_open":true,"window":{"saved":tru' > "$cfg/ui-state.json"
+    fi
+    E2E_PHASE="$phase" make_script "$tmp/window.flint" window "$tmp/window-$phase.js"
+    run_app window "$tmp/window-$phase.js" "$cfg" "$log.$phase" "$cap" || st=1
+    cat "$log.$phase" >> "$log"
+    [[ "$st" == 0 ]] || break
+    python3 -I - "$cfg/ui-state.json" "$phase" "$log.$phase" <<'PY' | tee -a "$log" || st=1
+import json, re, sys
+path, phase, run_log = sys.argv[1:4]
+w = json.load(open(path, encoding="utf-8")).get("window", {})
+desc = f"saved {w.get('saved')}, filled {w.get('filled')}, {w.get('x')},{w.get('y')} {w.get('w')}x{w.get('h')}"
+if not w.get("saved"):
+    print(f"e2e: fail: after the {phase} launch ui-state.json keeps no window ({desc})"); sys.exit(1)
+if phase == "first" and not w.get("filled"):
+    print(f"e2e: fail: a window closed filling its screen is not kept as filled ({desc})"); sys.exit(1)
+if phase in ("filled", "manual"):
+    m = re.search(r"window-manual: (\{.*?\})", open(run_log, encoding="utf-8").read()) if phase == "filled" else None
+    if w.get("filled"):
+        print(f"e2e: fail: a window closed at a size by hand is kept as filled ({desc})"); sys.exit(1)
+    if m:
+        f = json.loads(m.group(1))
+        if any(abs(f[k] - w[k]) > 16 for k in ("x", "y", "w", "h")):
+            print(f"e2e: fail: ui-state.json keeps {desc}, not the frame set by hand {f}"); sys.exit(1)
+if phase == "damaged" and w.get("filled"):
+    print(f"e2e: fail: after a damaged file the window is kept as filled ({desc})"); sys.exit(1)
+print(f"e2e: after the {phase} launch ui-state.json keeps the window: {desc}")
+PY
+    [[ "$st" == 0 ]] || break
+  done
+  if [[ "$st" != 0 ]]; then
+    grep '^e2e: fail' "$log" | tail -3
+    echo "gui-e2e (window): FAILED" >&2
+    return 1
+  fi
+  local n
+  n="$(grep -o '[0-9]* checks passed' "$log" | awk '{ s += $1 } END { print s }')"
+  echo "$n checks passed" >> "$log"
+}
+
 # A packaged app (FLINT_E2E_NOBUILD on a release build, or a Linux package installed and
 # linked into build/gui) carries install-kind, which a build from source never does
 # (build-gui.sh): it checks only Flint's own feed with Flint's key (D-116, Principle 15),
@@ -620,6 +672,15 @@ for r in "${runs[@]}"; do
   fi
   if [[ "$r" == selfupdate ]]; then
     run_selfupdate "$tmp/$r.js" "$tmp/$r.log" || failed+=("$r")
+    continue
+  fi
+  if [[ "$r" == window ]]; then
+    if [[ "$(uname -s)" == Darwin && "$visible" != 1 ]]; then
+      echo "gui-e2e: skip the window run (cfire's offscreen WebView has no window to place)"
+      continue
+    fi
+    mkdir -p "$tmp/config-$r"
+    run_window "$tmp/config-$r" "$tmp/$r.log" "$cap" || failed+=("$r")
     continue
   fi
   if [[ "$r" == restore ]]; then

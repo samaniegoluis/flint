@@ -524,6 +524,18 @@ pub type Screens interface {
     screens_main() -> str
 }
 
+// The main window's frame and the screens' work areas (milestone 76, D-179): native per
+// system in the desktop app (CF-239). Coordinates are the system's own, the main
+// screen's top-left at 0,0.
+pub type WindowFrames interface {
+    // Each connected screen's work area (without the menu bar, Dock or taskbar).
+    window_work_areas() -> []domain.WindowRect
+    // The index in window_work_areas of the screen a new window opens on (-1: unknown).
+    window_landing() -> i64
+    // The window as the system last saw it (`seen` false: not yet).
+    window_snapshot() -> domain.WindowSnapshot
+}
+
 // Where a remote desktop tells its driver that it is up (webui events in the app).
 pub type DesktopSink interface {
     mut desktop_ready(tab: str, d: domain.RdpDesktop)

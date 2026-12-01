@@ -1,0 +1,117 @@
+package uievents
+
+// The main window's frame and the screens' work areas (milestone 76, D-179), through a
+// native shim (native/flint_window_frame.hpp, CF-239): `ext:webui` sizes its window but
+// neither reads its frame nor moves it, nor lists the screens (CF-126).
+
+// CFIRE-UPSTREAM: CF-239, CF-126
+import cpp "flint_window_frame.hpp"
+import "../../domain"
+
+// The WindowFrames port over the shim.
+pub type OsWindowFrames struct {
+    unused: i64
+}
+
+pub fn new_os_window_frames() -> OsWindowFrames {
+    return OsWindowFrames{ unused: 0 }
+}
+
+fn (self: OsWindowFrames) window_work_areas() -> []domain.WindowRect {
+    mut text := ""
+    // CFIRE-UPSTREAM: CF-239
+    cpp {
+        text = flint_window_frame::work_areas_text();
+    }
+    mut res: []domain.WindowRect = []
+    for line in text.split("\n") {
+        f := line.split("\t")
+        if f.len() != 4 {
+            continue
+        }
+        r := parse_rect(f, 0) or { continue }
+        if domain.window_rect_ok(r) {
+            res.push(r)
+        }
+    }
+    return res
+}
+
+fn (self: OsWindowFrames) window_landing() -> i64 {
+    mut at: i64 = -1
+    // CFIRE-UPSTREAM: CF-239
+    cpp {
+        at = flint_window_frame::landing();
+    }
+    return at
+}
+
+fn (self: OsWindowFrames) window_snapshot() -> domain.WindowSnapshot {
+    mut text := ""
+    // CFIRE-UPSTREAM: CF-239
+    cpp {
+        text = flint_window_frame::snapshot_text();
+    }
+    return parse_window_snapshot(text)
+}
+
+// Four fields from `at` as a rectangle.
+fn parse_rect(f: []str, at: usize) -> domain.WindowRect! {
+    x := try i64.parse(f[at])
+    y := try i64.parse(f[at + 1])
+    w := try i64.parse(f[at + 2])
+    h := try i64.parse(f[at + 3])
+    return domain.WindowRect{ x: x, y: y, w: w, h: h }
+}
+
+fn no_window() -> domain.WindowSnapshot {
+    z := domain.WindowRect{ x: 0, y: 0, w: 0, h: 0 }
+    return domain.WindowSnapshot{ seen: false, frame: z, work: z, maximized: false, fullscreen: false, normal: z }
+}
+
+// The shim's line: seen, frame (4), work area (4), maximized, full screen, normal (4).
+fn parse_window_snapshot(text: str) -> domain.WindowSnapshot {
+    f := text.trim().split("\t")
+    if f.len() != 15 || f[0] != "1" {
+        return no_window()
+    }
+    frame := parse_rect(f, 1) or { return no_window() }
+    work := parse_rect(f, 5) or { return no_window() }
+    normal := parse_rect(f, 11) or { return no_window() }
+    return domain.WindowSnapshot{ seen: true, frame: frame, work: work, maximized: f[9] == "1", fullscreen: f[10] == "1", normal: normal }
+}
+
+// Where the window goes once shown, then starts hearing it. Call once, before the
+// window runs.
+pub fn window_frame_install(plan: domain.WindowPlan) {
+    apply := plan.apply
+    fill := plan.fill
+    x := plan.frame.x
+    y := plan.frame.y
+    w := plan.frame.w
+    h := plan.frame.h
+    // CFIRE-UPSTREAM: CF-239
+    cpp {
+        flint_window_frame::place(apply, fill, x, y, w, h);
+        flint_window_frame::install();
+    }
+}
+
+// As a person would, for the gui-e2e run: fill the screen, or set a frame.
+pub fn window_frame_fill() {
+    // CFIRE-UPSTREAM: CF-239
+    cpp {
+        flint_window_frame::act_fill();
+    }
+}
+
+pub fn window_frame_set(r: domain.WindowRect) {
+    x := r.x
+    y := r.y
+    w := r.w
+    h := r.h
+    // CFIRE-UPSTREAM: CF-239
+    cpp {
+        flint_window_frame::act_frame(x, y, w, h);
+    }
+}

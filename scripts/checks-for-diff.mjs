@@ -34,7 +34,7 @@ const OS_LABEL = { mac: 'macOS (this Mac)', linux: 'Linux (Zorin)', windows: 'Wi
 // the window runs on the Mac in place of the whole set.
 const GUARD_CLI = ['vault', 'keys', 'lock', 'vaults', 'tokens', 'keychain-off'];
 const GUARDS = ['build', ...GUARD_CLI.map((s) => `e2e:cli:${s}`), 'e2e:serve', 'gui:vault'];
-const GUI_RUNS = ['terminal', 'broadcast', 'workspaces', 'restore', 'vault', 'tunnels', 'paste', 'rdp', 'webgl', 'fullscreen', 'vim', 'clilink', 'update', 'selfupdate'];
+const GUI_RUNS = ['terminal', 'broadcast', 'workspaces', 'restore', 'window', 'vault', 'tunnels', 'paste', 'rdp', 'webgl', 'fullscreen', 'vim', 'clilink', 'update', 'selfupdate'];
 const E2E = ['cli', 'serve', 'server', 'sync'];
 // The sections of cli-e2e and sync-e2e (milestone 89): `e2e:cli:<section>` runs that one
 // (FLINT_CLI_E2E_ONLY; the script adds what it needs), `e2e:cli` the whole run.
@@ -388,7 +388,7 @@ function driverChecks(pkg, file) {
     case 'src/drivers/gui': {
       const table = {
         tunnels: ['gui:tunnels'], rdp: ['gui:rdp'], paste: ['gui:paste'], update: ['gui:update', 'gui:selfupdate'],
-        cli: ['gui:clilink'], serve: ['e2e:serve'], access: ['e2e:serve', 'gui:vault'],
+        cli: ['gui:clilink'], serve: ['e2e:serve'], window_frame: ['gui:window'], access: ['e2e:serve', 'gui:vault'],
         sync: ['e2e:sync', 'gui:vault'], remote: ['e2e:sync', 'gui:vault'],
       };
       // sync-e2e drives the app only in its app sections.
@@ -411,7 +411,7 @@ const WHOLE = [
   [/^src\/adapters\/(crypto|keychain)\//, OSES, 'keys'],
   [/^src\/adapters\/vault\/(migrations|sqlcipher)\.cf$|^src\/domain\/vault\.cf$/, OSES, 'the vault format or a migration'],
   [/^src\/adapters\/ipc\/|^src\/drivers\/(gui|clicmd)\/serve\.cf$/, OSES, 'the socket'],
-  [/^src\/adapters\/uievents\/(native\/flint_(window|monitors)\.hpp|fullscreen\.cf|monitors\.cf)$|^src\/drivers\/gui\/window\.cf$/, OSES, 'the window'],
+  [/^src\/adapters\/uievents\/(native\/flint_(window|window_frame|monitors)\.hpp|fullscreen\.cf|monitors\.cf|window_frame\.cf)$|^src\/drivers\/gui\/(window|window_frame)\.cf$/, OSES, 'the window'],
   [/^build\.cf$|^scripts\/(install-cfire|env|test)\.sh$/, OSES, "the build, cfire's pin or the test harness"],
   [/^src\/adapters\/pkgconfig\/darwin\//, ['mac'], "the Mac's native libraries"],
   [/^src\/adapters\/pkgconfig\/linux\/|^scripts\/linux\/(Dockerfile|inside\.sh|root\.sh|xvfb-flint\.sh)$/, ['linux'], "Linux's native libraries or its test container"],
@@ -807,6 +807,7 @@ const FIXTURE = {
   'src/drivers/cli/main.cf': 'package main\n\nimport "../clicmd"\nimport "../../adapters/ssh" as flint_ssh\n\nfn main() {\n    _ = clicmd.run_command("ls")\n    _ = flint_ssh.new_link()\n}\n',
   'src/drivers/clicmd/tunnel_commands.cf': 'package clicmd\n\nfn cmd_tunnel_ls() -> str {\n    return "No tunnels."\n}\n',
   'src/drivers/gui/sync.cf': 'package main\n\nfn rpc_sync_now() -> str {\n    return "synced"\n}\n',
+  'src/drivers/gui/window_frame.cf': 'package main\n\nfn rpc_window_plan() -> str {\n    return "frame"\n}\n',
   'src/drivers/gui/tunnels.cf': 'package main\n\nimport "../../application"\n\nfn rpc_tunnel_label(h: str) -> str {\n    return "tunnel"\n}\n',
   'src/drivers/gui/main.cf': 'package main\n\nimport "../../application"\nimport "../../adapters/ssh" as flint_ssh\n\nfn main() {\n    _ = rpc_tunnel_label("x")\n    _ = flint_ssh.new_link()\n}\n',
   'ui/src/tunnels/TunnelsView.tsx': 'export const x = 1;\n',
@@ -885,6 +886,11 @@ const CASES = [
     name: "a page's tunnels folder runs vitest and the tunnels run; another folder runs every run",
     change: { 'ui/src/tunnels/TunnelsView.tsx': 'export const x = 2;\n' },
     want: { mac: ['ui', 'gui:tunnels'] }, not: { mac: ['gui:vault'] },
+  },
+  {
+    name: "the gui driver's window file runs the window run, and the window's whole set (milestone 76)",
+    change: { 'src/drivers/gui/window_frame.cf': (t) => t.replace('"frame"', '"fill"') },
+    want: { mac: ['build', 'gui:window'], linux: ['whole'], windows: ['whole'] }, not: { mac: ['gui:terminal'] },
   },
   {
     name: "the page's restore runs vitest and the restore run (milestone 75)",

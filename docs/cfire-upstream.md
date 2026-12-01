@@ -4556,3 +4556,25 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
   touches `domain`). No tag: nothing native.
 - **Ideal:** the imported package's symbols renamed the same way in every importer (for
   example always qualified), so its header does not depend on who includes it.
+
+### CF-239 · missing · `confirmed`: `ext:webui` cannot read, move or hear its window's frame, nor say whether it is maximized
+- **Seen (milestone 76, 2026-12-01) [read, `v0.13.3`]:** `webui.App` has `set_size`
+  (content size before or after `run()`), `maximize()` (a toggle of a flag), `center()` and
+  `set_min_size`, but no way to read the window's frame or move it, no "is maximized", no
+  event when the window moves or resizes, and no screens (CF-126). The window is made inside
+  `run()`, so nothing can place it before it shows. Flint opens the window at a size from the
+  screen and reopens it where it was (spec v19, milestone 76), so it needs all of that.
+- **Repro:** read `runtime/core/webui/macos_ios.hpp` (`initWithContentRect:` then
+  `[window center]` in `run()`), `linux_gtk.hpp` (`GTK_WIN_POS_CENTER`) and
+  `windows_webview2.hpp` (`CW_USEDEFAULT`): the only placement is centred at `make`'s size.
+- **Workaround:** `src/adapters/uievents/native/flint_window_frame.hpp` (`window_frame.cf`,
+  tagged `CF-239`): the screens' work areas per system (`visibleFrame`, `rcWork`,
+  `gdk_monitor_get_workarea`) in one top-left coordinate space; the screen under the
+  pointer; the window placed once its loop runs (`dispatch_async`, a thread timer,
+  `g_idle_add`), then zoomed or maximized; a snapshot kept on every move, resize and state
+  change (`NSWindowDidMove`/`DidResize`, `EVENT_OBJECT_LOCATIONCHANGE`, `configure-event`),
+  read after `run()` returns.
+- **Ideal:** `App.frame() -> Rect`, `App.set_frame(Rect)` (before `run()` too),
+  `App.is_maximized()`, `App.set_maximized(on)` explicit rather than a toggle, an
+  `"window:frame"` event on move and resize, and CF-126's `webui.screens()` with each work
+  area.

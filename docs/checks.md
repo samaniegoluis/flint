@@ -172,6 +172,7 @@ change reaches costs there. *[auto]* are cfire's generated json round-trips.
 | `scripts/sync-e2e.sh` | Two machines and the server: offline edits, renames, a new password, a second vault, the app's sync loop; 12 named sections (`FLINT_SYNC_E2E_ONLY`, milestone 89) | 115 | 100.6 | 195.0 | server-e2e (the server) and `vaultremote` |
 | gui-e2e `terminal` | Vault, keys, hosts, a host key, typing, reconnect, a jump host, the palette | 108 | 26.8 | 24.4 | — |
 | gui-e2e `broadcast` | Broadcast input | 24 | 13.1 | 11.0 | — |
+| gui-e2e `window` | The window's size and place over four launches: the first launch's, filled, set by hand, a damaged `ui-state.json` (milestone 76) | 16 | — | — | Skipped by the Mac's offscreen WebView (`FLINT_E2E_VISIBLE=0`): no window to place |
 | gui-e2e `vault` | Hosts and credentials in the editors, settings, the language, toasts, lock and unlock | 203 | 39.0 | 36.9 | The largest run |
 | gui-e2e `tunnels` | Tunnels | 21 | 9.5 | 8.8 | cli-e2e's and serve-e2e's tunnel sections |
 | gui-e2e `paste` | Paste into the terminal | 11 | 8.9 | 6.8 | — |

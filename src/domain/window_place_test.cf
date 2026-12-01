@@ -1,0 +1,136 @@
+package domain
+
+// Work areas as macOS and Windows give them: a MacBook's under the menu bar and above
+// the Dock, a 2K monitor's above the taskbar, an ultrawide.
+fn macbook() -> WindowRect { return WindowRect{ x: 0, y: 33, w: 1512, h: 870 } }
+fn two_k() -> WindowRect { return WindowRect{ x: 0, y: 0, w: 2560, h: 1392 } }
+fn ultrawide() -> WindowRect { return WindowRect{ x: 0, y: 0, w: 3440, h: 1400 } }
+fn never() -> WindowUiState { return WindowUiState{ saved: false, filled: false, x: 0, y: 0, w: 0, h: 0 } }
+
+test "the first launch is 85 % of the work area's height, 16:10, centred" {
+    mb := window_first_frame(macbook(), 900, 600)
+    assert_eq(mb.h, i64(739))
+    assert_eq(mb.w, i64(1182))
+    assert_eq(mb.x, i64((1512 - 1182) / 2))
+    assert_eq(mb.y, i64(33 + (870 - 739) / 2))
+    k := window_first_frame(two_k(), 900, 600)
+    assert_eq(k.h, i64(1183))
+    assert_eq(k.w, i64(1892))
+    uw := window_first_frame(ultrawide(), 900, 600)
+    assert_eq(uw.h, i64(1190))
+    assert_eq(uw.w, i64(1904))
+    assert_eq(uw.x, i64((3440 - 1904) / 2))
+}
+
+test "the first launch is never over 85 % of the width, nor under the minimum where it fits" {
+    // A portrait screen: 16:10 would be wider than the screen.
+    tall := window_first_frame(WindowRect{ x: 0, y: 0, w: 1080, h: 1880 }, 900, 600)
+    assert_eq(tall.w, i64(918))
+    assert_eq(tall.h, i64(1598))
+    // A small screen: the minimum, but never past the work area.
+    small := window_first_frame(WindowRect{ x: 0, y: 0, w: 1024, h: 640 }, 900, 600)
+    assert_eq(small.w, i64(900))
+    assert_eq(small.h, i64(600))
+    tiny := window_first_frame(WindowRect{ x: 0, y: 0, w: 800, h: 500 }, 900, 600)
+    assert_eq(tiny.w, i64(800))
+    assert_eq(tiny.h, i64(500))
+}
+
+test "no state, or no screen, opens at the first launch's size on the landing screen" {
+    second := WindowRect{ x: 1512, y: 0, w: 2560, h: 1392 }
+    p := window_plan([macbook(), second], 1, never(), 900, 600)
+    assert(p.apply && !p.fill)
+    assert_eq(p.frame.x, i64(1512 + (2560 - 1892) / 2))
+    // A landing index out of range is the first screen.
+    q := window_plan([macbook()], 5, never(), 900, 600)
+    assert_eq(q.frame.w, i64(1182))
+    // Nothing known of the screens: the system places it.
+    assert(!window_plan([], 0, never(), 900, 600).apply)
+}
+
+test "a saved size and place come back when they fit a connected screen" {
+    s := WindowUiState{ saved: true, filled: false, x: 100, y: 80, w: 1000, h: 700 }
+    p := window_plan([macbook()], 0, s, 900, 600)
+    assert(!p.fill)
+    assert_eq(p.frame.x, i64(100))
+    assert_eq(p.frame.w, i64(1000))
+    // On the second screen, wherever it lands.
+    on2 := WindowUiState{ saved: true, filled: false, x: 1700, y: 100, w: 1400, h: 900 }
+    p2 := window_plan([macbook(), WindowRect{ x: 1512, y: 0, w: 2560, h: 1392 }], 0, on2, 900, 600)
+    assert_eq(p2.frame.x, i64(1700))
+    // A few pixels over an edge (a window manager's border) still fit.
+    edge := WindowUiState{ saved: true, filled: false, x: -7, y: 26, w: 1526, h: 884 }
+    assert_eq(window_plan([macbook()], 0, edge, 900, 600).frame.x, i64(-7))
+}
+
+test "a saved size larger than the screen falls back to the first launch's" {
+    big := WindowUiState{ saved: true, filled: false, x: 0, y: 0, w: 2400, h: 1300 }
+    p := window_plan([macbook()], 0, big, 900, 600)
+    assert(!p.fill)
+    assert_eq(p.frame.w, i64(1182))
+    assert_eq(p.frame.h, i64(739))
+}
+
+test "a place on a screen no longer connected falls back to the first launch's, centred" {
+    gone := WindowUiState{ saved: true, filled: false, x: 1800, y: 100, w: 1200, h: 800 }
+    p := window_plan([macbook()], 0, gone, 900, 600)
+    assert_eq(p.frame.w, i64(1182))
+    assert_eq(p.frame.x, i64((1512 - 1182) / 2))
+}
+
+test "a filled window fills again: its own screen when connected, else the landing one" {
+    // It filled the 2K screen, right of the MacBook.
+    s := WindowUiState{ saved: true, filled: true, x: 1700, y: 100, w: 1400, h: 900 }
+    works := [macbook(), WindowRect{ x: 1512, y: 0, w: 2560, h: 1392 }]
+    p := window_plan(works, 0, s, 900, 600)
+    assert(p.apply && p.fill)
+    assert_eq(window_screen_of(p.frame, works), i64(1))
+    assert_eq(p.frame.w, i64(1400))
+    // The 2K is gone: it fills the MacBook, a smaller screen, from a frame that fits it.
+    q := window_plan([macbook()], 0, s, 900, 600)
+    assert(q.fill)
+    assert_eq(window_screen_of(q.frame, [macbook()]), i64(0))
+    assert(window_rect_inside(q.frame, macbook()))
+    // Filled with no frame to come back to.
+    blank := WindowUiState{ saved: true, filled: true, x: 0, y: 0, w: 0, h: 0 }
+    r := window_plan([macbook()], 0, blank, 900, 600)
+    assert(r.fill)
+    assert_eq(r.frame.w, i64(1182))
+}
+
+test "a window that fills its work area, maximized or full screen counts as filled" {
+    prev := WindowUiState{ saved: true, filled: false, x: 100, y: 80, w: 1000, h: 700 }
+    // The Mac's zoom or a tiling tool: the frame is the work area, give or take.
+    zoomed := WindowSnapshot{ seen: true, frame: WindowRect{ x: 2, y: 35, w: 1508, h: 866 }, work: macbook(), maximized: false, fullscreen: false, normal: WindowRect{ x: 0, y: 0, w: 0, h: 0 } }
+    z := window_state_at_close(prev, zoomed)
+    assert(z.saved && z.filled)
+    // The size it comes back to is the one before.
+    assert_eq(z.w, i64(1000))
+    // Windows' maximize: its frame overhangs the work area; the system says the normal one.
+    maxd := WindowSnapshot{ seen: true, frame: WindowRect{ x: -8, y: -8, w: 2576, h: 1408 }, work: two_k(), maximized: true, fullscreen: false, normal: WindowRect{ x: 300, y: 200, w: 1600, h: 1000 } }
+    m := window_state_at_close(prev, maxd)
+    assert(m.filled)
+    assert_eq(m.x, i64(300))
+    assert_eq(m.w, i64(1600))
+    // System full screen reopens filling the screen.
+    fs := WindowSnapshot{ seen: true, frame: WindowRect{ x: 0, y: 0, w: 1512, h: 982 }, work: macbook(), maximized: false, fullscreen: true, normal: WindowRect{ x: 0, y: 0, w: 0, h: 0 } }
+    assert(window_state_at_close(prev, fs).filled)
+    // A manual size is kept as it is.
+    man := WindowSnapshot{ seen: true, frame: WindowRect{ x: 40, y: 60, w: 1100, h: 720 }, work: macbook(), maximized: false, fullscreen: false, normal: WindowRect{ x: 0, y: 0, w: 0, h: 0 } }
+    k := window_state_at_close(prev, man)
+    assert(k.saved && !k.filled)
+    assert_eq(k.x, i64(40))
+    assert_eq(k.h, i64(720))
+    // A window never seen keeps what was kept.
+    unseen := WindowSnapshot{ seen: false, frame: WindowRect{ x: 0, y: 0, w: 0, h: 0 }, work: macbook(), maximized: false, fullscreen: false, normal: WindowRect{ x: 0, y: 0, w: 0, h: 0 } }
+    assert_eq(window_state_at_close(prev, unseen).w, i64(1000))
+}
+
+test "a damaged window state is the first launch's" {
+    assert(!clean_window_state(WindowUiState{ saved: true, filled: false, x: 0, y: 0, w: -5, h: 700 }).saved)
+    assert(!clean_window_state(WindowUiState{ saved: true, filled: false, x: 0, y: 0, w: 900000, h: 700 }).saved)
+    f := clean_window_state(WindowUiState{ saved: true, filled: true, x: 0, y: 0, w: 0, h: 0 })
+    assert(f.saved && f.filled)
+    ok := WindowUiState{ saved: true, filled: false, x: -1200, y: 30, w: 1000, h: 700 }
+    assert_eq(clean_window_state(ok).x, i64(-1200))
+}

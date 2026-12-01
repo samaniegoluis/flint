@@ -91,7 +91,7 @@ fn main() {
     mut app := make(webui.App, "Flint", 1280, 800)
     defer app.close()
     setup_webview(mut app)
-    app.set_min_size(900, 600)
+    app.set_min_size(WINDOW_MIN_W, WINDOW_MIN_H)
     if !fs.exists(ui_dir + "/index.html") {
         process.write_stderr("flint-gui: no page at {ui_dir}/index.html; build it with scripts/build-gui.sh\n")
         process.exit_process(1)
@@ -381,6 +381,7 @@ fn main() {
         }
         app.bind_raw("e2e_close_window") |_params| {
             mut a := app
+            remember_window_now(ui_state_store)
             on_window_close(settings_store, st, mut a, e2e)
             return ok_json()
         }
@@ -573,6 +574,13 @@ fn main() {
         uievents.window_fullscreen_install(app)
         // The extra monitors' windows (milestone 38) load the same page folder.
         uievents.monitors_install(app, ui_dir)
+        // The window's size and place (milestone 76): after the monitors' install, which
+        // makes Windows' process aware of each monitor's DPI first.
+        window_plan := place_window(mut app, ui_state_store)
+        if e2e {
+            app.bind_raw("e2e_window") |_params| { return rpc_e2e_window(window_plan) }
+            app.bind_raw("e2e_window_act") |params| { return rpc_e2e_window_act(params) }
+        }
         // The tray (milestone 14): closing the window keeps Flint serving, with the
         // window locked. The headless end-to-end run keeps the old close.
         if !e2e {
@@ -580,6 +588,7 @@ fn main() {
         }
         app.on("window:close_requested") |_data| {
             mut a := app
+            remember_window_now(ui_state_store)
             on_window_close(settings_store, st, mut a, e2e)
         }
         app.on(TRAY_OPEN) |_data| {
@@ -614,6 +623,8 @@ fn main() {
             app.run()
         }
         st.holder.set_quitting()
+        // The window's last size and place, as the system last saw it (milestone 76).
+        remember_window_now(ui_state_store)
         uievents.gui_session_close_all()
         // Remote desktops too (milestone 30).
         rdp.close_all_desktops()

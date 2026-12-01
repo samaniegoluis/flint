@@ -1,0 +1,65 @@
+package application
+
+import "../domain"
+
+type FakeWindowFrames struct {
+    works: []domain.WindowRect
+    landing: i64
+    snap: domain.WindowSnapshot
+}
+
+fn (self: FakeWindowFrames) window_work_areas() -> []domain.WindowRect {
+    return self.works
+}
+
+fn (self: FakeWindowFrames) window_landing() -> i64 {
+    return self.landing
+}
+
+fn (self: FakeWindowFrames) window_snapshot() -> domain.WindowSnapshot {
+    return self.snap
+}
+
+fn no_rect() -> domain.WindowRect {
+    return domain.WindowRect{ x: 0, y: 0, w: 0, h: 0 }
+}
+
+test "the window opens at the first launch's size, then where it closed" {
+    mut ui := FakeUiStateStore{ saved: domain.default_ui_state(), saves: 0 }
+    work := domain.WindowRect{ x: 0, y: 33, w: 1512, h: 870 }
+    mut win := FakeWindowFrames{ works: [work], landing: 0, snap: domain.WindowSnapshot{ seen: false, frame: no_rect(), work: work, maximized: false, fullscreen: false, normal: no_rect() } }
+    first := window_plan_at_start(ui, win, 900, 600)
+    assert(first.apply && !first.fill)
+    assert_eq(first.frame.w, i64(1182))
+
+    // A window never seen writes nothing.
+    _ = try remember_window(mut ui, win)
+    assert_eq(ui.saves, i64(0))
+
+    // Moved and sized by hand, then closed.
+    win.snap = domain.WindowSnapshot{ seen: true, frame: domain.WindowRect{ x: 50, y: 60, w: 1000, h: 700 }, work: work, maximized: false, fullscreen: false, normal: no_rect() }
+    kept := try remember_window(mut ui, win)
+    assert(kept.saved && !kept.filled)
+    assert_eq(ui.saves, i64(1))
+    // The same again writes nothing.
+    _ = try remember_window(mut ui, win)
+    assert_eq(ui.saves, i64(1))
+    again := window_plan_at_start(ui, win, 900, 600)
+    assert_eq(again.frame.x, i64(50))
+    assert_eq(again.frame.w, i64(1000))
+
+    // Zoomed to the work area: it fills again, and keeps the size it comes back to.
+    win.snap = domain.WindowSnapshot{ seen: true, frame: work, work: work, maximized: true, fullscreen: false, normal: no_rect() }
+    _ = try remember_window(mut ui, win)
+    filled := window_plan_at_start(ui, win, 900, 600)
+    assert(filled.fill)
+    assert_eq(filled.frame.w, i64(1000))
+}
+
+test "the page's own ui state save keeps the window" {
+    mut ui := FakeUiStateStore{ saved: domain.default_ui_state(), saves: 0 }
+    ui.saved.window = domain.WindowUiState{ saved: true, filled: false, x: 10, y: 40, w: 1000, h: 700 }
+    _ = try save_ui_state(mut ui, "", UiStateView{ sidebar_open: false, sidebar_width: 300, collapsed: [] })
+    assert(ui.saved.window.saved)
+    assert_eq(ui.saved.window.w, i64(1000))
+}

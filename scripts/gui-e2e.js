@@ -52,12 +52,19 @@
   //   rdpbench  milestone 34's benchmark against a real Windows host (scripts/rdp-bench.sh,
   //             never part of the default runs): harmless input only, the Start menu and
   //             Task view, in each graphics mode
+  //   window    milestone 76: the window's size and place over four launches on one
+  //             config folder (PHASE): the first launch's size, filled, a manual frame,
+  //             a damaged ui-state.json
   const RUN = '@@RUN@@';
+  // window only: which of its launches this is (scripts/gui-e2e.sh's run_window).
+  const PHASE = '@@PHASE@@';
+  // window only: how long each launch holds its window before it quits (a person looks).
+  const HOLD = Number('@@HOLD@@') || 0;
   // webgl only: '1' when a person hides the window for the loss (FLINT_E2E_WEBGL_COVER).
   const COVER = '@@COVER@@';
   // fullscreen only: '1' when the window really goes full screen (FLINT_E2E_NATIVE_FS).
   const NATIVEFS = '@@NATIVEFS@@';
-  const RUNS = ['terminal', 'broadcast', 'workspaces', 'restore', 'vault', 'tunnels', 'paste', 'vim', 'rdp', 'webgl', 'fullscreen', 'multimon', 'rdpbench', 'clilink', 'update', 'selfupdate'];
+  const RUNS = ['terminal', 'broadcast', 'workspaces', 'restore', 'window', 'vault', 'tunnels', 'paste', 'vim', 'rdp', 'webgl', 'fullscreen', 'multimon', 'rdpbench', 'clilink', 'update', 'selfupdate'];
   // The benchmark's host (rdpbench only; '' otherwise).
   const BHOST = '@@BHOST@@';
   const BUSER = '@@BUSER@@';
@@ -199,6 +206,81 @@
     // New host dialog (2026-11-19).
     if ((await window.backend.app_info({})).os === 'windows') {
       await waitFor(() => document.hasFocus(), "the page's focus (windows/front.py's click)", 30000);
+    }
+    // Milestone 76 (D-179): the window's size and place, one launch per PHASE on one
+    // config folder (scripts/gui-e2e.sh). No vault: the window is the app's own.
+    if (RUN === 'window') {
+      const win = () => window.backend.e2e_window({});
+      const near = (a, b, t = 16) => Math.abs(a.x - b.x) <= t && Math.abs(a.y - b.y) <= t && Math.abs(a.w - b.w) <= t && Math.abs(a.h - b.h) <= t;
+      const fmt = (r) => `${r.x},${r.y} ${r.w}x${r.h}`;
+      const first = await waitForAsync(async () => { const v = await win(); return v.seen ? v : null; }, 'the window seen by the system', 10000);
+      await setStep(`window: the ${PHASE} launch (${first.works.length} screen(s), work area ${fmt(first.work)}, plan ${first.plan.fill ? 'fill' : 'frame'} ${fmt(first.plan.frame)})`);
+      const linux = first.os === 'linux';
+      if (PHASE === 'first' || PHASE === 'damaged') {
+        await check(first.plan.apply && !first.plan.fill, `the ${PHASE === 'first' ? 'first launch' : 'damaged file'} opens at a size, not filling`);
+        await check(near(first.plan.frame, first.first, 0), `at the first launch's size: 85 % of the work area's height, 16:10, centred (${fmt(first.plan.frame)})`);
+        await waitForAsync(async () => { const v = await win(); return near(v.frame, first.plan.frame, linux ? 48 : 16) ? v : null; }, `the window at ${fmt(first.plan.frame)}`, 10000)
+          .then((v) => check(true, `the window is there (${fmt(v.frame)})`));
+        if (PHASE === 'first') {
+          await setStep('window: filled, as a person would');
+          await window.backend.e2e_window_act({ fill: true, x: 0, y: 0, w: 0, h: 0 });
+          let filled = await waitForAsync(async () => { const v = await win(); return v.maximized || near(v.frame, v.work) ? v : null; }, 'the window filling its screen', linux ? 3000 : 10000).catch(() => null);
+          if (!filled && linux) {
+            // Xvfb has no window manager to maximize: the work area by hand, as a tiling tool does.
+            await log('window: no window manager maximized the window; set to the work area instead');
+            await window.backend.e2e_window_act({ fill: false, ...first.work });
+            filled = await waitForAsync(async () => { const v = await win(); return near(v.frame, v.work, 48) ? v : null; }, 'the window at the work area', 10000);
+          }
+          await check(!!filled, `the window fills its screen (${fmt(filled.frame)}, maximized ${filled.maximized})`);
+        }
+      } else if (PHASE === 'filled') {
+        await check(first.plan.fill, 'a window that filled its screen opens filling it again');
+        if (linux) {
+          const v = await win();
+          await log(`window: on Linux the frame is ${fmt(v.frame)}, maximized ${v.maximized} (under Xvfb no window manager maximizes)`);
+        } else {
+          const v = await waitForAsync(async () => { const x = await win(); return x.maximized || near(x.frame, x.work) ? x : null; }, 'the window filling its screen', 10000);
+          await check(true, `it fills its screen (${fmt(v.frame)}, maximized ${v.maximized})`);
+        }
+        await setStep('window: a size by hand');
+        const f = first.first;
+        const manual = { x: f.x + 40, y: f.y + 30, w: f.w - 120, h: f.h - 90 };
+        await window.backend.e2e_window_act({ fill: false, ...manual });
+        const v = await waitForAsync(async () => { const x = await win(); return !x.maximized && near(x.frame, manual, linux ? 48 : 16) ? x : null; }, `the window at ${fmt(manual)}`, 10000);
+        await check(true, `the window is at the size set by hand (${fmt(v.frame)})`);
+        await log(`window-manual: ${JSON.stringify(v.frame)}`);
+      } else if (PHASE === 'manual') {
+        await check(first.plan.apply && !first.plan.fill, 'a window closed at a size by hand opens at a size');
+        const v = await waitForAsync(async () => { const x = await win(); return near(x.frame, first.plan.frame, linux ? 48 : 16) ? x : null; }, `the window at ${fmt(first.plan.frame)}`, 10000);
+        await check(true, `the size and place set by hand came back (${fmt(v.frame)})`);
+      } else {
+        throw new Error(`unknown window phase "${PHASE}"`);
+      }
+      // What the owner saw on 2026-12-01: the page must follow the window, its welcome
+      // column centred in it, once the window has its size.
+      await setStep('window: the page follows the window');
+      const col = () => q('button.panel')?.closest('.col')?.parentElement?.closest('.col');
+      const fit = await waitForAsync(async () => {
+        const v = await win();
+        const dpr = window.devicePixelRatio || 1;
+        const c = col()?.getBoundingClientRect();
+        const pageW = window.innerWidth * (v.os === 'windows' ? dpr : 1);
+        const ok = c && Math.abs(pageW - v.frame.w) <= 24 && Math.abs((c.left + c.right) / 2 - window.innerWidth / 2) <= 4;
+        return ok ? { v, c, pageW } : null;
+      }, 'the page at the window\'s width with its content centred', 10000).catch(async () => {
+        const v = await win();
+        const c = col()?.getBoundingClientRect();
+        throw new Error(`check failed: the page is ${window.innerWidth}x${window.innerHeight} (dpr ${window.devicePixelRatio}) in a window of ${fmt(v.frame)}; its column ${c ? `${Math.round(c.left)}..${Math.round(c.right)}` : 'not found'}`);
+      });
+      await check(true, `the page is ${window.innerWidth}x${window.innerHeight} in a window of ${fmt(fit.v.frame)}, its column centred (${Math.round(fit.c.left)}..${Math.round(fit.c.right)})`);
+      if (HOLD > 0) {
+        await log(`window: held ${HOLD} ms for a look`);
+        await sleep(HOLD);
+      }
+      await log(`${passed} checks passed`);
+      await window.backend.e2e_report({ ok: true, detail: '' });
+      window.runtime.Quit();
+      return;
     }
     if (RUN === 'selfupdate') {
       // Milestone 53 (24c2, 24c3, 24c4b, D-111): the self-update from a copy laid out by
