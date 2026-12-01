@@ -3255,13 +3255,17 @@
           target.dispatchEvent(ev);
           return ev;
         };
-        await runInTerminal('cat -v; echo cat-done-$((6*7))', 'cat -v');
+        // The marker prints once the shell runs the line (the typed line's echo says
+        // "cat -v" before that): keys pressed earlier reach the line editor, not cat
+        // (milestone 74, rule 9: the Mac failed so behind a slow prompt redraw).
+        await runInTerminal('echo cat-ready-$((6*7)); cat -v; echo cat-done-$((6*7))', 'cat-ready-42');
+        await sleep(200);
         const ta = activePane().querySelector('textarea');
         await check(press(ta, { key: 'r', code: 'KeyR', keyCode: 82, ctrlKey: true }).defaultPrevented, 'Ctrl+R in the terminal is not left to the engine');
         press(ta, { key: 'F5', code: 'F5', keyCode: 116 });
         await enter();
         // The tty echoes ^R as its reprint key (a new line), then cat prints F5's sequence.
-        await waitFor(() => /cat -v;[^\n]*\n\^R\n[\s\S]*\^\[\[15~/.test(termText()), 'Ctrl+R and F5 echoed by the remote')
+        await waitFor(() => /cat-ready-42\n[\s\S]*\^R\n[\s\S]*\^\[\[15~/.test(termText()), 'Ctrl+R and F5 echoed by the remote')
           .catch(async (e) => { await log('diag: browser keys: the terminal ends ' + JSON.stringify(termText().slice(-300))); throw e; });
         await check(true, 'Ctrl+R and F5 in the terminal reach the remote program');
         // Ctrl+D ends cat (Ctrl+C would abort the shell's whole command list).
