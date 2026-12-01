@@ -244,7 +244,10 @@
         }
         await setStep('window: a size by hand');
         const f = first.first;
-        const manual = { x: f.x + 40, y: f.y + 30, w: f.w - 120, h: f.h - 90 };
+        // Smaller than the first launch's, but never under the window's minimum (900 x 600
+        // of page, ~960 x 680 of window): on the VM's 1280 x 800 screen the first launch's
+        // is near it, and the system would refuse the size (2026-12-01).
+        const manual = { x: f.x + 40, y: f.y + 30, w: Math.max(f.w - 120, Math.min(960, f.w)), h: Math.max(f.h - 90, Math.min(680, f.h)) };
         await window.backend.e2e_window_act({ fill: false, ...manual });
         const v = await waitForAsync(async () => { const x = await win(); return !x.maximized && near(x.frame, manual, linux ? 48 : 16) ? x : null; }, `the window at ${fmt(manual)}`, 10000);
         await check(true, `the window is at the size set by hand (${fmt(v.frame)})`);
