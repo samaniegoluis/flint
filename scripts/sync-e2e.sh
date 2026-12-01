@@ -419,9 +419,17 @@ JS
     if (!q('#pw')) throw new Error('B shows no unlock screen: ' + document.body.textContent.replace(/\s+/g, ' ').slice(0, 200));
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(q('#pw'), '$PW');
     q('#pw').dispatchEvent(new Event('input', { bubbles: true }));
-    await sleep(50);
-    q('button[type="submit"]').click();
-    const item = await until(() => q('.rail .rail-ws[data-workspace="From A"]'), "A's workspace in B's rail");
+    // Zorin, 2026-12-01: a click 50 ms after the input found Unlock still disabled, and B
+    // stayed locked. Click once the page has enabled it, and wait for the screen to go.
+    const unlock = await until(() => { const b = q('button[type="submit"]'); return b && !b.disabled ? b : null; }, 'an enabled Unlock button', 10000);
+    unlock.click();
+    await until(() => !q('#pw'), "B's vault unlocked", 30000);
+    const item = await until(() => q('.rail .rail-ws[data-workspace="From A"]'), "A's workspace in B's rail").catch(async (e) => {
+      // Zorin, 2026-12-01: B's rail lacked A's workspace with nothing more said; the page and the list now say why.
+      const list = await window.backend.workspaces_list({}).catch((x) => 'list failed: ' + x);
+      await window.backend.e2e_log({ name: 'diag: at the timeout: list ' + JSON.stringify(list) + '; rail ' + [...document.querySelectorAll('.rail .rail-ws')].map((r) => r.dataset.workspace).join(',') + '; page ' + document.body.textContent.replace(/\s+/g, ' ').slice(0, 300) });
+      throw e;
+    });
     const tabsState = () => [...document.querySelectorAll('.tab')].map((t) => (t.classList.contains('on') ? '*' : '') + (t.dataset.tabWorkspaceName || t.textContent.slice(0, 30))).join(' | ');
     await window.backend.e2e_log({ name: 'diag: before the click: tabs ' + tabsState() + '; list ' + JSON.stringify(await window.backend.workspaces_list({})) });
     item.click();

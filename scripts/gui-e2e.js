@@ -224,7 +224,7 @@
         // Wide enough for the page's wide layout (Shell's NARROW, 1040 px) wherever 85 % of
         // the work area's width allows it: the VM's 1280 x 800 screen opened at 1022 px and
         // every run there started with its side panel hidden (2026-12-01).
-        if (first.work.w * 85 / 100 >= 1100) {
+        if (first.work.w * 85 / 100 >= 1056) {
           await waitFor(() => window.innerWidth >= 1040, `a page of at least 1040 px (${window.innerWidth})`, 10000);
           await check(true, `the page keeps its wide layout (${window.innerWidth} px)`);
         }
