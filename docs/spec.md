@@ -1,6 +1,6 @@
-# Flint — v19 Technical Specification: Many hosts in one tab
+# Flint — v20 Technical Specification: Daily use polish
 
-**Scope of this document:** version 19 only. The versions it builds on are archived in
+**Scope of this document:** version 20 only. The versions it builds on are archived in
 [`spec-v1.md`](./spec-v1.md) (MVP), [`spec-v2.md`](./spec-v2.md) (daily driver),
 [`spec-v3.md`](./spec-v3.md) (Flint holds the vault), [`spec-v4.md`](./spec-v4.md) (Files),
 [`spec-v5.md`](./spec-v5.md) (Between servers), [`spec-v6.md`](./spec-v6.md) (Tunnels),
@@ -11,71 +11,69 @@
 [`spec-v13.md`](./spec-v13.md) (Releases), [`spec-v14.md`](./spec-v14.md) (RDP for daily
 work, root for a while, server resources), [`spec-v15.md`](./spec-v15.md) (Flint waits
 for you), [`spec-v16.md`](./spec-v16.md) (Hardening and polish),
-[`spec-v17.md`](./spec-v17.md) (The app in English and Spanish) and
-[`spec-v18.md`](./spec-v18.md) (Tunnels and the remote vault, in daily use); everything
-beyond v19 lives in [`ROADMAP.md`](../ROADMAP.md). This file is static: a decision that
-changes goes into [`decisions.md`](./decisions.md), which supersedes the line here.
+[`spec-v17.md`](./spec-v17.md) (The app in English and Spanish),
+[`spec-v18.md`](./spec-v18.md) (Tunnels and the remote vault, in daily use) and
+[`spec-v19.md`](./spec-v19.md) (Many hosts in one tab); everything beyond v20 lives in
+[`ROADMAP.md`](../ROADMAP.md). This file is static: a decision that changes goes into
+[`decisions.md`](./decisions.md), which supersedes the line here.
 
 ## Problem
 
-v18 shipped (milestones 70-71, `v0.34.0`). Split panes (milestone 20, D-061) give a tab up
-to four panes, but they serve one server better than several, and the owner's daily work is
-several (D-149):
+v19 shipped (milestones 72-89, `v0.42.0`, D-149, D-180). Its close ran the whole set on
+the three systems and showed two things (owner, 2026-12-01, D-181):
 
-- **A split repeats the host it came from.** ⌘D and ⇧⌘D connect the focused pane's host
-  again, so four splits are four sessions to one server; another host needs the palette's
-  ⇧⌘↵, which is hard to find. The owner asked on 2026-11-09 and 2026-11-12 for splits and
-  layouts that leave the new panes empty, each connected to the host he picks.
-- **Nothing typed reaches more than one pane.** Running the same command on four servers
-  (`sudo apt update`) means typing it four times.
-- **A layout of hosts is built again every time.** "My four production servers" is four
-  splits and four picks after every start, and there is no way to keep it or have it on
-  another machine.
-- **A restart loses every tab.** Quitting Flint (an update's Relaunch included) closes every
-  session, and its tabs, layouts and hosts come back only by hand.
-
-Signing and installers still wait for outside steps (the Apple Developer membership,
-SignPath's approval), so they move to v20 and this version goes first (owner, 2026-11-26).
+- **Known failures hide new ones.** The whole set on the Windows VM and Zorin carries
+  failures that are read, explained and left `next`: they fail every time, but only on a
+  system that runs only at a spec's close, so no milestone ever took them. At v19's close
+  a real regression (milestone 76's first window hiding the side panel on a 1280 × 800
+  screen) sat among them. One of them, `--no-command` on Windows, is intermittent and may
+  be Flint's (the remote shell's exit status lost when the channel closes). And cfire
+  `v0.13.3`'s runtime already carries the fix of CF-186 (no keys after Alt+Tab on
+  Windows), which nobody has checked by hand; the owner's lost first click inside herdr on
+  Windows waits on it.
+- **The everyday paths still have rough edges the designs already drew.** A workspace
+  cannot be found from ⌘K, and the rail holds the first five rather than the ones the
+  person picks; a dropped connection waits for a click (design 11c); *No open sessions*
+  lists hosts alphabetically, not the recent ones (design 13b); the palette offers the same
+  generic actions everywhere (design 09); a key whose passphrase is not stored cannot be
+  used (design 10b), and a password typed at the prompt cannot be kept.
 
 ## Scope
 
-**In scope (v19), six milestones sized for one session each** (76 and 77 added on 2026-11-26, D-153):
-- **Split with another host** (72): a split or a layout opens empty panes, each with a host
-  picker in its middle, the focused pane's host first, so ⌘D then ↵ still repeats today's
-  split. Duplicate (⌥⌘D) is unchanged. What does not take the keys is dimmed: the panes
-  that are not focused, and the whole window while another app has the focus.
-- **Broadcast input** (73): a per-pane toggle picks which panes of a tab receive what is
-  typed or pasted, shown on every receiving pane and in a bar over the tab; it never turns
-  on by itself.
-- **Workspaces** (74): a tab saved as a workspace (its layout, divider positions and each
-  pane's host), or one made from scratch, kept in the vault so it syncs; opened in one
-  click from the side rail.
-- **Restore open sessions** (75): at start, after the vault is unlocked, the tabs open at
-  the last quit come back in their layouts and connect, with a setting to turn it off.
-- **The window's size from the screen, and remembered** (76): the first launch opens at 85 %
-  of the screen's height, 16:10, centred; the window then reopens filling the screen if it
-  filled it when closed, or at its last size and place when they fit the screen it lands on.
-- **`flint agent-guide`** (77): the CLI's long-form guide for the person's agents, named by
-  `--help`, generated from the CLI's own command table; an agent may offer to turn it into
-  a skill. Flint installs nothing in other apps' folders.
+**In scope (v20), five milestones sized for one session each:**
+- **Known failures, understood** (90): every known failure of the whole set on the VM and
+  Zorin fixed, or rewritten at a lower layer, or removed with a ROADMAP note (rule 9);
+  `--no-command`'s lost exit status understood; CF-186 checked on cfire `v0.13.3` and
+  `windows/front.py`'s click dropped if no longer needed; the herdr double click traced
+  with the owner on Windows.
+- **Workspaces in ⌘K, and the rail's favourites** (91): a workspace found in the palette by
+  its name or one of its hosts and opened as the rail does; a workspace pinned to or
+  unpinned from the rail.
+- **A lost connection reconnects on its own** (92): retry with backoff and a countdown
+  (design 11c), Reconnect now and Stop.
+- **Recent hosts and a palette in context** (93): *No open sessions* lists the hosts used
+  last on this machine (design 13b); the palette's contextual actions (design 09); a
+  deleted host never stays selected.
+- **Prompts that finish the job** (94): a key's passphrase asked for when the vault does not
+  hold it (design 10b); *Save to vault* on the password prompt.
 - Docs site, the landing and the CLI demo follow every user-visible change (CLAUDE.md rules
-  5 and 6), and a release closes each milestone with a `feat` or `fix` (rule 10).
+  5 and 6). One release at the spec's close (rule 10).
 
-**Every system:** each milestone is verified on macOS and the Docker Linux check, and on the
-Windows VM where it touches keys (73), the vault's format (74) or the window (76).
+**Every system:** each milestone runs the quick tier (`scripts/checks-for-diff.sh`); 90
+runs its own fixes on the VM and Zorin as it makes them; the whole set at the close.
 
-**Out of scope (v19), tracked in the roadmap:** workspaces in the CLI (`flint workspace`);
-broadcast across tabs, or saved in a workspace; snippets; the last command's duration per
-pane (OSC 133); RDP tabs in splits, broadcast or workspaces (an RDP tab stays alone in its
-tab, spec v8; restore does bring it back); signing and installers (**v20**).
+**Out of scope (v20), tracked in the roadmap:** dragging a host between groups; the host
+health and latency dot; snippets; the encrypted on-disk key file; desktop ids on Linux
+(still in *Next specs*); a tree of workspaces; workspaces in the CLI; signing and an
+installer on Windows (waits on SignPath).
 
 ## Stack
 
-v18's. No new dependency.
+v19's. No new dependency.
 
 | Layer | Choice | Why | Rejected |
 |---|---|---|---|
-| Language | **cfire** (→ C++23), pinned to `v0.12.2` (D-105) | Dogfood the friend's language and feed back real gaps. Native speed, a single binary | Go + Wails (Tether's stack, known-good), Rust + Tauri |
+| Language | **cfire** (→ C++23), pinned to `v0.13.3` (D-165) | Dogfood the friend's language and feed back real gaps. Native speed, a single binary | Go + Wails (Tether's stack, known-good), Rust + Tauri |
 | Desktop shell | **cfire `ext:webui`** (WKWebView / WebKitGTK / WebView2) | Wails-like typed RPC + events, native webview, no bundled browser. Release builds have no inspector and no engine menu | Electron (heavy), raygui (no rich UI) |
 | Frontend | **React + Vite**, CSS Modules + design tokens | Proven in Tether; the frontend is largely portable | Svelte/Solid: no strong reason to switch while the backend is new |
 | Toasts | **Flint's own component** (`ui/`, v12) | Notices, updates and grants share one corner | A toast library |
@@ -98,70 +96,69 @@ v18's. No new dependency.
 
 ## Architecture
 
-Hexagonal, as in v18. v19 is mostly the page's: the core gains one vault table and its use
-cases (74) and one more key in the per-machine UI state (75); no socket, CLI or server API
-change.
+Hexagonal, as in v19. v20 is mostly the page's and the tests': the core gains a per-machine
+list of recent hosts (93) and a passphrase question in the connect's prompter (94); the
+vault's format changes only if 91's favourites live in the vault (an appended migration,
+settled at its plan); no socket, CLI or server API change.
 
-- **An empty pane** (72, refines D-061 (1)). A pane is a session **or a place waiting for
-  one**: the session store (`ui/src/sessions/store.ts`) gets a pane kind with no session
-  worker and no terminal. `split()` opens one and focuses it; choosing a layout on a tab
-  with fewer panes fills the new places with empty ones. The empty pane shows a host picker
-  in its middle: the focused pane's host first and preselected, then recent hosts, then a
-  search with the palette's matching (`ui/src/lib/fuzzy.ts`). Choosing a host turns the
-  place into that host's session (`sessions.connect`), with the same prompts as any connect;
-  Esc or ⌘W closes the empty pane. The core is unchanged: an empty pane makes no
-  `session_open`.
-- **Dimmed when it does not take the keys** (72, page only, D-150). One rule: what is drawn
-  at full contrast receives what is typed. In a split, every pane but the focused one is
-  dimmed; while the window does not have the focus (`blur`/`focus` of the page), every pane
-  is. The dim is a CSS change on the pane's container (lower contrast, about 70-80 %, the
-  value from the design), never a change to xterm.js's renderer; an RDP pane is dimmed less
-  or not at all, as the design decides. *Dim what does not have focus* in Settings turns it
-  off, on by default.
-- **Broadcast input** (73, page only). A tab holds the set of its panes that receive input,
-  off on every tab and never saved. A key typed into the focused pane is handed to each
-  receiving pane's own terminal to encode, so a pane in Kitty keyboard mode (herdr, Neovim)
-  and a plain shell each get the bytes their program asked for, as does application cursor
-  mode; how the key is handed over (the keydown re-dispatched to each terminal, or an
-  xterm.js API) is settled at 73's plan with a test. A text paste goes to each receiving
-  pane through its own paste path (bracketed paste per terminal, the paste limit per pane);
-  an image or a file goes to the focused pane only. A pane that is lost, reconnecting or
-  empty receives nothing. Receiving panes are drawn at full contrast, as the focused one
-  is (72's rule). Every receiving pane draws a border in the broadcast colour and the
-  tab shows a bar *Typing into N panes* with a way to stop.
-- **A workspace** (74). One appended migration adds a `workspaces` table to the vault: an id
-  (128 bits), a name, the layout, the track sizes and the ordered places, each a host id or
-  empty. It syncs like every other table, record by record (D-093). A workspace changes only on an explicit action (save, *Update workspace*, rename, delete): a divider drag or a split in a tab opened from one never rewrites the vault, which is why UI state stays out of it (D-030). An older Flint refuses a vault with the new table ("written by a newer Flint", as after every migration), so every machine on that vault updates; the self-update carries it. Application use cases
-  save, rename, delete and list workspaces; the GUI's RPC calls them. Opening a workspace
-  switches to the tab already opened from it, or opens a new tab in its layout with every
-  place connecting; a place whose host was deleted opens as an empty pane. *Save as
-  workspace* reads the tab's layout, tracks and hosts. No CLI command in v19; vault export
-  and import carry the table.
-- **Restore** (75, per machine, D-030). `ui-state.json` keeps, per vault (keyed by the hash
-  of its salt, as the collapsed groups are), the open tabs in order: each tab's kind, layout,
-  tracks and places (host ids, or empty), and the active tab. Only opaque ids, never a name
-  (Principle 5). It is written, debounced, when a tab opens, closes, splits or changes
-  layout. At start, once that vault is unlocked, the tabs come back and their panes connect
-  as a workspace's do; a deleted host's place is an empty pane. Locking keeps sessions
-  running (D-042), so restore runs only at a start. A setting (*Reopen tabs at start*, on by
-  default) turns it off. The shape of a tab (layout, tracks, places) is one type shared by
-  74 and 75.
+- **Known failures** (90, tests and adapters). Each one goes through rule 9's three steps
+  with what is already known (ROADMAP §5, §6, §7): `rootupdate`'s three tests skipped off
+  Linux, as other Linux-only suites are; the agent guide's comparison after its line
+  endings are confirmed (`od -c`), then compared without `\r` or written with `\n`; the
+  `vault` run's *browser keys* regex taking MSYS2's empty reprint line as well as `^R`;
+  the symbolic-link check skipped, said so, when `ln -s` fails in a non-elevated session;
+  Zorin's four gui-e2e runs read again (they passed at v19's close). `--no-command`: a
+  timeline of the channel's close on Windows (exit-status, EOF, close, in the order libssh
+  gives them) to tell whether the status is lost by the remote, by ConPTY, or by Flint
+  reading the close before the status; fixed in the SSH adapter if Flint's. **CF-186:** the
+  probe `windows/probes/webui_focus/` run by hand on `v0.13.3`; if keys reach the page
+  after Alt+Tab, the entry becomes `resolved ✓`, `windows/front.py`'s click goes, and the
+  VM's gui-e2e runs without it. **herdr's double click:** the 2026-11-25 trace's next step
+  with the owner on Windows (the same double click in Windows Terminal + `ssh` + herdr),
+  then fixed where it breaks, or written up with what is known.
+- **Workspaces in the palette** (91, page). The palette's search lists workspaces beside
+  hosts, matched on the workspace's name and on its places' host aliases with the
+  palette's matching (`ui/src/lib/fuzzy.ts`); choosing one does what the rail does (switch
+  to its tab, or open it). **Favourites:** a workspace's menu pins or unpins it; the rail
+  shows the pinned ones (and the first five while none is pinned), More the rest. Where the
+  pin lives (the vault, so it follows the vault; or per machine in `ui-state.json`, D-030)
+  is settled at the plan.
+- **Automatic reconnect** (92, page and core). A pane whose session is lost (not closed by
+  the person, not an auth failure, not a changed host key) retries with backoff (a few
+  seconds, doubling, capped, then stopping after a few minutes), each try under the dial
+  timeout (Principle 8); the pane shows the countdown, *Reconnect now* and *Stop*
+  (design 11c). A reconnect keeps the pane's choice of *without its command*. Nothing
+  reconnects while the vault is locked or a prompt is open; a host key that changed stops
+  the retries and asks, as today.
+- **Recent hosts** (93, per machine, D-030). `ui-state.json` keeps, per vault (by the hash
+  of its salt, as restore does), the host ids last connected and when, capped; never a
+  name (Principle 5). *No open sessions* lists them (design 13b: ↵ connects, ⌘↵ in a new
+  tab), the empty pane's picker and the palette use the same list, so recency survives a
+  restart. **The palette in context** (design 09): actions built from what is focused
+  (*Reconnect <tab>*, *Open Files on <host>*, *New host in <group>*), and the footer's
+  hint. **A deleted host** leaves the selection: the sidebar's `selected` follows the
+  catalog, falling back to the active tab's host.
+- **Prompts** (94, core and page). **Passphrase:** when a key's private part is encrypted
+  and the vault holds no passphrase for it, the connect asks through the prompter, as the
+  password prompt does (design 10b); the typed passphrase is wiped after use and kept only
+  if the person ticks *Save to vault*. **Save to vault** on the password prompt: the typed
+  password, once accepted, becomes a credential linked to the host. Both write the vault
+  through existing use cases; the page sends the typed secret to the core and never gets
+  one back (Principle 6).
 
-Contracts (v18's, plus):
-- **A split never connects a host the person did not choose**: an empty pane holds no
-  session until a host is picked.
-- **Broadcast never starts by itself**: off on every new, opened or restored tab; nothing
-  stores it.
-- **A broadcast key reaches each pane encoded for that pane's own terminal.**
-- **What restore keeps on disk is ids and layout only**; a workspace's name lives inside the
-  vault.
-- **The vault's format changes by one appended migration** (74); the socket, the CLI and
-  the server's API do not change.
+Contracts (v19's, plus):
+- **A known failure is never accepted by repetition**: after 90 the whole set's expected
+  failures are none; a check that still fails sometimes stays only with the owner's yes
+  and a note.
+- **An automatic reconnect never asks anything by itself**, never reconnects a host whose
+  key changed, and stops on its own.
+- **What the recent list keeps on disk is ids and times only.**
+- **A typed secret reaches the vault only by the person's *Save to vault*.**
 
 ## Principles
 
 Checkable rules. Every milestone is checked against them before it is closed. Rules marked
-**(owner review)** stop `lean-build` for the owner whenever a diff touches them. v18's, plus 22 (broadcast).
+**(owner review)** stop `lean-build` for the owner whenever a diff touches them. v19's, unchanged.
 
 1. The domain and application layers import no adapter and no I/O module (`ext:webui`,
    `ext:db/sqlite`, sockets, HTTP, keychain, files).
@@ -252,48 +249,29 @@ Checkable rules. Every milestone is checked against them before it is closed. Ru
 Each milestone is built **whole** with `lean-build` and verified by the agent, sized to fit
 one session; each commits per area so a cut session resumes from `git log`. Owner checks
 happen only where a human is required (see `CLAUDE.md`). Progress is recorded in
-`docs/build-log.md`, not here. Numbering continues from v18. The new screens come from a
-Claude Design run (designs 28) before 72's plan.
+`docs/build-log.md`, not here. Numbering continues from v19. Designs 09, 10b, 11c and 13b
+exist; a Claude Design run is asked for only where the plan finds them short (91's pin,
+92's countdown).
 
 | # | Milestone | Delivers |
 |---|---|---|
-| 72 | **Split with another host** | The store's empty pane; `split()` and the layouts opening empty panes; the empty pane's picker (the focused pane's host first and preselected, recent hosts, search), ↵ or a click connecting it, Esc and ⌘W closing it; the Split menu, the toolbar's Split button and the palette's actions saying what they open; ⇧⌘↵ in the palette unchanged; an RDP host in the picker as the open question below settles; the panes that are not focused, and every pane while the window has no focus, dimmed, with *Dim what does not have focus* in Settings. Verified: vitest of the store (a split adds an empty pane, a layout on one pane adds empty ones, connecting one turns it into a session, closing one leaves the others); gui-e2e: ⌘D then ↵ connects the same host as before, ⌘D then a typed host connects another, a 2 × 2 from one pane connected place by place, Esc closes an empty pane, an empty pane makes no `session_open`, an unfocused pane and a blurred window read as dimmed and the setting turns it off; gui-e2e's existing split steps updated; docs (the desktop app guide's split panes; keyboard shortcuts); the landing's split section if its wording changes |
-| 73 | **Broadcast input** | The per-tab broadcast set and its toggle (per pane, all panes, stop), with a shortcut chosen at plan; keys handed to each receiving terminal to encode; text paste through each pane's own paste path, image and file paste to the focused pane only; lost, reconnecting, empty and RDP panes excluded; the border on each receiving pane, receiving panes at full contrast, and the *Typing into N panes* bar; nothing of it saved. Verified: vitest of the broadcast set (off on a new tab, a pane that drops leaves it, never in a saved shape); gui-e2e on macOS, Linux and the Windows VM: one pane in Kitty mode and one plain shell, Shift+Enter and a Ctrl chord typed once reach each as its own encoding (checked on the remote side), a pasted line arrives once in each, an image paste reaches the focused pane only; docs (the desktop app guide: broadcast, its warning; keyboard shortcuts); the landing if the owner wants it there |
-| 74 | **Workspaces** | The `workspaces` table by an appended migration and its record merge; save, rename, delete and list use cases and their RPC; *Save as workspace* and *Update workspace* on a tab (only these write the vault, never a drag or a split), a workspace made from scratch (a name, a layout and a host per place), opening one (switch to its tab or open it, a deleted host's place empty), the workspaces in the side rail. Verified: `cfire test` of the migration, the use cases and the merge (a workspace added on two machines merges; a deleted host leaves an empty place); vitest of the tab shape; sync-e2e: a workspace saved on one client opens on the other; gui-e2e: save a 2 × 2 of hosts, quit, open it, every pane connects; a second open switches to its tab; docs (a Workspaces guide; the vault format reference: the new table); the landing (workspaces as a headline feature, in the split section or its own) |
-| 75 | **Restore open sessions** | The tabs of each vault in `ui-state.json` (ids and layout only), written debounced; restore after the vault's unlock at start, panes connecting, a deleted host's place empty, RDP tabs coming back as tabs; *Reopen tabs at start* in Settings, on by default. Verified: vitest of the restore state (written on a split, a close, a layout change; ids only; a damaged file falls back to no tabs); gui-e2e: open two tabs (one split in a grid), quit, start, unlock, the same tabs and layout come back connected; with the setting off nothing comes back; `ui-state.json` read back holding no host name; docs (the desktop app guide: restore and its setting) |
-| 76 | **The window's size from the screen, and remembered** | Native code beside `flint_window.hpp` and `flint_monitors.hpp` (a CF entry for what `ext:webui` lacks): the screen's work area, the window's frame, moving and sizing it. First launch, and the fallback: 85 % of the work area's height, 16:10 wide but never over 85 % of its width, centred on the screen it opens on. On close, per machine in `ui-state.json` (D-030): whether the window filled its screen's work area (a flag with a few pixels' tolerance, so Windows' and Linux's maximize, the Mac's zoom and tiling tools count alike), else its size and place. On open: filling the screen it lands on with the flag; else the saved size and place when they fit a connected screen, else the first-launch size, centred. System full screen reopens filling the screen, not in its own Space. Verified: `cfire test` of the size rules (first launch on a MacBook, 2K and ultrawide work area; a saved size larger than the screen; a place on a screen no longer connected; the flag on a smaller screen); gui-e2e on macOS, Linux and the Windows VM: fill the screen, quit, start: it fills again; a manual size comes back; a damaged `ui-state.json` falls back to the first-launch size; docs (the desktop app guide: the window) |
-| 77 | **`flint agent-guide`** | A CLI command printing Markdown for the person's agents: the reference generated from the CLI's own command table (commands and flags, `--json`, exit codes, grants and approval, `exec --sudo`, `cp`, root periods) and the rhythm of use `--help` cannot give (status first, wait on approval and never retry in a loop, never ask for a password in the chat), ending with a note to offer the person a skill made from it that keeps a summary and points back to `flint agent-guide`. `--help` names it. Verified: `cfire test` that every command of the table appears in the guide and the guide's exit codes match the CLI's; cli-e2e: `flint agent-guide` prints it, `flint --help` names it; docs (the AI agents page gains the guide, generated from the same text); the landing's CLI demo and the agents section (rules 5 and 6) |
-| 78 | **The vault server on cfire's HTTP server** | **A, the audit (no code change):** for CF-137, CF-138, CF-140, CF-141 and every other `confirmed` entry about threads, sockets, HTTP or WebSocket (today also CF-098, CF-112, CF-142, CF-146), a repro kept under the entry (a `cfire test` block or a small probe), run on cfire `v0.12.7` on macOS, in Docker (`scripts/linux-check.sh`) and on the Windows VM (`windows/remote.sh`, `--no-shard` through `windows/bin/cfire-shim`, CF-207), each entry gaining an **At `v0.12.7`** [ran] line; the 2026-11-26 probe (two WebSockets echoing at once, a GET served while another client stalls mid-body, 408 at `body_timeout_ms`) turned into those repros; whether user code can start a thread (`spawn`, or `async.scope`'s tasks, CF-098) answered there. **B, the move:** `listen.cf`'s own `core:net` loop replaced by `make(http.Server, …)` with `host`, a `Router` and explicit `http.ServerLimits` (header and body deadlines, the body cap answered `413`, `workers`, `max_pending`, keep-alive, `max_connections`, `max_websockets` 0); the CF-137/140/141 workarounds removed where A showed them unneeded and those headings `resolved ✓`, CF-138 `partly resolved` if `spawn` is still missing. Kept: the header and whole-request deadlines (Principle 8), `413` above the cap, `411` to a chunked body unless `v0.12.7` decodes it under the cap, `FLINT_VAULT_LISTEN` and `FLINT_VAULT_TRUST_PROXY`, the constant-time token check, rate limits and lockouts, logs with no token or blob (Principle 13); with requests now concurrent, a vault's version check and write stay one step (a lock per vault or over the store) and the rate-limit state is shared under a lock (Principle 14). No new route. ROADMAP: *Serve more than one request at a time* done; a note on whether the native-thread shims (CF-138 in `flint_ssh.hpp`, `flint_tunnel.hpp`, `flint_rdp.hpp`) could move to cfire and what blocks it. Verified: `cfire test` of the listener (every existing test kept; new: a client dripping its body does not delay another client's GET, two PUTs to one vault at once give one `200` and one `409`, a deadline answers `408` or drops as before); server-e2e and sync-e2e on macOS, Docker Linux and the Windows VM; `scripts/server-image.sh` builds and its container serves; docs (the vault-server guide: limits, concurrency, any changed default); the release per rule 10 |
-| 79 | **macOS signing** (D-157, D-158) | The bundle id `engineer.samaniego.flint.desktop` in `build.cf` (D-158 (1)); `scripts/macos/sign.sh` (inside out, hardened runtime, timestamp, the audio-input entitlement, the exact identity and its Team ID checked after signing), called by `scripts/package.sh macos` when `FLINT_MACOS_SIGN_IDENTITY` is set (ad-hoc otherwise, said so); `scripts/macos/keychain.sh` (the `.p12` into a temporary keychain, removed after) and `scripts/macos/notarize.sh` (`notarytool` with the API key, `stapler`, the zip rebuilt), both reading `APPLE_*` from the environment only; the workflow's macos job in the `release` environment calling them; the self-update on macOS refusing a downloaded `.app` that fails `codesign --verify` or, over a Developer ID install, has another Team ID (after Download and before the swap). Verified: `cfire test` of the acceptance rule (signed over signed same team, another team, ad-hoc over signed, anything over ad-hoc); gui-e2e selfupdate on macOS with a `signed` scenario (a signed install refuses an ad-hoc package and takes a signed one); a local signed, notarized package: `codesign --verify --strict`, `spctl -a -vv`, `stapler validate`, and a quarantined copy opened; docs (install without the quarantine step, updates, build from source: signing your own build, the release guide's secrets); the landing if it warns about Gatekeeper; the release per rule 10 |
-| 80 | **The keychain by signed identity** (D-099, D-157, D-170) | On macOS, a server token is created with an access list naming Flint.app and the `flint` CLI inside it by their signed identity when both carry the same Developer ID Team ID (ad-hoc builds unchanged); a token item made before it gains the list the first time a signed Flint reads it, if the probe shows that needs no dialog; Linux and Windows unchanged; whether sync-e2e's `FLINT_KEYCHAIN_SERVICE` seam can go, answered. Verified: `scripts/macos/keychain-acl-probe.sh` on a temporary keychain (the peer reads with no UI, also after it is rebuilt and re-signed; an ad-hoc program is refused); `cfire test` of `domain.keychain_shared`; sync-e2e's app part on macOS unattended with signed builds; docs (remote vault, security model, updates, build from source); the release per rule 10 |
-| 81 | **Touch ID to open a vault** (D-099, D-157, D-171) | On macOS, where this Flint can keep a key behind presence (a Developer ID app with its provisioning profile, on a Mac with biometrics), every vault key *Remember on this computer* keeps lives in the data-protection keychain with a `.userPresence` access control, **on by default** (owner at build time): released after Touch ID or the Mac's password, one prompt per open through Flint's own `LAContext` (the window's language, a deadline, Principle 8); the first start of such a Flint moves the keys already remembered behind it with no prompt; **Settings → Vault → Touch ID** turns it off, an explicit choice said in a confirmation, then one Touch ID, the keys moved back (cancelled: nothing changes); the box under *Remember on this computer* says the key goes behind Touch ID there; the unlock screen offers **Unlock with Touch ID** after a cancelled prompt, and keeps *Remember* ticked (unticking it removes the key) after a cancelled prompt or a Keychain *Deny*; `scripts/macos/sign.sh` embeds `packaging/macos/flint.provisionprofile` (committed, not a secret) and gives the app, never the CLI, its application identifier and keychain access group; ad-hoc builds, the CLI, Linux and Windows unchanged. Verified: `cfire test` of the use cases over the fake keychain (moves, asks, the start's move, a cancelled prompt, the page unable to change it); `scripts/macos/keychain-presence-probe.sh` (the profiled app keeps a key behind presence and a silent read is refused; a copy without the profile, an ad-hoc copy cannot reach it); the GUI build; docs (vaults, security model, the desktop app, build from source), the landing's key card; the release per rule 10; the real Touch ID dialog is the owner's |
-| 82 | **A signed Mac's loose ends** (D-157, D-172) | **Touch ID after a lock** (refines D-042, D-172): when a vault's remembered key is behind Touch ID, a vault locked in this run shows *Unlock with Touch ID* beside the master password field, on the unlock screen and on the one a waiting `flint` command shows; the person picks one, no prompt on its own after a lock; the core's `relocked` refusal lifted only for a key behind presence; with Touch ID off, D-042 as before. **The master password not forgotten:** a line under *Remember on this computer* saying only the master password opens the vault on a new Mac or if the key is lost, and it cannot be recovered (the optional *do you still remember it?* check stays in the ROADMAP). **`flint vault lock`** locks and exits 0 when the keychain refuses to remove a key another Flint saved, saying the key stays and how to forget it. **A macOS `.dmg`** (`Flint.app` and an `Applications` link, signed and notarized as the zip) from `scripts/package.sh macos`, uploaded by the release workflow and offered by the Releases page's macOS download; the self-update keeps the zip, and a Flint run from the mounted image or translocated says to move it to Applications first. **The README's Downloads table**, macOS first, rewritten by `scripts/release.sh` with each release's file links. Verified: `cfire test` of the reopen rule over the fake keychain, of the update's install place and of `vault lock` with a refusing keychain; vitest of the unlock screen; gui-e2e's lock steps; `hdiutil verify`, `codesign`, `spctl` and `stapler` on a signed, notarized dmg, mounted and its link checked; `release-test.sh`'s README case; docs (vaults, security model, install, updates, the CLI reference, the release guide), the agent guide and the CLI demo if `vault lock`'s output changes; the release per rule 10; the real Touch ID after ⌘L and the dmg in Finder are the owner's |
-| 83 | **Checks measured, domain once, the Linux release in parallel** (D-161) | **The baseline:** `scripts/check-times.sh` times every `cfire test` suite and every e2e run, cold (a fresh cache) and warm, and writes `docs/check-times.md` (system, cfire version, commit, seconds per suite and run, own tests against `[auto]` ones); run once cold and warm on the Mac, Docker on OrbStack, Zorin (detached with `setsid nohup`, polled) and the Windows VM. **Domain once:** what cfire `v0.12.7` allows (a library in `build.cf` the suites link, one `cfire test` over several packages sharing objects, whether the per-suite prefix is needed), adopted if it works with every suite still per package and every test kept; else a CF entry with these numbers, a repro and what it would save. **The release:** the workflow's `linux` job split into `linux-deb` and `linux-rpm` (each `scripts/package.sh linux <format>`, `package-test.sh` of its own package, its own artifact, retried alone), `draft` waiting on the four; each keeping its build between runs: the image through buildx's GitHub Actions cache, cfire's caches in a folder `scripts/package.sh` takes from `FLINT_PACKAGE_CACHE` (a named volume by default, as today) under `actions/cache` keyed on cfire's version and the format; a `packages_only` input that builds and tests the packages and skips `draft` and `publish`. If cfire's cache does not survive a fresh checkout (its files' times), a CF entry with a repro. Verified: `docs/check-times.md` holding the four systems; `scripts/test.sh` green on the Mac and in Docker; `packages_only` run twice on `v0.39.0`, cold then warm, both jobs' times in `docs/check-times.md`; the release guide (site) and the build-from-source page if `FLINT_PACKAGE_CACHE` is worth naming there |
-| 84 | **Suites in parallel and caches kept** (D-161) | `scripts/test.sh -j N` (default: the cores, less one), the suites that time sockets or deadlines (the vault server's, the socket's, any the baseline shows) kept serial, its summary unchanged (passes, failures, every suite that did not build); the repeated `[auto]` json round-trips run once per struct, by a cfire setting if one exists, else a CF entry with the counts; Zorin and the Windows VM building in one fixed folder per branch instead of a fresh one per run (`linux-check.sh`, `windows/remote.sh`, the battery); Docker's volume kept. Rule 9 holds: a suite that fails only in parallel is understood and fixed or kept serial with a note, never rerun into a pass. Verified: `scripts/test.sh -j` green on the Mac and in Docker, each suite's result the same as serial; the time against the baseline in `docs/check-times.md` (the Mac, Docker, Zorin, the VM, warm) |
-| 85 | **The checks a diff needs** (D-161) | **An inventory** in `docs/check-times.md` (or its own page under `docs/`): every suite and e2e run, what it covers, its own tests, its time, what overlaps; then a proposal of what to merge, split, drop or move to a lower layer, each with its reason, applied only with the owner's yes and no test lost without a written reason. **`scripts/checks-for-diff.sh [<base>]`** reads `git diff <base>...HEAD` and prints the checks to run, finer than rule 11's table: docs and `site/` only → the site build and its tests; a CLI command's text → the `clicmd` suite, cli-e2e and the site; `src/domain` → the suites and e2e runs that import what changed, and a build of every binary; keys, the vault format, the socket, the window, a migration, `build.cf` or cfire's version → the whole set on all three systems; a path it does not know → the whole set. The whole set also at each spec's close (`lean-spec`'s next-spec run) and before a cfire upgrade. Rule 11 in `CLAUDE.md` then points at the script (a rule change, brought to the owner before it lands). Verified: a `--self-test` (or a test script) over fixed diffs (a docs-only change, a CLI string, a domain function, a migration, an unknown path) printing the expected checks; the script run on milestones 77's and 79's real diffs, its choice compared with what was run |
-| 86 | **cfire `v0.13.1`** (D-162) | The move from cfire `v0.12.7` to `v0.13.1` (or the `v0.13.x` out by then), reviewed in `../cfire-version-review/` as the moves before it: `pub` on every declaration another package uses (`cfire fix --only cfire/PRIVATE-SYMBOL`, the diff read, never a plain `cfire fix`), the new unused-symbol warnings answered or silenced with a reason, every CF entry re-run (`tools/cfire-repros/run.sh`) and its status line updated (CF-215's cross-suite reuse, CF-218, CF-219), the workarounds of milestone 83 kept or removed by what the repros show, the pin moved in every place it lives (`scripts/install-cfire.sh`, the Dockerfiles, the Windows setup, `CLAUDE.md`'s cfire rule). Verified: the whole set on the three systems (a cfire move is the whole set), then `scripts/check-times.sh` cold and warm on the Mac, Docker, Zorin and the VM against milestone 83's baseline, the numbers added to `docs/check-times.md` |
-| 87 | **cfire `v0.13.3` and the workarounds it ends** (D-165) | The move from `v0.13.1` to `v0.13.3`, reviewed in `../cfire-version-review/`: the pin moved in every place it lives (`scripts/install-cfire.sh`, the Dockerfiles, the Windows setup, `CLAUDE.md`'s cfire rule, the build-from-source page); the stricter `pub` check answered and CF-224's redundant `pub` dropped; `scripts/package.sh`'s workarounds for CF-218, CF-219 and CF-220 removed; the Windows `--no-shard` shim removed if Flint links without it (CF-207); then a sweep of every `CFIRE-UPSTREAM` tag whose entry is a cfire bug or missing API (not a `declined`, `not adopted` or `deferred` one): a minimal repro in `tools/cfire-repros/` per entry, run on `v0.13.3`, and what passes rewritten in pure cfire with its entry `resolved ✓`, the rest given an **At `v0.13.3`** [ran] line; code under the owner-review principles 4, 5, 15 and 17 is touched only with the owner's yes. Verified: the whole set on the three systems (a cfire move is the whole set), then `scripts/check-times.sh` cold and warm on the Mac, Docker, Zorin and the VM against milestone 86's numbers (noting that `--no-cache` keeps the binary since `v0.13.3`), two `scripts/package.sh linux` runs in a row compiling nothing the second time, and `scripts/linux/selfupdate-test.sh` |
-| 88 | **The native shims cfire `v0.13.3` can replace** | A repro in `tools/cfire-repros/cf-099/` of what Flint needs of `core:fs` (`stat` on files, folders and links, `create_new`'s mode and refusal, the error codes, `open` on a folder, `remove` and links), run on macOS, Docker Linux and the Windows VM; then CF-099's sites in pure cfire where it passes (`adapters/process/local_fs.cf` and `drop_stage.cf`, `adapters/vault`'s `rekey.cf` and `activity.cf`, the server store's lock as an exclusive file), keeping Windows' semantics; CF-024's sites `core:os` covers (`os.stderr()`, `os.stdin()`); with the owner's yes, CF-124 (`Crypto.wipe` takes `mut`, Principle 4) and CF-158/187 in `adapters/process/update.cf` (Principles 15 and 17); a stdlib check of CF-136, 171, 175, 180, 190 and 194. Each entry gains an **At `v0.13.3`** [ran] line, what core:fs still lacks (chmod, a folder's mode and fsync, a non-recursive remove, `ENOTDIR`) named in CF-099. Verified: each site's tests, `scripts/checks-for-diff.sh` against `main` and what it prints |
-| 89 | **cli-e2e and sync-e2e in named sections** (D-163, D-167) | Each of `scripts/cli-e2e.sh`'s and `scripts/sync-e2e.sh`'s `==` blocks a named section, chosen with `FLINT_CLI_E2E_ONLY` / `FLINT_SYNC_E2E_ONLY` (comma-separated; `__list__` names them), each able to run alone (its own vault and hosts, or the sections it declares it needs run first), the leak checks in every choice, each section's seconds in the run's output; `checks-for-diff.mjs` maps a command's own file (`clicmd/ssh_commands.cf`, `files_commands.cf`, `tunnel_commands.cf`, `tokens.cf`, `agent_guide.cf`, `cli/update_apply.cf`) and the app's code to its sections, through `linux-check.sh` and the VM too; `drivers/cli`'s copy of `is_absolute_path` replaced by `domain.apply_paths_absolute`, its test moved to `domain`, the suite gone. Verified: every section alone and all together with today's check count (cli 527, sync on the Mac), `--self-test` cases for the mapping, the per-section times in `docs/check-times.md` |
+| 90 | **Known failures, understood** (D-181) | Every known failure of v19's whole set gone or decided: `rootupdate`'s three tests skipped off Linux; cli-e2e's agent guide comparison on Windows (line endings confirmed with `od -c`, then fixed); gui-e2e `vault`'s *browser keys* on MSYS2's pty; cli-e2e's symbolic-link check skipped when the session cannot make links; Zorin's four gui-e2e runs (read, as they passed at the close); `--no-command`'s lost exit status on Windows, with a timeline of the channel's close and a fix in the SSH adapter if it is Flint's; **CF-186** checked by hand on cfire `v0.13.3` (`windows/probes/webui_focus/`), the entry updated, `windows/front.py`'s click dropped from the VM's gui-e2e if keys reach the page without it; **the herdr double click on Windows** traced with the owner (the 2026-11-25 trace's next step) and fixed where it breaks, or written up. Each ROADMAP entry done or rewritten with what was found. Verified: each fix's own check on the system that showed it (the VM's battery and desktop runs, Zorin's battery), the Mac's quick tier, then the VM's and Zorin's whole runs with no known failure left; the owner's herdr check on Windows |
+| 91 | **Workspaces in ⌘K, and the rail's favourites** | The palette lists workspaces by name and by their hosts' aliases, opening one as the rail does (switch to its tab, or open it); pin and unpin from a workspace's menu, the rail showing the pinned ones (the first five while none is), More the rest; where the pin lives settled at the plan (an appended migration if in the vault, Principle 10). Verified: vitest of the palette's rows (a name, a host's alias, both languages) and of the rail's choice; `cfire test` of the migration and its merge if the pin is in the vault; gui-e2e `workspaces`: ⌘K opens a workspace by a host's alias, a pinned one stays in the rail after a restart; docs (the Workspaces guide, keyboard shortcuts) |
+| 92 | **A lost connection reconnects on its own** | Retry with backoff and a cap, a countdown in the pane, *Reconnect now* and *Stop* (design 11c); only for a lost session (not a close, an auth failure or a changed key); none while locked or a prompt is open; *without its command* kept; a setting to turn it off if the plan finds it needed. Verified: vitest of the retry schedule (backoff, cap, stop, the cases that never retry); gui-e2e `terminal`: the test sshd killed and started again, the pane reconnects on its own and says so; a changed host key stops the retries; docs (the desktop app guide: sessions) |
+| 93 | **Recent hosts and a palette in context** | Recent hosts per vault per machine in `ui-state.json` (ids and times, capped), on *No open sessions* (design 13b: ↵, ⌘↵), in the empty pane's picker and the palette; the palette's contextual actions (design 09: *Reconnect <tab>*, *Open Files on <host>*, *New host in <group>*) and its footer hint; a deleted or renamed host no longer stays selected in the sidebar. Verified: `cfire test` of the recent list's file shape (ids only, a damaged file falls back to none); vitest of the palette's contextual rows and of the selection after a delete; gui-e2e: connect two hosts, restart, *No open sessions* lists them most recent first, `ui-state.json` read back holding no host name; docs (the desktop app guide, the palette) |
+| 94 | **Prompts that finish the job** | A key whose private part is encrypted and has no stored passphrase asks for it at connect (design 10b), wiped after use; *Save to vault* there and on the password prompt (design 10a), creating or updating the credential or the key's passphrase through existing use cases; the CLI's `connect` asks the same on a terminal and never saves without a flag chosen at the plan. Verified: `cfire test` of the connect with an encrypted key and no passphrase (asked, wiped, saved only when chosen) over the fake prompter; cli-e2e with an encrypted test key; gui-e2e: the passphrase prompt connects, *Save to vault* then connects with no prompt; no secret in any RPC result, log or output (Principle 6); docs (keys, the desktop app, the CLI reference), the agent guide and the CLI demo if `connect`'s prompts change |
 
 ## Open questions
 
-Settled with the owner on 2026-11-26 (D-149): ⌘D and ⇧⌘D open an empty pane with the
-current host preselected; workspaces live in the vault; broadcast stays inside one tab and
-never turns on by itself; restored tabs connect on their own, with a setting to turn it off;
-what does not take the keys is dimmed (D-150).
+Settled with the owner on 2026-12-01 (D-181): v20 is daily use polish, the known failures
+first; dragging hosts, the latency dot and snippets stay out.
 Open, to settle at each milestone's plan:
 
-- **An RDP host chosen in an empty pane** (72): left out of the picker, or listed as opening
-  in a tab of its own (the empty pane then stays).
-- **How a key is handed to another terminal** (73): the keydown re-dispatched to each
-  terminal, or an xterm.js API; a test with Kitty mode on one pane decides.
-- **Where workspaces sit in the side rail** (74): the design brief left room above Keys; the
-  design run decides how many show and how the rest are reached.
-- **A restored tab whose vault is not the one unlocked** (75): restore runs per vault, at
-  that vault's first unlock after a start; whether opening a second vault later also
-  restores its tabs.
-- **What `ServerLimits` cannot hold** (78): today's loop has a whole-request deadline (60 s),
-  a 64 KB header cap and a 30 s write timeout; if `body_timeout_ms` is a per-read idle
-  timeout or there is no header cap, the plan decides from Part A between a check in the
-  handler that keeps the behaviour and a new CF entry.
+- **`--no-command`'s exit status** (90): the remote's, ConPTY's or Flint's; if Flint's, whether
+  the fix also changes `connect`'s exit code elsewhere.
+- **Where a workspace's pin lives** (91): in the vault (follows the vault, a migration) or per
+  machine (D-030, no migration).
+- **The reconnect's schedule and its setting** (92): the first delay, the cap, when it stops,
+  and whether it needs a setting at all.
+- **How many recent hosts** (93), and whether the palette's ranking uses them.
+- **The CLI's *Save to vault*** (94): a flag, a question on the terminal, or the app only.
