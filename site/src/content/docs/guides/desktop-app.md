@@ -60,7 +60,9 @@ which groups are collapsed in each vault. See [Layout on this machine](#layout-o
 
 The first time Flint opens on a machine, its window takes 85 % of the screen's height (the
 part the menu bar and Dock, or the taskbar, leave free), 16:10 wide but never more than
-85 % of its width, centred on the screen your pointer is on. After that it opens the way
+85 % of its width, centred on the screen your pointer is on. On a smaller screen
+(1280 × 800, 1366 × 768), where 16:10 would hide the side panel, it takes 85 % of the
+width instead. After that it opens the way
 you left it:
 
 - **It filled the screen** when you quit or closed it (maximized on Windows or Linux,

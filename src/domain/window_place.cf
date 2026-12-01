@@ -52,6 +52,10 @@ pub type WindowPlan struct {
 }
 
 pub WINDOW_SHARE_PERCENT: i64 = 85
+// The narrowest first-launch frame that keeps the page's wide layout (its side panel
+// beside the terminal from 1040 px of page) with a window's frame around it. Where 16:10
+// gives less (a 1280 x 800 or 1366 x 768 screen), the window takes 85 % of the width.
+pub WINDOW_WIDE_W: i64 = 1100
 // "Filled" and "fits" both allow a few pixels: a window manager's borders, Windows'
 // invisible resize edges, a tiling tool's gap.
 pub WINDOW_EDGE_TOLERANCE: i64 = 16
@@ -76,13 +80,13 @@ pub fn window_fills(r: WindowRect, work: WindowRect) -> bool {
 }
 
 // The first-launch frame on work area `work`: 85 % of its height, 16:10, never over
-// 85 % of its width, at least the window's minimum where the work area has room, and
-// centred.
+// 85 % of its width (and that 85 % when 16:10 is narrower than WINDOW_WIDE_W), at least
+// the window's minimum where the work area has room, and centred.
 pub fn window_first_frame(work: WindowRect, min_w: i64, min_h: i64) -> WindowRect {
     mut h := work.h * WINDOW_SHARE_PERCENT / 100
     mut w := h * 16 / 10
     max_w := work.w * WINDOW_SHARE_PERCENT / 100
-    if w > max_w {
+    if w > max_w || w < WINDOW_WIDE_W {
         w = max_w
     }
     if w < min_w {

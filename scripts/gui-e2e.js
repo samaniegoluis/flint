@@ -221,6 +221,13 @@
         await check(near(first.plan.frame, first.first, 0), `at the first launch's size: 85 % of the work area's height, 16:10, centred (${fmt(first.plan.frame)})`);
         await waitForAsync(async () => { const v = await win(); return near(v.frame, first.plan.frame, linux ? 48 : 16) ? v : null; }, `the window at ${fmt(first.plan.frame)}`, 10000)
           .then((v) => check(true, `the window is there (${fmt(v.frame)})`));
+        // Wide enough for the page's wide layout (Shell's NARROW, 1040 px) wherever 85 % of
+        // the work area's width allows it: the VM's 1280 x 800 screen opened at 1022 px and
+        // every run there started with its side panel hidden (2026-12-01).
+        if (first.work.w * 85 / 100 >= 1100) {
+          await waitFor(() => window.innerWidth >= 1040, `a page of at least 1040 px (${window.innerWidth})`, 10000);
+          await check(true, `the page keeps its wide layout (${window.innerWidth} px)`);
+        }
         if (PHASE === 'first') {
           await setStep('window: filled, as a person would');
           await window.backend.e2e_window_act({ fill: true, x: 0, y: 0, w: 0, h: 0 });

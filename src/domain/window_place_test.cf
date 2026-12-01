@@ -31,6 +31,12 @@ test "the first launch is never over 85 % of the width, nor under the minimum wh
     small := window_first_frame(WindowRect{ x: 0, y: 0, w: 1024, h: 640 }, 900, 600)
     assert_eq(small.w, i64(900))
     assert_eq(small.h, i64(600))
+    // A 1280 x 800 screen under a taskbar: 16:10 would be 1022 wide, under the page's
+    // wide layout, so 85 % of the width.
+    vm := window_first_frame(WindowRect{ x: 0, y: 0, w: 1280, h: 752 }, 900, 600)
+    assert_eq(vm.w, i64(1088))
+    assert_eq(vm.h, i64(639))
+    assert(vm.w >= WINDOW_WIDE_W - 16)
     tiny := window_first_frame(WindowRect{ x: 0, y: 0, w: 800, h: 500 }, 900, 600)
     assert_eq(tiny.w, i64(800))
     assert_eq(tiny.h, i64(500))
