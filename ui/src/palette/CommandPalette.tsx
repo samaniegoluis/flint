@@ -9,7 +9,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { useApp, vaultInitial, vaultMarkClass, shortPath } from '../state/app';
 import { folderDisplay, highlight, hostFields, search, type SearchMatch } from '../lib/search';
-import { actionTitle, chordLabel, type Action } from '../lib/keymap';
+import { actionTitle, actionWords, chordLabel, type Action } from '../lib/keymap';
 import { colorStyle } from '../lib/colors';
 import { HostTypeIcon, Icon, type IconName } from '../ui/Icon';
 import { Key } from '../ui/Kbd';
@@ -298,7 +298,7 @@ export function CommandPalette({ hostsOnly, newSession = false, pickToEdit = fal
         // Milestone 74: Save as and Update need a tab; Update, one that stands for a workspace.
         if ((a.action === 'saveWorkspace' && !activeTab) || (a.action === 'updateWorkspace' && !activeTab?.workspace)) continue;
         const title = actionTitle(a.action);
-        const m = search(q, [{ name: 'title', text: title, primary: true }]);
+        const m = search(q, [{ name: 'title', text: title, primary: true }, { name: 'words', text: actionWords(a.action) }]);
         if (!m) continue;
         out.push({
           group: 'actions', key: 'a:' + a.action, score: m.score + 1000,

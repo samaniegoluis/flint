@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { actionFor, chordLabel } from './keymap';
+import { actionFor, actionTitle, actionWords, chordLabel } from './keymap';
+import { setLanguage } from '../i18n';
 
 const key = (code: string, mods: Partial<{ meta: boolean; ctrl: boolean; alt: boolean; shift: boolean }> = {}) => ({
   code, metaKey: !!mods.meta, ctrlKey: !!mods.ctrl, altKey: !!mods.alt, shiftKey: !!mods.shift,
@@ -76,5 +77,16 @@ describe('keymap', () => {
     expect(actionFor(key('Enter', { ctrl: true }), 'linux')).toBeNull();
     expect(chordLabel('fullscreen', 'mac')).toBe('⌃⌘F');
     expect(chordLabel('fullscreen', 'linux')).toBe('Ctrl+Alt+Enter');
+  });
+});
+
+describe("an action's words for the palette", () => {
+  it('carry its title in every language, whatever the window speaks', () => {
+    setLanguage('es');
+    expect(actionTitle('newWorkspace')).not.toMatch(/workspace/i);
+    expect(actionWords('newWorkspace')).toMatch(/workspace/i);
+    expect(actionWords('newWorkspace')).toContain(actionTitle('newWorkspace'));
+    setLanguage('en');
+    expect(actionWords('splitRight')).toContain(actionTitle('splitRight'));
   });
 });

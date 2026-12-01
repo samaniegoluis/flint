@@ -99,6 +99,12 @@ function popStyle(top: number, width: number): React.CSSProperties {
   return { position: 'fixed', left: 'calc(var(--rail-w) + 6px)', top: Math.min(top, window.innerHeight - 320), width, zIndex: 30 };
 }
 
+// More's list never runs past the window: it starts where it fits and scrolls inside.
+function moreStyle(top: number): React.CSSProperties {
+  const base = popStyle(Math.max(8, top - 120), 340);
+  return { ...base, maxHeight: `calc(100vh - ${base.top}px - 12px)`, display: 'flex', flexDirection: 'column' };
+}
+
 function WorkspaceMenu({ w, top, canUpdate, onClose, onOpen, onUpdate, onRename, onDelete }: {
   w: WorkspaceView; top: number; canUpdate: boolean;
   onClose: () => void; onOpen: () => void; onUpdate: () => void; onRename: () => void; onDelete: () => void;
@@ -170,9 +176,12 @@ function MorePopover({ top, list, railCount, openIds, onOpen, onNew, onClose }: 
   const count = rows.length + 1;
   const cur = Math.min(hot, count - 1);
   const pick = (i: number) => { if (i < rows.length) onOpen(rows[i].id); else onNew(); };
+  // The arrow keys keep the row they reach in view.
+  const rowsRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { rowsRef.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' }); }, [cur]);
   let headed = false;
   return (
-    <div ref={ref} className="menu" role="dialog" aria-label={t('workspaces.workspaces')} data-workspaces-popover style={popStyle(top - 120, 340)}
+    <div ref={ref} className="menu" role="dialog" aria-label={t('workspaces.workspaces')} data-workspaces-popover style={moreStyle(top)}
       onKeyDown={(e) => {
         if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose(); }
         else if (e.key === 'ArrowDown') { e.preventDefault(); setHot((cur + 1) % count); }
@@ -187,6 +196,8 @@ function MorePopover({ top, list, railCount, openIds, onOpen, onNew, onClose }: 
       </label>
       <div className="menu-label"><span className="label">{t('workspaces.count', { n: list.length })}</span><span className="hint">{t('workspaces.in_the_vault', { vault: vault?.name ?? '' })}</span></div>
       {rows.length === 0 && <div className="hint" style={{ padding: '4px var(--sp-2)' }}>{t('workspaces.none_match')}</div>}
+      {/* Many workspaces scroll here; the filter and New workspace stay in view. */}
+      <div ref={rowsRef} className="col" data-workspaces-list style={{ overflowY: 'auto', minHeight: 0, flex: '1 1 auto' }}>
       {rows.map((w, i) => {
         const heading = !inRail.has(w.id) && !headed;
         if (heading) headed = true;
@@ -204,6 +215,7 @@ function MorePopover({ top, list, railCount, openIds, onOpen, onNew, onClose }: 
           </div>
         );
       })}
+      </div>
       <div className="menu-sep" />
       <button className={'mi' + (cur === rows.length ? ' hot' : '')} role="menuitem" data-workspaces-new onMouseEnter={() => setHot(rows.length)} onClick={onNew}>
         <Icon name="plus" size="sm" />{t('workspaces.new_workspace')}

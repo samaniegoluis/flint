@@ -2,7 +2,7 @@
 // Ctrl+Shift on Linux, ⇧⌘ to Ctrl+Alt+Shift and ⌥⌘ to Ctrl+Alt, so plain Ctrl chords
 // always reach the terminal (Kitty keyboard protocol).
 
-import { t } from '../i18n';
+import { t, textInEveryLanguage } from '../i18n';
 
 export type Os = 'mac' | 'linux' | 'windows';
 
@@ -161,6 +161,14 @@ export function modLabel(key: string, os: Os): string {
 /** An action's name, as the palette and Settings → Shortcuts show it. */
 export function actionTitle(a: Action): string {
   return t(`keymap.action.${a}`);
+}
+
+/**
+ * An action's title in every language the app ships, for the palette's search: words
+ * like "workspace" or "split" find their action whichever language the window is in.
+ */
+export function actionWords(a: Action): string {
+  return textInEveryLanguage(`keymap.action.${a}`).join(' ');
 }
 
 /** Settings → Shortcuts' groups; `title` is a catalog key. */

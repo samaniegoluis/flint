@@ -462,8 +462,9 @@ While you search, the palette also offers the [language](#language) and the them
 **Theme: Light**, **Theme: Match system**. The current one is marked **Current**. Each
 applies at once, like the row in Settings → Appearance. The rows are found by their words
 in either language, `language` or `idioma`, `light` or `claro`, so someone in the wrong
-language finds the way back. A row always reads in the window's language. The palette's
-other rows, hosts and actions, match the window's language only.
+language finds the way back. A row always reads in the window's language. An action also
+matches its name in the other language, so `workspace` or `split` find their action in a
+Spanish window; hosts match as they are named.
 
 ## Vaults
 
