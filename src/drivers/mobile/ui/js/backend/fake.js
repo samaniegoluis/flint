@@ -14,7 +14,7 @@
 //   paired          the Mac alone, paired (B1.3): the second pairing
 //
 // Pairing: links made by fakeLink() pair with the fake's computers; the computer's side
-// is `globalThis.flintFakeDesk` (confirm, reject, timeout), for dev.js and flow.mjs.
+// is `globalThis.flintFakeDesk` (confirm, reject, timeout, unpair), for dev.js and flow.mjs.
 
 import { commandText, duration } from './contract.js';
 
@@ -163,6 +163,14 @@ export function createFake(name = 'flow', { ranDelay = 600 } = {}) {
     confirm() { for (const p of pairings.values()) if (p.state === 'pending') p.desk = 'active'; },
     reject() { for (const p of pairings.values()) if (p.state === 'pending') p.desk = 'ended'; },
     timeout() { for (const p of pairings.values()) if (p.state === 'pending') { p.expires = now() - 1; p.desk = 'ended'; } },
+    // Settings → Phone → Unpair on the computer: the phone forgets the pairing (§2.3).
+    unpair(machine) {
+      for (const [id, p] of pairings) if (p.machine === machine) pairings.delete(id);
+      db.machines = db.machines.filter((m) => m.id !== machine);
+      db.requests = db.requests.filter((r) => r.machine !== machine);
+      delete db.detail[machine];
+      emit({ type: 'changed' });
+    },
   };
   globalThis.flintFakeDesk = desk;
 

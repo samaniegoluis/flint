@@ -176,8 +176,12 @@ subscribe(render);
 
 async function refresh() {
   const [machines, queue] = await Promise.all([backend.machines(), backend.pending()]);
-  const detail = state.selected ? await backend.machine(state.selected) : null;
-  const patch = { machines, queue, detail };
+  // The machine on screen may be gone (the computer unpaired this phone, §2.3): home
+  // moves to the first one left, or to the first run (B1.0) when none is.
+  const selected = machines.some((m) => m.id === state.selected) ? state.selected : (machines[0]?.id ?? null);
+  if (selected !== state.selected) note(`machine gone ${state.selected ?? '-'} → ${selected ?? 'first run'}`);
+  const detail = selected ? await backend.machine(selected) : null;
+  const patch = { machines, queue, selected, detail };
   // A ticket whose request is gone (it ran out at 0:00) closes. B4.3, the expired
   // screen, comes with a later milestone.
   const sc = state.screen;

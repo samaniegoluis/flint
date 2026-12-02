@@ -379,6 +379,12 @@ async function pairing(page) {
   await page.click('[data-key="pairCloseEnded"]');
   await page.waitFor('document.getElementById("layer").hidden', 'home again');
   check(await page.eval('document.querySelectorAll(".mrail [data-machine]").length') === 1, 'home still has one computer');
+
+  // The computer unpairs this phone while home shows its machine (§2.3): home moves to
+  // the first run, not a screen left on a machine that is gone.
+  await page.eval('globalThis.flintFakeDesk.unpair("mac")');
+  await page.waitFor('document.querySelector("[data-key=pairOpen]")', 'the first run after the unpair');
+  check(one(await page.text('.bigst')) === one(tx('pair.first.title')), 'unpaired on the computer: home is the first run again');
 }
 
 // In Spanish: no English sentence of the catalog left on screen (a word or two may be
