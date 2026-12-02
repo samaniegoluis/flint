@@ -122,7 +122,9 @@ each pairing's own id for the signing key, and Cancel on the page under a finger
   alerts stay as this roadmap has them. For two phones where only the safer one
   approves, for tests, or to be told on the phone and answer at the desk. Today the
   protocol sends `pending` only as what the phone may answer (§4), so off means the
-  request does not reach it; this would change that rule, not the switch's authority.
+  request does not reach it; this would change that rule, not the switch's authority. Reviewed at
+  milestone 17's plan and not built: with the switch off the phone is sent nothing to
+  answer and the requests are counted in `desk_waits` (*waiting at the computer*).
 - **Scanning the pairing QR with the camera** (DM-034): spec 3 takes the payload pasted,
   which the simulator needs anyway. Scanning needs an AVFoundation shim (a CFI entry) and
   `NSCameraUsageDescription`, or a QR decoder bundled in the page (Principle 7). Read
@@ -135,6 +137,14 @@ each pairing's own id for the signing key, and Cancel on the page under a finger
   (protocol §2.2 step 5), but nothing tells the desktop, which keeps showing *They match*
   until Cancel or the link's 10 minutes. A phone-side route that drops the pending offer
   (its device token, before the confirm), seen by the desktop's next poll, would end both.
+- **An approval from the phone in the activity log** (milestone 17): the log's line says
+  the window (`via`), as the activity file has no value for the phone; `phone` and the
+  device that signed come with the activity file's new fields (below). The grant itself
+  carries `approved_by` and `approved_device` while it lives.
+- **The answer's own word when the computer is out of reach** (milestone 17): an answer
+  sent while the machine went offline, or with no `answered` in 15 s, says the catalog's
+  *The answer could not be sent*; a word of its own (and whether to try again) comes with
+  *a refused answer's own screen* above.
 - **The fallback polling routes** (`protocol.md` §7.2): for a phone woken in the
   background by a notification, or a proxy that refuses the upgrade. They come with push.
 - **The activity file's new fields** (`protocol.md` §11: `jump`, `waited`,
@@ -145,7 +155,8 @@ each pairing's own id for the signing key, and Cancel on the page under a finger
   approval waiting on an unlock need the socket while locked: the machine's relay
   identity and the phones' keys kept apart from the vault's key (a keychain item, like
   the server's token), or the loop holding the book it read at the last unlock.
-  Milestone 17 decides, with the approvals. **The owner (2026-12-02): to review when it
+  Milestone 17 kept it as it is (DM-058): the phone shows nothing of a machine offline.
+  **The owner (2026-12-02): to review when it
   comes, dropped if it cannot be done or is too complex.** Flint locks its vault when the
   screen locks (the auto-lock setting), while an agent keeps running, so a request made
   with the Mac's screen locked waits on a locked vault (today ntfy's *Flint is locked and

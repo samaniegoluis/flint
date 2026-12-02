@@ -286,6 +286,19 @@ A **Request** (one pending approval):
 A command whose argv is over 16 KB (milestone 15's cap) is never sent: it waits at the
 desk, counted in `desk_waits`, so the phone never signs a command it was shown cut.
 
+**How the phone writes the command** (mobile milestone 17, DM-056): a plain `exec` runs
+its words joined by spaces on the remote shell, as Flint's window shows it, so the phone
+shows that line as it is (`ls; rm -rf ~`); quoting each word would show something safer
+than what runs. An `exec --sudo` runs each argument quoted by Flint, so its words are
+quoted where they must be (`echo '$HOME'`); a `read`'s one element is shown as it is.
+What is signed is the argv either way (§5.2).
+
+**Only while the machine is online** (milestone 17): the phone shows a machine's
+requests only while its Flint holds its socket (the `machine` frame, §7.1). The
+desktop's relay connects only while its vault is unlocked (the roadmap's *locked
+machine*), and a lock clears every pending approval, so a `state` left in the slot by a
+machine gone offline is not offered.
+
 A **Grant** (one live grant or root period):
 
 ```json

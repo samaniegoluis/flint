@@ -72,10 +72,12 @@ What the app does and its security model: `../flint-cloud/docs/mobile-approver.m
 |---|---|
 | `src/drivers/mobile/` | The app: `main.cf` and its own `build.cf` (from spec 2), and `ui/`, the page |
 | `src/adapters/<name>/` | iOS shims, as `_ios.cf` files, from spec 2: `signer/` (the Secure Enclave key, milestone 6) |
+| `src/adapters/p256/` | The desktop's check of a phone's signature on OpenSSL (milestone 17, DM-005, CF-242), linked by the desktop's GUI alone through `flint-p256.pc` |
 | `src/ports/signer.cf` | The `Signer` port (milestone 6), beside main's ports in the same package: a new file, nothing existing changed |
 | `src/ports/relay.cf`, `approval_verifier.cf` | The `Relay` and `ApprovalVerifier` ports (milestone 9): new files |
 | `src/domain/mobile_approval.cf`, `mobile_view.cf` | The protocol's messages, the approval's canonical bytes (§5, Principle 3), the desktop's checks (§6 steps 2–4) and the page's shapes (milestone 9) |
 | `src/application/mobile.cf` | The phone's use cases (`phone_*`) and the desktop's check of an answer (`desk_check_answer`, §6) |
+| `src/domain/mobile_desk.cf`, `src/application/mobile_desk.cf` | The desktop's side of an approval (milestone 17): which requests reach a phone and as what, the nonces, §6's steps 2–6 and the change to the access book; `src/drivers/gui/phone.cf` sends and takes them |
 | `src/drivers/mobile/ui/i18n/` | The page's catalogs, `en.json` and `es.json` (milestone 10); `ui/js/i18n.js` reads them |
 | `src/drivers/mobile/es.lproj/` | The Face ID usage description in Spanish, for iOS (milestone 10) |
 | `src/adapters/relay/` | The fake relay: spec 1's flow scenario as paired desktops, in memory (DM-025) |
