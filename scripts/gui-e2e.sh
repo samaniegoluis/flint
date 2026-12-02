@@ -671,7 +671,10 @@ for r in "${runs[@]}"; do
     mkdir -p "$tmp/relay-data"
     FLINT_VAULT_TOKEN="$relay_token" FLINT_VAULT_LISTEN="127.0.0.1:$relay_port" FLINT_VAULT_DATA="$tmp/relay-data" \
       FLINT_VAULT_RELAY_PING_MS=1000 build/flint-vault-server serve >"$tmp/relay.log" 2>&1 & relay_pid=$!
-    python3 -I "$root/scripts/mobile/pair-phone.py" serve "$phone_port" >"$tmp/phone.log" 2>&1 & phone_pid=$!
+    # Mobile milestone 17: the scripted phone runs `flint exec` against this run's app.
+    [[ -x build/flint ]] || cfire build flint >/dev/null
+    FLINT_E2E_FLINT="$root/build/flint" FLINT_E2E_CONFIG="$tmp/config-$r" \
+      python3 -I "$root/scripts/mobile/pair-phone.py" serve "$phone_port" >"$tmp/phone.log" 2>&1 & phone_pid=$!
     for _ in $(seq 1 100); do grep -q listening "$tmp/relay.log" 2>/dev/null && grep -q listening "$tmp/phone.log" 2>/dev/null && break; sleep 0.1; done
     export E2E_RELAY_URL="http://127.0.0.1:$relay_port" E2E_RELAY_TOKEN="$relay_token" E2E_PHONECTL="$phone_port"
   fi

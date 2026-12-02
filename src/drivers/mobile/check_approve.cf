@@ -1,0 +1,97 @@
+package main
+
+// The `approve` check mode (mobile milestone 17): an approval from a desktop answered on
+// the phone over the real relay. The app pairs through the core as the `pair` check
+// does, with a scripted desktop on the Mac (scripts/mobile/pair-desk.py approve) and
+// flint-vault-server on its loopback, which then sends a `state` with one request: the
+// app takes it from links.cf, allows it for an hour behind the simulator's Face ID (the
+// real signer, AppleSigner), and the desktop checks the signature with openssl; a
+// second request is denied; a third shows while the desktop is online and goes when it
+// goes offline. One `flint-mobile: approve <step>: <value>` line per step; never a key,
+// a token or a link. The pairing is forgotten at the end, its signing key too.
+
+import "core:os"
+import "core:time"
+import "../../adapters/relayhttp"
+import "../../adapters/phonestore"
+import "../../adapters/signer"
+import "../../adapters/crypto" as flint_crypto
+import "../../application"
+import "../../domain"
+
+fn approve_say(step: str, value: str) {
+    say("approve {step}: {value}")
+}
+
+// Waits up to `within_ms` for the phone to show exactly `n` requests (any machine).
+fn approve_wait(links: PhoneLinks, n: usize, within_ms: i64) -> []domain.PhoneRequest {
+    deadline := time.now_ms() + within_ms
+    mut got: []domain.PhoneRequest = []
+    for time.now_ms() < deadline {
+        got = application.phone_pending(links, time.now().unix_millis()) or []
+        if got.len() == n {
+            return got
+        }
+        time.sleep_ms(200)
+    }
+    return got
+}
+
+fn run_approve_check(c: flint_crypto.Sodium, keys: signer.AppleSigner, api: relayhttp.AppleRelayApi, links: PhoneLinks) {
+    mut store := phonestore.new_keychain_pair_store()
+    for r in (store.phone_pairings() or []) {
+        application.phone_pair_forget(keys, mut store, r.pairing)
+    }
+    link := (os.getenv("FLINT_MOBILE_PAIR_LINK") or "")
+    (state, pairing) := pair_one(c, keys, api, mut store, "first", link)
+    if state != application.PHONE_POLL_ACTIVE {
+        approve_say("paired", "NOT ({state})")
+        say("approve check done")
+        return
+    }
+    pair_hello(links, "first", pairing)
+    first := approve_wait(links, 1, 30000)
+    if first.len() != 1 {
+        approve_say("request", "none within 30 s")
+        application.phone_pair_forget(keys, mut store, pairing)
+        say("approve check done")
+        return
+    }
+    r := first[0]
+    approve_say("request", "{r.kind} on {r.host} via {r.jump} as {r.user}: {domain.phone_command_line(r.kind, r.argv)}")
+    approve_say("asking", "allow 1h")
+    match application.phone_answer(keys, c, links, r.id, true, "1h", "en", time.now().unix_millis()) {
+        Ok(res) => {
+            if g := res.grant {
+                approve_say("answered", "ok, grant {g.duration} on {g.hosts.join(",")} by {g.approved.by}")
+            } else {
+                approve_say("answered", "ok, no grant")
+            }
+        },
+        Err(e) => { approve_say("answered", "refused {e.message()}") },
+    }
+    second := approve_wait(links, 1, 15000)
+    if second.len() == 1 && second[0].id != r.id {
+        match application.phone_answer(keys, c, links, second[0].id, false, "", "en", time.now().unix_millis()) {
+            Ok(_) => { approve_say("denied", "ok") },
+            Err(e) => { approve_say("denied", "refused {e.message()}") },
+        }
+    } else {
+        approve_say("denied", "no second request")
+    }
+    none_ := approve_wait(links, 0, 15000)
+    approve_say("then waiting", "{none_.len()}")
+    third := approve_wait(links, 1, 15000)
+    approve_say("third shown", "{third.len()}")
+    gone := approve_wait(links, 0, 20000)
+    peers := links.relay_peers() or []
+    mut online := "unknown"
+    for p in peers {
+        if p.pairing == pairing {
+            online = "{p.online}"
+        }
+    }
+    approve_say("offline", "online {online}, shown {gone.len()}")
+    application.phone_pair_forget(keys, mut store, pairing)
+    say("approve check done")
+}

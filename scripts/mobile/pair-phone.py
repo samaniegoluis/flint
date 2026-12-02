@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""A scripted phone for the desktop's pairing (mobile milestone 15, protocol.md §2).
+"""A scripted phone for the desktop's pairing and approvals (mobile milestones 15 and 17).
 
 The phone's side of §2.2 with the Mac's own libsodium (envelope.py's loader): it reads a
-`flint-pair:1:` link, makes its box key P, a stand-in signing key S (65 bytes, 0x04 first:
-the desktop keeps it and checks only its shape until milestone 17), MACs the offer with
-the link's secret, seals it to D and sends it to the relay; then, once the desktop
-confirmed, opens the relay's WebSocket with its device token and opens the machine's
-`hello`. scripts/gui-e2e.sh's `phone` run drives it from the page over a small HTTP
-control server on loopback:
+`flint-pair:1:` link, makes its box key P and a P-256 signing key S with the `openssl`
+command (milestone 17: the desktop verifies the phone's signatures with it), MACs the
+offer with the link's secret, seals it to D and sends it to the relay; then, once the
+desktop confirmed, opens the relay's WebSocket with its device token and opens the
+machine's `hello`, and keeps reading: each `state` and `answered` is opened and kept.
+scripts/gui-e2e.sh's `phone` run drives it from the page over a small HTTP control
+server on loopback:
 
   pair-phone.py serve <port>
 
@@ -15,10 +16,17 @@ control server on loopback:
                 `forge`: the MAC under a key that is not the link's (29b4b's refusal)
   POST /hello   → {"hello": {...}} the first envelope from the machine, opened
   GET  /closed  → {"code": n} how the phone's socket ended (0 while open)
+  POST /state   {"pending": n, "within": ms} → the newest `state` once it has n pending
+  POST /answer  {"request", "allow", "duration", "tamper"} → the machine's `answered`.
+                An allow signs protocol §5.2's bytes rebuilt from the request as the
+                state showed it; `tamper` sends another `duration` than the one signed
+  POST /exec    {"args": [...]} → {"id"}: runs `flint <args>` against the run's app
+                ($FLINT_E2E_FLINT, $FLINT_E2E_CONFIG) in the background
+  POST /exec_wait {"id", "within": ms} → {"done", "code", "out"}
 
-No real key: P and S are fresh per run, and nothing is written to disk.
+No real key: P and S are fresh per run, in a temp folder of the run's own.
 """
-import base64, importlib.util, json, os, socket, struct, sys, threading, time, urllib.parse, urllib.request
+import base64, importlib.util, json, os, socket, struct, subprocess, sys, tempfile, threading, time, urllib.parse, urllib.request
 import ctypes
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -69,7 +77,48 @@ def ad(machine, device, direction, seq, slot):
             + seq.to_bytes(8, "big") + text(slot))
 
 
-STATE = {"closed": 0}
+STATE = {"closed": 0, "states": [], "answered": [], "tx_seq": 0}
+LOCK = threading.Lock()
+KEYDIR = tempfile.mkdtemp(prefix="pair-phone-")
+EXECS = {}
+# P-256's order, for a low s (protocol §5.2).
+N = 0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551
+
+
+def p256_key():
+    """A fresh P-256 key in KEYDIR; its public point, X9.63 uncompressed (65 bytes)."""
+    pem = os.path.join(KEYDIR, f"s-{time.time_ns()}.pem")
+    subprocess.run(["openssl", "ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", pem], check=True, capture_output=True)
+    der = subprocess.run(["openssl", "ec", "-in", pem, "-pubout", "-outform", "DER"], check=True, capture_output=True).stdout
+    STATE["sign_pem"] = pem
+    return der[-65:]
+
+
+def der_int(b, i):
+    assert b[i] == 2
+    n = b[i + 1]
+    return int.from_bytes(b[i + 2:i + 2 + n], "big"), i + 2 + n
+
+
+def p256_sign(msg):
+    """ECDSA P-256 with SHA-256 over msg, as raw r || s with a low s."""
+    der = subprocess.run(["openssl", "dgst", "-sha256", "-sign", STATE["sign_pem"]], input=msg, check=True,
+                         capture_output=True).stdout
+    assert der[0] == 0x30
+    r, i = der_int(der, 2)
+    s_, _ = der_int(der, i)
+    if s_ > N // 2:
+        s_ = N - s_
+    return r.to_bytes(32, "big") + s_.to_bytes(32, "big")
+
+
+def approval_bytes(req, duration):
+    argv = len(req["argv"]).to_bytes(4, "big") + b"".join(text(a) for a in req["argv"])
+    command_hash = env.blake(b"flint/mobile-command/v1" + argv)
+    return (text("flint/mobile-approve/v1") + text(STATE["machine"]) + text(STATE["device"]) + text(req["id"])
+            + text(req["kind"]) + env.lp(command_hash) + text(req["host"]) + text(req["jump"]) + text(req["user"])
+            + (b"\x01" if req["root"] else b"\x00") + text(duration) + req["expires"].to_bytes(8, "big")
+            + env.lp(unb64u(req["nonce"])))
 
 
 def http_json(method, url, body=None):
@@ -85,7 +134,7 @@ def pair(link, forge):
     d = unb64u(pl["k"])
     secret = unb64u(pl["s"])
     p_pk, p_sk = kx_keypair()
-    sign = bytes([4]) + os.urandom(64)
+    sign = p256_key()
     name = "Test iPhone"
     key = os.urandom(32) if forge else secret
     mac = env.blake(b"flint/mobile-pair-offer/v1" + env.lp(d) + env.lp(p_pk) + env.lp(sign)
@@ -104,42 +153,135 @@ def hello():
     url = "ws" + base[len("http"):] + "/v1/relay/ws"
     s, status, ahead = ws.connect(url, STATE["token"])
     assert " 101 " in status + " ", status
-    s.settimeout(20)
     r = ws.Reader(s, ahead)
-    rx, _tx = env.session_keys(True, STATE["p_pk"], STATE["p_sk"], STATE["d"])
+    rx, tx = env.session_keys(True, STATE["p_pk"], STATE["p_sk"], STATE["d"])
+    STATE.update(sock=s, rx=rx, tx=tx, hello=None)
+    threading.Thread(target=watch, args=(s, r, rx), daemon=True).start()
     deadline = time.time() + 20
     while time.time() < deadline:
-        op, data = r.frame()
-        if op == 9:
-            pong(s, data)
-        if op != 1:
-            continue
-        f = json.loads(data)
-        if f.get("ctl"):
-            continue
-        box = unb64u(f["box"])
-        nonce = unb64u(f["nonce"])
-        plain = env.unseal(rx, nonce, box, ad(f["machine"], f["device"], f["dir"], f["seq"], f["slot"]))
-        assert plain is not None, "the hello does not open"
-        msg = env.unpad(plain)
-        ws.send_text(s, json.dumps({"ctl": "ack", "seq": f["seq"]}))
-        threading.Thread(target=watch, args=(s, r), daemon=True).start()
-        return {"hello": json.loads(msg), "seq": f["seq"], "padded": len(plain)}
+        with LOCK:
+            h = STATE["hello"]
+        if h is not None:
+            return h
+        time.sleep(0.1)
     raise TimeoutError("no hello within 20 s")
 
 
 def pong(s, data):
     mask = os.urandom(4)
-    s.sendall(struct.pack("!BB", 0x8A, 0x80 | len(data)) + mask + bytes(b ^ mask[i % 4] for i, b in enumerate(data)))
+    with LOCK:
+        s.sendall(struct.pack("!BB", 0x8A, 0x80 | len(data)) + mask + bytes(b ^ mask[i % 4] for i, b in enumerate(data)))
 
 
-def watch(s, r):
+
+def take(s, rx, data):
+    """An envelope from the machine, opened and acknowledged; a state or answered kept."""
+    f = json.loads(data)
+    if f.get("ctl") or "box" not in f:
+        return
+    plain = env.unseal(rx, unb64u(f["nonce"]), unb64u(f["box"]), ad(f["machine"], f["device"], f["dir"], f["seq"], f["slot"]))
+    if plain is None:
+        print(f"pair-phone: an envelope that does not open (seq {f['seq']})", file=sys.stderr, flush=True)
+        return
+    send_text(s, json.dumps({"ctl": "ack", "seq": f["seq"]}))
+    padded = len(plain)
+    msg = json.loads(env.unpad(plain))
+    print(f"pair-phone: took {msg.get('type')} seq {f['seq']}" + (f" pending {len(msg.get('pending', []))} desk {msg.get('desk_waits')}" if msg.get("type") == "state" else ""), file=sys.stderr, flush=True)
+    with LOCK:
+        if msg.get("type") == "hello" and STATE.get("hello") is None:
+            STATE["hello"] = {"hello": msg, "seq": f["seq"], "padded": padded}
+        elif msg.get("type") == "state":
+            STATE["states"].append(msg)
+        elif msg.get("type") == "answered":
+            STATE["answered"].append(msg)
+
+
+def send_text(s, text_):
+    with LOCK:
+        ws.send_text(s, text_)
+
+
+def send_message(msg):
+    with LOCK:
+        STATE["tx_seq"] += 1
+        seq = STATE["tx_seq"]
+    nonce = os.urandom(24)
+    add = ad(STATE["machine"], STATE["device"], "p2m", seq, "queue")
+    box = env.seal(STATE["tx"], nonce, env.pad(json.dumps(msg).encode()), add)
+    frame = {"v": 1, "machine": STATE["machine"], "device": STATE["device"], "dir": "p2m", "seq": seq, "slot": "queue",
+             "nonce": b64u(nonce), "box": b64u(box)}
+    send_text(STATE["sock"], json.dumps(frame))
+
+
+def wait_state(pending, within):
+    deadline = time.time() + within / 1000
+    while time.time() < deadline:
+        with LOCK:
+            last = STATE["states"][-1] if STATE["states"] else None
+        if last is not None and len(last["pending"]) == pending:
+            return last
+        time.sleep(0.1)
+    raise TimeoutError(f"no state with {pending} pending within {within} ms (last: {last and len(last['pending'])})")
+
+
+def answer(body):
+    with LOCK:
+        last = STATE["states"][-1] if STATE["states"] else {"pending": []}
+    req = next((r for r in last["pending"] if r["id"] == body["request"]), None)
+    assert req is not None, f"request {body['request']} is not in the newest state"
+    msg = {"type": "answer", "request": req["id"], "allow": bool(body["allow"])}
+    if body["allow"]:
+        msg["duration"] = body["duration"]
+        msg["sig"] = b64u(p256_sign(approval_bytes(req, body["duration"])))
+        if body.get("tamper"):
+            msg["duration"] = body["tamper"]
+    with LOCK:
+        STATE["answered"] = []
+    send_message(msg)
+    deadline = time.time() + 15
+    while time.time() < deadline:
+        with LOCK:
+            got = [a for a in STATE["answered"] if a["request"] == req["id"]]
+        if got:
+            return got[0]
+        time.sleep(0.1)
+    raise TimeoutError("no answered within 15 s")
+
+
+def run_flint(body):
+    eid = f"e{len(EXECS) + 1}"
+    cmd = [os.environ["FLINT_E2E_FLINT"]] + body["args"]
+    e = dict(os.environ, FLINT_CONFIG_DIR=os.environ["FLINT_E2E_CONFIG"])
+    # No terminal and a session of its own, as a coding agent's call (serve-e2e's no_tty).
+    proc = subprocess.Popen(cmd, env=e, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                            start_new_session=True)
+    EXECS[eid] = {"proc": proc, "out": b""}
+    threading.Thread(target=lambda: EXECS[eid].update(out=proc.stdout.read()), daemon=True).start()
+    return {"id": eid}
+
+
+def exec_wait(body):
+    x = EXECS[body["id"]]
+    deadline = time.time() + body.get("within", 10000) / 1000
+    while time.time() < deadline and x["proc"].poll() is None:
+        time.sleep(0.1)
+    code = x["proc"].poll()
+    time.sleep(0.2)
+    return {"done": code is not None, "code": code if code is not None else -1, "out": x["out"].decode(errors="replace")}
+
+
+def watch(s, r, rx):
     s.settimeout(None)
     try:
         while True:
             op, data = r.frame()
             if op == 9:
                 pong(s, data)
+            elif op == 1:
+                try:
+                    take(s, rx, data)
+                except Exception as e:  # a message that does not read is logged, not fatal
+                    print(f"pair-phone: a frame not taken: {e!r}", file=sys.stderr, flush=True)
             elif op == 8:
                 STATE["closed"] = struct.unpack("!H", data[:2])[0] if len(data) >= 2 else 1005
                 return
@@ -177,6 +319,14 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(200, pair(body["link"], bool(body.get("forge"))))
             if self.path == "/hello":
                 return self.reply(200, hello())
+            if self.path == "/state":
+                return self.reply(200, wait_state(int(body["pending"]), int(body.get("within", 10000))))
+            if self.path == "/answer":
+                return self.reply(200, answer(body))
+            if self.path == "/exec":
+                return self.reply(200, run_flint(body))
+            if self.path == "/exec_wait":
+                return self.reply(200, exec_wait(body))
         except Exception as e:  # the page prints it as the check's failure
             print(f"pair-phone: {self.path}: {e!r}", file=sys.stderr)
             return self.reply(500, {"error": repr(e)})

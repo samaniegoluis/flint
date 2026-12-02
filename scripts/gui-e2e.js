@@ -51,7 +51,10 @@
   //             with FLINT_E2E_MULTIMON=1
   //   phone     mobile milestone 15 (29*): Settings → Phone with no server, connect one,
   //             pair a scripted phone (the codes equal, its hello opened), Approve from
-  //             this phone, a forged answer refused, codes that differ, unpair
+  //             this phone, a forged answer refused, codes that differ, unpair; mobile
+  //             milestone 17: `flint exec` sent to the phone, a tampered answer refused,
+  //             allowed for an hour, denied, allowed once, waiting at the desk with
+  //             Approve off
   //   rdpbench  milestone 34's benchmark against a real Windows host (scripts/rdp-bench.sh,
   //             never part of the default runs): harmless input only, the Start menu and
   //             Task view, in each graphics mode
@@ -3406,6 +3409,68 @@
       await check(q('[data-phone-key-id]')?.textContent === kid, `this computer's key is the one the phone computes (${q('[data-phone-key-id]')?.textContent})`);
       await click(`[data-phone-approve="${offered.device}"]`);
       await waitFor(() => q(`[data-phone-approve="${offered.device}"]`)?.getAttribute('aria-checked') === 'true', 'Approve from this phone turns on');
+
+      // Mobile milestone 17: an approval from the desktop to the phone. The scripted phone
+      // signs with a real P-256 key (openssl), the desktop checks it with OpenSSL (§6).
+      await setStep('an exec waits for the phone (mobile 17)');
+      await phone('/state', { pending: 0, within: 15000 });
+      const run1 = await phone('/exec', { args: ['exec', 'local', '--', 'echo', 'phone-ok'] });
+      const st1 = await phone('/state', { pending: 1, within: 15000 });
+      const r1 = st1.pending[0];
+      await check(st1.state === 'wait' && r1.kind === 'exec' && r1.host === 'local' && r1.user === USER && r1.jump === '' && !r1.root,
+        `the phone gets the request: ${r1.kind} on ${r1.host} as ${r1.user}`);
+      await check(r1.argv.join(' ') === 'echo phone-ok' && r1.durations.join(' ') === 'once 15m 1h 4h lock' && r1.nonce.length === 43,
+        `with the remote argv, the durations and a 32-byte nonce (${r1.argv.join(' ')})`);
+      await check(r1.expires > Date.now() && r1.expires - r1.asked === 120000, 'its times are the wall clock, two minutes apart');
+
+      await setStep('a tampered answer is refused (mobile 17)');
+      const bad = await phone('/answer', { request: r1.id, allow: true, duration: 'once', tamper: 'lock' });
+      await check(!bad.ok && bad.error === 'bad_signature', `an answer signed for once and sent as until locked: ${bad.error}`);
+      const still = await phone('/exec_wait', { id: run1.id, within: 1000 });
+      await check(!still.done, 'the command still waits');
+
+      await setStep('allowed from the phone for an hour (mobile 17)');
+      const ok1 = await phone('/answer', { request: r1.id, allow: true, duration: '1h' });
+      await check(ok1.ok && ok1.grant.duration === '1h' && ok1.grant.hosts.join(',') === 'local' && ok1.grant.approved.by === 'phone'
+        && ok1.grant.approved.device === offered.device, `answered: a 1 h grant on local, approved by this phone (${JSON.stringify(ok1.grant.approved)})`);
+      await check(Math.abs(ok1.grant.expires - Date.now() - 3600000) < 10000, "the grant's end is an hour from now on the wall clock");
+      const done1 = await phone('/exec_wait', { id: run1.id, within: 20000 });
+      await check(done1.done && done1.code === 0 && done1.out.includes('phone-ok'), `the command ran (exit ${done1.code}): ${done1.out.trim().slice(-60)}`);
+      await phone('/state', { pending: 0, within: 10000 });
+      await check(true, 'the phone is told nothing waits any more');
+      const acc1 = await window.backend.access_state({});
+      await check(acc1.grants.length === 1, `the grant is in Settings → Access (${acc1.grants.length})`);
+      await window.backend.access_revoke({ name: '' });
+
+      await setStep('denied from the phone (mobile 17)');
+      const run2 = await phone('/exec', { args: ['exec', 'local', '--', 'echo', 'deny-me'] });
+      const r2 = (await phone('/state', { pending: 1, within: 15000 })).pending[0];
+      await check(r2.nonce !== r1.nonce, 'a new request has a new nonce');
+      const no2 = await phone('/answer', { request: r2.id, allow: false });
+      await check(no2.ok && !no2.grant.id, 'answered: denied, no grant');
+      const done2 = await phone('/exec_wait', { id: run2.id, within: 20000 });
+      await check(done2.done && done2.code !== 0 && !done2.out.includes('deny-me\n') && /denied/.test(done2.out), `the command was refused (exit ${done2.code}): ${done2.out.trim().slice(-80)}`);
+
+      await setStep('allowed once from the phone (mobile 17)');
+      const run3 = await phone('/exec', { args: ['exec', 'local', '--', 'echo', 'once-ok'] });
+      const r3 = (await phone('/state', { pending: 1, within: 15000 })).pending[0];
+      const ok3 = await phone('/answer', { request: r3.id, allow: true, duration: 'once' });
+      await check(ok3.ok && !ok3.grant.id, 'answered: allowed once, no grant');
+      const done3 = await phone('/exec_wait', { id: run3.id, within: 20000 });
+      await check(done3.done && done3.code === 0 && done3.out.includes('once-ok'), `the command ran once (exit ${done3.code})`);
+      await check((await window.backend.access_state({})).grants.length === 0, 'and no grant was left');
+      const again = await phone('/answer', { request: r3.id, allow: true, duration: 'once' }).catch((e) => ({ error: String(e) }));
+      await check(/not in the newest state|closed/.test(again.error ?? ''), 'the same request cannot be answered again');
+
+      await setStep('Approve from this phone off: the request waits at the desk (mobile 17)');
+      await click(`[data-phone-approve="${offered.device}"]`);
+      await waitFor(() => q(`[data-phone-approve="${offered.device}"]`)?.getAttribute('aria-checked') === 'false', 'Approve from this phone turns off');
+      const run4 = await phone('/exec', { args: ['exec', 'local', '--', 'echo', 'desk-only'] });
+      const st4 = await waitForAsync(async () => { const x = await phone('/state', { pending: 0, within: 2000 }); return x.desk_waits === 1 ? x : null; }, 'a state with one request at the desk', 15000);
+      await check(st4.pending.length === 0 && st4.desk_waits === 1 && st4.state === 'wait', 'nothing to answer reaches the phone; it waits at the desk');
+      const pend4 = (await window.backend.access_state({})).pending;
+      await window.backend.access_answer({ id: pend4[0].id, allow: false, scope: { all: true, groups: [], hosts: [] }, read: false, exec: false, write: false, duration: '', password: '', sudo_password: '', save_sudo_password: false, notify: false, period: '' });
+      await phone('/exec_wait', { id: run4.id, within: 20000 });
 
       await setStep('a forged answer is refused (29b4b)');
       await click('[data-phone-pair]');
