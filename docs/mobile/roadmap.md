@@ -199,6 +199,10 @@ each pairing's own id for the signing key, and Cancel on the page under a finger
   the CLI and `flint agent-guide` say it, and what the window shows are open. With it, a
   long command shown readably (broken at `;`, `&&`, `|`, kept on one line when it cannot
   be parsed) and a *show full command* view; the signed bytes never change (Principle 3).
+- **Two failures seen once, with no log to explain them** (milestone 17, owner: note
+  them; rule 9's diagnosis pass if they come back): gui-e2e's `terminal` failed in a
+  full run, then passed alone and in three full runs; `flow.sh` in Spanish failed once,
+  its log not kept, then passed twice.
 - **A locked vault shows as locked, not as Flint closed** (owner, milestone 17's real
   check on the iPhone): locking with a request open showed *Closed: Flint is closed on
   this computer*, though Flint was open and a CLI can still reach it (and, later, ask the
