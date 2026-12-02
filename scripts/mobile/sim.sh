@@ -13,6 +13,7 @@
 #   scripts/mobile/sim.sh --check flow-cancel   # milestone 12: Face ID cancelled, then Allow again
 #   scripts/mobile/sim.sh --check ws       # milestone 11: cfire's WebSocket client from iOS
 #   scripts/mobile/sim.sh --check relay    # milestone 14: the core's relay client, a paired phone
+#   scripts/mobile/sim.sh --check pair     # milestone 16: pairing on the phone, a scripted desktop
 #   scripts/mobile/sim.sh --lang es-MX     # milestone 10: the device in that language for the run
 #                                          # (home.<theme>.<tag>.png; Spanish shown for es*, English otherwise)
 #
@@ -72,7 +73,7 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 case "$check" in
-  ""|signer|crypto|touch|flow|flow-tamper|flow-cancel|ws|relay) ;;
+  ""|signer|crypto|touch|flow|flow-tamper|flow-cancel|ws|relay|pair) ;;
   *) echo "sim: unknown check '$check'" >&2; exit 2 ;;
 esac
 [[ -z "$lang" || "$lang" =~ ^[A-Za-z]{2,3}([-_][A-Za-z0-9]+)*$ ]] || { echo "sim: --lang takes a language tag (es-MX, fr)" >&2; exit 2; }
@@ -359,6 +360,114 @@ if [[ "$check" == relay ]]; then
   if [[ $status -ne 0 ]]; then
     say "relay: the server's relay lines (rule 9: read before rerunning)"
     grep -E 'relay|/v1/relay' "$rtmp/relay.log" | grep -v PREFER-ENUM >&2 || true
+  fi
+  exit "$status"
+fi
+
+# The pairing check (milestone 16), in place of the screenshots: the app pairs as a phone
+# (check_pair.cf) with a scripted desktop (pair-desk.py) through flint-vault-server on
+# the Mac's loopback. Two machines are paired (the codes compared on both ends, then the
+# desktop confirms and sends its hello over the relay), a third is ended by the desktop
+# as *They don't match*, and four links are refused before any key is made: not a link,
+# a newer version, one that ran out, one to a server that is not https.
+if [[ "$check" == pair ]]; then
+  log="$out/pair.log"
+  desk_log="$out/pair.desktop.log"
+  rm -f "$log" "$desk_log"
+  ptmp="$(mktemp -d "${TMPDIR:-/tmp}/flint-sim-pair.XXXXXX")"
+  ppids=()
+  pair_cleanup() {
+    for p in "${ppids[@]+"${ppids[@]}"}"; do kill "$p" 2>/dev/null || true; wait "$p" 2>/dev/null || true; done
+    rm -rf "$ptmp"; cleanup
+  }
+  trap pair_cleanup EXIT
+  free_port() { python3 -I -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])'; }
+  (cd "$root" && source scripts/env.sh && cfire build flint-vault-server >/dev/null 2>&1) || fail "pair: flint-vault-server did not build"
+  p_relay="$(free_port)"
+  token="$(python3 -I -c 'import secrets; print(secrets.token_hex(32))')"
+  export FLINT_RELAY_TOKEN="$token"
+  mkdir -p "$ptmp/data"
+  FLINT_VAULT_TOKEN="$token" FLINT_VAULT_LISTEN="127.0.0.1:$p_relay" FLINT_VAULT_DATA="$ptmp/data" \
+    FLINT_VAULT_RELAY_PING_MS=1000 "$root/build/flint-vault-server" serve >"$ptmp/relay.log" 2>&1 & ppids+=($!)
+  for _ in $(seq 50); do grep -qs listening "$ptmp/relay.log" && break; sleep 0.1; done
+  base="http://127.0.0.1:$p_relay"
+  desk() { python3 -I "$root/scripts/mobile/pair-desk.py" "$@"; }
+  for n in 1 2 3; do desk link "$base" "$ptmp/desk$n.json" >"$ptmp/link$n" || fail "pair: the desktop's link $n"; done
+  bad="$(python3 -I - "$base" "$(cat "$ptmp/link1")" <<'PY'
+import base64, json, sys, time
+base, link = sys.argv[1], sys.argv[2]
+b64 = lambda b: base64.urlsafe_b64encode(b).decode().rstrip("=")
+pl = json.loads(base64.urlsafe_b64decode(link[13:] + "=" * (-len(link[13:]) % 4)))
+old = dict(pl, e=int(time.time() * 1000) - 1000)
+plain = dict(pl, u="http://sync.example.dev")
+print("|".join(["hello there", "flint-pair:2:" + link[13:], "flint-pair:1:" + b64(json.dumps(old).encode()),
+                "flint-pair:1:" + b64(json.dumps(plain).encode())]))
+PY
+)"
+  # The desktop's side, one machine at a time: the offer opened and its code compared
+  # with the one the app printed, then confirmed (1, 2) or ended as a mismatch (3).
+  desk_run() {
+    local labels=(first second third) n code app_code i
+    for n in 1 2 3; do
+      code="$(desk offer "$ptmp/desk$n.json" | python3 -I -c 'import json,sys; print(json.load(sys.stdin)["code"])')" || { echo "desktop: no offer $n"; return 1; }
+      app_code=""
+      for i in $(seq 40); do
+        app_code="$(grep "flint-mobile: pair ${labels[$((n-1))]} code: " "$log" 2>/dev/null | tr -d '\r' | sed 's/.*code: //' | head -1)"
+        [[ -n "$app_code" ]] && break
+        sleep 0.25
+      done
+      echo "desktop: ${labels[$((n-1))]} code $code, the phone's $app_code"
+      [[ "$code" == "$app_code" ]] || { echo "desktop: the codes differ"; return 1; }
+      if [[ $n -eq 3 ]]; then desk end "$ptmp/desk$n.json" mismatch; else desk end "$ptmp/desk$n.json" match; fi
+    done
+  }
+  xcrun simctl ui "$udid" appearance light
+  SIMCTL_CHILD_FLINT_MOBILE_CHECK=pair \
+    SIMCTL_CHILD_FLINT_MOBILE_PAIR_LINK="$(cat "$ptmp/link1")" \
+    SIMCTL_CHILD_FLINT_MOBILE_PAIR_LINK2="$(cat "$ptmp/link2")" \
+    SIMCTL_CHILD_FLINT_MOBILE_PAIR_LINK3="$(cat "$ptmp/link3")" \
+    SIMCTL_CHILD_FLINT_MOBILE_PAIR_BAD="$bad" \
+    xcrun simctl launch --console-pty --terminate-running-process "$udid" "$bundle_id" >"$log" 2>&1 &
+  console=$!
+  desk_run >"$desk_log" 2>&1 &
+  desk_pid=$!; ppids+=($desk_pid)
+  for _ in $(seq 1 360); do
+    grep -q "flint-mobile: pair check done" "$log" 2>/dev/null && break
+    sleep 0.5
+  done
+  kill "$console" 2>/dev/null || true
+  wait "$console" 2>/dev/null || true
+  console=
+  desk_status=0
+  wait "$desk_pid" || desk_status=$?
+  grep '^flint-mobile: \(pair\|link\) ' "$log" | tr -d '\r' | sed 's/^flint-mobile: /  /'
+  sed 's/^/  /' "$desk_log"
+  grep -q "flint-mobile: pair check done" "$log" || { say "pair: the check did not finish (180 s)"; exit 1; }
+  status=0
+  pcheck() {  # <what> <pattern in the app's log>
+    if grep -q "$2" "$log"; then say "pair: $1"; else say "pair: NOT $1" >&2; status=1; fi
+  }
+  pcheck "a text that is not a link is refused" "flint-mobile: pair bad refused: not_a_link"
+  pcheck "a newer version is refused" "flint-mobile: pair bad refused: newer"
+  pcheck "a link that ran out is refused" "flint-mobile: pair bad refused: expired"
+  pcheck "a server that is not https is refused" "flint-mobile: pair bad refused: insecure"
+  pcheck "no pairing is kept for a refused link" "flint-mobile: pair pairings after the bad links: 0"
+  pcheck "the first machine pairs once the desktop confirms" "flint-mobile: pair first state: active"
+  pcheck "its hello arrives over the relay, its key verified" "flint-mobile: pair first hello: pair-desk .* · macOS 27 · key"
+  pcheck "the second machine pairs with its own keys" "flint-mobile: pair second state: active"
+  pcheck "it takes the next colour" "flint-mobile: pair second colour: forge"
+  pcheck "its hello arrives too" "flint-mobile: pair second hello: pair-desk"
+  pcheck "the desktop's They don't match ends the third" "flint-mobile: pair third state: ended"
+  pcheck "nothing of it is kept" "flint-mobile: pair third kept: false"
+  pcheck "its signing key is deleted" "flint-mobile: pair third key deleted: true"
+  pcheck "two pairings are kept, active" "flint-mobile: pair pairings kept: 2"
+  [[ $desk_status -eq 0 ]] && say "pair: the desktop's end passed, the codes equal on both" || { say "pair: the desktop's end failed" >&2; status=1; }
+  if grep -qF "$token" "$log" "$ptmp/relay.log" || grep -q "flint-pair:" "$log"; then
+    say "pair: a token or a link is in a log" >&2; status=1
+  fi
+  if [[ $status -ne 0 ]]; then
+    say "pair: the server's relay lines (rule 9: read before rerunning)"
+    grep -E 'relay|/v1/relay' "$ptmp/relay.log" | grep -v PREFER-ENUM >&2 || true
   fi
   exit "$status"
 fi

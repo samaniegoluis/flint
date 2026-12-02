@@ -15,7 +15,7 @@ test "a machine's icon comes from its OS family and battery" {
 }
 
 test "an offline machine is off, its last seen on the phone's clock" {
-    p := MobilePeer{ machine: "m", device: "d", colour: "forge", online: false, last_seen: 500 }
+    p := MobilePeer{ machine: "m", pairing: "m", device: "d", colour: "forge", online: false, last_seen: 500 }
     m := phone_machine(p, hello_of("linux", false), state_of("work"), 100)
     assert_eq(m.state, "off")
     assert_eq(m.last_seen, 600)

@@ -480,7 +480,9 @@ async function boot() {
   set({ machines, queue, version });
   // Start on the first machine that waits for you, else the first one.
   const first = machines.find((m) => m.state === 'wait') ?? machines[0];
-  await select(params.get('machine') ?? first.id);
+  // Nothing paired yet (milestone 16): home has no machine to show.
+  const start = params.get('machine') ?? first?.id;
+  if (start) await select(start);
   // Countdowns, drains and grant rings move once a second, but never under a finger:
   // the redraw replaces the nodes, and iOS WebKit sends no touchend and no click for a
   // touch whose node went away (milestone 8). The tick waits until the click is in.

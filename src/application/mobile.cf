@@ -29,9 +29,9 @@ pub fn phone_ensure_keys[S: ports.Signer, R: ports.Relay](s: S, r: R) -> i64! {
     peers := try r.relay_peers()
     mut made: i64 = 0
     for p in peers {
-        mut key := try s.signer_public_key(p.machine)
+        mut key := try s.signer_public_key(p.pairing)
         if key.len() == 0 {
-            key = try s.signer_create(p.machine)
+            key = try s.signer_create(p.pairing)
             made += 1
         }
         try r.relay_pair(p.machine, p.device, key)
@@ -88,6 +88,7 @@ pub fn phone_pending[R: ports.Relay](r: R, now: i64) -> []domain.PhoneRequest! {
 // withdrawn or expired.
 pub type PhoneFound struct {
     machine: str
+    pairing: str
     device: str
     request: domain.MobileRequest
     offset: i64
@@ -99,7 +100,7 @@ pub fn phone_find[R: ports.Relay](r: R, id: str, now: i64) -> PhoneFound?! {
         st := try r.relay_state(p.machine)
         for req in st.pending {
             if req.id == id {
-                return PhoneFound{ machine: p.machine, device: p.device, request: req, offset: phone_offset(st, now) }
+                return PhoneFound{ machine: p.machine, pairing: p.pairing, device: p.device, request: req, offset: phone_offset(st, now) }
             }
         }
     }
@@ -138,7 +139,7 @@ pub fn phone_answer[S: ports.Signer, C: ports.Crypto, R: ports.Relay](s: S, c: C
         }
         hash := try mobile_command_hash(c, req.argv)
         msg := try domain.approval_bytes(domain.mobile_approval(f.machine, f.device, req, duration, hash, nonce))
-        sig := s.signer_sign(f.machine, msg, domain.mobile_sign_reason(req, duration, lang)) or err {
+        sig := s.signer_sign(f.pairing, msg, domain.mobile_sign_reason(req, duration, lang)) or err {
             if err.message().starts_with(ports.SIGNER_CANCELLED) {
                 return error(PHONE_CANCELLED)
             }

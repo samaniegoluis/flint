@@ -187,8 +187,9 @@ fn phone_pairing_find[P: ports.PhonePairStore](store: P, pairing: str) -> domain
     return none
 }
 
-// Forgets a pairing on this phone: its record and its signing key.
-fn phone_pair_forget[S: ports.Signer, P: ports.PhonePairStore](s: S, mut store: P, pairing: str) {
+// Forgets a pairing on this phone: its record and its signing key (also when the
+// computer unpaired it, §2.3).
+pub fn phone_pair_forget[S: ports.Signer, P: ports.PhonePairStore](s: S, mut store: P, pairing: str) {
     store.phone_pairing_drop(pairing) or {}
     s.signer_delete(pairing) or {}
 }

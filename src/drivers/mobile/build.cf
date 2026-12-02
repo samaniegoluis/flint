@@ -32,7 +32,9 @@ FlintMobile := build.Executable("FlintMobile", {
     // languages, the same call on iOS. Its header only, from where the desktop keeps it.
     // The relay's socket (adapters/relaysocket, milestone 14): URLSessionWebSocketTask,
     // Foundation's, which ext:webui already links on iOS.
-    Includes:        ["../../adapters/signer/native", "../../adapters/relaysocket/native"],
+    // Pairing (milestone 16): the Keychain item per pairing (CFI-009) and the relay's routes
+    // over NSURLSession (CFI-008), both the system's frameworks already linked.
+    Includes:        ["../../adapters/signer/native", "../../adapters/relaysocket/native", "../../adapters/phonestore/native", "../../adapters/relayhttp/native"],
     Frameworks:      ["Security"],
     // libsodium for the crypto adapter (milestone 7): the static archive deps-ios.sh
     // builds for the target, found through PKG_CONFIG_PATH, which sim.sh and device.sh

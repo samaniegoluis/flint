@@ -6,9 +6,11 @@ package domain
 // clock to the phone's by the offset of protocol §4 (`state.now`).
 
 // One machine this phone is paired with, as the relay knows it. `device` and `colour`
-// are the pairing's, kept on the phone; spec 2's fake relay holds them.
+// are the pairing's, kept on the phone; spec 2's fake relay holds them. `pairing` names
+// the signing key (one per pairing id, mobile milestone 16; the fake's is the machine's).
 pub type MobilePeer struct {
     machine: str `json:"machine"`
+    pairing: str `json:"pairing"`
     device: str `json:"device"`
     colour: str `json:"colour"`
     online: bool `json:"online"`
