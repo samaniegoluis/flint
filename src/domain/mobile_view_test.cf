@@ -5,7 +5,7 @@ fn hello_of(family: str, battery: bool) -> MobileHello {
 }
 
 fn state_of(s: str) -> MobileState {
-    return MobileState{ now: 1000, state: s, lock_wait_since: 0, pending: [], desk_waits: 0, grants: [], recent: [] }
+    return MobileState{ now: 1000, state: s, lock_wait_since: 0, pending: [], desk_waits: 0, approve: true, grants: [], recent: [] }
 }
 
 test "a machine's icon comes from its OS family and battery" {
@@ -22,6 +22,16 @@ test "an offline machine is off, its last seen on the phone's clock" {
     mut on := p
     on.online = true
     assert_eq(phone_machine(on, hello_of("linux", false), state_of("work"), 100).state, "work")
+}
+
+test "home learns the requests waiting at the desk and whether this phone may approve" {
+    p := MobilePeer{ machine: "m", pairing: "m", device: "d", colour: "forge", online: true, last_seen: 500 }
+    mut st := state_of("wait")
+    st.desk_waits = 2
+    st.approve = false
+    m := phone_machine(p, hello_of("linux", false), st, 100)
+    assert_eq(m.desk_waits, 2)
+    assert(!m.approve)
 }
 
 test "times move by the offset; until locked has no end" {
@@ -87,4 +97,12 @@ test "the Face ID prompt in Spanish, and English for any other language" {
     assert_eq(mobile_sign_reason(read, "once", "es"), "Permitir git pull, una vez")
     assert_eq(mobile_sign_reason(r, "1h", "fr"), "Allow git pull on prod for 1 hour")
     assert_eq(mobile_sign_reason(r, "1h", ""), "Allow git pull on prod for 1 hour")
+}
+
+test "a plain exec shows the line its remote shell runs; sudo quotes its words" {
+    // Mobile milestone 17: quoted, `ls; rm -rf ~` would look like one harmless word.
+    assert_eq(phone_command_line("exec", ["ls; rm -rf ~"]), "ls; rm -rf ~")
+    assert_eq(phone_command_line("exec", ["echo", "$HOME"]), "echo $HOME")
+    assert_eq(phone_command_line("sudo", ["echo", "$HOME"]), "echo '$HOME'")
+    assert_eq(phone_command_line("read", ["flint host list"]), "flint host list")
 }

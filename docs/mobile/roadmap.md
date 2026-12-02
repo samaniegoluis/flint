@@ -122,7 +122,9 @@ each pairing's own id for the signing key, and Cancel on the page under a finger
   alerts stay as this roadmap has them. For two phones where only the safer one
   approves, for tests, or to be told on the phone and answer at the desk. Today the
   protocol sends `pending` only as what the phone may answer (§4), so off means the
-  request does not reach it; this would change that rule, not the switch's authority.
+  request does not reach it; this would change that rule, not the switch's authority. Reviewed at
+  milestone 17's plan and not built: with the switch off the phone is sent nothing to
+  answer and the requests are counted in `desk_waits` (*waiting at the computer*).
 - **Scanning the pairing QR with the camera** (DM-034): spec 3 takes the payload pasted,
   which the simulator needs anyway. Scanning needs an AVFoundation shim (a CFI entry) and
   `NSCameraUsageDescription`, or a QR decoder bundled in the page (Principle 7). Read
@@ -135,6 +137,14 @@ each pairing's own id for the signing key, and Cancel on the page under a finger
   (protocol §2.2 step 5), but nothing tells the desktop, which keeps showing *They match*
   until Cancel or the link's 10 minutes. A phone-side route that drops the pending offer
   (its device token, before the confirm), seen by the desktop's next poll, would end both.
+- **An approval from the phone in the activity log** (milestone 17): the log's line says
+  the window (`via`), as the activity file has no value for the phone; `phone` and the
+  device that signed come with the activity file's new fields (below). The grant itself
+  carries `approved_by` and `approved_device` while it lives.
+- **The answer's own word when the computer is out of reach** (milestone 17): an answer
+  sent while the machine went offline, or with no `answered` in 15 s, says the catalog's
+  *The answer could not be sent*; a word of its own (and whether to try again) comes with
+  *a refused answer's own screen* above.
 - **The fallback polling routes** (`protocol.md` §7.2): for a phone woken in the
   background by a notification, or a proxy that refuses the upgrade. They come with push.
 - **The activity file's new fields** (`protocol.md` §11: `jump`, `waited`,
@@ -145,7 +155,8 @@ each pairing's own id for the signing key, and Cancel on the page under a finger
   approval waiting on an unlock need the socket while locked: the machine's relay
   identity and the phones' keys kept apart from the vault's key (a keychain item, like
   the server's token), or the loop holding the book it read at the last unlock.
-  Milestone 17 decides, with the approvals. **The owner (2026-12-02): to review when it
+  Milestone 17 kept it as it is (DM-058): the phone shows nothing of a machine offline.
+  **The owner (2026-12-02): to review when it
   comes, dropped if it cannot be done or is too complex.** Flint locks its vault when the
   screen locks (the auto-lock setting), while an agent keeps running, so a request made
   with the Mac's screen locked waits on a locked vault (today ntfy's *Flint is locked and
@@ -178,3 +189,32 @@ each pairing's own id for the signing key, and Cancel on the page under a finger
   (2026-11-27): logged once on the iPhone while the page loaded; the page loaded and the
   flow passed. Harmless so far. If it comes back with a page that does not load or a
   resource missing, read the app's log around it first (rule 9).
+- **More time to decide, and a long command made readable** (owner, 2026-12-02, mobile
+  milestone 17's real check). A ticket can be wanted but not answerable now (a meeting,
+  away from the desk): instead of letting it run out, which pushes the agent to look for
+  another way, a *Give me more time* button. Not a pause (it could last forever): either
+  the desktop's deadline grows by a fixed step (10 or 30 min), or the request ends with
+  a distinct answer (*the owner will review it in 30 min*) that the CLI reports with its
+  own exit code, so the agent can wait and ask again or move on. Which one, the caps, how
+  the CLI and `flint agent-guide` say it, and what the window shows are open. With it, a
+  long command shown readably (broken at `;`, `&&`, `|`, kept on one line when it cannot
+  be parsed) and a *show full command* view; the signed bytes never change (Principle 3).
+- **Two failures seen once, with no log to explain them** (milestone 17, owner: note
+  them; rule 9's diagnosis pass if they come back): gui-e2e's `terminal` failed in a
+  full run, then passed alone and in three full runs; `flow.sh` in Spanish failed once,
+  its log not kept, then passed twice.
+- **A locked vault shows as locked, not as Flint closed** (owner, milestone 17's real
+  check on the iPhone): locking with a request open showed *Closed: Flint is closed on
+  this computer*, though Flint was open and a CLI can still reach it (and, later, ask the
+  owner to unlock). The protocol and the design already have it (`state` `lock`,
+  `lock_wait_since`; B4.4 *Vault locked*, "Agent waits 8:40"), but the pairing's keys are
+  in the vault, so a locked desktop cannot seal anything (`relay: not sealed … locked`)
+  and its relay goes offline (DM-058): to the phone, locked and closed are both offline.
+  Options: a last sealed `state` `lock` sent as the vault locks, before the keys go (the
+  phone then keeps *Locked* while offline, until a `hello` or a new state); or a key
+  outside the vault that can only seal "locked". Either touches what the desktop keeps
+  while locked (an `(owner review)` Principle), so its own milestone.
+- **Root's hold felt longer than its 2 s** (owner, same check): the hold is 2.0 s from
+  the touch (`HOLD_MS`), then Face ID and the relay's round trip. Options: a shorter
+  hold (the design's B4.1, the owner's call), or Face ID asked as the hold ends; the
+  app's console could log `hold start/complete` with times to measure it.

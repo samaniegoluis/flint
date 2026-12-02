@@ -28,9 +28,14 @@ function rail(machines, selected, toast) {
 function hero(m, now) {
   const h = HERO[m.state];
   const base = h.lede ? t(`home.hero.${m.state}_lede`) : '';
+  // Requests only the computer can answer (`deskWaits`): with Approve from this phone
+  // off there, say where to turn it on; on, that this kind is answered there.
+  const desk = m.state === 'wait' && m.deskWaits > 0
+    ? t(m.approve === false ? 'home.desk_waits_off' : 'home.desk_waits', { count: m.deskWaits, machine: m.name })
+    : '';
   const lede = m.state === 'off' && m.lastSeen
     ? `${base} ${t('home.last_seen', { ago: ago(m.lastSeen, now) })}`
-    : base;
+    : desk || base;
   return html`<div class="hero hero-swipe ${m.colour}">
     <span class="mlabel">${icon(m.kind, 'i i-s')}${m.name} · ${m.os}</span>
     <span class="bigst ${h.cls}">${th(`home.hero.${m.state}`)}</span>
@@ -45,7 +50,7 @@ function pendingPane(p, now, later) {
   return html`<button class="pane" data-request="${p.id}" data-key="pane-${p.id}"
       style="margin-top: 16px; display: block; width: calc(100% - 32px); text-align: left; box-shadow: inset 0 0 0 1.5px var(--accent-border)">
     <div class="pane-h">${icon('agent', 'i i-s info-t')}<span class="grow" style="font-size: 14px; font-weight: 600">${t('home.asks', { caller: p.caller })}</span><span class="mono accent-t" style="font-size: 16px; font-weight: 600">${clock(left)}</span></div>
-    <div class="tail" style="font-size: 14px; gap: 4px"><span><span class="accent-t">$</span> ${p.root ? 'sudo -- ' : ''}${commandText(p.argv)}</span><span class="faint" style="font-size: 12px">${p.host}${p.jump ? ` · ${t('home.via', { jump: p.jump })}` : ''} · ${t(p.root ? 'home.root' : 'home.not_root')}</span></div>
+    <div class="tail" style="font-size: 14px; gap: 4px"><span><span class="accent-t">$</span> ${p.root ? 'sudo -- ' : ''}${commandText(p.argv, p.kind)}</span><span class="faint" style="font-size: 12px">${p.host}${p.jump ? ` · ${t('home.via', { jump: p.jump })}` : ''} · ${t(p.root ? 'home.root' : 'home.not_root')}</span></div>
     <div class="drain${p.root ? ' danger' : ''}"><i style="width: ${pct.toFixed(1)}%"></i></div>
   </button>${later ? html`<p style="padding: 14px 20px 0; font-size: 13.5px; color: var(--text-tertiary); line-height: 1.45">${t('home.later_note', { machine: later })}</p>` : ''}`;
 }

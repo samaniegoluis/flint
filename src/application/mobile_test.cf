@@ -144,7 +144,7 @@ fn (self: TestRelay) relay_state(machine: str) -> domain.MobileState! {
                 pending.push(ap.request)
             }
         }
-        return domain.MobileState{ now: T_NOW, state: if pending.len() > 0 { "wait" } else { "work" }, lock_wait_since: 0,
+        return domain.MobileState{ approve: true, now: T_NOW, state: if pending.len() > 0 { "wait" } else { "work" }, lock_wait_since: 0,
             pending: pending, desk_waits: 0, grants: d.grants, recent: d.recent }
     })
 }

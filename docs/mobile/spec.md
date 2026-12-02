@@ -108,7 +108,9 @@ build-log line with its reason.
 Main's Principles in `docs/spec.md` apply to code in this project. In addition:
 
 1. **(owner review)** The phone never holds the master password, the vault key or anything
-   decrypted from a vault.
+   decrypted from a vault, read as *nothing secret* (DM-009): a request's metadata (caller,
+   command, host alias, jump host, user, root, times, outcomes) reaches it sealed and held in
+   memory; never a password, a key, the vault or a command's output.
 2. **(owner review)** The signing key's private part never leaves the phone: never
    exported, logged, sent or shown, and every use needs Face ID.
 3. **(owner review)** What the phone signs binds the request id, a hash of the command,

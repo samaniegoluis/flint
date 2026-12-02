@@ -68,7 +68,7 @@ function allowed(res, now) {
 
 function denied(res) {
   const { request: r, machine: m } = res;
-  const line = res.line ?? { at: res.at, denied: true, command: (r.root ? 'sudo -- ' : '') + commandText(r.argv) };
+  const line = res.line ?? { at: res.at, denied: true, command: (r.root ? 'sudo -- ' : '') + commandText(r.argv, r.kind) };
   return html`<div class="layer-body ${m.colour}">
     <div class="hero" style="padding-top: 60px; gap: 10px">
       <span style="width: 64px; height: 64px; border-radius: 20px; display: grid; place-items: center; background: var(--surface-active); color: var(--text-primary)">${icon('x', 'i i-l', 'stroke-width: 2.4')}</span>

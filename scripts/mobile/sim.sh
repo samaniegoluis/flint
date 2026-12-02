@@ -14,6 +14,7 @@
 #   scripts/mobile/sim.sh --check ws       # milestone 11: cfire's WebSocket client from iOS
 #   scripts/mobile/sim.sh --check relay    # milestone 14: the core's relay client, a paired phone
 #   scripts/mobile/sim.sh --check pair     # milestone 16: pairing on the phone, a scripted desktop
+#   scripts/mobile/sim.sh --check approve  # milestone 17: a desktop's request allowed behind Face ID
 #   scripts/mobile/sim.sh --lang es-MX     # milestone 10: the device in that language for the run
 #                                          # (home.<theme>.<tag>.png; Spanish shown for es*, English otherwise)
 #
@@ -73,7 +74,7 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 case "$check" in
-  ""|signer|crypto|touch|flow|flow-tamper|flow-cancel|ws|relay|pair) ;;
+  ""|signer|crypto|touch|flow|flow-tamper|flow-cancel|ws|relay|pair|approve) ;;
   *) echo "sim: unknown check '$check'" >&2; exit 2 ;;
 esac
 [[ -z "$lang" || "$lang" =~ ^[A-Za-z]{2,3}([-_][A-Za-z0-9]+)*$ ]] || { echo "sim: --lang takes a language tag (es-MX, fr)" >&2; exit 2; }
@@ -468,6 +469,97 @@ PY
   if [[ $status -ne 0 ]]; then
     say "pair: the server's relay lines (rule 9: read before rerunning)"
     grep -E 'relay|/v1/relay' "$ptmp/relay.log" | grep -v PREFER-ENUM >&2 || true
+  fi
+  exit "$status"
+fi
+
+# The approve check (mobile milestone 17), in place of the screenshots: the app pairs with
+# a scripted desktop (pair-desk.py approve) through a flint-vault-server on loopback, which
+# sends a request over the real relay; the app allows it for an hour behind the
+# simulator's Face ID (answered with the enrolled face once it scans), the desktop checks
+# the signature with openssl over §5.2's bytes rebuilt from its own request, and answers;
+# a second request is denied; a third goes from the phone when the desktop goes offline.
+# → build/mobile/sim/approve.log, approve.desktop.log
+if [[ "$check" == approve ]]; then
+  log="$out/approve.log"
+  desk_log="$out/approve.desktop.log"
+  rm -f "$log" "$desk_log"
+  enrol_face
+  atmp="$(mktemp -d "${TMPDIR:-/tmp}/flint-sim-approve.XXXXXX")"
+  apids=()
+  approve_cleanup() {
+    for p in "${apids[@]+"${apids[@]}"}"; do kill "$p" 2>/dev/null || true; wait "$p" 2>/dev/null || true; done
+    rm -rf "$atmp"; cleanup
+  }
+  trap approve_cleanup EXIT
+  free_port() { python3 -I -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])'; }
+  (cd "$root" && source scripts/env.sh && cfire build flint-vault-server >/dev/null 2>&1) || fail "approve: flint-vault-server did not build"
+  a_relay="$(free_port)"
+  token="$(python3 -I -c 'import secrets; print(secrets.token_hex(32))')"
+  export FLINT_RELAY_TOKEN="$token"
+  mkdir -p "$atmp/data"
+  FLINT_VAULT_TOKEN="$token" FLINT_VAULT_LISTEN="127.0.0.1:$a_relay" FLINT_VAULT_DATA="$atmp/data" \
+    FLINT_VAULT_RELAY_PING_MS=1000 "$root/build/flint-vault-server" serve >"$atmp/relay.log" 2>&1 & apids+=($!)
+  for _ in $(seq 50); do grep -qs listening "$atmp/relay.log" && break; sleep 0.1; done
+  desk() { python3 -I "$root/scripts/mobile/pair-desk.py" "$@"; }
+  desk link "http://127.0.0.1:$a_relay" "$atmp/desk.json" >"$atmp/link" || fail "approve: the desktop's link"
+  approve_desk() {
+    local code app_code i
+    code="$(desk offer "$atmp/desk.json" | python3 -I -c 'import json,sys; print(json.load(sys.stdin)["code"])')" || { echo "desktop: no offer"; return 1; }
+    for i in $(seq 40); do
+      app_code="$(grep "flint-mobile: pair first code: " "$log" 2>/dev/null | tr -d '\r' | sed 's/.*code: //' | head -1)"
+      [[ -n "$app_code" ]] && break
+      sleep 0.25
+    done
+    [[ "$code" == "$app_code" ]] || { echo "desktop: the codes differ ($code, $app_code)"; return 1; }
+    desk approve "$atmp/desk.json"
+  }
+  scans="$out/approve.coreauthd.log"
+  xcrun simctl spawn "$udid" log stream --style compact --level debug \
+    --predicate 'process == "coreauthd" OR process == "LocalAuthenticationUIService"' >"$scans" 2>&1 &
+  apids+=($!)
+  xcrun simctl ui "$udid" appearance light
+  SIMCTL_CHILD_FLINT_MOBILE_CHECK=approve SIMCTL_CHILD_FLINT_MOBILE_PAIR_LINK="$(cat "$atmp/link")" \
+    xcrun simctl launch --console-pty --terminate-running-process "$udid" "$bundle_id" >"$log" 2>&1 &
+  console=$!
+  approve_desk >"$desk_log" 2>&1 &
+  desk_pid=$!; apids+=($desk_pid)
+  # Face ID once the app asks and coreauthd scans (the signer check's wait, rule 9).
+  for _ in $(seq 1 120); do grep -q "flint-mobile: approve asking" "$log" 2>/dev/null && break; sleep 0.5; done
+  if grep -q "flint-mobile: approve asking" "$log"; then
+    for _ in $(seq 1 60); do grep -q "MechanismPearl.*will start matching" "$scans" 2>/dev/null && break; sleep 0.5; done
+    grep -q "MechanismPearl.*will start matching" "$scans" || say "approve: Face ID never started scanning (30 s)" >&2
+    bio -p com.apple.BiometricKit_Sim.pearl.match >/dev/null
+  fi
+  for _ in $(seq 1 240); do grep -q "flint-mobile: approve check done" "$log" 2>/dev/null && break; sleep 0.5; done
+  kill "$console" 2>/dev/null || true
+  wait "$console" 2>/dev/null || true
+  console=
+  desk_status=0
+  wait "$desk_pid" || desk_status=$?
+  grep '^flint-mobile: \(approve\|pair\|link\) ' "$log" | tr -d '\r' | sed 's/^flint-mobile: /  /'
+  sed 's/^/  /' "$desk_log"
+  grep -q "flint-mobile: approve check done" "$log" || { say "approve: the check did not finish (120 s)"; exit 1; }
+  status=0
+  acheck() {  # <what> <pattern> <file>
+    if grep -q "$2" "$3"; then say "approve: $1"; else say "approve: NOT $1" >&2; status=1; fi
+  }
+  acheck "the desktop's request reaches the phone as it was sent" "approve request: exec on prod-api-01 via bastion as luis: ls -la /srv/app logs" "$log"
+  acheck "the phone's allow is signed and verifies on the desktop" "desk: answer allow=True duration=1h signature=verifies" "$desk_log"
+  acheck "the same signature does not stand for until locked" "desk: the signature over until locked does not verify" "$desk_log"
+  acheck "the phone reads the desktop's answered" "approve answered: ok, grant 1h on prod-api-01 by phone" "$log"
+  acheck "a deny goes unsigned" "desk: second answer allow=False sig=none" "$desk_log"
+  acheck "and is answered" "approve denied: ok" "$log"
+  acheck "a request closed on the desktop leaves the phone" "approve then waiting: 0" "$log"
+  acheck "a new one shows while the desktop is online" "approve third shown: 1" "$log"
+  acheck "and not once the desktop is offline" "approve offline: online false, shown 0" "$log"
+  [[ $desk_status -eq 0 ]] || { say "approve: the desktop's end failed" >&2; status=1; }
+  if grep -qF "$token" "$log" "$atmp/relay.log" || grep -q "flint-pair:" "$log"; then
+    say "approve: a token or a link is in a log" >&2; status=1
+  fi
+  if [[ $status -ne 0 ]]; then
+    say "approve: the server's relay lines (rule 9: read before rerunning)"
+    grep -E 'relay|/v1/relay' "$atmp/relay.log" | grep -v PREFER-ENUM >&2 || true
   fi
   exit "$status"
 fi

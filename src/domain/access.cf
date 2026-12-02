@@ -77,6 +77,11 @@ pub type Grant struct {
     // by this anchor on the one host of `scope.hosts`, nothing else, for at most 15
     // minutes from the approval; `read`, `exec` and `write` are false. Always notifies.
     root:           bool        `json:"root"`
+    // Mobile milestone 17 (docs/mobile/protocol.md §4 Grant.approved): `phone` when a
+    // paired phone's signed answer gave it, with the device that signed; "" for the
+    // window.
+    approved_by:     str        `json:"approved_by"`
+    approved_device: str        `json:"approved_device"`
 }
 
 // What one request needs: an action and, for `exec`, the host alias it runs on
@@ -469,6 +474,12 @@ pub type Approval struct {
     copy:           CopyAsk      `json:"copy"`
     // For `flint tunnel up|down` (milestone 22): the tunnel and both of its ends.
     tunnel:         TunnelAsk    `json:"tunnel"`
+    // Mobile milestone 17 (docs/mobile/protocol.md §4 Request.argv): a plain `flint
+    // exec`'s remote argv, as it will run; [] for anything else.
+    argv:           []str        `json:"argv"`
+    // Mobile milestone 17: allowed once from a paired phone, so the request runs without
+    // a grant, as an `exec --sudo` allowed in the window does. Never set by the window.
+    once:           bool         `json:"once"`
 }
 
 // The app's access state: live grants and the requests waiting for an answer.

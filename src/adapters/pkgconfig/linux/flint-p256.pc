@@ -1,0 +1,9 @@
+# CFIRE-UPSTREAM: CF-031, CF-242
+# The desktop's check of a phone's approval signature (mobile milestone 17, DM-005):
+# OpenSSL's libcrypto, which libssh, SQLCipher and FreeRDP already need. Listed by the
+# desktop app only: the CLI, the server and the app on iOS never link it.
+Name: flint-p256
+Description: P-256 signature check for Flint's desktop app (OpenSSL)
+Version: 1
+Requires: libcrypto
+Cflags: -I${pcfiledir}/../../p256/native

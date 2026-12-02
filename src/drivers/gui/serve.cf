@@ -438,6 +438,11 @@ fn gate(conn: flint_ipc.IpcConn, req: clicmd.ServeRequest, c: flint_crypto.Sodiu
     ap.token = ask
     ap.sudo = sudo
     ap.tunnel = tunnel
+    if parsed.positional(0) == "exec" && need.action == domain.ACCESS_EXEC && tunnel.name.len() == 0 {
+        // Mobile milestone 17: the remote command's words, for a paired phone's
+        // request (docs/mobile/protocol.md §4). The window does not read them.
+        ap.argv = parsed.rest
+    }
     if parsed.positional(0) == "cp" {
         // An argv that does not parse as a copy leaves the window's copy card empty.
         ap.copy = copy_ask_for(parsed, st, caller, session.id, cat, now, req.cwd) or ap.copy
@@ -479,6 +484,11 @@ fn gate(conn: flint_ipc.IpcConn, req: clicmd.ServeRequest, c: flint_crypto.Sodiu
                         return go_ahead(st, store, session, entry, hit.grant, typed, mut app)
                     }
                 }
+                return go_ahead(st, store, session, entry, none, typed, mut app)
+            }
+            // Mobile milestone 17: allowed once from a paired phone, its signature
+            // checked (application.desk_answer): this one request runs, no grant.
+            if cur.once {
                 return go_ahead(st, store, session, entry, none, typed, mut app)
             }
             // The grant just given covers this first command too: its notice counts it.

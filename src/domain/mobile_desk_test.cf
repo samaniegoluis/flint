@@ -1,0 +1,221 @@
+package domain
+
+// Mobile milestone 17: which approvals reach a phone, how, and what an answer changes.
+
+fn desk_cat() -> Catalog {
+    mut api := mh("h-api", "prod-api-01", 1)
+    api.username = "luis"
+    api.jump_host_id = "h-bastion"
+    return Catalog{ groups: [], hosts: [api, mh("h-bastion", "bastion", 1)], keys: [], creds: [] }
+}
+
+fn desk_exec(id: str) -> Approval {
+    c := Caller{ uid: 501, chain: agent_chain() }
+    mut ap := new_approval(id, "v1", c, "flint exec prod-api-01", AccessNeed{ action: ACCESS_EXEC, host: "prod-api-01", host2: "" }, 1000)
+    ap.argv = ["git", "pull", "--ff-only"]
+    return ap
+}
+
+fn desk_sudo(id: str, has_password: bool) -> Approval {
+    c := Caller{ uid: 501, chain: agent_chain() }
+    mut ap := new_approval(id, "v1", c, "flint exec prod-api-01 --sudo", AccessNeed{ action: ACCESS_SUDO, host: "prod-api-01", host2: "" }, 1000)
+    ap.sudo = SudoAsk{ host: "prod-api-01", user: "luis", argv: ["systemctl", "restart", "nginx"], has_password: has_password }
+    return ap
+}
+
+fn desk_book(aps: []Approval) -> AccessBook {
+    mut b := empty_access_book()
+    b.pending = aps
+    return b
+}
+
+fn desk_allow(id: str, duration: str) -> MobileAnswer {
+    return MobileAnswer{ request: id, allow: true, duration: duration, sig: "" }
+}
+
+test "a plain exec reaches the phone with its argv, host, jump and user on the wall clock" {
+    r := desk_request(desk_exec("a1"), desk_cat(), false, 5000) or {
+        assert(false)
+        return
+    }
+    assert_eq(r.kind, "exec")
+    assert_eq(r.argv.join(" "), "git pull --ff-only")
+    assert_eq(r.host, "prod-api-01")
+    assert_eq(r.jump, "bastion")
+    assert_eq(r.user, "luis")
+    assert(!r.root)
+    assert_eq(r.asked, 6000)
+    assert_eq(r.expires, 6000 + APPROVAL_WAIT_MS)
+    assert_eq(r.durations.join(" "), "once 15m 1h 4h lock")
+    assert(r.caller.len() > 0)
+}
+
+test "a plain exec on a host with no user of its own shows its credential's" {
+    mut cat := desk_cat()
+    cat.hosts[0].username = ""
+    cat.hosts[0].credential_id = "c-1"
+    cat.creds = [Credential{ id: "c-1", name: "lsamaniego", username: "lsamaniego", key_id: "", password: [], updated_at: 0 }]
+    r := desk_request(desk_exec("a1"), cat, false, 5000) or {
+        assert(false)
+        return
+    }
+    assert_eq(r.user, "lsamaniego")
+    cat.creds = []
+    r2 := desk_request(desk_exec("a2"), cat, false, 5000) or {
+        assert(false)
+        return
+    }
+    assert_eq(r2.user, "")
+}
+
+test "a sudo request offers periods only while they are on" {
+    off := desk_request(desk_sudo("s1", true), desk_cat(), false, 0) or {
+        assert(false)
+        return
+    }
+    assert_eq(off.kind, "sudo")
+    assert(off.root && off.has_password)
+    assert_eq(off.argv.join(" "), "systemctl restart nginx")
+    assert_eq(off.durations.join(" "), "once")
+    on := desk_request(desk_sudo("s1", true), desk_cat(), true, 0) or {
+        assert(false)
+        return
+    }
+    assert_eq(on.durations.join(" "), "once 2m 5m 15m")
+}
+
+test "a copy, a tunnel, a token, an unknown host or a cut command waits at the desk" {
+    c := Caller{ uid: 501, chain: agent_chain() }
+    // An exec with no argv: `flint cp` or `tunnel up` (the gate sets argv only for exec).
+    mut cp := desk_exec("c1")
+    cp.argv = []
+    assert(desk_request(cp, desk_cat(), false, 0) == none)
+    tok := new_approval("t1", "v1", c, "flint token create", AccessNeed{ action: ACCESS_TOKEN, host: "", host2: "" }, 0)
+    assert(desk_request(tok, desk_cat(), false, 0) == none)
+    mut gone := desk_exec("g1")
+    gone.need.host = "nowhere"
+    assert(desk_request(gone, desk_cat(), false, 0) == none)
+    mut cut := desk_exec("x1")
+    cut.command.cut = 10
+    assert(desk_request(cut, desk_cat(), false, 0) == none)
+    mut two := desk_exec("x2")
+    two.need.host2 = "bastion"
+    assert(desk_request(two, desk_cat(), false, 0) == none)
+}
+
+test "the state: requests for a phone that approves, all of them waiting at the desk otherwise" {
+    c := Caller{ uid: 501, chain: agent_chain() }
+    tok := new_approval("t1", "v1", c, "flint token create", AccessNeed{ action: ACCESS_TOKEN, host: "", host2: "" }, 1000)
+    p := desk_pending(desk_book([desk_exec("a1"), tok]), desk_cat(), false, 2000, 0)
+    assert_eq(p.requests.len(), 1)
+    assert_eq(p.desk_waits, 1)
+    on := desk_state(p, true, 9)
+    assert_eq(on.state, "wait")
+    assert_eq(on.pending.len(), 1)
+    assert_eq(on.desk_waits, 1)
+    assert(on.approve)
+    off := desk_state(p, false, 9)
+    assert_eq(off.pending.len(), 0)
+    assert_eq(off.desk_waits, 2)
+    // The phone says where to turn approving on (mobile milestone 17's real check).
+    assert(!off.approve)
+    idle := desk_state(desk_pending(empty_access_book(), desk_cat(), false, 2000, 0), true, 9)
+    assert_eq(idle.state, "idle")
+    // An approval past its deadline is not sent.
+    late := desk_pending(desk_book([desk_exec("a1")]), desk_cat(), false, 1000 + APPROVAL_WAIT_MS, 0)
+    assert_eq(late.requests.len(), 0)
+}
+
+test "a deny denies, and nothing else" {
+    ap := desk_exec("a1")
+    mut b := desk_book([ap])
+    got := desk_apply(mut b, ap, desk_cat(), "dev", MobileAnswer{ request: "a1", allow: false, duration: "", sig: "" }, "g1", false, 2000) or {
+        assert(false)
+        return
+    }
+    assert(!got.given)
+    assert_eq(b.pending[0].state, APPROVAL_DENIED)
+    assert_eq(b.grants.len(), 0)
+}
+
+test "an exec allowed once runs without a grant" {
+    ap := desk_exec("a1")
+    mut b := desk_book([ap])
+    got := desk_apply(mut b, ap, desk_cat(), "dev", desk_allow("a1", "once"), "g1", false, 2000) or {
+        assert(false)
+        return
+    }
+    assert(!got.given)
+    assert_eq(b.pending[0].state, APPROVAL_ALLOWED)
+    assert(b.pending[0].once)
+    assert_eq(b.grants.len(), 0)
+}
+
+test "an exec allowed for an hour is a grant on its host, approved by the phone" {
+    ap := desk_exec("a1")
+    mut b := desk_book([ap])
+    got := desk_apply(mut b, ap, desk_cat(), "dev-1", desk_allow("a1", "1h"), "g1", true, 2000) or {
+        assert(false)
+        return
+    }
+    assert(got.given)
+    g := b.grants[0]
+    assert_eq(g.id, "g1")
+    assert_eq(g.scope.hosts.join(","), "h-api")
+    assert(g.exec && g.read && !g.write && !g.root)
+    assert_eq(g.expires_ms, 2000 + 3600000)
+    assert(g.notify)
+    assert_eq(g.approved_by, "phone")
+    assert_eq(g.approved_device, "dev-1")
+    assert_eq(b.pending[0].state, APPROVAL_ALLOWED)
+    assert(!b.pending[0].once)
+    mg := desk_mobile_grant(g, desk_cat(), 100)
+    assert_eq(mg.hosts.join(","), "prod-api-01")
+    assert_eq(mg.expires, 2000 + 3600000 + 100)
+    assert_eq(mg.approved.by, "phone")
+    mut b2 := desk_book([desk_exec("a2")])
+    _ = desk_apply(mut b2, desk_exec("a2"), desk_cat(), "d", desk_allow("a2", "lock"), "g2", false, 2000) or {
+        assert(false)
+        return
+    }
+    assert_eq(b2.grants[0].expires_ms, 0)
+    assert_eq(desk_mobile_grant(b2.grants[0], desk_cat(), 100).expires, 0)
+}
+
+test "a sudo allowed once is the window's allow; for 5 minutes, a root period that notifies" {
+    ap := desk_sudo("s1", true)
+    mut b := desk_book([ap, desk_sudo("s2", true)])
+    once := desk_apply(mut b, ap, desk_cat(), "d", desk_allow("s1", "once"), "g1", false, 2000) or {
+        assert(false)
+        return
+    }
+    assert(!once.given)
+    assert_eq(b.pending[0].state, APPROVAL_ALLOWED)
+    assert(!b.pending[0].once)
+    period := desk_apply(mut b, desk_sudo("s2", true), desk_cat(), "d", desk_allow("s2", "5m"), "g2", false, 2000) or {
+        assert(false)
+        return
+    }
+    assert(period.given)
+    g := b.grants[0]
+    assert(g.root && g.notify)
+    assert_eq(g.duration, "5m")
+    assert_eq(g.scope.hosts.join(","), "h-api")
+    assert_eq(g.approved_by, "phone")
+}
+
+test "an answer to a request no longer waiting changes nothing" {
+    ap := desk_exec("a1")
+    mut b := desk_book([ap])
+    _ = set_approval_state(mut b, "a1", APPROVAL_DENIED)
+    match desk_apply(mut b, ap, desk_cat(), "d", desk_allow("a1", "1h"), "g1", false, 2000) {
+        Ok(_) => { assert(false) },
+        Err(e) => { assert_eq(e.message(), MOBILE_ERR_CLOSED) },
+    }
+    assert_eq(b.grants.len(), 0)
+    mut empty := empty_access_book()
+    match desk_apply(mut empty, ap, desk_cat(), "d", desk_allow("a1", "1h"), "g1", false, 2000) {
+        Ok(_) => { assert(false) },
+        Err(e) => { assert_eq(e.message(), MOBILE_ERR_CLOSED) },
+    }
+}

@@ -42,7 +42,7 @@ FlintGui := build.Executable("Flint", {
     // id, so it does not change again. The CLI in Helpers is signed as `<id>.cli`.
     BundleId:  "engineer.samaniego.flint.desktop",
     MacosMin:  "13.3",
-    PkgConfig: ["flint-native", "flint-native-gui", "flint-rdp", "flint-remote", "libsodium", "libssh", "sqlcipher"],
+    PkgConfig: ["flint-native", "flint-native-gui", "flint-p256", "flint-rdp", "flint-remote", "libsodium", "libssh", "sqlcipher"],
 })
 
 // The remote vault server (milestone 42, D-092): a third binary that links libsodium

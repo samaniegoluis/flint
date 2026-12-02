@@ -242,16 +242,17 @@ request waits in the slot. No periodic heartbeat.
 
 ```json
 {"type":"state","now":1795689660000,"state":"wait","lock_wait_since":0,
- "pending":[<Request>],"desk_waits":0,"grants":[<Grant>],"recent":[<Line>, …]}
+ "pending":[<Request>],"desk_waits":0,"approve":true,"grants":[<Grant>],"recent":[<Line>, …]}
 ```
 
 | Field | Meaning |
 |---|---|
-| `now` | the desktop's wall clock when sent; the phone keeps `phone_now − now` as the offset it shows times with |
+| `now` | the desktop's wall clock when sent; the phone keeps `phone_now − now`, taken when the state arrives, as the offset it shows times with (mobile milestone 17: taken at each read, it grew with the state's age) |
 | `state` | `wait`, `work`, `idle` or `lock` (§8). `off` is never sent: the phone derives it |
 | `lock_wait_since` | with `lock`: when the oldest CLI started waiting for the vault to open (B4.4, B7.3: "Agent waits 8:40"); 0 for none |
 | `pending` | every approval the phone may answer, oldest first, in full (below). The list is the truth: a request missing from it is closed |
 | `desk_waits` | approvals waiting that only the desk can answer (DM-011): the phone says *waiting at the computer* |
+| `approve` | *Approve from this phone* is on for this phone (mobile milestone 17, DM-059): off, every request is in `desk_waits` and home says where to turn it on (Settings → Phone); on, `desk_waits` holds only the kinds the phone cannot answer |
 | `grants` | the live grants and root periods, in full (below) |
 | `recent` | the newest 5 activity lines, newest first (home's tail) |
 
@@ -285,6 +286,19 @@ A **Request** (one pending approval):
 
 A command whose argv is over 16 KB (milestone 15's cap) is never sent: it waits at the
 desk, counted in `desk_waits`, so the phone never signs a command it was shown cut.
+
+**How the phone writes the command** (mobile milestone 17, DM-056): a plain `exec` runs
+its words joined by spaces on the remote shell, as Flint's window shows it, so the phone
+shows that line as it is (`ls; rm -rf ~`); quoting each word would show something safer
+than what runs. An `exec --sudo` runs each argument quoted by Flint, so its words are
+quoted where they must be (`echo '$HOME'`); a `read`'s one element is shown as it is.
+What is signed is the argv either way (§5.2).
+
+**Only while the machine is online** (milestone 17): the phone shows a machine's
+requests only while its Flint holds its socket (the `machine` frame, §7.1). The
+desktop's relay connects only while its vault is unlocked (the roadmap's *locked
+machine*), and a lock clears every pending approval, so a `state` left in the slot by a
+machine gone offline is not offered.
 
 A **Grant** (one live grant or root period):
 

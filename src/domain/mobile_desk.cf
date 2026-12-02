@@ -1,0 +1,229 @@
+package domain
+
+// The desktop's side of an approval sent to a paired phone (Flint mobile, mobile
+// milestone 17; docs/mobile/protocol.md §4 `state`, §6 and §8). Pure: which approvals
+// of the access book reach a phone and how each is shown (`Request`), and what a
+// checked answer changes in the book. The signature's check is
+// application.desk_check_answer; the relay, the sealing and the nonces are the
+// application's and the GUI's.
+
+// The machine's states a `state` names (§8); `off` is never sent.
+pub MOBILE_STATE_WAIT: str = "wait"
+pub MOBILE_STATE_IDLE: str = "idle"
+
+// The kinds a phone may answer (DM-011).
+pub MOBILE_KIND_EXEC: str = "exec"
+pub MOBILE_KIND_SUDO: str = "sudo"
+pub MOBILE_KIND_READ: str = "read"
+
+// The approvals of `book` waiting now, as a phone would be sent them: `requests` the
+// ones a phone may answer (nonce ""), `desk_waits` the ones only the desk can.
+pub type DeskPending struct {
+    requests: []MobileRequest
+    desk_waits: i64
+}
+
+// The host of `cat` named `alias`, if any.
+fn desk_host(cat: Catalog, alias: str) -> Host? {
+    for h in cat.hosts {
+        if h.alias.to_lower() == alias.to_lower() {
+            return h
+        }
+    }
+    return none
+}
+
+// The user a host logs in as: its own, else its credential's ("" for neither), as
+// application's auth_user picks it (mobile milestone 17's real check: a host whose user
+// comes from its credential showed no user on the phone).
+fn desk_host_user(cat: Catalog, h: Host) -> str {
+    if h.username.len() > 0 {
+        return h.username
+    }
+    if h.credential_id.len() > 0 {
+        for c in cat.creds {
+            if c.id == h.credential_id {
+                return c.username
+            }
+        }
+    }
+    return ""
+}
+
+// The alias of the host `id` names ("" for none).
+fn desk_host_alias(cat: Catalog, id: str) -> str {
+    if id.len() == 0 {
+        return ""
+    }
+    for h in cat.hosts {
+        if h.id == id {
+            return h.alias
+        }
+    }
+    return ""
+}
+
+fn argv_size(argv: []str) -> i64 {
+    mut n: i64 = 0
+    for a in argv {
+        n += i64(a.len()) + 1
+    }
+    return n
+}
+
+// Approval `ap` as a phone's `Request` (§4), or none when only the desk can answer it:
+// a token, a write, a copy, a tunnel, a host the vault no longer holds, a command cut
+// or over 16 KB (milestone 15's cap: the phone never signs what it was shown cut).
+// `offset` turns the book's monotonic times into the wall clock the protocol sends.
+pub fn desk_request(ap: Approval, cat: Catalog, sudo_periods: bool, offset: i64) -> MobileRequest? {
+    mut r := MobileRequest{ id: ap.id, kind: "", caller: label_program(ap.label), argv: [], host: "", jump: "", user: "",
+        root: false, has_password: false, asked: ap.created_ms + offset, expires: ap.deadline_ms + offset, nonce: "", durations: [] }
+    if ap.command.cut > 0 {
+        return none
+    }
+    if ap.need.action == ACCESS_SUDO && ap.sudo.host.len() > 0 {
+        h := desk_host(cat, ap.sudo.host) or {
+            return none
+        }
+        r.kind = MOBILE_KIND_SUDO
+        r.argv = ap.sudo.argv
+        r.host = h.alias
+        r.jump = desk_host_alias(cat, h.jump_host_id)
+        r.user = ap.sudo.user
+        r.root = true
+        r.has_password = ap.sudo.has_password
+        r.durations = ["once"]
+        if sudo_periods {
+            r.durations = MOBILE_ROOT_DURATIONS
+        }
+    } else if ap.need.action == ACCESS_EXEC && ap.argv.len() > 0 && ap.need.host2.len() == 0 && ap.tunnel.name.len() == 0 {
+        h := desk_host(cat, ap.need.host) or {
+            return none
+        }
+        r.kind = MOBILE_KIND_EXEC
+        r.argv = ap.argv
+        r.host = h.alias
+        r.jump = desk_host_alias(cat, h.jump_host_id)
+        r.user = desk_host_user(cat, h)
+        r.durations = MOBILE_DURATIONS
+    } else if ap.need.action == ACCESS_READ {
+        r.kind = MOBILE_KIND_READ
+        r.argv = [ap.command.text]
+        r.durations = MOBILE_DURATIONS
+    } else {
+        return none
+    }
+    if r.argv.len() == 0 || argv_size(r.argv) > COMMAND_MAX_BYTES {
+        return none
+    }
+    return r
+}
+
+// Every approval of `book` still waiting at `now` (monotonic), split as §4 asks.
+pub fn desk_pending(book: AccessBook, cat: Catalog, sudo_periods: bool, now: i64, offset: i64) -> DeskPending {
+    mut out := DeskPending{ requests: [], desk_waits: 0 }
+    for ap in waiting_approvals(book, now) {
+        if r := desk_request(ap, cat, sudo_periods, offset) {
+            out.requests.push(r)
+        } else {
+            out.desk_waits += 1
+        }
+    }
+    return out
+}
+
+// The `state` one phone is sent (§4, §8): with *Approve from this phone* off
+// (`approve` false) nothing reaches it to answer, and every request waits at the desk.
+// Grants and recent lines are not sent yet (the roadmap's home states). `now` is the
+// wall clock.
+pub fn desk_state(p: DeskPending, approve: bool, now: i64) -> MobileState {
+    mut st := MobileState{ now: now, state: MOBILE_STATE_IDLE, lock_wait_since: 0, pending: [], desk_waits: p.desk_waits, approve: approve, grants: [], recent: [] }
+    if approve {
+        st.pending = p.requests
+    } else {
+        st.desk_waits += i64(p.requests.len())
+    }
+    if st.pending.len() > 0 || st.desk_waits > 0 {
+        st.state = MOBILE_STATE_WAIT
+    }
+    return st
+}
+
+// A request's identity for "did the pending list change": its id and expiry.
+pub fn desk_pending_key(p: DeskPending) -> str {
+    mut k := "{p.desk_waits}"
+    for r in p.requests {
+        k = k + "|" + r.id
+    }
+    return k
+}
+
+// What a checked answer did (§6 step 6): the grant it gave ("" id for none), for
+// `answered`.
+pub type DeskApplied struct {
+    grant: Grant
+    given: bool
+}
+
+// Applies answer `ans` from `device`, already checked by application.desk_check_answer,
+// to `book` as the window's own answer would (§6 step 6): a deny denies; an allow once
+// lets this one request run (an `exec --sudo` as the window's Allow, a plain exec or a
+// read through `Approval.once`); 2m, 5m or 15m on root is a root period on its one host
+// (Principle 12, always notifying); 15m, 1h, 4h or until locked is a grant scoped as the
+// window proposes it (its host, or the vault for a read). `grant_id` names a new grant,
+// `notify` is Settings' *notify grants*, `now` monotonic. Fails, changing nothing, when
+// the approval stopped waiting.
+pub fn desk_apply(mut book: AccessBook, ap: Approval, cat: Catalog, device: str, ans: MobileAnswer, grant_id: str, notify: bool, now: i64) -> DeskApplied! {
+    none_ := DeskApplied{ grant: Grant{ id: "" }, given: false }
+    cur := find_approval(book, ap.id) or {
+        return error(MOBILE_ERR_CLOSED)
+    }
+    if cur.state != APPROVAL_PENDING {
+        return error(MOBILE_ERR_CLOSED)
+    }
+    if !ans.allow {
+        _ = set_approval_state(mut book, ap.id, APPROVAL_DENIED)
+        return none_
+    }
+    if ans.duration == "once" {
+        if ap.need.action != ACCESS_SUDO {
+            for i in 0..book.pending.len() {
+                if book.pending[i].id == ap.id {
+                    book.pending[i].once = true
+                }
+            }
+        }
+        _ = set_approval_state(mut book, ap.id, APPROVAL_ALLOWED)
+        return none_
+    }
+    mut g := Grant{ id: "" }
+    if ap.need.action == ACCESS_SUDO {
+        g = try root_period_from_approval(ap, cat, grant_id, ans.duration, now)
+    } else {
+        base := try proposed_grant(ap, cat, grant_id, now)
+        g = try grant_from_approval(ap, grant_id, base.scope, base.read, base.exec, base.write, ans.duration, now)
+        g.notify = notify
+    }
+    g.approved_by = "phone"
+    g.approved_device = device
+    book.grants.push(g)
+    _ = set_approval_state(mut book, ap.id, APPROVAL_ALLOWED)
+    return DeskApplied{ grant: g, given: true }
+}
+
+// Grant `g` as `answered.grant` (§4): its hosts by alias, its times on the wall clock
+// (`offset` from the book's monotonic ones; 0 stays until locked).
+pub fn desk_mobile_grant(g: Grant, cat: Catalog, offset: i64) -> MobileGrant {
+    mut hosts: []str = []
+    for id in g.scope.hosts {
+        a := desk_host_alias(cat, id)
+        if a.len() > 0 {
+            hosts.push(a)
+        }
+    }
+    return MobileGrant{
+        id: g.id, caller: label_program(g.label), hosts: hosts, root: g.root, duration: g.duration,
+        created: g.created_ms + offset, expires: if g.expires_ms == 0 { i64(0) } else { g.expires_ms + offset },
+        approved: MobileApproved{ by: g.approved_by, device: g.approved_device, at: g.created_ms + offset }, ran: 0,
+    }
+}
