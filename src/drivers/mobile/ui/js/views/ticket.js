@@ -48,7 +48,7 @@ function normal(tk, now) {
     ${laterRow(busy)}
     <div class="mband ${m.colour}"><span class="mav">${icon(m.kind)}</span><span class="col grow"><span class="nm">${m.name}</span><span class="sm">${t('ticket.position', { index: tk.index, total: tk.total })} · ${t('ticket.denied_at')}</span></span><span class="timer">${clock(left)}</span></div>
     <div style="padding: 4px 16px 0; font-size: 22px; font-weight: 650; letter-spacing: -0.015em${busy ? '; opacity: .5' : ''}">${th('ticket.wants', { caller: html`<span class="info-t">${r.caller}</span>` })}</div>
-    <div class="term"${dim}><div class="cmd"><span class="p">$ </span>${commandText(r.argv)}</div><div class="meta">${args} · ${t('ticket.exact')}</div></div>
+    <div class="term"${dim}><div class="cmd"><span class="p">$ </span>${commandText(r.argv, r.kind)}</div><div class="meta">${args} · ${t('ticket.exact')}</div></div>
     <div class="tiles"${dim}>
       <div class="tile"><span class="k">${t('ticket.tile.host')}</span><span class="v mono trunc">${r.host}</span></div>
       <div class="tile"><span class="k">${t('ticket.tile.through')}</span><span class="v mono">${r.jump ? html`${icon('jump', 'i i-s faint')}${r.jump}` : t('ticket.tile.direct')}</span></div>
@@ -82,7 +82,7 @@ function root(tk, now) {
     ${laterRow(busy)}
     <div class="mband ${m.colour}"><span class="mav">${icon(m.kind)}</span><span class="col grow"><span class="nm">${m.name}</span><span class="sm">${m.os} · ${t('ticket.position', { index: tk.index, total: tk.total })}</span></span></div>
     <div style="padding: 0 16px; font-size: 22px; font-weight: 650; letter-spacing: -0.015em; line-height: 1.2${dim}">${th('ticket.wants_root', { caller: html`<span class="info-t">${r.caller}</span>`, root: html`<span class="danger-t">root</span>` })}</div>
-    <div class="term" style="box-shadow: inset 0 0 0 1.5px #5E2A22${dim}"><div class="cmd"><span class="p">$ </span><span class="add">sudo --</span> ${commandText(r.argv)}</div><div class="meta">${th('ticket.sudo_added', { sudo: html`<span style="color: #EE7A66">sudo --</span>` })}</div></div>
+    <div class="term" style="box-shadow: inset 0 0 0 1.5px #5E2A22${dim}"><div class="cmd"><span class="p">$ </span><span class="add">sudo --</span> ${commandText(r.argv, r.kind)}</div><div class="meta">${th('ticket.sudo_added', { sudo: html`<span style="color: #EE7A66">sudo --</span>` })}</div></div>
     <div class="tiles"${busy ? html` style="opacity: .5"` : ''}>
       <div class="tile"><span class="k">${t('ticket.tile.host')}</span><span class="v mono">${r.host}</span></div>
       <div class="tile"><span class="k">${t('ticket.tile.through')}</span><span class="v mono">${r.jump ?? t('ticket.tile.direct')}</span></div>

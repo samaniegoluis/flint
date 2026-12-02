@@ -45,7 +45,7 @@ function pendingPane(p, now, later) {
   return html`<button class="pane" data-request="${p.id}" data-key="pane-${p.id}"
       style="margin-top: 16px; display: block; width: calc(100% - 32px); text-align: left; box-shadow: inset 0 0 0 1.5px var(--accent-border)">
     <div class="pane-h">${icon('agent', 'i i-s info-t')}<span class="grow" style="font-size: 14px; font-weight: 600">${t('home.asks', { caller: p.caller })}</span><span class="mono accent-t" style="font-size: 16px; font-weight: 600">${clock(left)}</span></div>
-    <div class="tail" style="font-size: 14px; gap: 4px"><span><span class="accent-t">$</span> ${p.root ? 'sudo -- ' : ''}${commandText(p.argv)}</span><span class="faint" style="font-size: 12px">${p.host}${p.jump ? ` · ${t('home.via', { jump: p.jump })}` : ''} · ${t(p.root ? 'home.root' : 'home.not_root')}</span></div>
+    <div class="tail" style="font-size: 14px; gap: 4px"><span><span class="accent-t">$</span> ${p.root ? 'sudo -- ' : ''}${commandText(p.argv, p.kind)}</span><span class="faint" style="font-size: 12px">${p.host}${p.jump ? ` · ${t('home.via', { jump: p.jump })}` : ''} · ${t(p.root ? 'home.root' : 'home.not_root')}</span></div>
     <div class="drain${p.root ? ' danger' : ''}"><i style="width: ${pct.toFixed(1)}%"></i></div>
   </button>${later ? html`<p style="padding: 14px 20px 0; font-size: 13.5px; color: var(--text-tertiary); line-height: 1.45">${t('home.later_note', { machine: later })}</p>` : ''}`;
 }

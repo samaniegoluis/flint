@@ -4,6 +4,7 @@ package application
 // verifier, as mobile_test.cf; the real P-256 check is adapters/p256's suite).
 
 import "core:encoding/base64"
+import "core:json"
 import "../domain"
 
 fn dk_cat() -> domain.Catalog {
@@ -123,4 +124,23 @@ test "a deny needs no signature and denies" {
     assert(out.answered.ok && out.changed)
     assert_eq(out.answered.grant.id, "")
     assert_eq(b.pending[0].state, domain.APPROVAL_DENIED)
+}
+
+test "the messages carry their type and read back as the phone and the desktop parse them" {
+    st := domain.desk_state(domain.desk_pending(dk_book(), dk_cat(), false, 2000, DK_OFFSET), true, 5)
+    msg := desk_state_message(st)
+    assert_eq(phone_message_type(msg), "state")
+    back := json.parse[domain.MobileState](msg) or {
+        assert(false)
+        return
+    }
+    assert_eq(back.pending[0].argv.join(" "), "uptime")
+    assert_eq(phone_message_type(desk_answered_message(domain.mobile_refused("r1", "closed"))), "answered")
+    ans := phone_answer_message(domain.MobileAnswer{ request: "r1", allow: true, duration: "1h", sig: "AA" })
+    assert_eq(phone_message_type(ans), "answer")
+    a := json.parse[domain.MobileAnswer](ans) or {
+        assert(false)
+        return
+    }
+    assert(a.allow && a.duration == "1h" && a.sig == "AA")
 }

@@ -186,7 +186,7 @@ fn add_recent(mut m: FakeMachine, l: domain.MobileLine) {
 }
 
 fn request_command(r: domain.MobileRequest) -> str {
-    return (if r.root { "sudo -- " } else { "" }) + domain.phone_command_text(r.argv)
+    return (if r.root { "sudo -- " } else { "" }) + domain.phone_command_line(r.kind, r.argv)
 }
 
 // What time does on its own: requests run out at 0:00 (Flint denies them on the

@@ -184,13 +184,27 @@ pub fn phone_command_text(argv: []str) -> str {
     return parts.join(" ")
 }
 
+// The command line a request runs, as the ticket shows it (mobile milestone 17): a
+// plain `exec` runs its words joined by spaces on the remote shell, as Flint's window
+// shows it, so the phone shows that line, never quoted words that would look safer than
+// what runs (`ls; rm -rf ~` is not `'ls; rm -rf ~'`); `exec --sudo` runs each argument
+// quoted by Flint (sudo_command_line), so its words are quoted when they must be. What is
+// signed is the argv either way (§5.2). A read's one word is the CLI command as the
+// window shows it.
+pub fn phone_command_line(kind: str, argv: []str) -> str {
+    if kind == "exec" || kind == "read" {
+        return argv.join(" ")
+    }
+    return phone_command_text(argv)
+}
+
 // What the system's Face ID prompt says when the phone signs an allow: the command, the
 // host and how long, as the ticket shows them (the prompt is the last thing the owner
 // reads before the signature, Principle 2), in the app's language: "es" or English
 // (milestone 10, DM-027). iOS draws this prompt, not the page, so its words cannot come
 // from the page's catalog: the core builds them from the request it signs.
 pub fn mobile_sign_reason(r: MobileRequest, duration: str, lang: str) -> str {
-    cmd := phone_command_text(r.argv)
+    cmd := phone_command_line(r.kind, r.argv)
     if lang == "es" {
         what := if r.kind == "read" { "Permitir {cmd}" } else if r.root { "Permitir {cmd} como root en {r.host}" } else { "Permitir {cmd} en {r.host}" }
         if duration == "once" {

@@ -179,7 +179,13 @@ export function duration(root, id) {
   return DURATIONS[root ? 'root' : 'normal'].find((d) => d.id === id);
 }
 
-/** The command as Flint shows it: each argument quoted only when it must be. */
-export function commandText(argv) {
+/**
+ * The command as Flint shows it. A plain `exec` runs its words joined on the remote
+ * shell, so it is that line as it runs (mobile milestone 17: quoting it would look
+ * safer than what runs), and a read's one word is the CLI command as the window shows
+ * it; `exec --sudo` quotes each argument only when it must be, as Flint runs it.
+ */
+export function commandText(argv, kind) {
+  if (kind === 'exec' || kind === 'read') return argv.join(' ');
   return argv.map((a) => (/^[\w@%+=:,./-]+$/.test(a) ? a : `'${a.replaceAll("'", `'\\''`)}'`)).join(' ');
 }

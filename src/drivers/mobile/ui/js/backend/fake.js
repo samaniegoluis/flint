@@ -117,7 +117,7 @@ export function createFake(name = 'flow', { ranDelay = 600 } = {}) {
   const emit = (ev) => listeners.forEach((fn) => fn(copy(ev)));
   const now = () => Date.now();
 
-  const line = (r) => (r.root ? 'sudo -- ' : '') + commandText(r.argv);
+  const line = (r) => (r.root ? 'sudo -- ' : '') + commandText(r.argv, r.kind);
 
   function settle(machineId) {
     const m = db.machines.find((x) => x.id === machineId);

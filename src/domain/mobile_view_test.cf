@@ -88,3 +88,11 @@ test "the Face ID prompt in Spanish, and English for any other language" {
     assert_eq(mobile_sign_reason(r, "1h", "fr"), "Allow git pull on prod for 1 hour")
     assert_eq(mobile_sign_reason(r, "1h", ""), "Allow git pull on prod for 1 hour")
 }
+
+test "a plain exec shows the line its remote shell runs; sudo quotes its words" {
+    // Mobile milestone 17: quoted, `ls; rm -rf ~` would look like one harmless word.
+    assert_eq(phone_command_line("exec", ["ls; rm -rf ~"]), "ls; rm -rf ~")
+    assert_eq(phone_command_line("exec", ["echo", "$HOME"]), "echo $HOME")
+    assert_eq(phone_command_line("sudo", ["echo", "$HOME"]), "echo '$HOME'")
+    assert_eq(phone_command_line("read", ["flint host list"]), "flint host list")
+}

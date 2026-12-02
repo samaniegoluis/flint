@@ -8,12 +8,14 @@ package main
 // Every handler only parses, calls application/mobile_pair.cf and formats (Principle 2).
 
 import "ext:webui"
+import "core:encoding/base64"
 import "core:json"
 import "core:sync"
 import "core:time"
 import "../../adapters/config"
 import "../../adapters/crypto" as flint_crypto
 import "../../adapters/keychain" as flint_keychain
+import "../../adapters/p256"
 import "../../adapters/process"
 import "../../adapters/relaysocket"
 import "../../adapters/vault"
@@ -290,10 +292,110 @@ fn phone_send_hello(d: PhoneDeps, t: PhoneTarget, device: str, mut cl: applicati
     process.write_stderr("flint-gui: relay: hello for {domain.device_short(device)}\n")
 }
 
+// What the relay loop keeps of the approvals it sent (mobile milestone 17): each
+// request as each phone was sent it, with its nonce; what each phone was last sent, to
+// send a `state` only when it changes; the offset from the access book's monotonic clock
+// to the wall clock the protocol speaks, fixed for the loop's life so a request's times
+// never move under a signature.
+type PhoneDesk struct {
+    sent: []application.DeskSent
+    keys: []str
+    offset: i64
+    // The access book's waiting approvals and the settings they are shown with, as last
+    // read: the catalog is read again only when this changes.
+    book_key: str
+}
+
+fn new_phone_desk() -> PhoneDesk {
+    return PhoneDesk{ sent: [], keys: [], offset: time.now().unix_millis() - time.now_ms(), book_key: "" }
+}
+
+fn wall_ms() -> i64 {
+    return time.now().unix_millis()
+}
+
+// A cheap key of what the phones would be sent: the waiting approvals, the settings
+// that shape them, and each phone's *Approve from this phone*.
+fn phone_book_key(st: GuiState, t: PhoneTarget) -> str {
+    mut k := "{st.holder.sudo_periods()}"
+    for ap in domain.waiting_approvals(st.holder.access_book(), time.now_ms()) {
+        k = k + "|" + ap.id
+    }
+    for ph in t.book.phones {
+        k = k + "|{ph.device}={ph.approve}"
+    }
+    return k
+}
+
+fn phone_key_of(desk: PhoneDesk, device: str) -> str {
+    for k in desk.keys {
+        if k.starts_with(device + "=") {
+            return str(k[device.len() + 1..])
+        }
+    }
+    return ""
+}
+
+fn phone_set_key(mut desk: PhoneDesk, device: str, key: str) {
+    mut kept: []str = []
+    for k in desk.keys {
+        if !k.starts_with(device + "=") {
+            kept.push(k)
+        }
+    }
+    if key.len() > 0 {
+        kept.push(device + "=" + key)
+    }
+    desk.keys = kept
+}
+
+fn phone_seal_send(d: PhoneDeps, t: PhoneTarget, device: str, slot: str, msg: str, mut cl: application.RelayClient, mut sock: relaysocket.SystemRelaySocket) -> bool {
+    mut keys := d.store
+    env := application.desk_seal(d.c, d.c, mut keys, d.files, t.vault_id, device, slot, msg) or err {
+        process.write_stderr("flint-gui: relay: not sealed for {domain.device_short(device)}: {err.message()}\n")
+        return false
+    }
+    application.relay_send_envelope(mut cl, mut sock, env) or err {
+        process.write_stderr("flint-gui: relay: not sent to {domain.device_short(device)}: {err.message()}\n")
+        return false
+    }
+    return true
+}
+
+// Sends each phone the `state` it has not seen yet (§8: always when its pending list
+// changes, so an approval waits in the server's slot; at once when it comes online or
+// the socket opens, when its key was cleared). `force` reads the catalog again.
+fn phone_push_states(d: PhoneDeps, st: GuiState, t: PhoneTarget, mut desk: PhoneDesk, force: bool, mut cl: application.RelayClient, mut sock: relaysocket.SystemRelaySocket) {
+    bk := phone_book_key(st, t)
+    if !force && bk == desk.book_key {
+        return
+    }
+    desk.book_key = bk
+    cat := held_catalog(st, d.store)
+    p := domain.desk_pending(st.holder.access_book(), cat, st.holder.sudo_periods(), time.now_ms(), desk.offset)
+    for ph in t.book.phones {
+        mut mine := p
+        if !ph.approve {
+            // Nothing to answer reaches a phone that may not answer (§4); its nonces go.
+            mine = domain.DeskPending{ requests: [], desk_waits: p.desk_waits + i64(p.requests.len()) }
+        }
+        with := application.desk_nonces(d.c, mut desk.sent, ph.device, mine)
+        key := domain.desk_pending_key(with)
+        if key == phone_key_of(desk, ph.device) {
+            continue
+        }
+        msg := application.desk_state_message(domain.desk_state(with, ph.approve, wall_ms()))
+        if phone_seal_send(d, t, ph.device, domain.MOBILE_SLOT_STATE, msg, mut cl, mut sock) {
+            phone_set_key(mut desk, ph.device, key)
+            process.write_stderr("flint-gui: relay: state for {domain.device_short(ph.device)}: {with.requests.len()} to answer, {with.desk_waits} at the desk\n")
+        }
+    }
+}
+
 // The relay's connection (§7.1): opened when there is something to connect for, closed
 // as soon as there is not (a lock, the last phone unpaired, the vault disconnected).
-// Phone → machine messages are only acknowledged in this milestone: milestone 17 reads
-// answers. The page hears `phone:presence` when a phone comes or goes.
+// It sends each phone its `state` (mobile milestone 17) and takes their answers
+// (phone_take). The page hears `phone:presence` when a phone comes or goes.
 fn run_relay_loop(d: PhoneDeps, st: GuiState, mut app: webui.App) {
     mut sock := relaysocket.new_system_relay_socket()
     mut have := false
@@ -302,6 +404,8 @@ fn run_relay_loop(d: PhoneDeps, st: GuiState, mut app: webui.App) {
     mut loaded_at: i64 = 0
     mut hellos: []str = []
     mut last_kind := ""
+    mut desk := new_phone_desk()
+    verifier := p256.new_openssl_verifier()
     for !st.holder.quitting() {
         mut wait: i64 = 1000
         if have {
@@ -339,10 +443,17 @@ fn run_relay_loop(d: PhoneDeps, st: GuiState, mut app: webui.App) {
             phone_send_hello(d, target, dev, mut cl, mut sock)
         }
         hellos = []
+        phone_push_states(d, st, target, mut desk, hint.len() > 0, mut cl, mut sock)
         ev := application.relay_turn(mut cl, mut sock, now, PHONE_TURN_MS)
         if ev.kind != last_kind && ev.kind != domain.RELAY_EVENT_IDLE && ev.kind != domain.RELAY_EVENT_FRAME {
             process.write_stderr("flint-gui: relay: {ev.kind} {ev.reason}\n")
             last_kind = ev.kind
+        }
+        if ev.kind == domain.RELAY_EVENT_CONNECTED {
+            // A new socket: every phone gets its state again (§7.3: the server's slots
+            // may be gone with a restart).
+            desk.keys = []
+            phone_push_states(d, st, target, mut desk, true, mut cl, mut sock)
         }
         if ev.kind == domain.RELAY_EVENT_STOPPED {
             // A refused token or another copy of this Flint holding the socket: wait
@@ -358,19 +469,30 @@ fn run_relay_loop(d: PhoneDeps, st: GuiState, mut app: webui.App) {
         kind := domain.relay_frame_kind(ev.frame)
         if kind == domain.RELAY_FRAME_PRESENCE {
             app.emit("phone:presence", PhoneRow{ device: ev.frame.device, short: domain.device_short(ev.frame.device), name: "", paired_at: 0, approve: ev.frame.online })
+            if ev.frame.online {
+                // §8: a phone coming online gets the machine's state at once.
+                phone_set_key(mut desk, ev.frame.device, "")
+                phone_push_states(d, st, target, mut desk, true, mut cl, mut sock)
+            }
             continue
         }
         if kind == domain.RELAY_FRAME_ENVELOPE {
-            phone_take(d, target, mut cl, mut sock, ev.frame)
+            phone_take(d, st, target, mut desk, verifier, mut cl, mut sock, ev.frame, mut app)
         }
     }
     if have {
+        // §8: Flint quitting leaves a last state with nothing pending.
+        for ph in target.book.phones {
+            msg := application.desk_state_message(domain.desk_state(domain.DeskPending{ requests: [], desk_waits: 0 }, ph.approve, wall_ms()))
+            _ = phone_seal_send(d, target, ph.device, domain.MOBILE_SLOT_STATE, msg, mut cl, mut sock)
+        }
         application.relay_stop(mut cl, mut sock)
     }
 }
 
-// Opens and acknowledges what a phone sent; its `seq` is kept. Nothing reads it yet.
-fn phone_take(d: PhoneDeps, t: PhoneTarget, mut cl: application.RelayClient, mut sock: relaysocket.SystemRelaySocket, f: domain.RelayFrame) {
+// Opens and acknowledges what a phone sent, its `seq` kept; an `answer` is taken
+// (phone_answer_take).
+fn phone_take(d: PhoneDeps, st: GuiState, t: PhoneTarget, mut desk: PhoneDesk, v: p256.OpensslVerifier, mut cl: application.RelayClient, mut sock: relaysocket.SystemRelaySocket, f: domain.RelayFrame, mut app: webui.App) {
     mut ch := application.desk_pair_channel(d.c, t.book, f.device) or {
         return
     }
@@ -385,9 +507,57 @@ fn phone_take(d: PhoneDeps, t: PhoneTarget, mut cl: application.RelayClient, mut
         return
     }
     i := domain.pair_book_find(book, f.device)
-    if i >= 0 {
-        book.phones[usize(i)].seq.taken = ch.seq.taken
-        mut keys := d.store
-        application.pair_book_save(d.c, mut keys, d.files, t.vault_id, book) or {}
+    if i < 0 {
+        return
     }
+    book.phones[usize(i)].seq.taken = ch.seq.taken
+    mut keys := d.store
+    application.pair_book_save(d.c, mut keys, d.files, t.vault_id, book) or {}
+    if application.phone_message_type(msg) == "answer" {
+        phone_answer_take(d, st, t, mut desk, v, book.phones[usize(i)], msg, mut cl, mut sock, mut app)
+    }
+}
+
+// A phone's `answer` (§4, §6): checked against what that phone was sent and applied to
+// the access book as the window's answer would be, under the book's lock; the reply
+// (`answered`) and a new state go back. Allowing needs no presence check on this
+// computer: the phone's verified signature, made behind its own Face ID or passcode,
+// stands for it (DM-010). The log names no host (main's Principle 5).
+fn phone_answer_take(d: PhoneDeps, st: GuiState, t: PhoneTarget, mut desk: PhoneDesk, v: p256.OpensslVerifier, ph: domain.PairedPhone, msg: str, mut cl: application.RelayClient, mut sock: relaysocket.SystemRelaySocket, mut app: webui.App) {
+    ans := json.parse[domain.MobileAnswer](msg) or {
+        process.write_stderr("flint-gui: relay: an answer from {domain.device_short(ph.device)} does not read\n")
+        return
+    }
+    sign := base64.decode(ph.sign) or []
+    cat := held_catalog(st, d.store)
+    policy := domain.DeskPolicy{ phone_approvals: ph.approve, sudo_periods: st.holder.sudo_periods(), locked: false }
+    st.holder.access_hold()
+    mut abook := st.holder.access_book()
+    mut label := ""
+    if a := domain.find_approval(abook, ans.request) {
+        label = a.label
+    }
+    out := application.desk_answer(d.c, v, mut abook, mut desk.sent, t.book.machine, ph.device, sign, policy, cat, ans, st.holder.notify_grants(), time.now_ms(), desk.offset)
+    if out.changed {
+        st.holder.put_access_book(abook)
+    }
+    st.holder.access_release()
+    who := domain.device_short(ph.device)
+    if !out.answered.ok {
+        process.write_stderr("flint-gui: relay: an answer from {who} refused: {out.answered.error}\n")
+    } else if !ans.allow {
+        process.write_stderr("flint-gui: denied {label} from the phone {who}\n")
+    } else if out.answered.grant.id.len() == 0 {
+        process.write_stderr("flint-gui: allowed {label} once from the phone {who}\n")
+    } else if out.root {
+        process.write_stderr("flint-gui: allowed {label} to run commands as root on one host ({out.answered.grant.duration}) from the phone {who}\n")
+    } else {
+        process.write_stderr("flint-gui: allowed {label} ({out.answered.grant.duration}) from the phone {who}\n")
+    }
+    if out.answered.grant.id.len() > 0 {
+        app.emit("access:changed", GrantsChanged{ count: i64(st.holder.access_book().grants.len()) })
+    }
+    _ = phone_seal_send(d, t, ph.device, domain.MOBILE_SLOT_QUEUE, application.desk_answered_message(out.answered), mut cl, mut sock)
+    // The request closed (or still waits after a refusal): every phone's state again.
+    phone_push_states(d, st, t, mut desk, true, mut cl, mut sock)
 }
