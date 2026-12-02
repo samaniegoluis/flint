@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- Flint's iOS app icon (mobile milestone 18, DM-053): the desktop's icon
+       (assets/app-icon/flint-app-icon.svg) full bleed. iOS draws its own rounded mask,
+       so the tile fills the square with no margin, corner or rim, and the logo keeps
+       its place on the tile: the desktop's 824 px tile scaled to 1024 about its centre.
+       scripts/mobile/make-icon.sh renders it into flint-ios-icon-1024.png (build.cf, Icon). -->
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#23262D"/>
+      <stop offset="1" stop-color="#0F1115"/>
+    </linearGradient>
+  </defs>
+  <rect x="0" y="0" width="1024" height="1024" fill="url(#tile)"/>
+  <!-- The desktop's tile-to-logo placement, scaled 1024/824. -->
+  <g transform="translate(512 512) scale(1.242718) translate(-512 -512)">
+    <!-- The 24-unit logo, scaled 26x and centred on the tile, as on the desktop. -->
+    <g transform="translate(200 210) scale(26)">
+      <path fill="#6A6E76" d="M9 3L17 7L19 15L12 21L5 16L4 8Z"/>
+      <path fill="#9A9EA6" d="M9 3L12 11L17 7Z"/>
+      <path fill="#575B62" d="M12 11L19 15L12 21Z"/>
+      <path fill="#7E828A" d="M12 11L5 16L4 8L9 3Z"/>
+      <path fill="#F29A52" d="M20.5 1.5l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8z"/>
+    </g>
+  </g>
+</svg>
