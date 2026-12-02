@@ -1,0 +1,8 @@
+package app
+
+import "../ports"
+
+pub fn use_api[A: ports.Api](a: A) -> i64! {
+    r := try a.call()
+    return r.status
+}

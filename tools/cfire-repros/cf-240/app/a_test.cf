@@ -1,0 +1,15 @@
+package app
+
+import "../ports"
+
+type Fake struct {
+    n: i64
+}
+
+fn (self: Fake) call() -> ports.Reply! {
+    return ports.Reply{ status: self.n }
+}
+
+test "a fake satisfies an interface whose return type is its own package's" {
+    assert_eq(try use_api(Fake{ n: 7 }), i64(7))
+}
