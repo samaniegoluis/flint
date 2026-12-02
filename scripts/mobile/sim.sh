@@ -104,6 +104,8 @@ rm -rf "$app"
 [[ -d "$app" ]] || fail "no $app after the build"
 [[ "$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")" == "$bundle_id" ]] \
   || fail "the app's bundle id is not $bundle_id (cfire build --bundle-id)"
+[[ "$(plutil -extract CFBundleIcons.CFBundlePrimaryIcon.CFBundleIconName raw "$app/Info.plist" 2>/dev/null)" == "AppIcon" && -f "$app/Assets.car" ]] \
+  || fail "the app has no icon: no CFBundleIcons primary AppIcon or no Assets.car (build.cf, Icon)"
 otool -s __TEXT __entitlements "$app/FlintMobile" | grep -q "Contents of" \
   || fail "the app has no entitlements section (cxx.sh, CFI-003)"
 
