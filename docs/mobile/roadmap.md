@@ -145,10 +145,15 @@ each pairing's own id for the signing key, and Cancel on the page under a finger
   approval waiting on an unlock need the socket while locked: the machine's relay
   identity and the phones' keys kept apart from the vault's key (a keychain item, like
   the server's token), or the loop holding the book it read at the last unlock.
-  Milestone 17 decides, with the approvals. The owner (2026-12-02): a vault locked while
-  an agent waits should reach the phone as such, *the vault on <machine> is locked*,
-  with the way to unlock it and then approve (at the computer until *Unlocking from the
-  phone* exists). A machine that is off or asleep stays out of scope: it cannot speak.
+  Milestone 17 decides, with the approvals. **The owner (2026-12-02): to review when it
+  comes, dropped if it cannot be done or is too complex.** Flint locks its vault when the
+  screen locks (the auto-lock setting), while an agent keeps running, so a request made
+  with the Mac's screen locked waits on a locked vault (today ntfy's *Flint is locked and
+  an agent waits*). The phone can at most say so (*the vault on <machine> is locked*);
+  answering it needs the vault unlocked, which is *Unlocking from the phone* and its
+  threat model, or the screen-lock setting off. Whether an agent should keep working
+  behind a locked screen at all is the owner's open question. A machine that sleeps
+  cannot speak: out of scope.
 - **Two gui-e2e steps failed once each, cause unknown** (milestone 15, rule 9; neither touches the app's code): on the Mac, the `vault` run's *browser keys* ("Ctrl+R and F5 echoed by the remote"; known on Windows, never seen on the Mac before) passed in the next run, which now logs the terminal's tail when it times out (`diag:`); on the Windows VM, the `terminal` run's *files view* ("a file's path opens its folder with the file selected") passed in the diagnosis run of `terminal` and `phone` alone. For main's ROADMAP when the app is adopted, or earlier on the owner's word.
 - **The pairing QR is never scanned yet** (milestone 15): the page draws it, the app takes
   the link pasted (DM-034); the camera is the roadmap's item above.
