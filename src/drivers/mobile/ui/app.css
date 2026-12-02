@@ -92,3 +92,8 @@ body.fx {
 /* B1.0, nothing paired: no dock, so the button sits over the home indicator as in the
    design's other full screens. */
 .app.no-dock { padding-bottom: var(--safe-bottom); }
+
+/* Flint's accent as a fifth machine colour (DM-052): the design's machine classes set
+   --m from --m-<name>; this one takes the accent of the theme in use. */
+.fx { --m-flint: var(--accent); }
+.flint { --m: var(--m-flint); }

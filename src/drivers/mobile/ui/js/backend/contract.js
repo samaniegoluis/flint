@@ -21,7 +21,8 @@
  * @property {string} os        `hello.os`, e.g. "macOS 15", "Fedora 41"
  * @property {'laptop'|'server'|'window'} kind   picks the icon: from `hello.os_family`
  *   and `hello.battery` (window for Windows, laptop with a battery, server without)
- * @property {'mac'|'forge'|'win'|'tp'} colour   local: chosen on the phone at pairing
+ * @property {'mac'|'forge'|'win'|'tp'|'flint'} colour   local: chosen on the phone at pairing
+ *   ('flint', Flint's accent, only when chosen: DM-052)
  * @property {MachineState} state
  * @property {number} [lastSeen]       the relay's `last_seen`, when state is 'off'
  * @property {number} [lockWaitSince]  `state.lock_wait_since`, when state is 'lock'
@@ -112,7 +113,8 @@
  *
  * @typedef {object} PairStart   What the offer left (B1.2a).
  * @property {string} pairing   the pairing id, for the calls below
- * @property {string} code      the 12 digits both ends show
+ * @property {string} code      the 12 digits both ends show, in three groups of four
+ *   (`4821 7730 9152`, as the core writes it)
  * @property {string} host      the server's host, "via <host>" until the name is known
  * @property {'mac'|'forge'|'win'|'tp'} colour   the first colour no machine has
  * @property {number} expires   the pairing ends at this time unless the computer confirms

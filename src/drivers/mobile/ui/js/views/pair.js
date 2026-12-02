@@ -6,7 +6,8 @@
 import { html, icon } from '../dom.js';
 import { t, th } from '../i18n.js';
 
-const COLOURS = ['mac', 'forge', 'win', 'tp'];
+// The design's four, then Flint's accent (DM-052).
+const COLOURS = ['mac', 'forge', 'win', 'tp', 'flint'];
 
 // Errors after which Continue becomes Try again (B1.1e: unreachable); the others keep
 // Continue disabled until the link changes.
@@ -53,8 +54,14 @@ function pasteView(p) {
     ${bottom(html`<span class="faint" style="font-size: 13px; line-height: 1.45; padding: 0 4px">${t('pair.paste.sealed')}</span>${action}`, 14)}`;
 }
 
+// The core sends the code in three groups of four (`4821 7730 9152`, domain.pair_code_from_digest).
+function groupsOf(code) {
+  const d = String(code ?? '').replace(/\D/g, '');
+  return [d.slice(0, 4), d.slice(4, 8), d.slice(8, 12)];
+}
+
 function codeGrid(code, colour) {
-  const groups = [code.slice(0, 4), code.slice(4, 8), code.slice(8, 12)];
+  const groups = groupsOf(code);
   return html`<div class="${colour}" style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 26px 16px 0" role="img" aria-label="${t('pair.code.label', { code: groups.join(' ') })}">${groups.map((g) => html`<span class="mono" style="height: 76px; border-radius: 16px; display: grid; place-items: center; font-size: 28px; font-weight: 600; background: var(--surface-raised); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--m) 45%, transparent)">${g}</span>`)}</div>`;
 }
 
@@ -85,7 +92,7 @@ function pairedView(p, machine) {
 
 // B1.2x: nothing was paired.
 function endedView(p) {
-  const groups = [p.code.slice(0, 4), p.code.slice(4, 8), p.code.slice(8, 12)];
+  const groups = groupsOf(p.code);
   return html`${closeBar()}
     <div class="hero" style="padding-top: 22px"><span class="mlabel" style="color: var(--text-tertiary)">${icon('relay', 'i i-s')}${t('pair.code.via', { host: p.host })}</span><span class="bigst">${th('pair.ended.title')}</span><span class="lede">${t(`pair.ended.${p.reason}`)}</span></div>
     <div class="pane" style="margin-top: 26px; opacity: .55" aria-hidden="true"><div class="rowb" style="justify-content: center; gap: 14px">${groups.map((g) => html`<span class="mono faint" style="font-size: 22px; font-weight: 600; text-decoration: line-through; text-decoration-color: var(--border-strong)">${g}</span>`)}</div></div>

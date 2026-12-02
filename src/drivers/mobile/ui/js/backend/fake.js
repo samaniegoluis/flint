@@ -81,8 +81,8 @@ function scenario(name, t0) {
 
 // The computers a fake link pairs with: their hello and the code both ends show.
 const COMPUTERS = {
-  mac: { name: 'MacBook Pro', os: 'macOS 15', kind: 'laptop', code: '482177309152' },
-  forge: { name: 'forge', os: 'Fedora 41', kind: 'server', code: '039655182207' },
+  mac: { name: 'MacBook Pro', os: 'macOS 15', kind: 'laptop', code: '4821 7730 9152' },
+  forge: { name: 'forge', os: 'Fedora 41', kind: 'server', code: '0396 5518 2207' },
 };
 const PAIR_TTL = 10 * MIN;
 const b64url = (s) => btoa(s).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');

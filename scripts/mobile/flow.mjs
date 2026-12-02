@@ -368,6 +368,9 @@ async function pairing(page) {
   await page.click('[data-key="pairContinue"]');
   await page.waitFor('document.querySelector("#layer [data-key=pairNoMatch]")', 'forge\'s code');
   check(await page.eval('document.querySelector("[data-colour=mac]").getAttribute("aria-checked") === "true"'), 'the second computer gets the first colour no machine has (mac: the Mac took forge)');
+  await page.click('[data-colour="flint"]');
+  await page.waitFor('document.querySelector("[data-colour=flint]").getAttribute("aria-checked") === "true"', 'Flint\'s colour chosen');
+  check(await page.eval('getComputedStyle(document.querySelector("#layer .hero")).getPropertyValue("--m").trim() === getComputedStyle(document.body).getPropertyValue("--accent").trim()'), 'Flint\'s colour is the accent (DM-052)');
   await page.click('[data-key="pairNoMatch"]');
   await page.waitFor('document.querySelector("#layer [data-key=pairAgain]")', 'Nothing was paired (B1.2x)');
   check(one(await page.text('#layer .lede')) === one(tx('pair.ended.phone')), 'They don\'t match on the phone: nothing was paired');

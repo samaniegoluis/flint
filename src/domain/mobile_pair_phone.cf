@@ -18,6 +18,9 @@ pub PHONE_PAIR_ACTIVE: str = "active"   // confirmed: the relay takes its token
 
 // The machine colours of the design (`mac | forge | win | tp`, a class on any ancestor).
 pub MOBILE_COLOURS: []str = ["mac", "forge", "win", "tp"]
+// Flint's own accent, a fifth colour the person may choose (owner, DM-052); a new machine
+// is never given it.
+pub MOBILE_COLOUR_FLINT: str = "flint"
 
 // The version in `flint-pair:<n>:…` and the payload after it, or -1 for a text that is
 // not such a link (spaces and line breaks around a pasted link are dropped).
@@ -129,6 +132,9 @@ pub fn phone_colour_next(taken: []str) -> str {
 }
 
 pub fn phone_colour_valid(c: str) -> bool {
+    if c == MOBILE_COLOUR_FLINT {
+        return true
+    }
     for x in MOBILE_COLOURS {
         if x == c {
             return true
