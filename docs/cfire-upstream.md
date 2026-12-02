@@ -4578,3 +4578,29 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
   `App.is_maximized()`, `App.set_maximized(on)` explicit rather than a toggle, an
   `"window:frame"` event on move and resize, and CF-126's `webui.screens()` with each work
   area.
+
+### CF-240 · bug · `confirmed`: an interface's own package type, unqualified, does not match the same type qualified in an implementer
+- **Seen (mobile milestone 16) [ran, `v0.13.3`, macOS]:** a port in `ports/` declared
+  `pub type PhoneOfferReply struct {…}` beside `pub type PhoneRelayApi interface {
+  phone_offer(…) -> PhoneOfferReply! }`. A test fake in `application/` implemented it
+  returning `ports.PhoneOfferReply!`, and a generic use case took `[A: ports.PhoneRelayApi]`.
+  `cfire check` and `cfire test` refuse it: `type 'PhoneFakeApi' does not satisfy
+  interface 'ports.PhoneRelayApi' …: 'phone_offer' returns 'ports::PhoneOfferReply!',
+  interface expects 'PhoneOfferReply!' (cfire/UNSATISFIED-CONSTRAINT)`. The two names are
+  the same type; the constraint check compares the interface's unqualified spelling with
+  the implementer's qualified one.
+- **Repro:** `tools/cfire-repros/cf-240/` (`check.sh`: `ports/p.cf` declares `Reply` and
+  `Api { call() -> Reply! }`; `app/a_test.cf` implements `call() -> ports.Reply!` and
+  passes it to `use_api[A: ports.Api]`: `PASS` when fixed, the `UNSATISFIED-CONSTRAINT`
+  line while open).
+- **Workaround:** the replies live in `domain` (`domain.PhoneOfferReply`,
+  `domain.PhoneDeviceReply`), as every other port's types already do. No tag: nothing native.
+- **Ideal:** the constraint check resolves both spellings to the declaring package's
+  type before comparing.
+
+### CF-241 · missing · `confirmed`: `ext:webui`'s open dialog selects one file only
+- **Seen (2026-12-02, planning spec v20's milestone 96) [read, `v0.13.3`]:** `App.open_file_dialog(title) -> std::string` (`runtime/core/webui.hpp:607`) returns one path on every system (`NSOpenPanel`, `win32_open_file_dialog` in `windows_webview2.hpp:112`, GTK), with no option for several, so Flint's Upload button cannot pick several files though a drop can.
+- **Repro:** read `runtime/core/webui.hpp:607` and `runtime/core/webui/windows_webview2.hpp:112` at `v0.13.3`: no `allowsMultipleSelection`, no `OFN_ALLOWMULTISELECT` / `FOS_ALLOWMULTISELECT`, a `std::string` result.
+- **Workaround (milestone 96):** Flint's own dialog shims in `src/adapters/uievents/native/` (GTK's `flint_dialog.hpp`, CF-077, plus macOS and Windows), tagged `CF-241`.
+- **Ideal:** `open_files_dialog(title) -> []str` (empty when cancelled), and an error for "no dialog on this platform" (CF-077's ideal).
+

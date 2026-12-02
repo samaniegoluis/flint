@@ -1,0 +1,10 @@
+// CF-240: an interface's own type, unqualified, against the implementer's `ports.Reply`.
+package ports
+
+pub type Reply struct {
+    status: i64
+}
+
+pub type Api interface {
+    call() -> Reply!
+}

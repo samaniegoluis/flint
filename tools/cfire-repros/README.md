@@ -37,3 +37,6 @@ session's `websocket.Conn` read with a deadline: `timed out,true,hello` when fix
 
 The mobile branch's milestone 14 (the relay's client) added 235 (a `check.sh`: an
 interpolation inside a JSON literal whose braces are not escaped).
+
+The mobile branch's milestone 16 (pairing on the phone) added 240 (a `check.sh`: a fake
+returning `ports.Reply!` for an interface in `ports` that says `Reply!`).

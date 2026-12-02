@@ -1,0 +1,8 @@
+package build
+
+import "core:build"
+
+// CF-240: an interface's own type, unqualified, against the implementer's qualified one.
+X := build.Executable("x", {
+    Entry: "app/a.cf",
+})
