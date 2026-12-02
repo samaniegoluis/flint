@@ -189,3 +189,17 @@ each pairing's own id for the signing key, and Cancel on the page under a finger
   (2026-11-27): logged once on the iPhone while the page loaded; the page loaded and the
   flow passed. Harmless so far. If it comes back with a page that does not load or a
   resource missing, read the app's log around it first (rule 9).
+- **More time to decide, and a long command made readable** (owner, 2026-12-02, mobile
+  milestone 17's real check). A ticket can be wanted but not answerable now (a meeting,
+  away from the desk): instead of letting it run out, which pushes the agent to look for
+  another way, a *Give me more time* button. Not a pause (it could last forever): either
+  the desktop's deadline grows by a fixed step (10 or 30 min), or the request ends with
+  a distinct answer (*the owner will review it in 30 min*) that the CLI reports with its
+  own exit code, so the agent can wait and ask again or move on. Which one, the caps, how
+  the CLI and `flint agent-guide` say it, and what the window shows are open. With it, a
+  long command shown readably (broken at `;`, `&&`, `|`, kept on one line when it cannot
+  be parsed) and a *show full command* view; the signed bytes never change (Principle 3).
+- **Root's hold felt longer than its 2 s** (owner, same check): the hold is 2.0 s from
+  the touch (`HOLD_MS`), then Face ID and the relay's round trip. Options: a shorter
+  hold (the design's B4.1, the owner's call), or Face ID asked as the hold ends; the
+  app's console could log `hold start/complete` with times to measure it.
