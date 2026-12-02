@@ -95,6 +95,7 @@ What the app does and its security model: `../flint-cloud/docs/mobile-approver.m
 | `src/domain/mobile_pair_phone.cf`, `src/application/mobile_pair_phone.cf`, `src/ports/phone_pair.cf` | Pairing, the phone's side (milestone 16, DM-050, DM-051): the pasted link read and checked, the record kept per pairing (`PhonePairing`), the use cases `phone_pair_begin`, `_poll`, `_cancel`, `_colour`, `_channel`, `phone_take_hello`; the ports `PhonePairCrypto` (`Sodium`), `PhoneRelayApi`, `PhonePairStore` |
 | `src/adapters/phonestore/`, `src/adapters/relayhttp/` | iOS only (`_ios.cf`): the pairings in the Keychain, this device only (CFI-009), and the relay's routes the phone calls over `NSURLSession` (CFI-008) |
 | `src/drivers/mobile/links.cf`, `check_pair.cf` | The phone on the real relay, one socket per pairing on one thread (milestone 16), and `sim.sh --check pair` |
+| `src/drivers/mobile/icon/` | The app's icon (milestone 18, DM-060): `flint-ios-icon.svg`, the desktop's icon full bleed, and the opaque PNG `build.cf`'s `Icon` names, rendered by `scripts/mobile/make-icon.sh` |
 | `scripts/mobile/` | The branch's scripts; `repros/`, cfire repros in the shape of `tools/cfire-repros/`; `link-check/`, a workspace of its own: the relay's client on the Mac (milestone 14); `pair-phone.py`, a scripted phone, and `curl-ws/`, the libcurl socket's harness (milestone 15); `pair-desk.py`, a scripted desktop (milestone 16) |
 
 ## How to run
