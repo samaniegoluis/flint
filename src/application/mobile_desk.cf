@@ -126,6 +126,7 @@ type DeskStateMessage struct {
     lock_wait_since: i64 `json:"lock_wait_since"`
     pending: []domain.MobileRequest `json:"pending"`
     desk_waits: i64 `json:"desk_waits"`
+    approve: bool `json:"approve"`
     grants: []domain.MobileGrant `json:"grants"`
     recent: []domain.MobileLine `json:"recent"`
 }
@@ -149,7 +150,7 @@ type PhoneAnswerMessage struct {
 // The machine's `state` message (§4).
 pub fn desk_state_message(s: domain.MobileState) -> str {
     return json.stringify(DeskStateMessage{ type_: "state", now: s.now, state: s.state, lock_wait_since: s.lock_wait_since,
-        pending: s.pending, desk_waits: s.desk_waits, grants: s.grants, recent: s.recent })
+        pending: s.pending, desk_waits: s.desk_waits, approve: s.approve, grants: s.grants, recent: s.recent })
 }
 
 // The machine's `answered` message (§4).

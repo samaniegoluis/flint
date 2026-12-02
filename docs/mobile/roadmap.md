@@ -199,6 +199,17 @@ each pairing's own id for the signing key, and Cancel on the page under a finger
   the CLI and `flint agent-guide` say it, and what the window shows are open. With it, a
   long command shown readably (broken at `;`, `&&`, `|`, kept on one line when it cannot
   be parsed) and a *show full command* view; the signed bytes never change (Principle 3).
+- **A locked vault shows as locked, not as Flint closed** (owner, milestone 17's real
+  check on the iPhone): locking with a request open showed *Closed: Flint is closed on
+  this computer*, though Flint was open and a CLI can still reach it (and, later, ask the
+  owner to unlock). The protocol and the design already have it (`state` `lock`,
+  `lock_wait_since`; B4.4 *Vault locked*, "Agent waits 8:40"), but the pairing's keys are
+  in the vault, so a locked desktop cannot seal anything (`relay: not sealed … locked`)
+  and its relay goes offline (DM-058): to the phone, locked and closed are both offline.
+  Options: a last sealed `state` `lock` sent as the vault locks, before the keys go (the
+  phone then keeps *Locked* while offline, until a `hello` or a new state); or a key
+  outside the vault that can only seal "locked". Either touches what the desktop keeps
+  while locked (an `(owner review)` Principle), so its own milestone.
 - **Root's hold felt longer than its 2 s** (owner, same check): the hold is 2.0 s from
   the touch (`HOLD_MS`), then Face ID and the relay's round trip. Options: a shorter
   hold (the design's B4.1, the owner's call), or Face ID asked as the hold ends; the

@@ -135,6 +135,14 @@ test "the messages carry their type and read back as the phone and the desktop p
         return
     }
     assert_eq(back.pending[0].argv.join(" "), "uptime")
+    assert(back.approve)
+    // Approve from this phone off reaches the phone (mobile milestone 17's real check:
+    // the message left it out, and the phone read the default).
+    off := json.parse[domain.MobileState](desk_state_message(domain.desk_state(domain.desk_pending(dk_book(), dk_cat(), false, 2000, DK_OFFSET), false, 5))) or {
+        assert(false)
+        return
+    }
+    assert(!off.approve && off.desk_waits == 1)
     assert_eq(phone_message_type(desk_answered_message(domain.mobile_refused("r1", "closed"))), "answered")
     ans := phone_answer_message(domain.MobileAnswer{ request: "r1", allow: true, duration: "1h", sig: "AA" })
     assert_eq(phone_message_type(ans), "answer")
