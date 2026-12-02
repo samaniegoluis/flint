@@ -151,6 +151,7 @@
   "ticket.root.once": "Root, una vez",
   "ticket.scope": "Una vez: solo este comando. 15 min, 1 h, 4 h o hasta bloquear: cualquier comando en {host}, sin volver a preguntar.",
   "ticket.scope_root": "Una vez: solo este comando, como root. 2, 5 o 15 min: cualquier comando como root en {host}, sin volver a preguntar. Root nunca dura hasta bloquear.",
+  "ticket.scope_root_once": "Una vez: solo este comando, como root. Permitir sudo por un rato está desactivado en esta computadora, así que root se pide para cada comando.",
   "ticket.sub.any": "cualquier comando",
   "ticket.sub.root": "root",
   "ticket.sub.this_command": "este comando",

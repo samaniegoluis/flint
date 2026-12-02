@@ -19,9 +19,17 @@ function subtitle(r, d, on, now) {
   return t(r.root ? 'ticket.sub.root' : 'ticket.sub.any');
 }
 
+// The durations the desktop offers now (§4 Request.durations): root's periods only while
+// Allow sudo for a while is on there (mobile milestone 17's real check: they showed
+// while it was off, and the answer was refused).
+function offered(r) {
+  const all = DURATIONS[r.root ? 'root' : 'normal'];
+  return r.durations ? all.filter((d) => r.durations.includes(d.id)) : all;
+}
+
 function options(tk, now) {
   const r = tk.request;
-  const list = DURATIONS[r.root ? 'root' : 'normal'];
+  const list = offered(r);
   const busy = tk.phase !== 'choose';
   return html`<div class="opts ${r.root ? 'four danger' : 'five'}" role="radiogroup" aria-label="${t('ticket.how_long')}">${list.map((d) => {
     const on = d.id === tk.duration;
@@ -85,12 +93,12 @@ function root(tk, now) {
     <div class="term" style="box-shadow: inset 0 0 0 1.5px #5E2A22${dim}"><div class="cmd"><span class="p">$ </span><span class="add">sudo --</span> ${commandText(r.argv, r.kind)}</div><div class="meta">${th('ticket.sudo_added', { sudo: html`<span style="color: #EE7A66">sudo --</span>` })}</div></div>
     <div class="tiles"${busy ? html` style="opacity: .5"` : ''}>
       <div class="tile"><span class="k">${t('ticket.tile.host')}</span><span class="v mono">${r.host}</span></div>
-      <div class="tile"><span class="k">${t('ticket.tile.through')}</span><span class="v mono">${r.jump ?? t('ticket.tile.direct')}</span></div>
+      <div class="tile"><span class="k">${t('ticket.tile.through')}</span><span class="v mono">${r.jump ? html`${icon('jump', 'i i-s faint')}${r.jump}` : t('ticket.tile.direct')}</span></div>
       <div class="tile danger"><span class="k" style="color: var(--danger)">${t('ticket.tile.as')}</span><span class="v mono">${r.user} → <span class="danger-t">root</span></span></div>
       <div class="tile"><span class="k">${t('ticket.tile.password')}</span><span class="v" style="font-size: 12.5px; font-weight: 500; color: var(--text-secondary)">${t('ticket.tile.password_value')}</span></div>
     </div>
     ${options(tk, now)}
-    <p class="scope"${busy ? html` style="opacity: .5"` : ''}>${th('ticket.scope_root', { host: html`<span class="mono">${r.host}</span>` })}</p>
+    <p class="scope"${busy ? html` style="opacity: .5"` : ''}>${th(offered(r).length > 1 ? 'ticket.scope_root' : 'ticket.scope_root_once', { host: html`<span class="mono">${r.host}</span>` })}</p>
     <div style="margin-top: auto; padding-bottom: 30px; display: flex; flex-direction: column; gap: 2px">
       <button class="hold danger" data-action="hold" data-key="hold" aria-label="${t('ticket.hold_label')}"${busy ? html` disabled` : ''}><span class="fill" style="width: ${(fill * 100).toFixed(1)}%"></span><span class="lbl"${ink}>${icon('faceid')}${busy ? t(`ticket.root.${tk.duration}`) : t('ticket.hold')}</span></button>
       <button class="deny" data-action="deny" data-key="deny"${busy ? html` style="opacity: .4" disabled` : ''}>${t('ticket.deny')}</button>

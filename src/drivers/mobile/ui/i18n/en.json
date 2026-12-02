@@ -151,6 +151,7 @@
   "ticket.root.once": "Root, once",
   "ticket.scope": "Once: only this command. 15 min, 1 h, 4 h or until locked: any command on {host}, no more asking.",
   "ticket.scope_root": "Once: only this command, as root. 2, 5 or 15 min: any command as root on {host}, no more asking. Root never runs until locked.",
+  "ticket.scope_root_once": "Once: only this command, as root. Allow sudo for a while is off on this computer, so root is asked for each command.",
   "ticket.sub.any": "any command",
   "ticket.sub.root": "root",
   "ticket.sub.this_command": "this command",
