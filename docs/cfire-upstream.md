@@ -4597,3 +4597,10 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
   `domain.PhoneDeviceReply`), as every other port's types already do. No tag: nothing native.
 - **Ideal:** the constraint check resolves both spellings to the declaring package's
   type before comparing.
+
+### CF-241 · missing · `confirmed`: `ext:webui`'s open dialog selects one file only
+- **Seen (2026-12-02, planning spec v20's milestone 96) [read, `v0.13.3`]:** `App.open_file_dialog(title) -> std::string` (`runtime/core/webui.hpp:607`) returns one path on every system (`NSOpenPanel`, `win32_open_file_dialog` in `windows_webview2.hpp:112`, GTK), with no option for several, so Flint's Upload button cannot pick several files though a drop can.
+- **Repro:** read `runtime/core/webui.hpp:607` and `runtime/core/webui/windows_webview2.hpp:112` at `v0.13.3`: no `allowsMultipleSelection`, no `OFN_ALLOWMULTISELECT` / `FOS_ALLOWMULTISELECT`, a `std::string` result.
+- **Workaround (milestone 96):** Flint's own dialog shims in `src/adapters/uievents/native/` (GTK's `flint_dialog.hpp`, CF-077, plus macOS and Windows), tagged `CF-241`.
+- **Ideal:** `open_files_dialog(title) -> []str` (empty when cancelled), and an error for "no dialog on this platform" (CF-077's ideal).
+

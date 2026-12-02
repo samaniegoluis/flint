@@ -36,7 +36,8 @@ the three systems and showed two things (owner, 2026-12-01, D-181):
   person picks; a dropped connection waits for a click (design 11c); *No open sessions*
   lists hosts alphabetically, not the recent ones (design 13b); the palette offers the same
   generic actions everywhere (design 09); a key whose passphrase is not stored cannot be
-  used (design 10b), and a password typed at the prompt cannot be kept.
+  used (design 10b), and a password typed at the prompt cannot be kept. The Files view's
+  Upload button picks one file, though a drop takes many (owner, 2026-12-02).
 - **The forms do not explain themselves in Spanish** (owner, 2026-12-02, from a friend who
   uses Flint daily for RDP; D-182). A credential named `hola mundo` is refused with an
   English message in the Spanish app: the core's name rule was never given an id, like
@@ -46,7 +47,7 @@ the three systems and showed two things (owner, 2026-12-01, D-181):
 
 ## Scope
 
-**In scope (v20), six milestones sized for one session each:**
+**In scope (v20), seven milestones sized for one session each:**
 - **Known failures, understood** (90): every known failure of the whole set on the VM and
   Zorin fixed, or rewritten at a lower layer, or removed with a ROADMAP note (rule 9);
   `--no-command`'s lost exit status understood; CF-186 checked on cfire `v0.13.3` and
@@ -66,6 +67,9 @@ the three systems and showed two things (owner, 2026-12-01, D-181):
   drawer's polish; the name rules as one core id per kind and rule; the validation messages
   the app's forms show migrated to core ids with their Spanish; `DOMAIN\user` in a
   credential checked against a real domain server.
+- **Upload picks several files** (96, D-183): the Files view's Upload button opens a
+  native dialog that selects several files on macOS, Linux and Windows, into the transfer
+  queue that drops already use; a confirmation above a count or size, for a drop too.
 - Docs site, the landing and the CLI demo follow every user-visible change (CLAUDE.md rules
   5 and 6). One release at the spec's close (rule 10).
 
@@ -76,7 +80,8 @@ runs its own fixes on the VM and Zorin as it makes them; the whole set at the cl
 health and latency dot; snippets; the encrypted on-disk key file; desktop ids on Linux
 (still in *Next specs*); a tree of workspaces; workspaces in the CLI; signing and an
 installer on Windows (waits on SignPath); the rest of the core's ~720 untranslated
-messages (v21, by area, D-182).
+messages (v21, by area, D-182); a folder from the Upload button (a drop takes one
+already, D-183).
 
 ## Stack
 
@@ -272,6 +277,7 @@ exist; a Claude Design run is asked for only where the plan finds them short (91
 | 93 | **Recent hosts and a palette in context** | Recent hosts per vault per machine in `ui-state.json` (ids and times, capped), on *No open sessions* (design 13b: ↵, ⌘↵), in the empty pane's picker and the palette; the palette's contextual actions (design 09: *Reconnect <tab>*, *Open Files on <host>*, *New host in <group>*) and its footer hint; a deleted or renamed host no longer stays selected in the sidebar. Verified: `cfire test` of the recent list's file shape (ids only, a damaged file falls back to none); vitest of the palette's contextual rows and of the selection after a delete; gui-e2e: connect two hosts, restart, *No open sessions* lists them most recent first, `ui-state.json` read back holding no host name; docs (the desktop app guide, the palette) |
 | 94 | **Prompts that finish the job** | A key whose private part is encrypted and has no stored passphrase asks for it at connect (design 10b), wiped after use; *Save to vault* there and on the password prompt (design 10a), creating or updating the credential or the key's passphrase through existing use cases; the CLI's `connect` asks the same on a terminal and never saves without a flag chosen at the plan. Verified: `cfire test` of the connect with an encrypted key and no passphrase (asked, wiped, saved only when chosen) over the fake prompter; cli-e2e with an encrypted test key; gui-e2e: the passphrase prompt connects, *Save to vault* then connects with no prompt; no secret in any RPC result, log or output (Principle 6); docs (keys, the desktop app, the CLI reference), the agent guide and the CLI demo if `connect`'s prompts change |
 | 95 | **Forms that explain themselves, in both languages** (D-182) | **The new-credential drawer:** Name in mono; its placeholders through the catalog and generic (no `luis`), and the i18n guard catching a literal `placeholder`; the name's rule as a hint under Name from the start; a space typed in Name (and in an alias or a key name) becomes the separator chosen at the plan as it is typed; a hint under Username for `DOMAIN\user` or `user@domain`. **The name rules:** `domain.check_name`'s three messages (length, first character, allowed characters) as one core id per kind and rule (alias, key name, credential name, tag), and the tunnel name's rule, the CLI's English unchanged. **The forms' validation messages:** every `coded(...)` a GUI form can show when it saves (hosts SSH and RDP, credentials, keys, groups, tunnels, workspaces, settings) migrated to `core_msg` with its `es.json` entry, the list made at the plan. **`DOMAIN\user` through NLA:** checked with a credential and no domain on the host against a real domain server (the owner or his friend); split into `FreeRDP_Domain` in the core if it fails. Verified: `cfire test` of `check_name`'s ids and of each migrated message (`core_message_of` finds the id, the English text unchanged); `scripts/i18n-missing.sh`; vitest of the drawer (the separator, the hints, both languages) and the guard's new case; gui-e2e: a credential named with a space saves under the separated name, an invalid one shows its Spanish message; the owner's domain check; docs (credentials, RDP hosts) |
+| 96 | **Upload picks several files** (D-183) | The Files view's **Upload** opens a dialog that selects several files on every system: GTK's chooser through the existing shim (`set_select_multiple`), and native shims for macOS (`NSOpenPanel.allowsMultipleSelection`) and Windows (`IFileOpenDialog` with `FOS_ALLOWMULTISELECT`), since cfire's `open_file_dialog` returns one path (CF-241), each tagged in `adapters/uievents/`; the paths go into the transfer queue a drop already fills (one at a time per session), no cap; **a confirmation above a count or a total size** chosen at the plan (*340 files, 2.1 GB to /var/www*), for a drop too; Cancel and a single file behave as today. Verified: `cfire test` of the dialog port's result (none, one, several) over a fake; vitest of the queue fed from several paths and of the confirmation's threshold (count, size, a drop); gui-e2e `files` with several files given through the e2e hook in place of the dialog; the dialog itself checked by hand on the Mac and run on the VM's desktop and Zorin (the owner's look where a person must click); docs (the Files guide) |
 
 ## Open questions
 
@@ -291,3 +297,5 @@ Open, to settle at each milestone's plan:
   `win-01`) or `_` (the owner's first idea).
 - **Which messages are the forms'** (95): the list of `coded(...)` calls a form can show,
   and whether the page also checks a name as it is typed (the rule then in two places).
+- **The upload confirmation's threshold** (96): how many files or how many bytes before it
+  asks, and whether it is a setting.
