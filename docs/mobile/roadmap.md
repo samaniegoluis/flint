@@ -21,8 +21,13 @@ each pairing's own id for the signing key, and Cancel on the page under a finger
 - **Active grants and Stop** (B6.1–B6.3); the Stop buttons on the result screens.
 - **Settings, ntfy, unpair** (B8.2–B8.4): the phone's side; spec 3 unpairs from the
   desktop only.
-- **Push** through APNs (needs the paid Apple account), the content-free lock-screen notice
-  (B3.1), Live Activities and the Dynamic Island (B7.1–B7.3), TestFlight.
+- **Push** through APNs, only by the owner's hosted service (DM-054): the open server
+  never pushes; its users are woken by the desktop's ntfy alert (D-134) and open the app.
+  With it: the content-free lock-screen notice (B3.1), Live Activities and the Dynamic
+  Island (B7.1–B7.3). TestFlight is separate and needs no push.
+- **A local notification while the app is open or just backgrounded** (DM-054):
+  `UNUserNotificationCenter`, no APNs, from the relay's socket; what the open-source app
+  can do on its own besides ntfy.
 - **Unlocking from the phone** (in `mobile-approver.md`): only after approving works, and
   only with its own threat-model pass.
 - **Design gaps the protocol found** (milestone 4), for the Claude Design chat: a home
@@ -120,12 +125,11 @@ each pairing's own id for the signing key, and Cancel on the page under a finger
   request does not reach it; this would change that rule, not the switch's authority.
 - **Scanning the pairing QR with the camera** (DM-034): spec 3 takes the payload pasted,
   which the simulator needs anyway. Scanning needs an AVFoundation shim (a CFI entry) and
-  `NSCameraUsageDescription`, or a QR decoder bundled in the page (Principle 7).
-- **The app's icon on the iPhone** (owner, 2026-12-02, after milestone 16's iPhone
-  check): the installed app shows iOS's blank icon. Flint's own logo
-  (`assets/app-icon/flint-app-icon.svg`, the desktop's `Flint.icns`) made into the iOS
-  sizes (an `AppIcon` asset catalog or `CFBundleIcons`), if `cfire build` for `ios` can
-  carry one; if not, a CFI entry. Before the app is used day to day.
+  `NSCameraUsageDescription`, or a QR decoder bundled in the page (Principle 7). Read
+  inside Flint's app; the system Camera reaches the app only if it registers the
+  `flint-pair` URL scheme (`CFBundleURLTypes`), which would open the paste screen with the
+  link filled in, still waiting for *Continue*. Used once or twice per phone, so not
+  first (owner, 2026-12-02).
 - **The desktop learns a phone's *They don't match*** (milestone 16, the owner's check):
   the phone forgets `P` and `S` and asks the person to cancel on the computer too
   (protocol §2.2 step 5), but nothing tells the desktop, which keeps showing *They match*
@@ -141,7 +145,10 @@ each pairing's own id for the signing key, and Cancel on the page under a finger
   approval waiting on an unlock need the socket while locked: the machine's relay
   identity and the phones' keys kept apart from the vault's key (a keychain item, like
   the server's token), or the loop holding the book it read at the last unlock.
-  Milestone 17 decides, with the approvals.
+  Milestone 17 decides, with the approvals. The owner (2026-12-02): a vault locked while
+  an agent waits should reach the phone as such, *the vault on <machine> is locked*,
+  with the way to unlock it and then approve (at the computer until *Unlocking from the
+  phone* exists). A machine that is off or asleep stays out of scope: it cannot speak.
 - **Two gui-e2e steps failed once each, cause unknown** (milestone 15, rule 9; neither touches the app's code): on the Mac, the `vault` run's *browser keys* ("Ctrl+R and F5 echoed by the remote"; known on Windows, never seen on the Mac before) passed in the next run, which now logs the terminal's tail when it times out (`diag:`); on the Windows VM, the `terminal` run's *files view* ("a file's path opens its folder with the file selected") passed in the diagnosis run of `terminal` and `phone` alone. For main's ROADMAP when the app is adopted, or earlier on the owner's word.
 - **The pairing QR is never scanned yet** (milestone 15): the page draws it, the app takes
   the link pasted (DM-034); the camera is the roadmap's item above.
