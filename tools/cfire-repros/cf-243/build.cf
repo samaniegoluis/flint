@@ -1,0 +1,9 @@
+package build
+
+import "core:build"
+
+// CF-243: a closure local of one package resolved to a function of the program's main.
+X := build.Executable("x", {
+    Entry: "app/main.cf",
+    OutDir: "out",
+})

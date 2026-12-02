@@ -1,0 +1,17 @@
+package main
+
+import "../lib"
+
+type Gate struct {
+    why: str
+}
+
+fn refuse(why: str) -> Gate {
+    return Gate{ why: why }
+}
+
+fn main() {
+    g := refuse("no")
+    o := lib.twice(21)
+    println("{g.why} {o.n}")
+}

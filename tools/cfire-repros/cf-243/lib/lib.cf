@@ -1,0 +1,12 @@
+package lib
+
+pub type Out struct {
+    n: i64
+}
+
+pub fn twice(x: i64) -> Out {
+    refuse := |n: i64| -> Out {
+        return Out{ n: n * 2 }
+    }
+    return refuse(x)
+}

@@ -4610,3 +4610,9 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
 - **Repro:** `cfire mcp`'s `cfire_stdlib_lookup` for `ecdsa`, `p256`, `secp256r1` at `v0.13.3`: no match.
 - **Workaround (mobile milestone 17):** an OpenSSL shim, `src/adapters/p256/native/flint_p256.hpp` (EVP: the X9.63 public key through `EVP_PKEY_fromdata`, `EVP_PKEY_public_check`, `EVP_DigestVerify`), linked through its own pkg-config file (`flint-p256`, `Requires: libcrypto`) by the desktop app only; the raw `r ‖ s` to DER with a low `s` stays in pure cfire. Tagged `CF-242`. On iOS the app verifies with Security.framework (the branch's CFI-006).
 - **Ideal:** `crypto.p256_verify(public_key: []byte, message: []byte, sig: []byte) -> bool` (SHA-256, raw `r ‖ s` or DER), with an option to refuse a high `s`.
+
+### CF-243 · bug · `confirmed`: a closure local of one package is taken for a function of the program's `package main` with the same name
+- **Seen (2026-12-02, mobile milestone 17 on the `mobile` branch, DM-033) [`v0.13.3`]:** in `application/mobile_desk.cf`, `refuse := |code: str| -> DeskAnswerOut { … }` and then `return refuse(…)`: the package's own suite builds and passes, but the desktop's GUI, whose `package main` has `fn refuse(why: str) -> GateOutcome` (`src/drivers/gui/serve.cf`), fails with `return value of function 'desk_answer' expects 'application.DeskAnswerOut', got 'GateOutcome' (cfire/TYPE-MISMATCH)`: the call to the local closure resolves to `main`'s function.
+- **Repro:** `tools/cfire-repros/cf-243/check.sh` (package `lib` with a closure local `refuse`, `app/main.cf` with `fn refuse(why: str)`): `argument 1 of 'refuse' expects 'str', got 'i64' (cfire/TYPE-MISMATCH)` at `v0.13.3`; fixed when it prints `no 42`.
+- **Workaround (mobile milestone 17):** a named private function (`desk_refusal`) in place of the closure.
+- **Ideal:** a local binding shadows every top-level name, and a package's names never see another package's `main`.

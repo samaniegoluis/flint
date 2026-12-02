@@ -40,3 +40,6 @@ interpolation inside a JSON literal whose braces are not escaped).
 
 The mobile branch's milestone 16 (pairing on the phone) added 240 (a `check.sh`: a fake
 returning `ports.Reply!` for an interface in `ports` that says `Reply!`).
+
+The mobile branch's milestone 17 (approvals from the phone) added 243 (a `check.sh`: a
+closure local named like a function of the program's `package main`).
