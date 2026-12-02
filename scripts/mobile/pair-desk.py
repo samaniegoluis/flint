@@ -198,7 +198,7 @@ def request(rid, argv, now):
 
 def state(pending, now):
     return {"type": "state", "now": now, "state": "wait" if pending else "idle", "lock_wait_since": 0, "pending": pending,
-            "desk_waits": 0, "grants": [], "recent": []}
+            "desk_waits": 0, "approve": True, "grants": [], "recent": []}
 
 
 def verify(st, req, ans, out_dir):

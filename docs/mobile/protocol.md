@@ -242,16 +242,17 @@ request waits in the slot. No periodic heartbeat.
 
 ```json
 {"type":"state","now":1795689660000,"state":"wait","lock_wait_since":0,
- "pending":[<Request>],"desk_waits":0,"grants":[<Grant>],"recent":[<Line>, …]}
+ "pending":[<Request>],"desk_waits":0,"approve":true,"grants":[<Grant>],"recent":[<Line>, …]}
 ```
 
 | Field | Meaning |
 |---|---|
-| `now` | the desktop's wall clock when sent; the phone keeps `phone_now − now` as the offset it shows times with |
+| `now` | the desktop's wall clock when sent; the phone keeps `phone_now − now`, taken when the state arrives, as the offset it shows times with (mobile milestone 17: taken at each read, it grew with the state's age) |
 | `state` | `wait`, `work`, `idle` or `lock` (§8). `off` is never sent: the phone derives it |
 | `lock_wait_since` | with `lock`: when the oldest CLI started waiting for the vault to open (B4.4, B7.3: "Agent waits 8:40"); 0 for none |
 | `pending` | every approval the phone may answer, oldest first, in full (below). The list is the truth: a request missing from it is closed |
 | `desk_waits` | approvals waiting that only the desk can answer (DM-011): the phone says *waiting at the computer* |
+| `approve` | *Approve from this phone* is on for this phone (mobile milestone 17, DM-059): off, every request is in `desk_waits` and home says where to turn it on (Settings → Phone); on, `desk_waits` holds only the kinds the phone cannot answer |
 | `grants` | the live grants and root periods, in full (below) |
 | `recent` | the newest 5 activity lines, newest first (home's tail) |
 

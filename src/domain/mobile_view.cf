@@ -28,6 +28,7 @@ pub type PhoneMachine struct {
     last_seen: i64 `json:"lastSeen"`
     lock_wait_since: i64 `json:"lockWaitSince"`
     desk_waits: i64 `json:"deskWaits"`
+    approve: bool `json:"approve"`
 }
 
 // contract.js `Request`.
@@ -105,7 +106,7 @@ fn phone_machine_kind(h: MobileHello) -> str {
 // desktop never sends it (§8).
 pub fn phone_machine(p: MobilePeer, h: MobileHello, st: MobileState, offset: i64) -> PhoneMachine {
     mut m := PhoneMachine{ id: p.machine, name: h.name, os: h.os, kind: phone_machine_kind(h), colour: p.colour,
-        state: st.state, last_seen: 0, lock_wait_since: 0, desk_waits: st.desk_waits }
+        state: st.state, last_seen: 0, lock_wait_since: 0, desk_waits: st.desk_waits, approve: st.approve }
     if !p.online {
         m.state = "off"
         m.last_seen = p.last_seen + offset

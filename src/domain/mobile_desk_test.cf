@@ -113,9 +113,12 @@ test "the state: requests for a phone that approves, all of them waiting at the 
     assert_eq(on.state, "wait")
     assert_eq(on.pending.len(), 1)
     assert_eq(on.desk_waits, 1)
+    assert(on.approve)
     off := desk_state(p, false, 9)
     assert_eq(off.pending.len(), 0)
     assert_eq(off.desk_waits, 2)
+    // The phone says where to turn approving on (mobile milestone 17's real check).
+    assert(!off.approve)
     idle := desk_state(desk_pending(empty_access_book(), desk_cat(), false, 2000, 0), true, 9)
     assert_eq(idle.state, "idle")
     // An approval past its deadline is not sent.

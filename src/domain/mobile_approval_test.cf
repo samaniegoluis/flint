@@ -6,6 +6,7 @@ package domain
 // §5.3's value.
 
 import "core:encoding/hex"
+import "core:json"
 
 HASH_5_3: str = "ae7280d020f247f2e9bc89c2cdaa15bf662e4361ff217c22613c639db03c665d"
 NONCE_5_3: str = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
@@ -213,4 +214,17 @@ test "the grant an allow opens" {
     assert_eq(g.approved.by, "phone")
     assert_eq(g.approved.device, "d")
     assert_eq(mobile_grant_for(ap, "lock", "g", 1000).expires, 0)
+}
+
+test "a state without approve reads as approving (an older desktop's)" {
+    st := json.parse[MobileState]("\{\"now\":1,\"state\":\"idle\",\"lock_wait_since\":0,\"pending\":[],\"desk_waits\":0,\"grants\":[],\"recent\":[]\}") or {
+        assert(false)
+        return
+    }
+    assert(st.approve)
+    off := json.parse[MobileState]("\{\"now\":1,\"state\":\"idle\",\"lock_wait_since\":0,\"pending\":[],\"desk_waits\":0,\"approve\":false,\"grants\":[],\"recent\":[]\}") or {
+        assert(false)
+        return
+    }
+    assert(!off.approve)
 }

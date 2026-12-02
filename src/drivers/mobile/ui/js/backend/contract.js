@@ -28,6 +28,8 @@
  *   and a CLI waits for the vault to open (B4.4)
  * @property {number} [deskWaits]      `state.desk_waits`: approvals only the computer
  *   can answer (DM-011)
+ * @property {boolean} [approve]       `state.approve`: *Approve from this phone* is on
+ *   there; off, home says where to turn it on (mobile milestone 17)
  *
  * @typedef {'exec'|'sudo'|'read'} RequestKind   the kinds that reach the phone (DM-011)
  *

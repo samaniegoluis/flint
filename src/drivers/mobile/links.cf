@@ -62,7 +62,7 @@ fn new_phone_links() -> PhoneLinks {
 }
 
 fn link_state_none(now: i64) -> domain.MobileState {
-    return domain.MobileState{ now: now, state: "idle", lock_wait_since: 0, pending: [], desk_waits: 0, grants: [], recent: [] }
+    return domain.MobileState{ now: now, state: "idle", lock_wait_since: 0, pending: [], desk_waits: 0, approve: true, grants: [], recent: [] }
 }
 
 fn wall_now() -> i64 {

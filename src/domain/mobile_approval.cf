@@ -109,6 +109,9 @@ pub type MobileState struct {
     lock_wait_since: i64 `json:"lock_wait_since"`
     pending: []MobileRequest `json:"pending"`
     desk_waits: i64 `json:"desk_waits"`
+    // *Approve from this phone* on this machine for this phone (mobile milestone 17's
+    // real check): the phone says why `desk_waits` waits, and how to answer here.
+    approve: bool `json:"approve" default:"true"`
     grants: []MobileGrant `json:"grants"`
     recent: []MobileLine `json:"recent"`
 }

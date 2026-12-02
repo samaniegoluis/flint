@@ -28,9 +28,14 @@ function rail(machines, selected, toast) {
 function hero(m, now) {
   const h = HERO[m.state];
   const base = h.lede ? t(`home.hero.${m.state}_lede`) : '';
+  // Requests only the computer can answer (`deskWaits`): with Approve from this phone
+  // off there, say where to turn it on; on, that this kind is answered there.
+  const desk = m.state === 'wait' && m.deskWaits > 0
+    ? t(m.approve === false ? 'home.desk_waits_off' : 'home.desk_waits', { count: m.deskWaits, machine: m.name })
+    : '';
   const lede = m.state === 'off' && m.lastSeen
     ? `${base} ${t('home.last_seen', { ago: ago(m.lastSeen, now) })}`
-    : base;
+    : desk || base;
   return html`<div class="hero hero-swipe ${m.colour}">
     <span class="mlabel">${icon(m.kind, 'i i-s')}${m.name} · ${m.os}</span>
     <span class="bigst ${h.cls}">${th(`home.hero.${m.state}`)}</span>

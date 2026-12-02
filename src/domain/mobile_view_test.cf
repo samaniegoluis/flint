@@ -5,7 +5,7 @@ fn hello_of(family: str, battery: bool) -> MobileHello {
 }
 
 fn state_of(s: str) -> MobileState {
-    return MobileState{ now: 1000, state: s, lock_wait_since: 0, pending: [], desk_waits: 0, grants: [], recent: [] }
+    return MobileState{ now: 1000, state: s, lock_wait_since: 0, pending: [], desk_waits: 0, approve: true, grants: [], recent: [] }
 }
 
 test "a machine's icon comes from its OS family and battery" {
@@ -22,6 +22,16 @@ test "an offline machine is off, its last seen on the phone's clock" {
     mut on := p
     on.online = true
     assert_eq(phone_machine(on, hello_of("linux", false), state_of("work"), 100).state, "work")
+}
+
+test "home learns the requests waiting at the desk and whether this phone may approve" {
+    p := MobilePeer{ machine: "m", pairing: "m", device: "d", colour: "forge", online: true, last_seen: 500 }
+    mut st := state_of("wait")
+    st.desk_waits = 2
+    st.approve = false
+    m := phone_machine(p, hello_of("linux", false), st, 100)
+    assert_eq(m.desk_waits, 2)
+    assert(!m.approve)
 }
 
 test "times move by the offset; until locked has no end" {

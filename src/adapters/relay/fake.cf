@@ -263,7 +263,7 @@ fn (self: FakeRelay) relay_state(machine: str) -> domain.MobileState! {
             }
         }
         return domain.MobileState{ now: now, state: m.state, lock_wait_since: m.lock_wait_since, pending: pending,
-            desk_waits: 0, grants: m.grants, recent: m.recent }
+            desk_waits: 0, approve: true, grants: m.grants, recent: m.recent }
     })
     if st := found {
         return st

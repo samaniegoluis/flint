@@ -137,7 +137,7 @@ pub fn desk_pending(book: AccessBook, cat: Catalog, sudo_periods: bool, now: i64
 // Grants and recent lines are not sent yet (the roadmap's home states). `now` is the
 // wall clock.
 pub fn desk_state(p: DeskPending, approve: bool, now: i64) -> MobileState {
-    mut st := MobileState{ now: now, state: MOBILE_STATE_IDLE, lock_wait_since: 0, pending: [], desk_waits: p.desk_waits, grants: [], recent: [] }
+    mut st := MobileState{ now: now, state: MOBILE_STATE_IDLE, lock_wait_since: 0, pending: [], desk_waits: p.desk_waits, approve: approve, grants: [], recent: [] }
     if approve {
         st.pending = p.requests
     } else {
