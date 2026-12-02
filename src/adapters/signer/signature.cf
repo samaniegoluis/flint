@@ -98,7 +98,7 @@ fn is_zero(v: []byte) -> bool {
 
 /// An X9.62 DER ECDSA P-256 signature as raw `r ‖ s`, with `s` replaced by `n - s`
 /// when it is high, so one approval has one valid encoding.
-fn der_to_raw_low_s(der: []byte) -> []byte! {
+pub fn der_to_raw_low_s(der: []byte) -> []byte! {
     if der.len() < 8 || der[0] != 0x30 {
         return error("signature: not a DER sequence")
     }
@@ -151,7 +151,7 @@ fn der_int_of(v: []byte) -> []byte {
 /// verifies, for the desktop's side of the check (docs/mobile/protocol.md §6 step 5).
 /// Refused: a wrong length, `r` or `s` zero or not below n, and a high `s` (§5.2: one
 /// approval has one valid signature encoding).
-fn raw_to_der_low_s(raw: []byte) -> []byte! {
+pub fn raw_to_der_low_s(raw: []byte) -> []byte! {
     if raw.len() != 64 {
         return error("signature: not 64 bytes")
     }

@@ -1,0 +1,33 @@
+package p256
+
+// The `ApprovalVerifier` port on the desktop (ports/approval_verifier.cf, mobile
+// milestone 17): a phone's approval signature checked with OpenSSL (DM-005), through
+// native/flint_p256.hpp. The signature's encoding (r ‖ s, low s) is checked in pure
+// cfire first (adapters/signer's signature.cf, shared with the app's verifier). Only
+// the desktop's GUI links it (its `flint-p256` pkg-config package); the app on iOS
+// verifies with Security.framework and never links OpenSSL.
+
+// CFIRE-UPSTREAM: CF-242
+import cpp "flint_p256.hpp"
+import "../signer"
+
+pub type OpensslVerifier struct {
+    // Unused: a struct needs a field.
+    tag: i32
+}
+
+pub fn new_openssl_verifier() -> OpensslVerifier {
+    return OpensslVerifier{ tag: 0 }
+}
+
+fn (self: OpensslVerifier) approval_verify(public_key: []byte, message: []byte, sig: []byte) -> bool {
+    der := signer.raw_to_der_low_s(sig) or {
+        return false
+    }
+    mut ok := false
+    // CFIRE-UPSTREAM: CF-242
+    cpp {
+        ok = flint_p256::verify(public_key, message, der);
+    }
+    return ok
+}
