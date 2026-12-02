@@ -37,6 +37,7 @@ test "a new machine takes the first colour no other has" {
     assert_eq(phone_colour_next(["mac", "forge", "win"]), "tp")
     assert_eq(phone_colour_next(["mac", "forge", "win", "tp"]), "mac")
     assert(phone_colour_valid("tp"))
-    assert(phone_colour_valid("flint"))
+    // Flint's accent is the app's, never a machine's (DM-052).
+    assert(!phone_colour_valid("flint"))
     assert(!phone_colour_valid("red"))
 }

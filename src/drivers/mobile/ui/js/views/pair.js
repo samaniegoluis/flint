@@ -6,8 +6,8 @@
 import { html, icon } from '../dom.js';
 import { t, th } from '../i18n.js';
 
-// The design's four, then Flint's accent (DM-052).
-const COLOURS = ['mac', 'forge', 'win', 'tp', 'flint'];
+// The design's four; Flint's accent stays the app's own (DM-052).
+const COLOURS = ['mac', 'forge', 'win', 'tp'];
 
 // Errors after which Continue becomes Try again (B1.1e: unreachable); the others keep
 // Continue disabled until the link changes.
