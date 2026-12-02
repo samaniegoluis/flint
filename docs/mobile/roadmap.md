@@ -121,6 +121,11 @@ each pairing's own id for the signing key, and Cancel on the page under a finger
 - **Scanning the pairing QR with the camera** (DM-034): spec 3 takes the payload pasted,
   which the simulator needs anyway. Scanning needs an AVFoundation shim (a CFI entry) and
   `NSCameraUsageDescription`, or a QR decoder bundled in the page (Principle 7).
+- **The desktop learns a phone's *They don't match*** (milestone 16, the owner's check):
+  the phone forgets `P` and `S` and asks the person to cancel on the computer too
+  (protocol §2.2 step 5), but nothing tells the desktop, which keeps showing *They match*
+  until Cancel or the link's 10 minutes. A phone-side route that drops the pending offer
+  (its device token, before the confirm), seen by the desktop's next poll, would end both.
 - **The fallback polling routes** (`protocol.md` §7.2): for a phone woken in the
   background by a notification, or a proxy that refuses the upgrade. They come with push.
 - **The activity file's new fields** (`protocol.md` §11: `jump`, `waited`,
