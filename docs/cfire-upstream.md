@@ -4604,3 +4604,9 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
 - **Workaround (milestone 96):** Flint's own dialog shims in `src/adapters/uievents/native/` (GTK's `flint_dialog.hpp`, CF-077, plus macOS and Windows), tagged `CF-241`.
 - **Ideal:** `open_files_dialog(title) -> []str` (empty when cancelled), and an error for "no dialog on this platform" (CF-077's ideal).
 
+
+### CF-242 · missing · `confirmed`: no ECDSA P-256 verification in `core:crypto`
+- **Seen (2026-12-02, mobile milestone 17 on the `mobile` branch, DM-033) [`v0.13.3`]:** the desktop checks a phone's approval signature, ECDSA P-256 with SHA-256 over the approval's bytes (the Secure Enclave signs only P-256), and `cfire_stdlib_lookup` finds no ECDSA, P-256 or `secp256r1` in the stdlib; `core:crypto` covers what libsodium does (Ed25519, X25519, BLAKE2b, AEADs), none of which is P-256.
+- **Repro:** `cfire mcp`'s `cfire_stdlib_lookup` for `ecdsa`, `p256`, `secp256r1` at `v0.13.3`: no match.
+- **Workaround (mobile milestone 17):** an OpenSSL shim, `src/adapters/p256/native/flint_p256.hpp` (EVP: the X9.63 public key through `EVP_PKEY_fromdata`, `EVP_PKEY_public_check`, `EVP_DigestVerify`), linked through its own pkg-config file (`flint-p256`, `Requires: libcrypto`) by the desktop app only; the raw `r ‖ s` to DER with a low `s` stays in pure cfire. Tagged `CF-242`. On iOS the app verifies with Security.framework (the branch's CFI-006).
+- **Ideal:** `crypto.p256_verify(public_key: []byte, message: []byte, sig: []byte) -> bool` (SHA-256, raw `r ‖ s` or DER), with an option to refuse a high `s`.
