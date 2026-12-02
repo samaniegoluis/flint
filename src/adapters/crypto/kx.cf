@@ -233,3 +233,11 @@ fn (self: Sodium) box_session_keys(keys: domain.MobileBoxKeys, phone_public: []b
     sk := try self.kx_server_session_keys(KxKeyPair{ public_key: keys.public_key, secret_key: keys.secret_key }, phone_public)
     return domain.MobileSessionKeys{ rx: sk.rx, tx: sk.tx }
 }
+
+// The phone's session keys with a machine's `D` (§3.1: the phone is crypto_kx's
+// client): `rx` opens what the machine sent, `tx` seals what it is sent. Mobile
+// milestone 16.
+fn (self: Sodium) box_client_session_keys(keys: domain.MobileBoxKeys, desk_public: []byte) -> domain.MobileSessionKeys! {
+    sk := try self.kx_client_session_keys(KxKeyPair{ public_key: keys.public_key, secret_key: keys.secret_key }, desk_public)
+    return domain.MobileSessionKeys{ rx: sk.rx, tx: sk.tx }
+}

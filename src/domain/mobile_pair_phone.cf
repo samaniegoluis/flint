@@ -1,0 +1,156 @@
+package domain
+
+// Pairing, the phone's side (Flint mobile, docs/mobile/protocol.md §2, mobile milestone
+// 16): the pasted `flint-pair:1:…` link checked, and what the phone keeps for each
+// machine it pairs with, one record per pairing id (`P`, the device token, the counters;
+// the signing key `S` lives apart, in the Secure Enclave, under the same pairing id).
+// Pure: base64 and JSON are the caller's (application/mobile_pair_phone.cf).
+
+// Why a pasted link is not one to pair with (the page words each one).
+pub PAIR_LINK_NOT: str = "not_a_link"       // not `flint-pair:<n>:<payload>`, or a payload that does not read
+pub PAIR_LINK_NEWER: str = "newer"          // a version this app does not know
+pub PAIR_LINK_EXPIRED: str = "expired"      // past its `e`
+pub PAIR_LINK_INSECURE: str = "insecure"    // not `https://` (`http://` only on loopback)
+
+// Where a pairing stands on the phone (`PhonePairing.state`).
+pub PHONE_PAIR_PENDING: str = "pending" // offered; the desktop has not confirmed
+pub PHONE_PAIR_ACTIVE: str = "active"   // confirmed: the relay takes its token
+
+// The machine colours of the design (`mac | forge | win | tp`, a class on any ancestor).
+pub MOBILE_COLOURS: []str = ["mac", "forge", "win", "tp"]
+
+// The version in `flint-pair:<n>:…` and the payload after it, or -1 for a text that is
+// not such a link (spaces and line breaks around a pasted link are dropped).
+pub type PairLinkParts struct {
+    version: i64
+    payload: str
+}
+
+pub fn pair_link_parts(text: str) -> PairLinkParts {
+    none_ := PairLinkParts{ version: -1, payload: "" }
+    t := text.trim()
+    if !t.starts_with(MOBILE_PAIR_SCHEME) {
+        return none_
+    }
+    rest := str(t[MOBILE_PAIR_SCHEME.len()..])
+    mut colon: i64 = -1
+    for i in 0..rest.len() {
+        if rest[i] == u8(58) {
+            colon = i64(i)
+            break
+        }
+    }
+    if colon <= 0 || colon > 6 {
+        return none_
+    }
+    mut v: i64 = 0
+    for i in 0..usize(colon) {
+        c := rest[i]
+        if c < u8(48) || c > u8(57) {
+            return none_
+        }
+        v = v * 10 + i64(c - u8(48))
+    }
+    body := str(rest[usize(colon) + 1..])
+    if body.len() == 0 {
+        return none_
+    }
+    for b in body.bytes() {
+        ok := is_digit_byte(b) || (b >= 65 && b <= 90) || (b >= 97 && b <= 122) || b == 45 || b == 95 || b == 61
+        if !ok {
+            return none_
+        }
+    }
+    return PairLinkParts{ version: v, payload: body }
+}
+
+// Whether `url` is a server the phone may pair through (Principle 14's rule, as the
+// relay's URL: `https://`, or `http://` to this machine for the checks).
+pub fn pair_server_allowed(url: str) -> bool {
+    return relay_ws_url(url, "").len() > 0
+}
+
+// Why a payload read from a version-1 link is not one to pair with, or "". `d_len` and
+// `s_len` are its `k` and `s` decoded.
+pub fn pair_payload_problem(p: MobilePairPayload, d_len: usize, s_len: usize, now: i64) -> str {
+    if !valid_relay_id(p.m) || !valid_relay_id(p.p) || d_len != MOBILE_BOX_KEY_LEN || s_len != MOBILE_PAIR_SECRET_LEN || p.e <= 0 {
+        return PAIR_LINK_NOT
+    }
+    if !pair_server_allowed(p.u) {
+        return PAIR_LINK_INSECURE
+    }
+    if now >= p.e {
+        return PAIR_LINK_EXPIRED
+    }
+    return ""
+}
+
+// What the phone keeps for one machine (a Keychain item of its own, ThisDeviceOnly,
+// no Face ID: protocol §1). The keys are base64url; `token` is the device token the
+// relay gave at the offer, reaching only this pair's relay.
+pub type PhonePairing struct {
+    pairing:    str `json:"pairing"`
+    machine:    str `json:"machine"`
+    device:     str `json:"device"`
+    token:      str `json:"token"`
+    server:     str `json:"server"`
+    // The machine's `D`, public half.
+    desk_box:   str `json:"desk_box"`
+    // The phone's `P` for this machine.
+    box_public: str `json:"box_public"`
+    box_secret: str `json:"box_secret"`
+    state:      str `json:"state"`
+    colour:     str `json:"colour"`
+    // When the offer went (ms), and its pairing's end while pending.
+    paired_at:  i64 `json:"paired_at"`
+    expires:    i64 `json:"expires"`
+    seq:        MobileSeq `json:"seq"`
+    // The code both ends show, while pending (shown again if the app restarts).
+    code:       str `json:"code"`
+    // The machine's last `hello` (§4); empty until the first.
+    hello:      MobileHello `json:"hello"`
+}
+
+// The colour for a new machine: the first of the design's four no paired machine has,
+// else the first.
+pub fn phone_colour_next(taken: []str) -> str {
+    for c in MOBILE_COLOURS {
+        mut used := false
+        for t in taken {
+            if t == c {
+                used = true
+            }
+        }
+        if !used {
+            return c
+        }
+    }
+    return MOBILE_COLOURS[0]
+}
+
+pub fn phone_colour_valid(c: str) -> bool {
+    for x in MOBILE_COLOURS {
+        if x == c {
+            return true
+        }
+    }
+    return false
+}
+
+pub fn mobile_hello_empty() -> MobileHello {
+    return MobileHello{ name: "", os: "", os_family: "", battery: false, flint: "", key_id: "", now: 0 }
+}
+
+// What the relay answered an offer (§7.2 as built): `201 {device, token}`.
+pub type PhoneOfferReply struct {
+    status: i64
+    device: str
+    token:  str
+}
+
+// What `GET /v1/relay/device` answered: `200` with `state`, `401` once the pairing is
+// gone.
+pub type PhoneDeviceReply struct {
+    status: i64
+    state:  str
+}

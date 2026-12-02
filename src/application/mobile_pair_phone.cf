@@ -1,0 +1,297 @@
+package application
+
+// Pairing, the phone's side (Flint mobile, docs/mobile/protocol.md §2, mobile milestone
+// 16): the pasted link checked, `P` and `S` made under the pairing id, the offer MACed
+// with the link's secret and sealed to the machine's `D`, the code shown, the wait for
+// the desktop's confirm (`GET /v1/relay/device`), and the machine's messages once
+// paired. The signing key is made without Face ID; every signature asks for it
+// (Principle 2). Nothing here holds a vault's key or a secret of the vault (Principle 1):
+// the link's secret proves the offer and is wiped.
+
+import "core:json"
+import "core:encoding/base64"
+import "../domain"
+import "../ports"
+
+// What the pairing calls fail with: the message is the code the page words.
+pub PHONE_PAIR_NOT_A_LINK: str = "not_a_link"
+pub PHONE_PAIR_NEWER: str = "newer"
+pub PHONE_PAIR_EXPIRED: str = "expired"         // the link ran out, or the computer ended it
+pub PHONE_PAIR_INSECURE: str = "insecure"
+pub PHONE_PAIR_USED: str = "used"               // another phone offered on this link first
+pub PHONE_PAIR_UNREACHABLE: str = "unreachable" // the server did not answer
+pub PHONE_PAIR_BUSY: str = "busy"               // the server's caps: wait a while
+pub PHONE_PAIR_FAILED: str = "failed"           // anything else (a key not made, a store)
+
+// Where `phone_pair_poll` says the pairing stands.
+pub PHONE_POLL_PENDING: str = "pending"
+pub PHONE_POLL_ACTIVE: str = "active"
+pub PHONE_POLL_ENDED: str = "ended"
+
+// What the page shows once an offer went (B1.2a): the code, the server, the colour.
+pub type PhonePairStart struct {
+    pairing: str `json:"pairing"`
+    code:    str `json:"code"`
+    host:    str `json:"host"`
+    colour:  str `json:"colour"`
+    expires: i64 `json:"expires"`
+}
+
+type PhoneOfferMessage struct {
+    v:       i64 `json:"v"`
+    pairing: str `json:"pairing"`
+    box:     str `json:"box"`
+    sign:    str `json:"sign"`
+    name:    str `json:"name"`
+    mac:     str `json:"mac"`
+}
+
+
+// The payload of a pasted link, checked (§2.1), or an error whose message is the
+// reason's code.
+pub fn phone_pair_read(text: str, now: i64) -> domain.MobilePairPayload! {
+    parts := domain.pair_link_parts(text)
+    if parts.version < 0 {
+        return error(PHONE_PAIR_NOT_A_LINK)
+    }
+    if parts.version != domain.MOBILE_PAIR_VERSION {
+        return error(PHONE_PAIR_NEWER)
+    }
+    raw := base64.decode(parts.payload) or {
+        return error(PHONE_PAIR_NOT_A_LINK)
+    }
+    p := json.parse[domain.MobilePairPayload](str(raw)) or {
+        return error(PHONE_PAIR_NOT_A_LINK)
+    }
+    d := pair_unb64(p.k) or []
+    s := pair_unb64(p.s) or []
+    problem := domain.pair_payload_problem(p, d.len(), s.len(), now)
+    if problem.len() > 0 {
+        return error(problem)
+    }
+    return p
+}
+
+// Pairs with the machine of a pasted link (§2.2 step 2): makes `P` and `S` under the
+// link's pairing id, sends the sealed offer, and keeps the pairing as pending with its
+// device token. `name` is this phone's, as the desktop shows it. On a failure nothing
+// is kept and the signing key made for it is deleted.
+pub fn phone_pair_begin[C: ports.PhonePairCrypto, S: ports.Signer, A: ports.PhoneRelayApi, P: ports.PhonePairStore](c: C, s: S, api: A, mut store: P, text: str, name: str, now: i64) -> PhonePairStart! {
+    payload := try phone_pair_read(text, now)
+    d := try pair_unb64(payload.k)
+    mut secret := try pair_unb64(payload.s)
+    defer c.wipe(mut secret)
+    existing := store.phone_pairings() or {
+        return error(PHONE_PAIR_FAILED)
+    }
+    for e in existing {
+        if e.pairing == payload.p {
+            return error(PHONE_PAIR_USED)
+        }
+    }
+    sign := s.signer_create(payload.p) or {
+        return error(PHONE_PAIR_FAILED)
+    }
+    if sign.len() != domain.MOBILE_SIGN_KEY_LEN {
+        s.signer_delete(payload.p) or {}
+        return error(PHONE_PAIR_FAILED)
+    }
+    mut keys := c.box_keypair()
+    defer c.wipe(mut keys.secret_key)
+    start := phone_pair_offer(c, api, mut store, payload, d, secret, keys, sign, name, existing, now) or err {
+        s.signer_delete(payload.p) or {}
+        return error(err.message())
+    }
+    return start
+}
+
+fn phone_pair_offer[C: ports.PhonePairCrypto, A: ports.PhoneRelayApi, P: ports.PhonePairStore](c: C, api: A, mut store: P, payload: domain.MobilePairPayload, d: []byte, secret: []byte, keys: domain.MobileBoxKeys, sign: []byte, name: str, existing: []domain.PhonePairing, now: i64) -> PhonePairStart! {
+    mac := c.keyed_digest(secret, domain.pair_offer_mac_input(d, keys.public_key, sign, payload.p, payload.m)) or {
+        return error(PHONE_PAIR_FAILED)
+    }
+    offer := PhoneOfferMessage{ v: domain.MOBILE_PAIR_VERSION, pairing: payload.p, box: pair_b64(keys.public_key), sign: pair_b64(sign), name: phone_name_clean(name), mac: pair_b64(mac) }
+    sealed := c.box_seal(d, json.stringify(offer).bytes()) or {
+        return error(PHONE_PAIR_FAILED)
+    }
+    reply := api.phone_offer(payload.u, payload.p, pair_b64(sealed)) or {
+        return error(PHONE_PAIR_UNREACHABLE)
+    }
+    if reply.status == 404 {
+        return error(PHONE_PAIR_EXPIRED)
+    }
+    if reply.status == 409 {
+        return error(PHONE_PAIR_USED)
+    }
+    if reply.status == 429 {
+        return error(PHONE_PAIR_BUSY)
+    }
+    if reply.status != 201 || !domain.valid_relay_id(reply.device) || reply.token.len() == 0 {
+        return error(PHONE_PAIR_FAILED)
+    }
+    digest := c.digest(domain.pair_code_input(d, keys.public_key, sign, payload.p), 32) or {
+        return error(PHONE_PAIR_FAILED)
+    }
+    code := domain.pair_code_from_digest(digest)
+    mut taken: []str = []
+    for e in existing {
+        taken.push(e.colour)
+    }
+    rec := domain.PhonePairing{
+        pairing: payload.p, machine: payload.m, device: reply.device, token: reply.token, server: payload.u,
+        desk_box: payload.k, box_public: pair_b64(keys.public_key), box_secret: pair_b64(keys.secret_key),
+        state: domain.PHONE_PAIR_PENDING, colour: domain.phone_colour_next(taken), paired_at: now,
+        expires: payload.e, seq: domain.mobile_seq_new(), code: code, hello: domain.mobile_hello_empty(),
+    }
+    store.phone_pairing_put(rec) or {
+        return error(PHONE_PAIR_FAILED)
+    }
+    return PhonePairStart{ pairing: rec.pairing, code: code, host: phone_server_host(rec.server), colour: rec.colour, expires: rec.expires }
+}
+
+// The phone's name as the offer carries it: no control characters, at most 64 bytes
+// cut where a character starts, never empty.
+fn phone_name_clean(name: str) -> str {
+    mut kept: []byte = []
+    for b in name.bytes() {
+        if b >= u8(32) && b != u8(127) {
+            kept.push(b)
+        }
+    }
+    mut n := kept.len()
+    if n > domain.MOBILE_PHONE_NAME_MAX {
+        n = domain.MOBILE_PHONE_NAME_MAX
+        for n > 0 && (kept[n] & u8(0xc0)) == u8(0x80) {
+            n -= 1
+        }
+    }
+    mut out: []byte = []
+    for i in 0..n {
+        out.push(kept[i])
+    }
+    text := str(out)
+    if text.trim().len() == 0 {
+        return "iPhone"
+    }
+    return text
+}
+
+fn phone_pairing_find[P: ports.PhonePairStore](store: P, pairing: str) -> domain.PhonePairing? {
+    all := store.phone_pairings() or {
+        return none
+    }
+    for p in all {
+        if p.pairing == pairing {
+            return p
+        }
+    }
+    return none
+}
+
+// Forgets a pairing on this phone: its record and its signing key.
+fn phone_pair_forget[S: ports.Signer, P: ports.PhonePairStore](s: S, mut store: P, pairing: str) {
+    store.phone_pairing_drop(pairing) or {}
+    s.signer_delete(pairing) or {}
+}
+
+// Asks the server once whether the desktop confirmed (the page asks every few seconds
+// while B1.2a shows). `active` keeps the pairing for good and forgets an older one of
+// the same machine; `ended` (the computer said the codes differ, or the link ran out)
+// forgets it. A server out of reach is an error and the pairing stays pending.
+pub fn phone_pair_poll[S: ports.Signer, A: ports.PhoneRelayApi, P: ports.PhonePairStore](s: S, api: A, mut store: P, pairing: str, now: i64) -> str! {
+    found := phone_pairing_find(store, pairing)
+    mut rec := found or {
+        return PHONE_POLL_ENDED
+    }
+    if rec.state == domain.PHONE_PAIR_ACTIVE {
+        return PHONE_POLL_ACTIVE
+    }
+    reply := api.phone_device(rec.server, rec.token) or {
+        return error(PHONE_PAIR_UNREACHABLE)
+    }
+    if reply.status == 401 {
+        phone_pair_forget(s, mut store, pairing)
+        return PHONE_POLL_ENDED
+    }
+    if reply.status != 200 || reply.state != domain.PHONE_PAIR_ACTIVE {
+        return PHONE_POLL_PENDING
+    }
+    rec.state = domain.PHONE_PAIR_ACTIVE
+    rec.code = ""
+    rec.paired_at = now
+    try store.phone_pairing_put(rec)
+    all := store.phone_pairings() or []
+    for o in all {
+        if o.machine == rec.machine && o.pairing != rec.pairing {
+            phone_pair_forget(s, mut store, o.pairing)
+        }
+    }
+    return PHONE_POLL_ACTIVE
+}
+
+// *They don't match*, or the person closed the pairing before the computer confirmed:
+// nothing is kept (§2.2 step 5). A pairing already active is not touched here.
+pub fn phone_pair_cancel[S: ports.Signer, P: ports.PhonePairStore](s: S, mut store: P, pairing: str) {
+    if rec := phone_pairing_find(store, pairing) {
+        if rec.state == domain.PHONE_PAIR_PENDING {
+            phone_pair_forget(s, mut store, pairing)
+        }
+    }
+}
+
+// The machine's colour on this phone (B1.2's *Colour on this phone*).
+pub fn phone_pair_colour[P: ports.PhonePairStore](mut store: P, pairing: str, colour: str) -> void! {
+    if !domain.phone_colour_valid(colour) {
+        return error(domain.coded(domain.ERR_INVALID, "no colour {colour}"))
+    }
+    found := phone_pairing_find(store, pairing)
+    mut rec := found or {
+        return error(domain.coded(domain.ERR_NOT_FOUND, "no pairing {pairing}"))
+    }
+    rec.colour = colour
+    try store.phone_pairing_put(rec)
+}
+
+// This phone's end of the pair (§3.1: the phone is crypto_kx's client).
+pub fn phone_pair_channel[C: ports.PhonePairCrypto](c: C, p: domain.PhonePairing) -> MobileChannel! {
+    keys := domain.MobileBoxKeys{ public_key: try pair_unb64(p.box_public), secret_key: try pair_unb64(p.box_secret) }
+    sk := try c.box_client_session_keys(keys, try pair_unb64(p.desk_box))
+    return mobile_channel(p.machine, p.device, true, sk.tx, sk.rx, p.seq)
+}
+
+// The fingerprint of the machine's `D` this phone paired with (`9f3a51c077e2`).
+pub fn phone_pair_key_id[C: ports.PhonePairCrypto](c: C, p: domain.PhonePairing) -> str {
+    d := pair_unb64(p.desk_box) or {
+        return ""
+    }
+    digest := c.digest(domain.key_id_input(d), 32) or {
+        return ""
+    }
+    return domain.key_id_from_digest(digest)
+}
+
+type PhoneMessageType struct {
+    type_: str `json:"type"`
+}
+
+// What a message the machine sent is (§4): its `type`, or "".
+pub fn phone_message_type(msg: str) -> str {
+    t := json.parse[PhoneMessageType](msg) or {
+        return ""
+    }
+    return t.type_
+}
+
+// A `hello` from the machine (§4), taken into its pairing: refused when its `key_id` is
+// not the fingerprint of the `D` paired with (B5.4's *key verified*).
+pub fn phone_take_hello[C: ports.PhonePairCrypto](c: C, mut p: domain.PhonePairing, msg: str) -> void! {
+    h := json.parse[domain.MobileHello](msg) or {
+        return error(domain.coded(domain.ERR_INVALID, "not a hello"))
+    }
+    if h.key_id != phone_pair_key_id(c, p) {
+        return error(domain.coded(domain.ERR_INVALID, "the hello names another key"))
+    }
+    if h.name.len() == 0 || h.name.len() > 128 {
+        return error(domain.coded(domain.ERR_INVALID, "a hello without a name"))
+    }
+    p.hello = h
+}

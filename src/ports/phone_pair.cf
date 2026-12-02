@@ -1,0 +1,42 @@
+package ports
+
+// Pairing, the phone's side (Flint mobile, docs/mobile/protocol.md §2, mobile milestone
+// 16): the crypto it needs, the relay's routes it calls, and where it keeps each
+// pairing. New ports beside the desktop's (`PairCrypto`, `RelayApi`, `PairFile`), which
+// stay as they are (Principle 5 of docs/mobile/spec.md).
+
+import "../domain"
+
+pub type PhonePairCrypto interface {
+    random_bytes(n: usize) -> []byte
+    digest(data: []byte, out_len: usize) -> []byte!
+    // BLAKE2b-256 keyed (the offer's MAC, §2.2).
+    keyed_digest(key: []byte, data: []byte) -> []byte!
+    // The phone's `P` (X25519).
+    box_keypair() -> domain.MobileBoxKeys
+    // `msg` sealed to the machine's `D` (crypto_box_seal).
+    box_seal(public_key: []byte, msg: []byte) -> []byte!
+    // §3.1, the phone as crypto_kx's client.
+    box_client_session_keys(keys: domain.MobileBoxKeys, desk_public: []byte) -> domain.MobileSessionKeys!
+    wipe(mut buf: []byte)
+}
+
+// The relay's routes the phone calls (their replies are domain types: CF-240, a port's own
+// type does not match `ports.X` from an implementing package), on the server its pairing named (`base`,
+// Principle 7). Every call has a deadline; a server out of reach is an error, a reply
+// is its status.
+pub type PhoneRelayApi interface {
+    // `POST /v1/relay/pairings/<pairing>/offer` with `{sealed}`; no token.
+    phone_offer(base: str, pairing: str, sealed: str) -> domain.PhoneOfferReply!
+    // `GET /v1/relay/device` with the device token.
+    phone_device(base: str, token: str) -> domain.PhoneDeviceReply!
+}
+
+// The phone's pairings, one record per pairing id (a Keychain item each on iOS,
+// ThisDeviceOnly, no Face ID).
+pub type PhonePairStore interface {
+    phone_pairings() -> []domain.PhonePairing!
+    mut phone_pairing_put(p: domain.PhonePairing) -> void!
+    // No such record is not an error.
+    mut phone_pairing_drop(pairing: str) -> void!
+}
