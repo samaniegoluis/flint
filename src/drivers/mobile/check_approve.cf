@@ -23,6 +23,21 @@ fn approve_say(step: str, value: str) {
     say("approve {step}: {value}")
 }
 
+// Waits up to `within_ms` for the phone to show one request other than `answered`: the
+// answered one shows until the desktop's next `state`, a few ms after its `answered`
+// (mobile milestone 17: taking it for the second made the check fail now and then).
+fn approve_wait_other(links: PhoneLinks, answered: str, within_ms: i64) -> domain.PhoneRequest? {
+    deadline := time.now_ms() + within_ms
+    for time.now_ms() < deadline {
+        got := application.phone_pending(links, time.now().unix_millis()) or []
+        if got.len() == 1 && got[0].id != answered {
+            return got[0]
+        }
+        time.sleep_ms(200)
+    }
+    return none
+}
+
 // Waits up to `within_ms` for the phone to show exactly `n` requests (any machine).
 fn approve_wait(links: PhoneLinks, n: usize, within_ms: i64) -> []domain.PhoneRequest {
     deadline := time.now_ms() + within_ms
@@ -70,9 +85,8 @@ fn run_approve_check(c: flint_crypto.Sodium, keys: signer.AppleSigner, api: rela
         },
         Err(e) => { approve_say("answered", "refused {e.message()}") },
     }
-    second := approve_wait(links, 1, 15000)
-    if second.len() == 1 && second[0].id != r.id {
-        match application.phone_answer(keys, c, links, second[0].id, false, "", "en", time.now().unix_millis()) {
+    if second := approve_wait_other(links, r.id, 15000) {
+        match application.phone_answer(keys, c, links, second.id, false, "", "en", time.now().unix_millis()) {
             Ok(_) => { approve_say("denied", "ok") },
             Err(e) => { approve_say("denied", "refused {e.message()}") },
         }

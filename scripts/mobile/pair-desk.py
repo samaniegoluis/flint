@@ -171,9 +171,16 @@ class Desk:
                                          "seq": self.seq, "slot": slot, "nonce": b64u(nonce), "box": b64u(box)}))
 
     def take(self, within):
-        """The next message from the phone, opened (pings answered, control frames skipped)."""
-        self.s.settimeout(within)
+        """The next message from the phone, opened (pings answered, control frames skipped).
+
+        `within` bounds the whole wait: the relay's pings come every second, so a timeout
+        on each read alone never fires (mobile milestone 17: a check hung for 85 min)."""
+        deadline = time.monotonic() + within
         while True:
+            left = deadline - time.monotonic()
+            if left <= 0:
+                raise TimeoutError(f"no message from the phone within {within} s")
+            self.s.settimeout(left)
             op, data = self.r.frame()
             if op == 9:
                 mask = os.urandom(4)
