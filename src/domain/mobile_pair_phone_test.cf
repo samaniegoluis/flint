@@ -1,0 +1,43 @@
+package domain
+
+test "a pasted link is split into its version and payload, spaces around it dropped" {
+    p := pair_link_parts("  flint-pair:1:eyJ1Ijoi_-x=\n")
+    assert_eq(p.version, i64(1))
+    assert_eq(p.payload, "eyJ1Ijoi_-x=")
+    assert_eq(pair_link_parts("flint-pair:12:abc").version, i64(12))
+    for bad in ["", "flint-pair:", "flint-pair:1:", "flint-pair::abc", "flint-pair:x:abc", "flint-pair:1:a b", "https://x", "flint-pair:1234567:abc", "Flint-pair:1:abc"] {
+        assert_eq(pair_link_parts(bad).version, i64(-1))
+    }
+}
+
+fn sample_payload() -> MobilePairPayload {
+    return MobilePairPayload{ u: "https://sync.example.dev", m: "5d1a9e0c7b3f42e8a6c1d0f9b2e4a7c3", p: "7e3b0d9c4a5f4e21b8c6d1a0f3e2b5c4", s: "", k: "", e: 2000 }
+}
+
+test "a payload is refused for its fields, its server and its expiry, in that order" {
+    assert_eq(pair_payload_problem(sample_payload(), 32, 32, 1000), "")
+    assert_eq(pair_payload_problem(sample_payload(), 31, 32, 1000), PAIR_LINK_NOT)
+    assert_eq(pair_payload_problem(sample_payload(), 32, 16, 1000), PAIR_LINK_NOT)
+    mut p := sample_payload()
+    p.m = "5D1A9E0C7B3F42E8A6C1D0F9B2E4A7C3"
+    assert_eq(pair_payload_problem(p, 32, 32, 1000), PAIR_LINK_NOT)
+    p = sample_payload()
+    p.u = "http://sync.example.dev"
+    assert_eq(pair_payload_problem(p, 32, 32, 1000), PAIR_LINK_INSECURE)
+    p.u = "http://127.0.0.1:8443"
+    assert_eq(pair_payload_problem(p, 32, 32, 1000), "")
+    p.u = "ftp://x"
+    assert_eq(pair_payload_problem(p, 32, 32, 3000), PAIR_LINK_INSECURE)
+    assert_eq(pair_payload_problem(sample_payload(), 32, 32, 2000), PAIR_LINK_EXPIRED)
+}
+
+test "a new machine takes the first colour no other has" {
+    assert_eq(phone_colour_next([]), "mac")
+    assert_eq(phone_colour_next(["mac", "win"]), "forge")
+    assert_eq(phone_colour_next(["mac", "forge", "win"]), "tp")
+    assert_eq(phone_colour_next(["mac", "forge", "win", "tp"]), "mac")
+    assert(phone_colour_valid("tp"))
+    // Flint's accent is the app's, never a machine's (DM-052).
+    assert(!phone_colour_valid("flint"))
+    assert(!phone_colour_valid("red"))
+}

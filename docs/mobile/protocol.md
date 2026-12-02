@@ -139,7 +139,10 @@ vault detail: those arrive sealed, in `hello`.
    vault token and the `device` id: the server activates the device token for that
    machine, forgets the pairing, and the desktop stores `P`, `S` and the device id. Then
    it sends `hello` (§4).
-   **Codes match, on the phone** only shows the next step; it waits for `hello`.
+   **Codes match, on the phone** only shows the next step; it waits for `hello`. Its
+   token is refused at the WebSocket until the confirm, so the phone asks
+   `GET /v1/relay/device` every few seconds (milestone 16, DM-050) and opens the socket
+   once it says `active`; a `401` there means the desktop cancelled or the pairing ran out.
    **They don't match**, on either side: the desktop deletes the pairing
    (`DELETE /v1/relay/pairings/<pairing>`) and the phone deletes `P` and `S`.
 
@@ -635,6 +638,7 @@ As built (milestone 13, DM-041; the fallback routes are not built yet):
 | `POST /v1/relay/pairings/<pairing>/confirm` | `{device}` | `200 {device, machine}`; `400` another device; `409` no offer yet; `507` past 32 devices |
 | `DELETE /v1/relay/pairings/<pairing>` | none | `204`, `404` |
 | `DELETE /v1/relay/devices/<device>` | none | `204`; `403` a phone naming another device; `404` |
+| `GET /v1/relay/device` (milestone 16) | none; the phone's device token | `200 {device, machine, state}`: `pending` while its offer waits for the desktop's confirm, `active` once confirmed; `401` (counted in the gate) for a token neither, as a cancelled or expired pairing's |
 
 Every route goes through the gate as the vault routes do (`429` and `Retry-After`; ten
 bad tokens lock a client out of both). A device token on a desktop's route is `403`, on

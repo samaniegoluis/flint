@@ -88,7 +88,7 @@ fn fake_nonce(seed: u8) -> str {
 
 fn fake_machine(id: str, colour: str, name: str, os: str, family: str, battery: bool, state: str) -> FakeMachine {
     return FakeMachine{
-        peer: domain.MobilePeer{ machine: id, device: FAKE_DEVICE, colour: colour, online: true, last_seen: 0 },
+        peer: domain.MobilePeer{ machine: id, pairing: id, device: FAKE_DEVICE, colour: colour, online: true, last_seen: 0 },
         hello: domain.MobileHello{ name: name, os: os, os_family: family, battery: battery, flint: "0.37.0", key_id: "", now: 0 },
         state: state, lock_wait_since: 0, grants: [], recent: [], approvals: [], key: [],
     }

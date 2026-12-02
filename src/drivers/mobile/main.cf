@@ -13,7 +13,10 @@ package main
 // Milestone 10: the device's language (language.cf), for the page's catalog and the
 // Face ID prompt's words. Milestone 11: the `ws` check mode (check_ws.cf), cfire's WebSocket
 // client from iOS. Milestone 14: the `relay` check mode (check_relay.cf), the core's relay
-// client over URLSessionWebSocketTask (adapters/relaysocket).
+// client over URLSessionWebSocketTask (adapters/relaysocket). Milestone 16: pairing on
+// the phone (the `mobile_pair_*` calls, application/mobile_pair_phone.cf, over the
+// Keychain and the relay's routes) and the real relay once paired (links.cf); the fake
+// relay stays for the check modes but `pair`.
 
 import "ext:webui"
 import "core:json"
@@ -22,6 +25,8 @@ import "core:time"
 import "../version"
 import "../../adapters/signer"
 import "../../adapters/relay"
+import "../../adapters/relayhttp"
+import "../../adapters/phonestore"
 import "../../adapters/crypto" as flint_crypto
 import "../../application"
 import "../../domain"
@@ -53,6 +58,101 @@ type AnswerReq struct {
     duration: str `json:"duration"`
 }
 
+type PairBeginReq struct {
+    link: str `json:"link"`
+}
+
+type PairReq struct {
+    pairing: str `json:"pairing"`
+}
+
+type PairColourReq struct {
+    pairing: str `json:"pairing"`
+    colour: str `json:"colour"`
+}
+
+type PairPollReply struct {
+    state: str `json:"state"`
+}
+
+// One pairing as the page lists it (B1.2, B1.3): never its keys or its token.
+type PairRow struct {
+    pairing: str `json:"pairing"`
+    machine: str `json:"machine"`
+    state: str `json:"state"`
+    colour: str `json:"colour"`
+    host: str `json:"host"`
+    code: str `json:"code"`
+    expires: i64 `json:"expires"`
+    paired_at: i64 `json:"paired_at"`
+    name: str `json:"name"`
+    os: str `json:"os"`
+}
+
+// The phone's name as the offer carries it. iOS gives an app the model's name only
+// (`iPhone`) without an entitlement Flint does not ask for.
+PHONE_NAME: str = "iPhone"
+
+// The relay the page's calls read: the fake in the check modes, the real one otherwise.
+type AppRelay struct {
+    fake: relay.FakeRelay
+    real: PhoneLinks
+    use_fake: bool
+}
+
+fn (self: AppRelay) relay_peers() -> []domain.MobilePeer! {
+    if self.use_fake {
+        return try self.fake.relay_peers()
+    }
+    return try self.real.relay_peers()
+}
+
+fn (self: AppRelay) relay_hello(machine: str) -> domain.MobileHello! {
+    if self.use_fake {
+        return try self.fake.relay_hello(machine)
+    }
+    return try self.real.relay_hello(machine)
+}
+
+fn (self: AppRelay) relay_state(machine: str) -> domain.MobileState! {
+    if self.use_fake {
+        return try self.fake.relay_state(machine)
+    }
+    return try self.real.relay_state(machine)
+}
+
+fn (self: AppRelay) relay_answer(machine: str, answer: domain.MobileAnswer) -> domain.MobileAnswered! {
+    if self.use_fake {
+        return try self.fake.relay_answer(machine, answer)
+    }
+    return try self.real.relay_answer(machine, answer)
+}
+
+fn (self: AppRelay) relay_pair(machine: str, device: str, sign_key: []byte) -> void! {
+    if self.use_fake {
+        try self.fake.relay_pair(machine, device, sign_key)
+        return
+    }
+    try self.real.relay_pair(machine, device, sign_key)
+}
+
+fn (self: AppRelay) relay_wait(timeout_ms: i64) -> []str {
+    if self.use_fake {
+        return self.fake.relay_wait(timeout_ms)
+    }
+    return self.real.relay_wait(timeout_ms)
+}
+
+fn pair_rows(store: phonestore.KeychainPairStore) -> []PairRow! {
+    mut out: []PairRow = []
+    for p in try store.phone_pairings() {
+        out.push(PairRow{ pairing: p.pairing, machine: p.machine, state: p.state, colour: p.colour,
+            host: application.phone_server_host(p.server), code: p.code, expires: p.expires,
+            paired_at: p.paired_at, name: p.hello.name, os: p.hello.os })
+    }
+    return out
+}
+
 // contract.js's `BackendEvent`, sent as `mobile:event`.
 type BackendEvent struct {
     kind: str `json:"type"`
@@ -78,13 +178,19 @@ fn main() {
     // The fake relay plays the desktops; their check of an answer is the core's (§6).
     // In a flow check it logs what it checked, for sim.sh's openssl: invented data, the
     // device's public key and the signature; never a private key (Principle 2).
-    links := relay.new_fake_relay(|ap: domain.DeskApproval, policy: domain.DeskPolicy, key: []byte, ans: domain.MobileAnswer, now: i64| -> str {
+    fake_links := relay.new_fake_relay(|ap: domain.DeskApproval, policy: domain.DeskPolicy, key: []byte, ans: domain.MobileAnswer, now: i64| -> str {
         chk := application.desk_check_answer(sodium, verifier, ap, policy, key, ans, now)
         if flow_check && ans.allow {
             log_desk_check(chk, key, ans)
         }
         return chk.code
     }, mode == "flow-tamper")
+    // The real relay but in the check modes that play against the fake (`pair` is the
+    // real one's own check).
+    real_links := new_phone_links()
+    links := AppRelay{ fake: fake_links, real: real_links, use_fake: mode.len() > 0 && mode != "pair" }
+    mut pairs := phonestore.new_keychain_pair_store()
+    api := relayhttp.new_apple_relay_api()
     // Requests this phone allowed whose command has not run yet (contract.js's `ran`).
     watch := make(sync.Mutex[[]str], [])
     // scripts/mobile/sim.sh reads these lines from the app's console.
@@ -93,15 +199,19 @@ fn main() {
     tag := device_language_tag()
     lang := domain.language_of_locale(tag)
     eprintln("flint-mobile: language {lang} (device {tag})")
+    // The fake's machines get their keys at start (spec 2); a real pairing makes its
+    // own when it is offered.
     mut made: i64 = -1
-    match application.phone_ensure_keys(keys, links) {
-        Ok(n) => { made = n },
-        Err(e) => { eprintln("flint-mobile: signing keys: {e.message()}") },
+    if links.use_fake {
+        match application.phone_ensure_keys(keys, links) {
+            Ok(n) => { made = n },
+            Err(e) => { eprintln("flint-mobile: signing keys: {e.message()}") },
+        }
     }
     if flow_check {
         say("flow keys made {made}, kind {keys.signer_kind()}")
     }
-    async.scope(workers: 4) |scope| {
+    async.scope(workers: 6) |scope| {
         app.bind_raw("app_version") |params| { return version_json(mode, tag) }
         // The touch and flow checks: what the page shows and where its targets are, for
         // scripts/mobile/touch.py to tap. Nothing secret: screen names, ids, rectangles.
@@ -135,10 +245,57 @@ fn main() {
                 scope.spawn || {
                     run_relay_check()
                 }
+            } else if mode == "pair" {
+                scope.spawn || {
+                    run_pair_check(sodium, keys, api, real_links)
+                }
             } else if mode.len() > 0 && mode != "touch" && !flow_check {
                 eprintln("flint-mobile: unknown check '{mode}'")
             }
             return "{\}"
+        }
+
+        // Pairing (B1.1–B1.3, mobile milestone 16). Errors are the reason's code alone.
+        app.bind_async[PairBeginReq]("mobile_pair_begin") |req| {
+            now := time.unix_seconds() * 1000
+            start := application.phone_pair_begin(sodium, keys, api, mut pairs, req.link, PHONE_NAME, now) or err {
+                eprintln("flint-mobile: pair refused: {err.message()}")
+                // The page names the server in these two (B1.1e): the link's host, never
+                // the link itself.
+                code := err.message()
+                if code == application.PHONE_PAIR_UNREACHABLE || code == application.PHONE_PAIR_BUSY {
+                    if payload := application.phone_pair_read(req.link, now).ignore_error() {
+                        return error("{code} {application.phone_server_host(payload.u)}")
+                    }
+                }
+                return error(code)
+            }
+            eprintln("flint-mobile: pair offered via {start.host}")
+            return json.stringify(start)
+        }
+        app.bind_async[PairReq]("mobile_pair_poll") |req| {
+            state := application.phone_pair_poll(keys, api, mut pairs, req.pairing, time.unix_seconds() * 1000) or err {
+                return error(err.message())
+            }
+            return json.stringify(PairPollReply{ state: state })
+        }
+        app.bind_async[PairReq]("mobile_pair_cancel") |req| {
+            application.phone_pair_cancel(keys, mut pairs, req.pairing)
+            return "{\}"
+        }
+        app.bind_async[PairColourReq]("mobile_pair_colour") |req| {
+            try application.phone_pair_colour(mut pairs, req.pairing, req.colour)
+            return "{\}"
+        }
+        app.bind_raw("mobile_pairings") |params| {
+            return json.stringify(try pair_rows(pairs))
+        }
+
+        // The real relay's sockets, for the app's life.
+        if !links.use_fake {
+            scope.spawn || {
+                run_phone_links(real_links, sodium, keys)
+            }
         }
 
         // contract.js, on the core.

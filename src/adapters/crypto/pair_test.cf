@@ -97,3 +97,15 @@ test "a keyed hash refuses a key out of BLAKE2b's range" {
     c.keyed_digest(make([]byte, 65), "x".bytes()) or { refused += 1 }
     assert_eq(refused, 2)
 }
+
+test "the phone's session keys as crypto_kx's client mirror the machine's (mobile milestone 16)" {
+    (c, p, d) := try pair_fixture()
+    phone := try c.box_client_session_keys(domain.MobileBoxKeys{ public_key: p.public_key, secret_key: p.secret_key }, d.public_key)
+    desk := try c.box_session_keys(domain.MobileBoxKeys{ public_key: d.public_key, secret_key: d.secret_key }, p.public_key)
+    assert_eq(hex.encode(phone.tx), hex.encode(desk.rx))
+    assert_eq(hex.encode(phone.rx), hex.encode(desk.tx))
+    // a box sealed by the phone to D opens with D
+    sealed := try c.box_seal(d.public_key, "offer".bytes())
+    opened := try c.box_seal_open(domain.MobileBoxKeys{ public_key: d.public_key, secret_key: d.secret_key }, sealed)
+    assert_eq(str(opened), "offer")
+}

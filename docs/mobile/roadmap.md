@@ -104,9 +104,28 @@ each pairing's own id for the signing key, and Cancel on the page under a finger
   `not_allowed`, `locked`, `bad_duration`), the page goes back to the ticket and says
   nothing; `closed` and `expired` close it. The design has no screen for them: a prompt
   for the Claude Design chat, then the words in M10's catalog.
+- **B1.1e's *Update in the App Store*** (mobile milestone 16): a link from a newer Flint
+  shows its error with Continue disabled; the design's button waits until the app is in
+  the App Store and has a URL to open.
+- **B1.3's home lede, *Approving from this phone is off on <name>*** (mobile milestone
+  16): home needs to know whether *Approve from this phone* is on for the machine, which
+  the `state` message does not carry yet; with milestone 17, which reads that setting.
+- **A paired phone that only watches** (owner, 2026-12-02, at milestone 16's check; for
+  milestone 17's plan, where it is reviewed in detail before anything is built): with
+  *Approve from this phone* off, the request still reaches the phone in full but marked
+  read-only; the ticket shows it with no Allow or Deny, only *Answer at the computer*;
+  alerts stay as this roadmap has them. For two phones where only the safer one
+  approves, for tests, or to be told on the phone and answer at the desk. Today the
+  protocol sends `pending` only as what the phone may answer (§4), so off means the
+  request does not reach it; this would change that rule, not the switch's authority.
 - **Scanning the pairing QR with the camera** (DM-034): spec 3 takes the payload pasted,
   which the simulator needs anyway. Scanning needs an AVFoundation shim (a CFI entry) and
   `NSCameraUsageDescription`, or a QR decoder bundled in the page (Principle 7).
+- **The desktop learns a phone's *They don't match*** (milestone 16, the owner's check):
+  the phone forgets `P` and `S` and asks the person to cancel on the computer too
+  (protocol §2.2 step 5), but nothing tells the desktop, which keeps showing *They match*
+  until Cancel or the link's 10 minutes. A phone-side route that drops the pending offer
+  (its device token, before the confirm), seen by the desktop's next poll, would end both.
 - **The fallback polling routes** (`protocol.md` §7.2): for a phone woken in the
   background by a notification, or a proxy that refuses the upgrade. They come with push.
 - **The activity file's new fields** (`protocol.md` §11: `jump`, `waited`,

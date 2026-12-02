@@ -193,3 +193,31 @@ The same as `docs/cfire-upstream.md` (kinds, statuses, **At** lines with **[ran]
   `URLSession`'s, with the system trust store) in place of `dlopen`ing OpenSSL, or
   OpenSSL linked statically when a target asks for it, so `core:net`'s `https://` and
   `wss://` work on iOS as on the desktop.
+- **At milestone 16 [ran, `v0.13.3`, iOS 27 simulator]:** the phone's own HTTP calls to
+  the relay (the offer, `GET /v1/relay/device`) take the same way:
+  `src/adapters/relayhttp/` over an `NSURLSession` data task
+  (`native/flint_apple_http.hpp`), checked by `sim.sh --check pair`.
+
+### CFI-009 · missing · `confirmed`: `core:keychain` cannot keep an item to this device only, nor list a service's items
+- **Seen (milestone 16) [read, `v0.13.3`]:** the phone keeps each pairing (its box key
+  `P`, the device token, the counters) in the Keychain, readable without Face ID but
+  never leaving the phone (protocol §1: `ThisDeviceOnly`). `core:keychain.set` adds a
+  generic password with `kSecClass`, `kSecAttrService`, `kSecAttrAccount` and
+  `kSecValueData` only (`runtime/core/keychain.hpp`, `git show v0.13.3:runtime/core/keychain.hpp`,
+  its `add_keys`): the system's default accessibility, `kSecAttrAccessibleWhenUnlocked`,
+  which goes into an encrypted backup and comes back on another phone. There is no
+  parameter for it, none for `kSecAttrSynchronizable`, and no call that lists the
+  accounts of a service, so the app could not find its pairings without an index item
+  of its own.
+- **Repro:** read `runtime/core/keychain.hpp` at `v0.13.3`: `set`'s `add_keys` and
+  `upd_keys` hold no `kSecAttrAccessible`; the module's functions are `set`, `get`,
+  `delete_password`, `remove` and `authenticate_biometric` (`cfire_stdlib_lookup
+  core:keychain`), none that lists.
+- **Workaround:** `src/adapters/phonestore/` (`keychain_ios.cf`, the `PhonePairStore`
+  port) over `native/flint_phone_store.hpp`: one generic password per pairing id under
+  the service `engineer.samaniego.flint.mobile.pairing`,
+  `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`, not synchronizable, listed with
+  `kSecMatchLimitAll`. Checked by `sim.sh --check pair` (two pairings kept and read back,
+  a third dropped).
+- **Ideal:** `keychain.set(service, account, secret, accessible: .after_first_unlock_this_device,
+  synchronizable: false)` and `keychain.accounts(service) -> []str`.

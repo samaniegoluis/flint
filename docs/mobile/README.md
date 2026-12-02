@@ -90,7 +90,10 @@ What the app does and its security model: `../flint-cloud/docs/mobile-approver.m
 | `src/domain/mobile_pair.cf`, `src/application/mobile_pair.cf` | Pairing, the desktop's side (milestone 15, protocol §2): the payload, the offer's MAC, the code, the key id, the pairing file (`PairBook`); the use cases `desk_pair_start`, `_poll`, `_confirm`, `_end`, `desk_unpair`, `desk_phone_approve`, `desk_seal`, `desk_hello` |
 | `src/ports/pair_crypto.cf`, `pair_store.cf`, `relay_api.cf` | The ports pairing needs (milestone 15): libsodium's box and keyed BLAKE2b (`Sodium`, `adapters/crypto/kx.cf`), the pairing file and its key (`adapters/config/pair_file.cf`, `adapters/vault/pair_key.cf`, DM-046), the relay's routes (`adapters/vaultremote/relay_api.cf`) |
 | `src/drivers/gui/phone.cf`, `ui/src/pages/PhoneSettings.tsx`, `ui/src/lib/phone.ts` | Settings → Phone (designs 29*) and the desktop's relay loop (milestone 15); `adapters/process/machine.cf` names the machine in `hello` |
-| `scripts/mobile/` | The branch's scripts; `repros/`, cfire repros in the shape of `tools/cfire-repros/`; `link-check/`, a workspace of its own: the relay's client on the Mac (milestone 14); `pair-phone.py`, a scripted phone, and `curl-ws/`, the libcurl socket's harness (milestone 15) |
+| `src/domain/mobile_pair_phone.cf`, `src/application/mobile_pair_phone.cf`, `src/ports/phone_pair.cf` | Pairing, the phone's side (milestone 16, DM-050, DM-051): the pasted link read and checked, the record kept per pairing (`PhonePairing`), the use cases `phone_pair_begin`, `_poll`, `_cancel`, `_colour`, `_channel`, `phone_take_hello`; the ports `PhonePairCrypto` (`Sodium`), `PhoneRelayApi`, `PhonePairStore` |
+| `src/adapters/phonestore/`, `src/adapters/relayhttp/` | iOS only (`_ios.cf`): the pairings in the Keychain, this device only (CFI-009), and the relay's routes the phone calls over `NSURLSession` (CFI-008) |
+| `src/drivers/mobile/links.cf`, `check_pair.cf` | The phone on the real relay, one socket per pairing on one thread (milestone 16), and `sim.sh --check pair` |
+| `scripts/mobile/` | The branch's scripts; `repros/`, cfire repros in the shape of `tools/cfire-repros/`; `link-check/`, a workspace of its own: the relay's client on the Mac (milestone 14); `pair-phone.py`, a scripted phone, and `curl-ws/`, the libcurl socket's harness (milestone 15); `pair-desk.py`, a scripted desktop (milestone 16) |
 
 ## How to run
 
@@ -112,11 +115,19 @@ scripts/mobile/flow.sh             # the approval flow clicked through by a scri
   views get, `fake.js` implements them over canned data, `rpc.js` over the core's
   `ext:webui` bindings (`mobile_*`, milestone 9), `index.js` picks one: the core inside
   the app, the fake in the browser. `?scenario=flow` (default: a request on the Mac and a
-  root one on forge) or `home` (milestone 2's data).
+  root one on forge), `home` (milestone 2's data), `pair` (nothing paired, B1.0) or
+  `paired` (the Mac alone, B1.3).
+- Pairing (B1.0–B1.3b, milestone 16) is `ui/js/views/pair.js`, drawn over home from
+  `state.pair`. In the browser, `fakeLink(kind)` in `fake.js` makes links the fake pairs
+  with, and `globalThis.flintFakeDesk` plays the computer (`confirm`, `reject`,
+  `timeout`). The pasted link holds the pairing's secret: only `pairBegin()` gets it, the
+  page drops it once the offer went, and the touch notes name the field, never its value.
 - In the browser Face ID is faked in the page (`ui/js/faceid.js`); inside the app the
   core asks for it when it signs, inside `answer()` (`signsWithFaceId`).
 - `?go=open:req-1,dur:1h,allow` walks the flow to a screen and `&freeze=faceid` stops its
-  last step at Face ID (`ui/js/dev.js`, development only): `shots.sh` uses them.
+  last step at Face ID (`ui/js/dev.js`, development only): `shots.sh` uses them. The
+  pairing's steps: `pair`, `link:<kind>`, `continue`, `confirm`, `reject`, `timeout`,
+  `nomatch`, `colour:<c>`, `done`, `again`, `close`.
 - `shots.sh` and `flow.sh` need a headless Chromium: `$FLINT_CHROMIUM`, or the newest one
   in the Playwright cache. `flow.sh` also needs Node 22+ (its own WebSocket).
 

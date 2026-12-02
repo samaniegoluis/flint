@@ -51,6 +51,17 @@ type ConfirmReply struct {
     machine: str `json:"machine"`
 }
 
+// `GET /v1/relay/device` (mobile milestone 16): where the phone's own pairing stands.
+type DeviceStateReply struct {
+    device:  str `json:"device"`
+    machine: str `json:"machine"`
+    // RELAY_DEVICE_PENDING or RELAY_DEVICE_ACTIVE.
+    state:   str `json:"state"`
+}
+
+pub RELAY_DEVICE_PENDING: str = "pending"
+pub RELAY_DEVICE_ACTIVE: str = "active"
+
 type MachineReply struct {
     machine: str `json:"machine"`
 }
@@ -222,6 +233,13 @@ pub fn serve_relay_request[C: ports.Crypto, R: ports.RelayStore](crypto: C, mut 
         }
         return offer(crypto, mut gate, mut hub, req, str(parts[1]), now_ms)
     }
+    // The phone's wait for the desktop's confirm: its token, offered or active.
+    if parts.len() == 1 && parts[0] == "device" {
+        if req.method != "GET" {
+            return not_allowed("GET")
+        }
+        return device_state(crypto, mut gate, hub, req, now_ms)
+    }
     who := relay_caller(crypto, hub, cfg, req.authorization)
     if who.kind.len() == 0 {
         return unauthorized(mut gate, req.client, now_ms)
@@ -369,6 +387,37 @@ fn offer[C: ports.Crypto](crypto: C, mut gate: domain.ServerGate, mut hub: Relay
     mut r := ok_reply(201, json.stringify(OfferReply{ device: device, token: token }))
     r.note = "offer"
     return r
+}
+
+// `GET /v1/relay/device` with a device token (mobile milestone 16): `pending` while
+// its offer waits for the desktop's confirm, `active` once confirmed. The token a reply
+// to an offer gave is not one the WebSocket takes until then, so the phone asks here
+// instead of being refused there (a refusal counts in the gate). A token neither
+// pending nor active (the pairing cancelled, run out or never made) is a bad token, as
+// on any other route: the phone stops at the first.
+fn device_state[C: ports.Crypto](crypto: C, mut gate: domain.ServerGate, hub: RelayHub, req: ServerRequest, now_ms: i64) -> ServerReply {
+    presented := bearer_of(req.authorization)
+    if presented.len() == 0 {
+        return unauthorized(mut gate, req.client, now_ms)
+    }
+    h := relay_token_hash(crypto, presented) or {
+        return unauthorized(mut gate, req.client, now_ms)
+    }
+    mut found := DeviceStateReply{ device: "", machine: "", state: "" }
+    for d in hub.devices {
+        if crypto.equal(h, hash_hex_bytes(d.token_hash)) {
+            found = DeviceStateReply{ device: d.device, machine: d.machine, state: RELAY_DEVICE_ACTIVE }
+        }
+    }
+    for p in hub.pairings {
+        if p.token_hash.len() > 0 && crypto.equal(h, hash_hex_bytes(p.token_hash)) {
+            found = DeviceStateReply{ device: p.device, machine: p.machine, state: RELAY_DEVICE_PENDING }
+        }
+    }
+    if found.state.len() == 0 {
+        return unauthorized(mut gate, req.client, now_ms)
+    }
+    return ok_reply(200, json.stringify(found))
 }
 
 // `GET /v1/relay/pairings/<pairing>`: the sealed offer, or 204 while none.

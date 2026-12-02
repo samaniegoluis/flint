@@ -40,6 +40,24 @@ export function createRpc(core) {
         throw new Error(codeOf(err));
       }
     },
+    // Pairing: a refusal rejects with its code (contract.js's PairPoll).
+    async pairBegin(link) {
+      try {
+        return parsed(await core.mobile_pair_begin({ link }));
+      } catch (err) {
+        throw new Error(codeOf(err));
+      }
+    },
+    async pairPoll(pairing) {
+      try {
+        return parsed(await core.mobile_pair_poll({ pairing })).state;
+      } catch (err) {
+        throw new Error(codeOf(err));
+      }
+    },
+    async pairCancel(pairing) { await core.mobile_pair_cancel({ pairing }); },
+    async pairColour(pairing, colour) { await core.mobile_pair_colour({ pairing, colour }); },
+    async pairings() { return parsed(await core.mobile_pairings({})); },
     onEvent(fn) {
       listeners.add(fn);
       return () => listeners.delete(fn);

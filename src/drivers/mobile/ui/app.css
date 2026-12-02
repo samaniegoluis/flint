@@ -73,3 +73,22 @@ body.fx {
 /* The app's version (milestone 5): one quiet line at the end of home, in the design's
    mono and faint ink. */
 .app-version { margin: 20px 0 0; padding: 0 20px; font-size: 11px; letter-spacing: .02em; }
+
+/* Pairing (B1.1p): the design draws the link as text in its field; the app needs a real
+   input there, so it takes the design's text style and none of the browser's own. */
+.pair-input {
+  min-width: 0; height: 100%; padding: 0; border: 0; outline: 0;
+  background: transparent; color: var(--text-primary); font-size: 15px;
+  text-overflow: ellipsis;
+  -webkit-user-select: text; user-select: text;
+}
+.pair-input::placeholder { color: var(--text-tertiary); }
+/* B1.3b: the empty field, focused, takes the accent ring. */
+.pair-field:not(.bad):focus-within { box-shadow: inset 0 0 0 2px var(--accent) !important; }
+/* B1.2a's waiting ring turns. */
+.pair-spin { animation: pair-spin 0.9s linear infinite; }
+@keyframes pair-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .pair-spin { animation: none; } }
+/* B1.0, nothing paired: no dock, so the button sits over the home indicator as in the
+   design's other full screens. */
+.app.no-dock { padding-bottom: var(--safe-bottom); }

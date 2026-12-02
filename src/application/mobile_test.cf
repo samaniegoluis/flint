@@ -129,7 +129,7 @@ fn new_test_relay(reqs: []domain.MobileRequest, tamper: bool) -> TestRelay {
 }
 
 fn (self: TestRelay) relay_peers() -> []domain.MobilePeer! {
-    return [domain.MobilePeer{ machine: MACHINE, device: DEVICE, colour: "mac", online: true, last_seen: 0 }]
+    return [domain.MobilePeer{ machine: MACHINE, pairing: MACHINE, device: DEVICE, colour: "mac", online: true, last_seen: 0 }]
 }
 
 fn (self: TestRelay) relay_hello(machine: str) -> domain.MobileHello! {
