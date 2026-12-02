@@ -44,10 +44,26 @@ the three systems and showed two things (owner, 2026-12-01, D-181):
   most validation messages a form shows. The new-credential drawer learns its rule only
   from that error, shows untranslated placeholders, and gives no hint that a Windows
   domain goes in the user (`DOMAIN\user`).
+- **The iOS app is ready to join main** (owner, 2026-12-02, D-184). Flint mobile, the
+  phone that approves an agent's `exec`, `exec --sudo` or `read` with Face ID, was built
+  as a spike on the local branch `mobile` (`docs/mobile/`, its specs 1-3, its milestones
+  1-18): the relay on `flint-vault-server`, pairing from *Settings → Phone*, the desktop's
+  check of the phone's signature. Its spec 3 closed; the owner adopted it. Until it is
+  merged, nobody but the owner's worktree has it, the server image on Dokploy is a branch
+  tag, and the app is not installable by anyone else.
 
 ## Scope
 
-**In scope (v20), seven milestones sized for one session each:**
+**In scope (v20), nine milestones sized for one session each; 97 and 98 first (D-184):**
+- **The app joins main** (97, D-184): `mobile` merged with its rules rewritten for main
+  (one Lean flow, the app's Principles joined to these), the checks script knowing the
+  app, the whole set on the merged tree, pushed, the worktree and the branch gone; the
+  site's *Settings → Phone* page and the relay in the vault server guide and the security
+  model; the landing's *What's next*; the relay in the published server image; a release
+  mid-spec.
+- **The app on TestFlight** (98): the release bundle id in App Store Connect, an `.ipa`
+  from `cfire build`, uploaded and installed on the owner's iPhone through TestFlight,
+  paired with the released Flint.
 - **Known failures, understood** (90): every known failure of the whole set on the VM and
   Zorin fixed, or rewritten at a lower layer, or removed with a ROADMAP note (rule 9);
   `--no-command`'s lost exit status understood; CF-186 checked on cfire `v0.13.3` and
@@ -71,7 +87,8 @@ the three systems and showed two things (owner, 2026-12-01, D-181):
   native dialog that selects several files on macOS, Linux and Windows, into the transfer
   queue that drops already use; a confirmation above a count or size, for a drop too.
 - Docs site, the landing and the CLI demo follow every user-visible change (CLAUDE.md rules
-  5 and 6). One release at the spec's close (rule 10).
+  5 and 6). One release at the spec's close (rule 10), and one after 97 at the owner's
+  ask (D-184).
 
 **Every system:** each milestone runs the quick tier (`scripts/checks-for-diff.sh`); 90
 runs its own fixes on the VM and Zorin as it makes them; the whole set at the close.
@@ -81,7 +98,9 @@ health and latency dot; snippets; the encrypted on-disk key file; desktop ids on
 (still in *Next specs*); a tree of workspaces; workspaces in the CLI; signing and an
 installer on Windows (waits on SignPath); the rest of the core's ~720 untranslated
 messages (v21, by area, D-182); a folder from the Upload button (a drop takes one
-already, D-183).
+already, D-183); the app's own roadmap (push, the log, active grants, the phone's
+Settings, the camera for the QR, a locked machine, an iPad layout), moved by 97 into
+`ROADMAP.md`; TestFlight's external testers and the App Store (98 is internal testing).
 
 ## Stack
 
@@ -265,12 +284,16 @@ Checkable rules. Every milestone is checked against them before it is closed. Ru
 Each milestone is built **whole** with `lean-build` and verified by the agent, sized to fit
 one session; each commits per area so a cut session resumes from `git log`. Owner checks
 happen only where a human is required (see `CLAUDE.md`). Progress is recorded in
-`docs/build-log.md`, not here. Numbering continues from v19. Designs 09, 10b, 11c and 13b
+`docs/build-log.md`, not here. Numbering continues from v19. **97 and 98 are built first**
+and sit first in the table (D-184), so `lean-build` with no argument takes them; 90-96
+keep their numbers. Designs 09, 10b, 11c and 13b
 exist; a Claude Design run is asked for only where the plan finds them short (91's pin,
 92's countdown).
 
 | # | Milestone | Delivers |
 |---|---|---|
+| 97 | **The app joins main** (D-184) | **A, the adoption** (on `main`, in `../flint`; the worktree is not used): `mobile` merged with `--no-ff` (it already holds every code change; main's two docs commits since, CF-242 and CF-243, merge clean); then, before anything is pushed: `.claude/rules/mobile.md` rewritten as its own adoption section says (`paths:` frontmatter, no spike section, no branch rules); `docs/mobile/README.md`'s *Rules of the branch* replaced by the app's rules on main (*How to run* kept); **one Lean flow**: `docs/mobile/spec.md` archived as `spec-3.md`, its build-log and decisions kept as history (DM numbering ends with DM-061, the adoption), `docs/mobile/roadmap.md` moved into `ROADMAP.md` as the app's section, the app's Principles (mobile spec 3's 1-3 and 6-8; 4 reworded for the app's signing, the desktop's profile settled at the plan; 5, a spike rule, dropped) added to this spec's; one line in `CLAUDE.md` *Read first* (`docs/mobile/README.md`); `scripts/checks-for-diff.sh` knowing the app's paths and checks (`sim.sh` and its `--check` modes, `flow.sh`, `i18n-check.mjs`, `relay-e2e.sh`, `link-e2e.sh`, `curl-ws-e2e.sh`, `cfire test` of the shared packages), with `--self-test` cases and `docs/checks.md`. **The whole set on the merged tree** (`--whole`: Zorin and the VM on; the Mac's gui-e2e only once the owner's cursor is on the main screen) plus the app's own checks; then pushed (`main` with its unpushed commits); the worktree `../flint-mobile` and the `mobile` branch removed (`git branch -d`); the milestone 17 clones on Zorin and the VM deleted. **B, published:** the site's *Settings → Phone* page (pairing, the code, *Approve from this phone*, unpair; the iOS app not installable yet); the vault server guide's relay (always on, `relay devices` and `relay remove`, the caps, a reverse proxy that must pass the WebSocket upgrade); the security model (what the server keeps for the relay, DM-008; the phone's key and signature, DM-005, DM-009); the landing's *What's next* line; the server image from `scripts/server-image.sh` carries the relay, Dokploy moves from the `mobile-*` tag to the release's, `scripts/mobile/server-image.sh` retired; **a release** (rule 10 at the owner's ask). Verified: the whole set's verdict and the app's checks; `--self-test`; the site build; `relay-e2e.sh` against the release image; today's sync from the owner's installs against Dokploy; the owner pairs the iPhone (dev build) with the released Flint. **Owner review:** main's Principles 4, 12 and 13 as the app changed them (DM-005, DM-010, DM-008), approved within the spike at mobile milestones 13 and 17, confirmed for `main` at the plan; the push and every deletion |
+| 98 | **The app on TestFlight** | The release bundle id `engineer.samaniego.flint.mobile` (DM-029) as an App Store Connect record; a distribution certificate and an App Store profile kept outside the repo (as the app's development signing is, DM-004); an `.ipa` from `cfire build --target ios` (where cfire cannot, a CFI entry in `docs/mobile/cfire-upstream-ios.md` and the smallest shim in `scripts/mobile/`); the privacy manifest, `ITSAppUsesNonExemptEncryption` and the export answer, the build number from `scripts/version.sh`; `scripts/mobile/testflight.sh` builds, signs and uploads; installed on the owner's iPhone as an internal tester. Verified: the upload accepted and processed; on the iPhone from TestFlight: the icon, pairing with the released Flint, an `exec` allowed with Face ID and a `read` denied; no Apple identifier in the repo or its history (DM-004's scan); docs: the README's *How to run* gains TestFlight |
 | 90 | **Known failures, understood** (D-181) | Every known failure of v19's whole set gone or decided: `rootupdate`'s three tests skipped off Linux; cli-e2e's agent guide comparison on Windows (line endings confirmed with `od -c`, then fixed); gui-e2e `vault`'s *browser keys* on MSYS2's pty; cli-e2e's symbolic-link check skipped when the session cannot make links; Zorin's four gui-e2e runs (read, as they passed at the close); `--no-command`'s lost exit status on Windows, with a timeline of the channel's close and a fix in the SSH adapter if it is Flint's; **CF-186** checked by hand on cfire `v0.13.3` (`windows/probes/webui_focus/`), the entry updated, `windows/front.py`'s click dropped from the VM's gui-e2e if keys reach the page without it; **the herdr double click on Windows** traced with the owner (the 2026-11-25 trace's next step) and fixed where it breaks, or written up. Each ROADMAP entry done or rewritten with what was found. Verified: each fix's own check on the system that showed it (the VM's battery and desktop runs, Zorin's battery), the Mac's quick tier, then the VM's and Zorin's whole runs with no known failure left; the owner's herdr check on Windows |
 | 91 | **Workspaces in ⌘K, and the rail's favourites** | The palette lists workspaces by name and by their hosts' aliases, opening one as the rail does (switch to its tab, or open it); pin and unpin from a workspace's menu, the rail showing the pinned ones (the first five while none is), More the rest; where the pin lives settled at the plan (an appended migration if in the vault, Principle 10). Verified: vitest of the palette's rows (a name, a host's alias, both languages) and of the rail's choice; `cfire test` of the migration and its merge if the pin is in the vault; gui-e2e `workspaces`: ⌘K opens a workspace by a host's alias, a pinned one stays in the rail after a restart; docs (the Workspaces guide, keyboard shortcuts) |
 | 92 | **A lost connection reconnects on its own** | Retry with backoff and a cap, a countdown in the pane, *Reconnect now* and *Stop* (design 11c); only for a lost session (not a close, an auth failure or a changed key); none while locked or a prompt is open; *without its command* kept; a setting to turn it off if the plan finds it needed. Verified: vitest of the retry schedule (backoff, cap, stop, the cases that never retry); gui-e2e `terminal`: the test sshd killed and started again, the pane reconnects on its own and says so; a changed host key stops the retries; docs (the desktop app guide: sessions) |
@@ -299,3 +322,11 @@ Open, to settle at each milestone's plan:
   and whether the page also checks a name as it is typed (the rule then in two places).
 - **The upload confirmation's threshold** (96): how many files or how many bytes before it
   asks, and whether it is a setting.
+- **The desktop's committed provisioning profile** (97): `packaging/macos/flint.provisionprofile`
+  (D-171) carries the team id. It is public by construction: `sign.sh` embeds it in every
+  released `Flint.app`, and the team id shows in any signed app's signature, so nothing
+  leaks and nothing needs rotating. Kept, with the app's Principle 4 reworded to the app's
+  own signing; or moved out of the repo (a CI secret for the release, Infisical locally)
+  for one rule across both, at the cost of the release workflow's change.
+- **How the `.ipa` is uploaded** (98): `xcrun altool`, the App Store Connect API, or
+  Transporter; and whether App Store Connect's API key goes into Infisical.
