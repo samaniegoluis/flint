@@ -175,6 +175,40 @@ test "a phone pairs: register, pairing, offer once, fetch, confirm; the token ke
     assert_eq(who.machine, MACHINE)
 }
 
+test "the phone asks where its pairing stands: pending, then active; a cancelled one is a bad token" {
+    mut r := new_relay()
+    assert_eq(r.call(1, relay_rq("POST", "pairings", vault_auth(), pairing_body(PAIRING, WALL + 60000)), WALL).status, i32(201))
+    o := r.call(9, relay_rq("POST", "pairings/{PAIRING}/offer", "", offer_body()), WALL)
+    got := try json.parse[OfferReply](o.body)
+    phone := "Bearer " + got.token
+    pending := r.call(1, relay_rq("GET", "device", phone, ""), WALL)
+    assert_eq(pending.status, i32(200))
+    ps := try json.parse[DeviceStateReply](pending.body)
+    assert_eq(ps.state, RELAY_DEVICE_PENDING)
+    assert_eq(ps.device, got.device)
+    assert_eq(ps.machine, MACHINE)
+    assert(!pending.body.contains(got.token))
+    assert_eq(relay_allow_of(r.call(1, relay_rq("POST", "device", phone, ""), WALL)), "GET")
+    assert_eq(r.call(1, relay_rq("POST", "pairings/{PAIRING}/confirm", vault_auth(), json.stringify(ConfirmBody{ device: got.device })), WALL).status, i32(200))
+    active := try json.parse[DeviceStateReply](r.call(1, relay_rq("GET", "device", phone, ""), WALL).body)
+    assert_eq(active.state, RELAY_DEVICE_ACTIVE)
+    assert_eq(active.device, got.device)
+    // another pairing, offered and then cancelled by the desktop: the token is no one's
+    other := "11" + PAIRING[2..]
+    assert_eq(r.call(1, relay_rq("POST", "pairings", vault_auth(), pairing_body(other, WALL + 60000)), WALL).status, i32(201))
+    o2 := try json.parse[OfferReply](r.call(10, relay_rq("POST", "pairings/{other}/offer", "", offer_body()), WALL).body)
+    assert_eq(r.call(1, relay_rq("DELETE", "pairings/" + other, vault_auth(), ""), WALL).status, i32(204))
+    for auth in ["Bearer " + o2.token, "", vault_auth()] {
+        assert_eq(r.call(1, relay_rq("GET", "device", auth, ""), WALL).status, i32(401))
+    }
+    // and one that ran out
+    late := "22" + PAIRING[2..]
+    assert_eq(r.call(1, relay_rq("POST", "pairings", vault_auth(), pairing_body(late, WALL + 1000)), WALL).status, i32(201))
+    o3 := try json.parse[OfferReply](r.call(11, relay_rq("POST", "pairings/{late}/offer", "", offer_body()), WALL).body)
+    assert_eq(r.call(1, relay_rq("GET", "device", "Bearer " + o3.token, ""), WALL).status, i32(200))
+    assert_eq(r.call(1, relay_rq("GET", "device", "Bearer " + o3.token, ""), WALL + 2000).status, i32(401))
+}
+
 test "the device token reaches no vault route" {
     mut r := new_relay()
     got := r.pair(9, PAIRING)
