@@ -121,6 +121,11 @@ each pairing's own id for the signing key, and Cancel on the page under a finger
 - **Scanning the pairing QR with the camera** (DM-034): spec 3 takes the payload pasted,
   which the simulator needs anyway. Scanning needs an AVFoundation shim (a CFI entry) and
   `NSCameraUsageDescription`, or a QR decoder bundled in the page (Principle 7).
+- **The app's icon on the iPhone** (owner, 2026-12-02, after milestone 16's iPhone
+  check): the installed app shows iOS's blank icon. Flint's own logo
+  (`assets/app-icon/flint-app-icon.svg`, the desktop's `Flint.icns`) made into the iOS
+  sizes (an `AppIcon` asset catalog or `CFBundleIcons`), if `cfire build` for `ios` can
+  carry one; if not, a CFI entry. Before the app is used day to day.
 - **The desktop learns a phone's *They don't match*** (milestone 16, the owner's check):
   the phone forgets `P` and `S` and asks the person to cancel on the computer too
   (protocol §2.2 step 5), but nothing tells the desktop, which keeps showing *They match*
