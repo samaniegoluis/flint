@@ -45,7 +45,7 @@ import AgentBand from '../../components/landing/AgentBand.astro';
 :::caution[Early development]
 Flint works today on macOS, Linux and Windows, as a desktop app and as the `flint` CLI.
 Release packages for all three are on [Releases](/releases/) from 0.20.0; macOS's are signed and
-notarized from 0.38.0, Windows' not yet. macOS's and Windows' update themselves when you say so, and from 0.21.0 a Linux package does
+notarized from 0.38.0 and come as a disk image to drag to Applications, Windows' not yet. macOS's and Windows' update themselves when you say so, and from 0.21.0 a Linux package does
 too, through its package manager once you give the system password.
 :::
 
@@ -62,7 +62,10 @@ same vault file. A host you add in one shows up in the other, with the same alia
 ### In a window
 
 Tabs that split into up to four panes, each its own session on the host you pick, with
-broadcast input to type one command into several of them, and a modern terminal
+broadcast input to type one command into several of them,
+[workspaces](/guides/workspaces/) that keep a tab of hosts in the vault and open it again
+in one click on any of your machines, the tabs you had open back and connecting after a
+restart, and a modern terminal
 (xterm.js with the Kitty keyboard protocol; copy from Neovim,
 tmux or Zellij on the server lands on your clipboard, and a screenshot you paste lands on
 the server, its path in the prompt for Claude Code or any program there), a host tree with
@@ -201,7 +204,7 @@ See the [CLI reference](/reference/cli/).
 		agents ask the app, which runs nothing for a program you have not allowed; it locks
 		on its own when you are idle, the screen locks or the computer sleeps. Closed to the
 		menu bar, it keeps serving them with its window locked. On a Mac with Touch ID, a vault it
-		remembers opens only after Touch ID.
+		remembers opens only after Touch ID, also after a lock when you pick it.
 	</Card>
 	<Card title="Host keys are checked" icon="warning">
 		Flint asks before it trusts a new server key, and always refuses a changed one

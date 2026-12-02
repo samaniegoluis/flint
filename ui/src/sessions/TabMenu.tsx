@@ -5,6 +5,8 @@ import { useEffect, useRef, useState } from 'react';
 import { useApp } from '../state/app';
 import { chordLabel, type Action } from '../lib/keymap';
 import { sessions, type Pane, type Tab } from './store';
+import { workspaces } from '../workspaces/store';
+import { runAction } from '../shell/actions';
 import { useMonitors } from './monitors';
 import { allMonitorsReason } from './MonitorsUi';
 import { t } from '../i18n';
@@ -43,6 +45,9 @@ export function TabMenu({ tab, pane, x, y, onClose, onEditHost, onFullScreen, on
     ...(!rdp && !empty ? [{ key: 'reconnect', label: t('tab_menu.reconnect'), chord: 'reconnect' as Action, run: () => sessions.reconnect(pane.id) }] : []),
     ...(!empty ? [{ key: 'edit', label: t('tab_menu.edit_host'), chord: 'editHost' as Action, run: onEditHost }] : []),
     ...(rdp && ready ? [{ key: 'disconnect', label: t('common.disconnect'), run: () => sessions.disconnect(pane.id) }] : []),
+    // Milestone 74: a terminal tab saved as a workspace, or its workspace updated.
+    ...(!rdp ? [{ key: 'wsSave', label: t('workspaces.save_as_workspace_ellipsis'), sep: true, run: () => runAction('saveWorkspace') }] : []),
+    ...(!rdp && tab.workspace && workspaces.byId(tab.workspace) ? [{ key: 'wsUpdate', label: t('workspaces.update_workspace_name', { name: workspaces.byId(tab.workspace)!.name }), run: () => runAction('updateWorkspace') }] : []),
     { key: 'close', label: t('tab_menu.close_tab'), chord: 'closeTab', sep: true, run: () => sessions.closeTab(tab.id) },
   ];
   const [hot, setHot] = useState(0);

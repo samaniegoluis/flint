@@ -4,6 +4,26 @@ What changed in each version of Flint, newest first. Versions follow
 [SemVer](https://semver.org): a release with a new feature bumps the minor version, one
 with only fixes the patch. Written by `scripts/release.sh` from the commit history.
 
+## 0.42.0 — 2026-12-01
+
+Many hosts in one tab, finished: save a tab's hosts and layout as a workspace that syncs with your vault, get your tabs back after a restart, and a window that opens at a size that fits your screen. On a Mac, Touch ID now unlocks after a lock too, and Flint comes as a disk image.
+
+### Added
+
+- **vault:** Touch ID after a lock, the master password not forgotten, vault lock with a key only Flint may remove (milestone 82)
+- **release:** A macOS disk image with the Applications link, and the README's Downloads table (milestone 82)
+- **vault:** Workspaces in the vault, migration 013, their merge and use cases (milestone 74)
+- **gui:** Workspaces in the rail, Save as, Update, New, Rename and Delete (milestone 74); docs(site): the Workspaces guide, the vault format's migration 13, the landing; test: gui-e2e workspaces run, sync-e2e opens A's workspace on B
+- **gui:** Restore open sessions at start, with Reopen tabs at start in Settings (milestone 75)
+- **gui:** The window opens at a size from the screen and comes back filled or where it was (milestone 76)
+
+### Fixed
+
+- **gui:** A terminal under any e2e page no longer assumes gui-e2e's terms (milestone 74); test(sync-e2e): B opens A's workspace, checked by its tracks
+- **gui:** The palette finds actions in either language, More scrolls, layout buttons fit (owner, on milestone 74)
+- **gui:** The first window keeps the page's wide layout on a 1280 x 800 screen (v19 close)
+
+
 ## 0.41.0 — 2026-11-30
 
 Flint now asks for Touch ID before it opens a vault this Mac remembers. On a Mac with Touch ID, remembering a vault no longer means it opens with no password: its key is kept behind Touch ID, or the Mac's password, and the vaults you already remember move there the first time this version starts. To have them open with no prompt, turn Touch ID off in Settings → Vault.

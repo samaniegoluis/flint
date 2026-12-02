@@ -4,7 +4,7 @@
 
 import type {
   AccessAnswer, AccessState, ActivityEntry, AppInfo, CliLinkStatus, RdpStats, RdpTypeInfo, RetentionDays, Catalog, CredPatch, CredView, GroupView, HostPatch, HostView, KeyView,
-  CopyResult, DesktopSpan, RemoteLinkView, RemoteProbe, RemoteStatus, SyncOutcome, FileEntry, MonitorPick, MonitorsView, PasswordStrength, RdpPointer, TunnelSave, TunnelView, KnownHostView, RecentView, Settings, AlertStatus, UiStateView, TokensState, TouchIdState, UnlockRequest, VaultInfo, VaultStatus, WindowState, WhatsNew, PhoneStatus, PhonePairView,
+  CopyResult, DesktopSpan, OpenTabsView, RemoteLinkView, RemoteProbe, RemoteStatus, SyncOutcome, FileEntry, MonitorPick, MonitorsView, PasswordStrength, RdpPointer, TunnelSave, TunnelView, WorkspaceSave, WorkspaceView, KnownHostView, RecentView, Settings, AlertStatus, UiStateView, TokensState, TouchIdState, UnlockRequest, VaultInfo, VaultStatus, WindowState, WhatsNew, PhoneStatus, PhonePairView,
 } from './types';
 
 type Rpc = (params?: unknown) => Promise<unknown>;
@@ -97,6 +97,9 @@ export const api = {
   fonts: () => call<{ fonts: string[] }>('fonts_mono'),
   uiStateGet: () => call<UiStateView>('ui_state_get'),
   uiStateSet: (s: UiStateView & { vault: string }) => call<UiStateView>('ui_state_set', s),
+  /** Milestone 75: the open vault's tabs kept for this start, and keeping them (for `vault`'s path only). */
+  openTabsGet: () => call<OpenTabsView>('open_tabs_get'),
+  openTabsSet: (vault: string, v: OpenTabsView) => call<OpenTabsView>('open_tabs_set', { vault, ...v }),
 
   recents: () => call<RecentView[]>('vault_recents'),
   /** `allow` also grants the CLI caller that asked for this unlock (milestone 12).
@@ -104,7 +107,7 @@ export const api = {
   unlock: (path: string, password: string, allow = false, remember = false) => call<VaultInfo>('vault_unlock', { path, password, allow, remember }),
   create: (path: string, name: string, password: string, remember = false) => call<VaultInfo>('vault_create', { path, name, password, remember }),
   /** Whether this run knows the vault's key is remembered: the unlock screen ticks the box. */
-  vaultRemembered: (path: string) => call<{ remembered: boolean }>('vault_remembered', { path }),
+  vaultRemembered: (path: string) => call<{ remembered: boolean; touch_id?: boolean }>('vault_remembered', { path }),
   /** The window's lock (milestone 14). */
   windowState: () => call<WindowState>('window_state'),
   /** Opens the locked window: the master password, or '' for Touch ID / polkit. */
@@ -276,6 +279,13 @@ export const api = {
    *  No `names`: the host's Open when I connect tunnels, or with `all` every one of them. */
   tunnelStart: (session: string, host: string, names: string[], all = false) =>
     call('tunnel_start', { session, host, names, all }),
+
+  /** Workspaces (milestone 74): saved tabs in the vault, in name order. */
+  workspacesList: () => call<WorkspaceView[]>('workspaces_list'),
+  /** A new one (`id` '') or *Update workspace*; tracks in thousandths, places by alias ('' empty). */
+  workspaceSave: (w: WorkspaceSave) => call<WorkspaceView>('workspace_save', w),
+  workspaceRename: (id: string, name: string) => call<WorkspaceView>('workspace_rename', { id, name }),
+  workspaceRm: (id: string) => call<WorkspaceView>('workspace_rm', { id }),
 };
 
 export function emptyHostPatch(): HostPatch {

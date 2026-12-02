@@ -166,3 +166,27 @@ test "turned off, a start leaves the remembered keys where they are" {
     assert_eq(st.moved, i64(0))
     assert(kc.plain(account) && !kc.behind(account))
 }
+
+test "a vault locked in this run opens again from the keychain only when its key is behind presence" {
+    crypto := FakeCrypto{ derive_calls: 0 }
+    mut store := new_fake_store()
+    mut kc := new_fake_keychain()
+    kc.ready = true
+    recents := new_fake_recents()
+    account := try remembered_vault(crypto, mut store, kc, recents, "/v/a.flint")
+    // Remembered with no presence check: D-042 holds, only the master password.
+    assert(kc.plain(account))
+    assert(!reopens_with_presence(store, kc, "/v/a.flint"))
+    // Behind presence: the read asks first, so the lock screen may offer Touch ID.
+    mut settings := FakeSettingsStore{ saved: domain.default_settings() }
+    _ = try set_touch_id_open(mut settings, store, kc, recents, true)
+    assert(reopens_with_presence(store, kc, "/v/a.flint"))
+    asked := kc.asks()
+    _ = try unlock_vault(crypto, mut store, kc, recents, "/v/a.flint", "", false)
+    assert_eq(kc.asks(), asked + 1)
+    store.vault_detach()
+    // Forgotten, or a vault Flint cannot read: never.
+    try forget_vault_key(store, kc, "/v/a.flint")
+    assert(!reopens_with_presence(store, kc, "/v/a.flint"))
+    assert(!reopens_with_presence(store, kc, "/v/missing.flint"))
+}

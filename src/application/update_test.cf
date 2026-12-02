@@ -71,7 +71,7 @@ fn signed_feed(body: str, key0: u8) -> FakeUpdateFeed {
 }
 
 fn here_mac(version: str) -> domain.UpdateHere {
-    return domain.UpdateHere{ version: version, os: "mac", arch: "arm64", kind: domain.INSTALL_PORTABLE, writable: true, source: "" }
+    return domain.UpdateHere{ version: version, os: "mac", arch: "arm64", kind: domain.INSTALL_PORTABLE, writable: true, source: "", place: "" }
 }
 
 test "a newer version, verified, asks for the toast once" {

@@ -1,0 +1,27 @@
+package application
+
+// The main window's size and place (milestone 76, D-179): where it opens at start,
+// and what is kept of it on this machine when it closes, in ui-state.json (D-030).
+
+import "../domain"
+import "../ports"
+
+// Where the window opens, from what was kept and the screens connected now. The
+// window's minimum size is the page's (the driver's set_min_size).
+pub fn window_plan_at_start[U: ports.UiStateStore, W: ports.WindowFrames](ui: U, win: W, min_w: i64, min_h: i64) -> domain.WindowPlan {
+    s := load_ui_state(ui)
+    return domain.window_plan(win.window_work_areas(), win.window_landing(), s.window, min_w, min_h)
+}
+
+// Keeps the window's size and place as the system last saw it: on ✕ and at quit. Only
+// a change is written. Returns what is kept.
+pub fn remember_window[U: ports.UiStateStore, W: ports.WindowFrames](mut ui: U, win: W) -> domain.WindowUiState! {
+    mut s := load_ui_state(ui)
+    next := domain.clean_window_state(domain.window_state_at_close(s.window, win.window_snapshot()))
+    if next.saved == s.window.saved && next.filled == s.window.filled && next.x == s.window.x && next.y == s.window.y && next.w == s.window.w && next.h == s.window.h {
+        return next
+    }
+    s.window = next
+    try ui.ui_state_save(domain.clean_ui_state(s))
+    return next
+}

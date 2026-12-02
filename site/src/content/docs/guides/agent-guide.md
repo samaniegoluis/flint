@@ -58,7 +58,7 @@ Usage: `flint [--json] [--vault <name|path>] <command> [args] [flags]`. Flags go
   Ask Flint to unlock the vault, and wait for the person to do it, up to the approval wait.  
   Example: `flint vault unlock`
 - `flint vault lock`  
-  Lock the vault in Flint and remove its remembered key. Ends every grant.  
+  Lock the vault in Flint and remove its remembered key where the CLI may. Ends every grant.  
   Example: `flint vault lock`
 - `flint vault rename <new-name>`  
   Rename the vault; its file is not moved. Grant: `write`.  

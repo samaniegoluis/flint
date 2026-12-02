@@ -1,0 +1,187 @@
+package domain
+
+// The main window's size and place (milestone 76, D-179). Per machine, in
+// ui-state.json (D-030): whether the window filled its screen's work area when it
+// closed, else its frame. Only numbers, in the system's own units (points on macOS,
+// pixels elsewhere) and its own coordinates (the top-left of the main screen is 0,0,
+// y grows down), never compared across machines.
+//
+// First launch, and the fallback: 85 % of the work area's height, 16:10 wide but never
+// over 85 % of its width, centred on the screen the window opens on. On open: filling
+// the screen it lands on when it filled one; else the saved frame when it lies inside a
+// connected screen's work area; else the first-launch frame.
+
+pub type WindowRect struct {
+    x: i64 `json:"x"`
+    y: i64 `json:"y"`
+    w: i64 `json:"w"`
+    h: i64 `json:"h"`
+}
+
+// What ui-state.json keeps. `saved` false: never closed on this machine (or a file
+// before milestone 76), so the first-launch size. A filled window keeps the frame it
+// had before it filled, to come back to when it is restored (w 0: none known).
+pub type WindowUiState struct {
+    saved:  bool `json:"saved"`
+    filled: bool `json:"filled"`
+    x:      i64  `json:"x"`
+    y:      i64  `json:"y"`
+    w:      i64  `json:"w"`
+    h:      i64  `json:"h"`
+}
+
+// The window as last seen by the system: its frame, the work area of the screen it
+// is on, whether the system calls it maximized (zoomed) or full screen, and the frame
+// it comes back to from those (w 0: the system does not say).
+pub type WindowSnapshot struct {
+    seen:       bool
+    frame:      WindowRect
+    work:       WindowRect
+    maximized:  bool
+    fullscreen: bool
+    normal:     WindowRect
+}
+
+// What the window does at start: `frame` is where it goes, and with `fill` it then
+// fills the work area of the screen that frame is on. `apply` false: nothing is
+// known of the screens, so the system places it.
+pub type WindowPlan struct {
+    apply: bool       `json:"apply"`
+    fill:  bool       `json:"fill"`
+    frame: WindowRect `json:"frame"`
+}
+
+pub WINDOW_SHARE_PERCENT: i64 = 85
+// The narrowest first-launch frame that keeps the page's wide layout (its side panel
+// beside the terminal from 1040 px of page) with a window's frame around it. Where 16:10
+// gives less (a 1280 x 800 or 1366 x 768 screen), the window takes 85 % of the width.
+pub WINDOW_WIDE_W: i64 = 1100
+// "Filled" and "fits" both allow a few pixels: a window manager's borders, Windows'
+// invisible resize edges, a tiling tool's gap.
+pub WINDOW_EDGE_TOLERANCE: i64 = 16
+
+pub fn window_rect_ok(r: WindowRect) -> bool {
+    return r.w > 0 && r.h > 0
+}
+
+// Whether `r` lies inside `area`, allowing the tolerance on each edge.
+pub fn window_rect_inside(r: WindowRect, area: WindowRect) -> bool {
+    t := WINDOW_EDGE_TOLERANCE
+    return window_rect_ok(r) && r.x >= area.x - t && r.y >= area.y - t && r.x + r.w <= area.x + area.w + t && r.y + r.h <= area.y + area.h + t
+}
+
+// Whether frame `r` fills work area `work`: each edge within the tolerance.
+pub fn window_fills(r: WindowRect, work: WindowRect) -> bool {
+    t := WINDOW_EDGE_TOLERANCE
+    if !window_rect_ok(r) || !window_rect_ok(work) {
+        return false
+    }
+    return abs_i64(r.x - work.x) <= t && abs_i64(r.y - work.y) <= t && abs_i64(r.x + r.w - (work.x + work.w)) <= t && abs_i64(r.y + r.h - (work.y + work.h)) <= t
+}
+
+// The first-launch frame on work area `work`: 85 % of its height, 16:10, never over
+// 85 % of its width (and that 85 % when 16:10 is narrower than WINDOW_WIDE_W), at least
+// the window's minimum where the work area has room, and centred.
+pub fn window_first_frame(work: WindowRect, min_w: i64, min_h: i64) -> WindowRect {
+    mut h := work.h * WINDOW_SHARE_PERCENT / 100
+    mut w := h * 16 / 10
+    max_w := work.w * WINDOW_SHARE_PERCENT / 100
+    if w > max_w || w < WINDOW_WIDE_W {
+        w = max_w
+    }
+    if w < min_w {
+        w = min_w
+    }
+    if h < min_h {
+        h = min_h
+    }
+    if w > work.w {
+        w = work.w
+    }
+    if h > work.h {
+        h = work.h
+    }
+    return WindowRect{ x: work.x + (work.w - w) / 2, y: work.y + (work.h - h) / 2, w: w, h: h }
+}
+
+// The index of the screen whose work area holds `r`'s centre, or -1.
+pub fn window_screen_of(r: WindowRect, works: []WindowRect) -> i64 {
+    cx := r.x + r.w / 2
+    cy := r.y + r.h / 2
+    for i, a in works {
+        if cx >= a.x && cx < a.x + a.w && cy >= a.y && cy < a.y + a.h {
+            return i64(i)
+        }
+    }
+    return -1
+}
+
+// Where the window opens. `works` are the connected screens' work areas, `landing` the
+// index of the screen the system would open it on (out of range: the first).
+pub fn window_plan(works: []WindowRect, landing: i64, saved: WindowUiState, min_w: i64, min_h: i64) -> WindowPlan {
+    if works.len() == 0 {
+        return WindowPlan{ apply: false, fill: false, frame: WindowRect{ x: 0, y: 0, w: 0, h: 0 } }
+    }
+    mut land := landing
+    if land < 0 || land >= i64(works.len()) {
+        land = 0
+    }
+    normal := WindowRect{ x: saved.x, y: saved.y, w: saved.w, h: saved.h }
+    if saved.saved && saved.filled {
+        // The screen it filled, when still connected; else the one it lands on.
+        mut at := window_screen_of(normal, works)
+        if !window_rect_ok(normal) || at < 0 {
+            at = land
+        }
+        mut frame := normal
+        if !window_rect_inside(normal, works[at]) {
+            frame = window_first_frame(works[at], min_w, min_h)
+        }
+        return WindowPlan{ apply: true, fill: true, frame: frame }
+    }
+    if saved.saved && window_rect_ok(normal) {
+        for a in works {
+            if window_rect_inside(normal, a) {
+                return WindowPlan{ apply: true, fill: false, frame: normal }
+            }
+        }
+    }
+    return WindowPlan{ apply: true, fill: false, frame: window_first_frame(works[land], min_w, min_h) }
+}
+
+// What to keep when the window closes, from what the system last saw of it. A window
+// never seen keeps what was kept before.
+pub fn window_state_at_close(prev: WindowUiState, snap: WindowSnapshot) -> WindowUiState {
+    if !snap.seen || !window_rect_ok(snap.frame) {
+        return prev
+    }
+    filled := snap.fullscreen || snap.maximized || window_fills(snap.frame, snap.work)
+    if !filled {
+        return WindowUiState{ saved: true, filled: false, x: snap.frame.x, y: snap.frame.y, w: snap.frame.w, h: snap.frame.h }
+    }
+    // The frame it comes back to: the system's when it says one that does not itself
+    // fill, else the one kept before.
+    if window_rect_ok(snap.normal) && !window_fills(snap.normal, snap.work) {
+        return WindowUiState{ saved: true, filled: true, x: snap.normal.x, y: snap.normal.y, w: snap.normal.w, h: snap.normal.h }
+    }
+    if prev.saved && prev.w > 0 && prev.h > 0 {
+        return WindowUiState{ saved: true, filled: true, x: prev.x, y: prev.y, w: prev.w, h: prev.h }
+    }
+    return WindowUiState{ saved: true, filled: true, x: 0, y: 0, w: 0, h: 0 }
+}
+
+// A stored state as it may be used: a size out of reason (a hand edit, a damaged
+// file) is no size, so the first launch's.
+pub fn clean_window_state(s: WindowUiState) -> WindowUiState {
+    lim: i64 = 100000
+    if !s.saved {
+        return WindowUiState{ saved: false, filled: false, x: 0, y: 0, w: 0, h: 0 }
+    }
+    if s.w <= 0 || s.h <= 0 || s.w > lim || s.h > lim || s.x < -lim || s.x > lim || s.y < -lim || s.y > lim {
+        if s.filled {
+            return WindowUiState{ saved: true, filled: true, x: 0, y: 0, w: 0, h: 0 }
+        }
+        return WindowUiState{ saved: false, filled: false, x: 0, y: 0, w: 0, h: 0 }
+    }
+    return s
+}

@@ -10,6 +10,7 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
+. "$root/scripts/check-lock.sh" && flint_check_lock  # one check run at a time (D-176)
 # shellcheck source=/dev/null
 source "$root/scripts/env.sh"
 bin="${FLINT_SERVER_BIN:-$root/build/flint-vault-server}"

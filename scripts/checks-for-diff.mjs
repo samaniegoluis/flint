@@ -16,17 +16,25 @@
 //     (`os_name()`, a `#if` in a cpp block) counts for all three; other .cf code is
 //     portable and counts for the Mac; a native header's unguarded line counts for all
 //     three.
-//   - Paths outside src/ go through a table. Keys, the vault format, the socket, the
-//     window, a migration, build.cf, cfire's pin and the test harness run the whole set;
-//     a path the table does not know runs the whole set too.
+//   - Paths outside src/ go through a table. build.cf, cfire's pin and the test harness
+//     run the whole set; a path the table does not know runs the whole set too.
+//   - Two tiers (D-174): a milestone runs the quick tier, the Mac's plan. Keys, the vault
+//     format, the socket and the window run the Mac's guards there (the e2e sections of
+//     the vault, keys, tokens and the socket) and mark Linux and Windows for the whole
+//     set, which runs at a spec's close, before a release and before a cfire upgrade
+//     (`--whole`), never mid-milestone. Docker is no check (D-175): Linux is Zorin.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
 const OSES = ['mac', 'linux', 'windows'];
-const OS_LABEL = { mac: 'macOS (this Mac)', linux: 'Linux (Docker: scripts/linux-check.sh)', windows: 'Windows (the VM)' };
-const GUI_RUNS = ['terminal', 'broadcast', 'vault', 'tunnels', 'paste', 'rdp', 'webgl', 'fullscreen', 'vim', 'clilink', 'update', 'selfupdate'];
+const OS_LABEL = { mac: 'macOS (this Mac)', linux: 'Linux (Zorin)', windows: 'Windows (the VM)' };
+// The quick tier's guards (D-174): what a change to keys, the vault format, the socket or
+// the window runs on the Mac in place of the whole set.
+const GUARD_CLI = ['vault', 'keys', 'lock', 'vaults', 'tokens', 'keychain-off'];
+const GUARDS = ['build', ...GUARD_CLI.map((s) => `e2e:cli:${s}`), 'e2e:serve', 'gui:vault'];
+const GUI_RUNS = ['terminal', 'broadcast', 'workspaces', 'restore', 'window', 'vault', 'tunnels', 'paste', 'rdp', 'webgl', 'fullscreen', 'vim', 'clilink', 'update', 'selfupdate'];
 const E2E = ['cli', 'serve', 'server', 'sync'];
 // The sections of cli-e2e and sync-e2e (milestone 89): `e2e:cli:<section>` runs that one
 // (FLINT_CLI_E2E_ONLY; the script adds what it needs), `e2e:cli` the whole run.
@@ -380,7 +388,7 @@ function driverChecks(pkg, file) {
     case 'src/drivers/gui': {
       const table = {
         tunnels: ['gui:tunnels'], rdp: ['gui:rdp'], paste: ['gui:paste'], update: ['gui:update', 'gui:selfupdate'],
-        cli: ['gui:clilink'], serve: ['e2e:serve'], access: ['e2e:serve', 'gui:vault'],
+        cli: ['gui:clilink'], serve: ['e2e:serve'], window_frame: ['gui:window'], access: ['e2e:serve', 'gui:vault'],
         sync: ['e2e:sync', 'gui:vault'], remote: ['e2e:sync', 'gui:vault'],
       };
       // sync-e2e drives the app only in its app sections.
@@ -403,7 +411,7 @@ const WHOLE = [
   [/^src\/adapters\/(crypto|keychain)\//, OSES, 'keys'],
   [/^src\/adapters\/vault\/(migrations|sqlcipher)\.cf$|^src\/domain\/vault\.cf$/, OSES, 'the vault format or a migration'],
   [/^src\/adapters\/ipc\/|^src\/drivers\/(gui|clicmd)\/serve\.cf$/, OSES, 'the socket'],
-  [/^src\/adapters\/uievents\/(native\/flint_(window|monitors)\.hpp|fullscreen\.cf|monitors\.cf)$|^src\/drivers\/gui\/window\.cf$/, OSES, 'the window'],
+  [/^src\/adapters\/uievents\/(native\/flint_(window|window_frame|monitors)\.hpp|fullscreen\.cf|monitors\.cf|window_frame\.cf)$|^src\/drivers\/gui\/(window|window_frame)\.cf$/, OSES, 'the window'],
   [/^build\.cf$|^scripts\/(install-cfire|env|test)\.sh$/, OSES, "the build, cfire's pin or the test harness"],
   [/^src\/adapters\/pkgconfig\/darwin\//, ['mac'], "the Mac's native libraries"],
   [/^src\/adapters\/pkgconfig\/linux\/|^scripts\/linux\/(Dockerfile|inside\.sh|root\.sh|xvfb-flint\.sh)$/, ['linux'], "Linux's native libraries or its test container"],
@@ -435,6 +443,8 @@ const PATHS = [
   [/^ui\/src\/i18n\/es\.json$/, () => [m('ui'), m('i18n')]],
   [/^ui\/src\/i18n\/en\.json$/, () => [m('ui'), m('i18n'), ...ALL_GUI]],
   [/^ui\/src\/tunnels\//, () => [m('ui'), m('gui:tunnels')]],
+  [/^ui\/src\/workspaces\//, () => [m('ui'), m('gui:workspaces')]],
+  [/^ui\/src\/sessions\/restore\.ts$/, () => [m('ui'), m('gui:restore')]],
   [/^ui\/src\/sessions\/broadcastInput\.ts$/, () => [m('ui'), m('gui:broadcast')]],
   [/^ui\/src\/sessions\/paste\.ts$/, () => [m('ui'), m('gui:paste')]],
   [/^ui\/src\/sessions\/(Rdp[^/]*|MonitorsUi\.tsx|monitors\.ts)$|^ui\/src\/editors\/RdpHostEditor\.tsx$|^ui\/src\/monitor\//, () => [m('ui'), m('gui:rdp')]],
@@ -442,6 +452,7 @@ const PATHS = [
   [/^ui\/src\/update\//, () => [m('ui'), m('gui:update'), m('gui:selfupdate')]],
   [/^ui\//, () => [m('ui'), ...ALL_GUI]],
   [/^scripts\/checks-for-diff\.(sh|mjs)$/, () => [m('self-test')]],
+  [/^scripts\/check-lock\.sh$/, () => [m('script:scripts/check-lock.sh --self-test')]],
   [/^scripts\/cli-e2e\.sh$|^scripts\/ptyhost\.py$/, () => [m('e2e:cli')]],
   [/^scripts\/e2e-sections\.sh$/, () => [m('e2e:cli'), m('e2e:sync')]],
   [/^scripts\/serve-e2e(-launch)?\.(sh|js)$/, () => [m('e2e:serve')]],
@@ -490,7 +501,16 @@ export function analyze({ root, base = 'main', head = null }) {
     if (!c.path.endsWith('_test.cf')) {
       for (const [re, extra] of ALSO) if (re.test(c.path)) for (const [sys, check] of extra) add(check, sys, c.path);
       const w = WHOLE.find(([re]) => re.test(c.path));
-      if (w) { for (const sys of w[1]) add('whole', sys, `${c.path}: ${w[2]}`); continue; }
+      if (w) {
+        // In src/, the Mac runs its guards and what the graph reaches; the other systems
+        // owe the whole set. Outside src/ (the build, the harness) the Mac runs its own.
+        const guard = c.path.startsWith('src/') && !c.path.startsWith('src/adapters/pkgconfig/');
+        for (const sys of w[1]) {
+          if (guard && sys === 'mac') for (const g of GUARDS) add(g, 'mac', `${c.path}: ${w[2]} (the guards)`);
+          else add('whole', sys, `${c.path}: ${w[2]}`);
+        }
+        if (!guard) continue;
+      }
     }
     if (c.path.startsWith('src/')) continue;
     const row = PATHS.find(([re]) => re.test(c.path));
@@ -668,18 +688,18 @@ function commands(sys, checks) {
     if (keys.includes('package:macos')) tag('scripts/package.sh macos', ['package:macos']);
     if (keys.includes('workflow')) tag('the release workflow dispatched on the branch with run=linux-packages (or the release itself)', ['workflow']);
   } else if (sys === 'linux') {
-    if (keys.includes('whole')) tag('scripts/linux-check.sh', ['whole']);
+    // Zorin's battery (D-175: Docker is no check); its `tests` step runs every suite.
+    if (keys.includes('whole')) tag('scripts/linux/battery.sh   # on Zorin', ['whole']);
     const steps = [];
     if (suites.length) steps.push('tests');
-    for (const [e, s] of [['cli', 'cli'], ['serve', 'serve'], ['server', 'server'], ['sync', 'sync']]) if (e2es.includes(e)) steps.push(s);
+    for (const e of ['cli', 'serve', 'server', 'sync']) if (e2es.includes(e)) steps.push(e);
     if (guiRuns.length) steps.push('gui');
     if (steps.length) {
-      const env = [`FLINT_LINUX_STEPS=${steps.join(',')}`];
-      if (suites.length && !suites.includes('*')) env.push(`FLINT_LINUX_SUITES="${suites.join(' ')}"`);
+      const env = [];
       if (guiRuns.length && only) env.push(only.trim());
       for (const e of e2es) if (onlyEnv(e)) env.push(onlyEnv(e).trim());
-      tag(`${env.join(' ')} scripts/linux-check.sh`, [...suites.map((s) => `suite:${s}`), ...e2es.flatMap(e2eKeys), ...guiRuns.map((r) => `gui:${r}`)]);
-    } else if (keys.includes('build')) tag('FLINT_LINUX_STEPS=none scripts/linux-check.sh   # the build only', ['build']);
+      tag(`${env.length ? env.join(' ') + ' ' : ''}scripts/linux/battery.sh ${steps.join(',')}   # on Zorin`, [...suites.map((s) => `suite:${s}`), ...e2es.flatMap(e2eKeys), ...guiRuns.map((r) => `gui:${r}`)]);
+    } else if (keys.includes('build')) tag('cfire build   # on Zorin', ['build']);
     if (keys.includes('selfupdate-linux')) tag('scripts/linux/selfupdate-test.sh', ['selfupdate-linux']);
     if (keys.includes('package:linux')) tag('scripts/package.sh linux', ['package:linux']);
   } else {
@@ -700,12 +720,38 @@ function commands(sys, checks) {
   return out;
 }
 
+// The whole set (D-174): every check on the three systems, whatever the diff. It runs at a
+// spec's close, before a release and before a cfire upgrade; Zorin and the VM are started
+// first and polled while the Mac runs its own.
+const WHOLE_SET = [
+  ['Linux (Zorin, started first and polled)', [
+    "flint exec ZorinOS -- 'cd ~/Personal/Proyectos/cfire/flint && git pull -q && setsid nohup scripts/linux/battery.sh >~/battery/run.out 2>&1 </dev/null &'",
+    "flint exec ZorinOS -- 'cat ~/battery/summary'",
+  ]],
+  ['Windows (the VM, started next)', [
+    'windows/remote.sh windows/vm/pull.sh   # the VM onto the pushed branch (FLINT_VM_BRANCH=<branch>)',
+    'windows/remote.sh windows/battery.sh, then in the desktop session (windows/desktop.sh): scripts/gui-e2e.sh, scripts/serve-e2e.sh, scripts/sync-e2e.sh, scripts/test.sh src/adapters/keychain',
+  ]],
+  ['macOS (this Mac)', [
+    'scripts/test.sh && cfire build && scripts/build-gui.sh && scripts/cli-e2e.sh && scripts/serve-e2e.sh && scripts/server-e2e.sh && scripts/sync-e2e.sh && scripts/gui-e2e.sh && (cd ui && npm test && npx tsc --noEmit) && (cd site && npm run build && npm test && npm run test:e2e && npm run test:releases)',
+    'scripts/release-test.sh && scripts/i18n-missing.sh && scripts/checks-for-diff.sh --self-test && tools/cfire-repros/run.sh',
+  ]],
+];
+
+function renderWhole() {
+  const lines = ['checks-for-diff --whole: the whole set (D-174), whatever the diff: a spec\'s close, a release, a cfire upgrade'];
+  for (const [label, cmds] of WHOLE_SET) { lines.push('', label); for (const c of cmds) lines.push(`  ${c}`); }
+  lines.push('', 'Docker is no check (D-175): it builds the .deb, .rpm and the vault server image in the release workflow.');
+  return lines.join('\n');
+}
+
 function render(result, { why }) {
   const lines = [];
   const range = result.head ? `${result.base}...${result.head}` : `${result.base}...HEAD and the working tree`;
   lines.push(`checks-for-diff: ${range} (merge base ${result.mergeBase.slice(0, 8)}), ${result.files.length} file(s) changed`);
   if (result.files.length === 0) { lines.push('', 'Nothing changed: no checks.'); return lines.join('\n'); }
-  for (const sys of OSES) {
+  lines.push('', 'Quick tier (D-174): the Mac only. Linux and Windows run at the whole set (--whole).');
+  for (const sys of ['mac']) {
     const checks = result.plan[sys];
     if (!checks) continue;
     lines.push('', OS_LABEL[sys]);
@@ -717,8 +763,17 @@ function render(result, { why }) {
       if (shown.length < reasons.length) lines.push(`      ← … ${reasons.length - shown.length} more (--why)`);
     }
   }
-  const skipped = OSES.filter((s) => !result.plan[s]);
-  if (skipped.length) lines.push('', `Not needed: ${skipped.map((s) => OS_LABEL[s].split(' (')[0]).join(', ')} (no line of the diff compiles only there, or reaches what runs there).`);
+  if (!result.plan.mac) lines.push('', 'macOS: nothing to run (the diff reaches only what compiles on another system).');
+  const owed = OSES.filter((s) => s !== 'mac' && result.plan[s]);
+  if (owed.length) {
+    lines.push('', `Owed at the whole set, not now: ${owed.map((s) => OS_LABEL[s]).join(', ')}`);
+    for (const s of owed) {
+      const reasons = [...new Set(Object.values(result.plan[s]).flat())];
+      const shown = why ? reasons : reasons.slice(0, 3);
+      for (const r of shown) lines.push(`      ← ${OS_LABEL[s].split(' (')[0]}: ${r}`);
+      if (shown.length < reasons.length) lines.push(`      ← … ${reasons.length - shown.length} more (--why)`);
+    }
+  }
   if (result.notes.length) { lines.push('', 'Notes:'); for (const n of result.notes) lines.push(`  ${n}`); }
   return lines.join('\n');
 }
@@ -752,9 +807,12 @@ const FIXTURE = {
   'src/drivers/cli/main.cf': 'package main\n\nimport "../clicmd"\nimport "../../adapters/ssh" as flint_ssh\n\nfn main() {\n    _ = clicmd.run_command("ls")\n    _ = flint_ssh.new_link()\n}\n',
   'src/drivers/clicmd/tunnel_commands.cf': 'package clicmd\n\nfn cmd_tunnel_ls() -> str {\n    return "No tunnels."\n}\n',
   'src/drivers/gui/sync.cf': 'package main\n\nfn rpc_sync_now() -> str {\n    return "synced"\n}\n',
+  'src/drivers/gui/window_frame.cf': 'package main\n\nfn rpc_window_plan() -> str {\n    return "frame"\n}\n',
   'src/drivers/gui/tunnels.cf': 'package main\n\nimport "../../application"\n\nfn rpc_tunnel_label(h: str) -> str {\n    return "tunnel"\n}\n',
   'src/drivers/gui/main.cf': 'package main\n\nimport "../../application"\nimport "../../adapters/ssh" as flint_ssh\n\nfn main() {\n    _ = rpc_tunnel_label("x")\n    _ = flint_ssh.new_link()\n}\n',
   'ui/src/tunnels/TunnelsView.tsx': 'export const x = 1;\n',
+  'ui/src/workspaces/WorkspaceRail.tsx': 'export const w = 1;\n',
+  'ui/src/sessions/restore.ts': 'export const r = 1;\n',
   'ui/src/shell/Shell.tsx': 'export const y = 1;\n',
   'site/src/content/docs/index.mdx': '# Flint\n',
   'docs/spec.md': '# Spec\n',
@@ -795,9 +853,9 @@ const CASES = [
     want: { mac: ['suite:src/domain', 'suite:src/application', 'suite:src/adapters/ssh', 'e2e:cli'] },
   },
   {
-    name: 'a migration runs the whole set on the three systems',
+    name: 'a migration runs the Mac\'s guards now and owes the whole set elsewhere (D-174)',
     change: { 'src/adapters/vault/migrations.cf': (t) => t.replace('return 1', 'return 2') },
-    want: { mac: ['whole'], linux: ['whole'], windows: ['whole'] },
+    want: { mac: ['suite:src/adapters/vault', 'build', 'e2e:cli:vault', 'e2e:cli:keys', 'e2e:serve', 'gui:vault'], linux: ['whole'], windows: ['whole'] }, not: { mac: ['whole'] },
   },
   {
     name: 'a path the script does not know runs the whole set',
@@ -830,6 +888,21 @@ const CASES = [
     want: { mac: ['ui', 'gui:tunnels'] }, not: { mac: ['gui:vault'] },
   },
   {
+    name: "the gui driver's window file runs the window run, and the window's whole set (milestone 76)",
+    change: { 'src/drivers/gui/window_frame.cf': (t) => t.replace('"frame"', '"fill"') },
+    want: { mac: ['build', 'gui:window'], linux: ['whole'], windows: ['whole'] }, not: { mac: ['gui:terminal'] },
+  },
+  {
+    name: "the page's restore runs vitest and the restore run (milestone 75)",
+    change: { 'ui/src/sessions/restore.ts': 'export const r = 2;\n' },
+    want: { mac: ['ui', 'gui:restore'] }, not: { mac: ['gui:vault', 'gui:terminal'] },
+  },
+  {
+    name: "a page's workspaces folder runs vitest and the workspaces run",
+    change: { 'ui/src/workspaces/WorkspaceRail.tsx': 'export const w = 2;\n' },
+    want: { mac: ['ui', 'gui:workspaces'] }, not: { mac: ['gui:vault', 'gui:terminal'] },
+  },
+  {
     name: 'a page file with no run of its own runs every gui-e2e run',
     change: { 'ui/src/shell/Shell.tsx': 'export const y = 2;\n' },
     want: { mac: ['ui', 'gui:terminal', 'gui:vault', 'gui:selfupdate'] },
@@ -849,6 +922,12 @@ const CASES = [
     name: "a test file's helper reaches only its package's tests",
     change: { 'src/drivers/clicmd/args_test.cf': (t) => t.replace('return true', 'return 1 == 1') },
     want: { mac: ['suite:src/drivers/clicmd'] }, not: { mac: ['e2e:serve', 'build', 'whole'] },
+  },
+  {
+    name: "the socket runs the Mac's guards, not its whole set; Linux and Windows owe it (D-174)",
+    change: { 'src/drivers/clicmd/serve.cf': (t) => t.replace('has_token: false', 'has_token: 1 == 2') },
+    want: { mac: ['suite:src/drivers/clicmd', 'build', 'e2e:serve', 'e2e:cli', 'gui:vault'], linux: ['whole'], windows: ['whole'] },
+    not: { mac: ['whole'] },
   },
   {
     name: 'build.cf runs the whole set',
@@ -883,9 +962,9 @@ const CASES = [
     want: { mac: ['suite:src/adapters/fonts'] }, none: ['windows', 'linux'],
   },
   {
-    name: "the keychain shim runs the whole set and its access-list probe (milestone 80)",
+    name: "the keychain shim runs the Mac's guards and its access-list probe, the whole set owed (milestone 80, D-174)",
     change: { 'src/adapters/keychain/native/flint_keychain.hpp': '// changed\n' },
-    want: { mac: ['whole', PROBE, PRESENCE_PROBE], linux: ['whole'], windows: ['whole'] },
+    want: { mac: ['e2e:cli:keys', 'e2e:serve', 'gui:vault', PROBE, PRESENCE_PROBE], linux: ['whole'], windows: ['whole'] }, not: { mac: ['whole'] },
   },
   {
     name: "the Touch ID probe runs itself only (milestone 81)",
@@ -979,6 +1058,7 @@ function main(argv) {
     }
     if (a === '--json') json = true;
     else if (a === '--why') why = true;
+    else if (a === '--whole') { process.stdout.write(renderWhole() + '\n'); return 0; }
     else if (a === '--head') head = argv[++i];
     else if (a === '-h' || a === '--help') { process.stdout.write(fs.readFileSync(new URL('./checks-for-diff.sh', import.meta.url), 'utf8').split('\n').slice(1, 16).map((l) => l.replace(/^# ?/, '')).join('\n') + '\n'); return 0; }
     else if (a.startsWith('-')) { console.error(`checks-for-diff: unknown flag ${a}`); return 2; }

@@ -8,6 +8,9 @@ package domain
 pub type VaultUiState struct {
     vault:     str   `json:"vault"`
     collapsed: []str `json:"collapsed"`
+    // Milestone 75: the tabs open in this vault and the active one's index (-1: none).
+    tabs:      []OpenTab `json:"tabs"`
+    active:    i64   `json:"active" default:"-1"`
 }
 
 pub type UiState struct {
@@ -26,6 +29,8 @@ pub type UiState struct {
     // closed during setup in Compatible and connected with the pipeline, so "auto"
     // takes the pipeline for them from then on, on this machine.
     rdp_pipeline_hosts: []str     `json:"rdp_pipeline_hosts"`
+    // Milestone 76: the main window's size and place on this machine (window_place.cf).
+    window:        WindowUiState  `json:"window"`
 }
 
 // The bounds match the design's --sidebar-min / --sidebar-max.
@@ -44,7 +49,7 @@ UI_STATE_MAX_COLLAPSED: usize = 2048
 UI_STATE_MAX_PIPELINE_HOSTS: usize = 256
 
 pub fn default_ui_state() -> UiState {
-    return UiState{ sidebar_open: true, sidebar_width: SIDEBAR_WIDTH_DEFAULT, files_width: FILES_WIDTH_DEFAULT, vaults: [], rdp_pipeline_hosts: [] }
+    return UiState{ sidebar_open: true, sidebar_width: SIDEBAR_WIDTH_DEFAULT, files_width: FILES_WIDTH_DEFAULT, vaults: [], rdp_pipeline_hosts: [], window: WindowUiState{ saved: false, filled: false, x: 0, y: 0, w: 0, h: 0 } }
 }
 
 // A 128-bit id as 32 lowercase hex characters: row ids and vault ids alike.
@@ -139,7 +144,7 @@ fn clean_collapsed(ids: []str) -> []str {
 // repeated vault and group ids left out, the vault list capped. A hand-edited or
 // partly damaged file therefore loads as the parts of it that still make sense.
 pub fn clean_ui_state(s: UiState) -> UiState {
-    mut res := UiState{ sidebar_open: s.sidebar_open, sidebar_width: clamp_sidebar_width(s.sidebar_width), files_width: clamp_files_width(s.files_width), fullscreen_note_seen: s.fullscreen_note_seen, monitors: clean_monitor_ids(s.monitors), monitors_note_seen: s.monitors_note_seen, vaults: [], rdp_pipeline_hosts: clean_pipeline_hosts(s.rdp_pipeline_hosts) }
+    mut res := UiState{ sidebar_open: s.sidebar_open, sidebar_width: clamp_sidebar_width(s.sidebar_width), files_width: clamp_files_width(s.files_width), fullscreen_note_seen: s.fullscreen_note_seen, monitors: clean_monitor_ids(s.monitors), monitors_note_seen: s.monitors_note_seen, vaults: [], rdp_pipeline_hosts: clean_pipeline_hosts(s.rdp_pipeline_hosts), window: clean_window_state(s.window) }
     for v in s.vaults {
         if res.vaults.len() >= UI_STATE_MAX_VAULTS {
             break
@@ -154,7 +159,8 @@ pub fn clean_ui_state(s: UiState) -> UiState {
             }
         }
         if !seen {
-            res.vaults.push(VaultUiState{ vault: v.vault, collapsed: clean_collapsed(v.collapsed) })
+            (tabs, active) := clean_open_tabs(v.tabs, v.active)
+            res.vaults.push(VaultUiState{ vault: v.vault, collapsed: clean_collapsed(v.collapsed), tabs: tabs, active: active })
         }
     }
     return res
@@ -188,4 +194,68 @@ pub fn remember_rdp_pipeline(s: UiState, id: str) -> UiState {
     }
     next.rdp_pipeline_hosts = clean_pipeline_hosts(ids)
     return next
+}
+
+// ---- Open tabs (milestone 75, restore at start) --------------------------------
+//
+// The tabs a vault had open, in order, so they come back at its first unlock after a
+// start. A tab is its kind and its shape (TabShape, shared with workspaces): host ids
+// or "" per place, never an alias (Principle 5). `workspace` is the id of the
+// workspace the tab stood for ("" for none). Broadcast is never kept (Principle 22).
+
+pub OPEN_TAB_SSH: str = "ssh"
+pub OPEN_TAB_RDP: str = "rdp"
+// Tabs kept per vault; the rest of a larger session are not reopened.
+pub UI_STATE_MAX_TABS: usize = 32
+
+pub type OpenTab struct {
+    kind:      str   `json:"kind"`
+    workspace: str   `json:"workspace"`
+    layout:    str   `json:"layout"`
+    cols:      []i64 `json:"cols"`
+    rows:      []i64 `json:"rows"`
+    places:    []str `json:"places"`
+}
+
+pub fn open_tab_shape(t: OpenTab) -> TabShape {
+    return TabShape{ layout: t.layout, cols: t.cols, rows: t.rows, places: t.places }
+}
+
+// Whether a stored tab can be reopened: a known kind; an SSH tab a valid shape; a
+// remote desktop one place holding a host (alone in its tab, spec v8); a workspace
+// id or nothing.
+pub fn open_tab_ok(t: OpenTab) -> bool {
+    if t.workspace.len() > 0 && !is_hex_id(t.workspace) {
+        return false
+    }
+    if t.kind == OPEN_TAB_RDP {
+        return t.places.len() == 1 && is_hex_id(t.places[0])
+    }
+    if t.kind != OPEN_TAB_SSH {
+        return false
+    }
+    check_tab_shape(open_tab_shape(t)) or {
+        return false
+    }
+    return true
+}
+
+// The tabs that can be reopened, at most UI_STATE_MAX_TABS, with `active` moved to
+// follow the tabs dropped before it (-1 when it named none of the kept ones).
+pub fn clean_open_tabs(tabs: []OpenTab, active: i64) -> ([]OpenTab, i64) {
+    mut res: []OpenTab = []
+    mut act: i64 = -1
+    for i, t in tabs {
+        if res.len() >= UI_STATE_MAX_TABS {
+            break
+        }
+        if !open_tab_ok(t) {
+            continue
+        }
+        if i64(i) == active {
+            act = i64(res.len())
+        }
+        res.push(t)
+    }
+    return (res, act)
 }

@@ -3,9 +3,10 @@ title: Install
 description: Install Flint from a release package, and put the flint command on your PATH.
 ---
 
-Flint ships as a portable package per system: the desktop app with the `flint` CLI
-inside it. Packages are not code-signed yet, so the first launch needs one extra step,
-described below. Signed packages and installers come later.
+Flint ships as a package per system: the desktop app with the `flint` CLI inside it. The
+macOS package is signed with a Developer ID and notarized by Apple; the Windows one is not
+code-signed yet, so its first launch needs one extra step, described below. A Windows
+installer comes later.
 
 Download the package for your system from [Releases](/releases/), which offers the
 latest version's, or from the [releases on GitHub](https://github.com/samaniegoluis/flint/releases),
@@ -24,11 +25,20 @@ it from a checkout:
 
 **Needs:** a Mac with Apple silicon (M1 or later) and macOS 13.3 Ventura or later.
 
-1. Unzip `Flint-<version>-macos-arm64.zip`.
-2. Move `Flint.app` where you keep apps, usually **Applications**. It runs from any
-   folder.
-3. Open it. From 0.38.0 Flint is signed with a Developer ID and notarized by Apple, so
-   macOS asks only whether to open an app downloaded from the internet: choose **Open**.
+1. Open `Flint-<version>-macos-arm64.dmg`. Its window shows **Flint** and a link to
+   **Applications**.
+2. Drag **Flint** onto **Applications**, then eject the disk image.
+3. Open Flint from Applications. It is signed with a Developer ID and notarized by Apple,
+   so macOS asks only whether to open an app downloaded from the internet: choose
+   **Open**.
+
+Open it from Applications, not from the disk image: run from the image (or from a copy
+macOS makes of a quarantined app it was opened from), Flint cannot update itself, and
+says so: drag it to Applications first.
+
+The same app also comes as `Flint-<version>-macos-arm64.zip` (the one the self-update
+downloads): unzip it and move `Flint.app` where you keep apps. It runs from any folder
+Flint can write to. A version before the first with a disk image has only the zip.
 
    A version before 0.38.0 is not signed, and macOS refuses it the first time: it says
    *"Flint.app" Not Opened*. Choose **Done**, open **System Settings → Privacy &

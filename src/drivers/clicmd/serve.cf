@@ -121,6 +121,9 @@ pub type AppState struct {
     reason:  str `json:"reason" default:""`
     detail:  str `json:"detail" default:""`
     wait_ms: i64 `json:"wait_ms" default:"0"`
+    // Milestone 82: in a lock reply, whether this machine still remembers the vault's
+    // key, which only Flint can remove (D-170, D-171). An older Flint sends none.
+    remembered: bool `json:"remembered" default:"false"`
 }
 
 // The last frame of a session.
@@ -848,7 +851,7 @@ fn app_lock_reason(target: domain.RecentVault) -> LockWhy {
 }
 
 // `flint vault lock`: tells a running Flint to lock the vault if it holds it.
-// Returns whether it did.
+// Returns whether this machine still remembers its key, by Flint's answer.
 fn lock_in_app(target: domain.RecentVault) -> bool {
     mut conn := dial_app()
     if !conn.open {
@@ -856,7 +859,7 @@ fn lock_in_app(target: domain.RecentVault) -> bool {
     }
     defer conn.ipc_close()
     st := ask_app_state(conn, "lock", target.path, "") or AppState{ state: APP_LOCKED, name: "" }
-    return st.state == APP_UNLOCKED
+    return st.remembered
 }
 
 // ---- The app's side ------------------------------------------------------------

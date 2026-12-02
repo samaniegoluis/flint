@@ -1,0 +1,96 @@
+package application
+
+import "../domain"
+
+fn grid_save(name: str, places: []str) -> WorkspaceSave {
+    return WorkspaceSave{ id: "", name: name, layout: domain.LAYOUT_GRID, cols: [1000, 1000], rows: [1000, 1000], places: places }
+}
+
+fn ws_code(got: str) -> str {
+    return domain.error_code_of(got)
+}
+
+test "workspace: saved from a tab, its hosts come back by alias and an empty place stays empty" {
+    crypto := FakeCrypto{ derive_calls: 0 }
+    mut store := new_fake_store()
+    _ = ssh_fixture(crypto, mut store)
+    mut ws := tunnel_fake()
+    v := try save_workspace(crypto, store, mut ws, grid_save("  Deploy ", ["web", "bastion", "", "WEB"]))
+    assert_eq(v.name, "Deploy")
+    assert(domain.is_hex_id(v.id))
+    assert_eq(v.places.len(), 4)
+    assert_eq(v.places[0].host, "web")
+    assert_eq(v.places[2].host, "")
+    assert_eq(v.places[2].missing, "")
+    assert_eq(v.places[3].host, "web")
+    // The vault holds host ids, never the aliases as the reference.
+    saved := ws.workspaces[0]
+    assert_eq(saved.shape.places[0], host_id_of(store, "web"))
+    assert_eq(saved.shape.places[2], "")
+    all := try list_workspaces(store, ws)
+    assert_eq(all.len(), 1)
+    assert_eq(all[0].cols, [1000, 1000])
+}
+
+test "workspace: update, rename and delete" {
+    crypto := FakeCrypto{ derive_calls: 0 }
+    mut store := new_fake_store()
+    _ = ssh_fixture(crypto, mut store)
+    mut ws := tunnel_fake()
+    v := try save_workspace(crypto, store, mut ws, grid_save("Deploy", ["web", "bastion", "", ""]))
+    mut upd := WorkspaceSave{ id: v.id, name: "Deploy", layout: domain.LAYOUT_COLS, cols: [1400, 600], rows: [1000], places: ["bastion", "web"] }
+    u := try save_workspace(crypto, store, mut ws, upd)
+    assert_eq(u.id, v.id)
+    assert_eq(u.layout, domain.LAYOUT_COLS)
+    assert_eq(ws.workspaces.len(), 1)
+    r := try rename_workspace(store, mut ws, v.id, "Daily work")
+    assert_eq(r.name, "Daily work")
+    assert_eq(r.places[0].host, "bastion")
+    mut got := ""
+    rename_workspace(store, mut ws, v.id, "") or err { got = "{err.message()}" }
+    assert_eq(ws_code(got), domain.ERR_INVALID)
+    got = ""
+    upd.id = "ffffffffffffffffffffffffffffffff"
+    save_workspace(crypto, store, mut ws, upd) or err { got = "{err.message()}" }
+    assert_eq(ws_code(got), domain.ERR_NOT_FOUND)
+    d := try delete_workspace(store, mut ws, v.id)
+    assert_eq(d.name, "Daily work")
+    assert_eq((try list_workspaces(store, ws)).len(), 0)
+}
+
+test "workspace: a name taken, an unknown host, an RDP host or a bad shape is refused" {
+    crypto := FakeCrypto{ derive_calls: 0 }
+    mut store := new_fake_store()
+    _ = ssh_fixture(crypto, mut store)
+    store.hosts.push(domain.Host{ id: "cccccccccccccccccccccccccccccccc", alias: "win", hostname: "win.lan", port: 3389, host_type: "rdp" })
+    mut ws := tunnel_fake()
+    _ = try save_workspace(crypto, store, mut ws, grid_save("Deploy", ["web", "", "", ""]))
+    mut got := ""
+    save_workspace(crypto, store, mut ws, grid_save("DEPLOY", ["web", "", "", ""])) or err { got = "{err.message()}" }
+    assert_eq(ws_code(got), domain.ERR_CONFLICT)
+    got = ""
+    save_workspace(crypto, store, mut ws, grid_save("Other", ["nope", "", "", ""])) or err { got = "{err.message()}" }
+    assert_eq(ws_code(got), domain.ERR_NOT_FOUND)
+    got = ""
+    save_workspace(crypto, store, mut ws, grid_save("Other", ["win", "", "", ""])) or err { got = "{err.message()}" }
+    assert_eq(ws_code(got), domain.ERR_INVALID)
+    got = ""
+    mut bad := grid_save("Other", ["web", "", "", ""])
+    bad.cols = [1000]
+    save_workspace(crypto, store, mut ws, bad) or err { got = "{err.message()}" }
+    assert_eq(ws_code(got), domain.ERR_INVALID)
+    assert_eq(ws.workspaces.len(), 1)
+}
+
+test "workspace: a place whose host was removed opens empty and names that host" {
+    crypto := FakeCrypto{ derive_calls: 0 }
+    mut store := new_fake_store()
+    _ = ssh_fixture(crypto, mut store)
+    mut ws := tunnel_fake()
+    _ = try save_workspace(crypto, store, mut ws, WorkspaceSave{ id: "", name: "Legacy", layout: domain.LAYOUT_COLS, cols: [1000, 1000], rows: [1000], places: ["web", "bastion"] })
+    try store.host_drop(host_id_of(store, "bastion"))
+    v := (try list_workspaces(store, ws))[0]
+    assert_eq(v.places[0].host, "web")
+    assert_eq(v.places[1].host, "")
+    assert_eq(v.places[1].missing, "bastion")
+}

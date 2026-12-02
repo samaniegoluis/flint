@@ -9,7 +9,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { useApp, vaultInitial, vaultMarkClass, shortPath } from '../state/app';
 import { folderDisplay, highlight, hostFields, search, type SearchMatch } from '../lib/search';
-import { actionTitle, chordLabel, type Action } from '../lib/keymap';
+import { actionTitle, actionWords, chordLabel, type Action } from '../lib/keymap';
 import { colorStyle } from '../lib/colors';
 import { HostTypeIcon, Icon, type IconName } from '../ui/Icon';
 import { Key } from '../ui/Kbd';
@@ -52,7 +52,7 @@ const LANGUAGE_WORDS = 'language idioma lenguaje'; // i18n-ignore
 const THEME_WORDS = 'theme tema appearance apariencia'; // i18n-ignore
 
 // What an RDP tab cannot do (design 21d2): files, tunnels and panes are SSH's.
-const SSH_ONLY_ACTIONS: Action[] = ['viewFiles', 'viewTunnels', 'splitRight', 'splitDown', 'focusNextPane', 'layout1', 'layout2', 'layout3', 'layout4', 'duplicate', 'broadcastAll'];
+const SSH_ONLY_ACTIONS: Action[] = ['viewFiles', 'viewTunnels', 'splitRight', 'splitDown', 'focusNextPane', 'layout1', 'layout2', 'layout3', 'layout4', 'duplicate', 'broadcastAll', 'saveWorkspace', 'updateWorkspace'];
 
 const PALETTE_ACTIONS: { action: Action; icon: IconName }[] = [
   { action: 'newHost', icon: 'plus' },
@@ -69,6 +69,9 @@ const PALETTE_ACTIONS: { action: Action; icon: IconName }[] = [
   { action: 'layout2', icon: 'split' },
   { action: 'layout3', icon: 'split' },
   { action: 'layout4', icon: 'split' },
+  { action: 'saveWorkspace', icon: 'workspace' },
+  { action: 'updateWorkspace', icon: 'workspace' },
+  { action: 'newWorkspace', icon: 'workspace' },
   { action: 'closeTab', icon: 'x' },
   { action: 'fullscreen', icon: 'expand' },
   { action: 'fullscreenAll', icon: 'monitors' },
@@ -292,8 +295,10 @@ export function CommandPalette({ hostsOnly, newSession = false, pickToEdit = fal
         // The sync's commands follow the vault's server (milestone 44).
         if (!syncShows(a.action, sync)) continue;
         if ((a.action === 'broadcastAll' && broadcastOn) || (a.action === 'stopBroadcast' && !broadcastOn)) continue;
+        // Milestone 74: Save as and Update need a tab; Update, one that stands for a workspace.
+        if ((a.action === 'saveWorkspace' && !activeTab) || (a.action === 'updateWorkspace' && !activeTab?.workspace)) continue;
         const title = actionTitle(a.action);
-        const m = search(q, [{ name: 'title', text: title, primary: true }]);
+        const m = search(q, [{ name: 'title', text: title, primary: true }, { name: 'words', text: actionWords(a.action) }]);
         if (!m) continue;
         out.push({
           group: 'actions', key: 'a:' + a.action, score: m.score + 1000,

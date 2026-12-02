@@ -44,6 +44,8 @@ echo dirt > dirty; release --apply --summary "x"
 check "a dirty tree is refused" '[[ $rc == 1 && "$out" == *"working tree has changes"* ]]'
 rm dirty
 
+printf '# Flint\n\n## Install\n\n<!-- downloads:start -->\nold table\n<!-- downloads:end -->\n\nAfter the table.\n' > README.md
+git add README.md; git commit -q -m "docs: a README"
 release --apply --summary "The first one: vaults and SSH."
 check "--apply tags v0.1.0" '[[ $rc == 0 && "$(git tag -l "v*")" == "v0.1.0" ]]'
 check "the tag carries the summary" '[[ "$(git tag -l --format="%(contents)" v0.1.0)" == *"The first one: vaults and SSH."* ]]'
@@ -52,6 +54,9 @@ cl="$(cat CHANGELOG.md)"
 check "the changelog has the version and the summary" '[[ "$cl" == *"## 0.1.0 — "* && "$cl" == *"The first one: vaults and SSH."* ]]'
 check "features and fixes are listed, with their scope" '[[ "$cl" == *"**vault:** Open a vault"* && "$cl" == *"### Fixed"* && "$cl" == *"**ssh:** Reconnect after sleep"* ]]'
 check "the changelog is in the release commit" '[[ -z "$(git status --porcelain)" ]]'
+rd="$(cat README.md)"
+check "the README's Downloads table links the version's files, macOS first (milestone 82)" '[[ "$rd" == *"Flint 0.1.0:"* && "$rd" == *"| macOS"*"releases/download/v0.1.0/Flint-0.1.0-macos-arm64.dmg"*"| Windows"*"Flint-0.1.0-windows-x86_64.zip"*"flint_0.1.0_amd64.deb"*"flint-0.1.0.x86_64.rpm"* ]]'
+check "only the table changes, and it is in the release commit" '[[ "$rd" != *"old table"* && "$rd" == *"## Install"*"<!-- downloads:start -->"*"<!-- downloads:end -->"*"After the table."* && "$(git show --name-only --format= HEAD)" == *README.md* ]]'
 check "docs, tests, chores and other commits are left out" '[[ "$cl" != *"The guide"* && "$cl" != *"More checks"* && "$cl" != *"not conventional"* && "$cl" != *"Start"* ]]'
 
 release
@@ -113,7 +118,7 @@ check "a tag that is not a release is refused" '[[ $rc == 1 ]]'
 
 draft notes v0.2.0
 check "the notes are the version's section" '[[ $rc == 0 && "$out" == *"A desktop."* && "$out" == *"One more"* && "$out" != *"## 0.2.0"* && "$out" != *"Two fixes."* ]]'
-check "the notes say the packages are unsigned" '[[ "$out" == *"not code-signed"* && "$out" == *"SHA256SUMS"* ]]'
+check "the notes say what each system's first launch needs" '[[ "$out" == *".dmg"*"notarized"* && "$out" == *"Windows package is not code-signed"* && "$out" == *"SHA256SUMS"* ]]'
 git tag -a v1.1.0-rc.1 -m "Trying the packages."
 draft notes v1.1.0-rc.1
 check "a pre-release not in the changelog gets its tag's message" '[[ $rc == 0 && "$out" == *"pre-release of Flint 1.1.0"* && "$out" == *"Trying the packages."* ]]'

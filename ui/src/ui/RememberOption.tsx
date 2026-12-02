@@ -1,7 +1,9 @@
 // "Remember on this computer" (D-048), on the unlock and create screens: off by
 // default, with what it costs said in place (docs/vault-access-model.md). On a Mac where
 // Touch ID to open a vault is on (milestone 81, D-171, the default where it can be),
-// it says the key goes behind Touch ID, and how to open with no prompt instead.
+// it says the key goes behind Touch ID, and how to open with no prompt instead. Ticked,
+// it says the master password cannot be recovered (milestone 82): with the key
+// remembered a person may not type it for months.
 
 import { useEffect, useState } from 'react';
 import { api } from '../api/backend';
@@ -25,6 +27,7 @@ export function RememberOption({ checked, onChange, os, disabled = false }: {
         <span className="hint" style={{ lineHeight: 1.5 }} data-remember-touch-id={touchId ? '' : undefined}>{touchId
           ? tr('remember_option.behind_touch_id', { span: <span className="mono">flint</span> })
           : tr('remember_option.the_vault_key_goes_into', { keychain, span: <span className="mono">flint</span> })}</span>
+        {checked && <span className="hint" style={{ lineHeight: 1.5 }} data-remember-keep-password>{t('remember_option.keep_your_master_password')}</span>}
       </span>
     </label>
   );

@@ -1,0 +1,12 @@
+package b
+
+import "../core"
+
+// The same name as core's private helper: core's header is written another way for b.
+fn helper(v: i64) -> i64 {
+    return core.add(v, v)
+}
+
+test "b helper" {
+    assert_eq(helper(2), i64(4))
+}

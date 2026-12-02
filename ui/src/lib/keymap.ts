@@ -2,7 +2,7 @@
 // Ctrl+Shift on Linux, ⇧⌘ to Ctrl+Alt+Shift and ⌥⌘ to Ctrl+Alt, so plain Ctrl chords
 // always reach the terminal (Kitty keyboard protocol).
 
-import { t } from '../i18n';
+import { t, textInEveryLanguage } from '../i18n';
 
 export type Os = 'mac' | 'linux' | 'windows';
 
@@ -11,6 +11,7 @@ export type Action =
   | 'newSession' | 'closeTab' | 'reconnect' | 'duplicate' | 'toggleSidebar'
   | 'splitRight' | 'splitDown' | 'focusNextPane' | 'focusPrevPane' | 'broadcastAll' | 'stopBroadcast'
   | 'layout1' | 'layout2' | 'layout3' | 'layout4'
+  | 'saveWorkspace' | 'updateWorkspace' | 'newWorkspace'
   | 'viewHosts' | 'viewFiles' | 'viewTunnels' | 'viewKeys' | 'viewCredentials' | 'settings' | 'newHost' | 'newSshHost' | 'newRdpHost' | 'editHost'
   | 'collapseAll' | 'expandAll' | 'fullscreen' | 'fullscreenAll'
   | 'syncNow' | 'connectServer' | 'disconnectServer' | 'showLastMerge'
@@ -54,6 +55,10 @@ const CHORDS: Record<Action, Chord> = {
   // the pane headers' toggles, the Split menu and the palette.
   broadcastAll: { none: true, code: '', label: '' },
   stopBroadcast: { none: true, code: '', label: '' },
+  // Milestone 74: the workspaces' commands, no shortcut (the Split menu, a tab's menu, the palette).
+  saveWorkspace: { none: true, code: '', label: '' },
+  updateWorkspace: { none: true, code: '', label: '' },
+  newWorkspace: { none: true, code: '', label: '' },
   layout1: { code: 'Digit1', alt: true, label: '1' },
   layout2: { code: 'Digit2', alt: true, label: '2' },
   layout3: { code: 'Digit3', alt: true, label: '3' },
@@ -156,6 +161,14 @@ export function modLabel(key: string, os: Os): string {
 /** An action's name, as the palette and Settings → Shortcuts show it. */
 export function actionTitle(a: Action): string {
   return t(`keymap.action.${a}`);
+}
+
+/**
+ * An action's title in every language the app ships, for the palette's search: words
+ * like "workspace" or "split" find their action whichever language the window is in.
+ */
+export function actionWords(a: Action): string {
+  return textInEveryLanguage(`keymap.action.${a}`).join(' ');
 }
 
 /** Settings → Shortcuts' groups; `title` is a catalog key. */

@@ -235,6 +235,8 @@ export interface Settings {
   server_stats_colour: boolean;
   /** Milestone 72 (D-150): dim the split panes without the focus, and every pane while the window has none. */
   dim_unfocused: boolean;
+  /** Milestone 75 (D-178): the tabs open at the last quit come back at a vault's first unlock. */
+  reopen_tabs: boolean;
   /** Milestone 56 (26d1): new grants notify each command they allow. */
   notify_grants: boolean;
   /** Milestone 57 (25e1/25e2): *Allow sudo for a while*; off by default. */
@@ -279,7 +281,7 @@ export interface AlertStatus {
 export type UpdateState = 'idle' | 'checking' | 'up_to_date' | 'available' | 'downloading' | 'ready' | 'error';
 export type UpdateAction = 'download' | 'how' | '';
 /** Why How to update: a .deb/.rpm (from a repository since milestone 54), a build from source, a folder Flint can't write, no package for this system. */
-export type UpdateHow = 'package' | 'repository' | 'source' | 'readonly' | 'no_asset' | '';
+export type UpdateHow = 'package' | 'repository' | 'source' | 'readonly' | 'move' | 'no_asset' | '';
 
 export interface UpdateStatus {
   state: UpdateState;
@@ -612,6 +614,34 @@ export interface TunnelSave {
   dest_host: string;
   dest_port: number;
   open_on_connect: boolean;
+}
+
+/** One place of a workspace (milestone 74): the host to connect, '' for an empty place;
+ *  `missing` names the host it held when that host was removed (design 28c5). */
+export interface WorkspacePlace {
+  host: string;
+  missing: string;
+}
+
+export interface WorkspaceView {
+  id: string;
+  name: string;
+  layout: 'cols' | 'rows' | 'grid' | 'large';
+  /** Track sizes in thousandths (1000 is one share). */
+  cols: number[];
+  rows: number[];
+  places: WorkspacePlace[];
+}
+
+export interface WorkspaceSave {
+  /** '' makes a new workspace. */
+  id: string;
+  name: string;
+  layout: 'cols' | 'rows' | 'grid' | 'large';
+  cols: number[];
+  rows: number[];
+  /** Host aliases, '' for an empty place. */
+  places: string[];
 }
 
 /** The end of a start from the app (milestone 23). */
@@ -957,4 +987,21 @@ export interface PhonePairView {
   name: string;
   host: string;
   error: string;
+}
+/** One tab kept for the next start (milestone 75): places are host aliases, '' empty. */
+export interface OpenTabView {
+  kind: 'ssh' | 'rdp';
+  /** The workspace the tab stood for, '' for none. */
+  workspace: string;
+  layout: 'cols' | 'rows' | 'grid' | 'large';
+  /** Track sizes in thousandths, as a workspace's. */
+  cols: number[];
+  rows: number[];
+  places: string[];
+}
+
+export interface OpenTabsView {
+  tabs: OpenTabView[];
+  /** The active tab's index, -1 for none. */
+  active: number;
 }

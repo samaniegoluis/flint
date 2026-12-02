@@ -154,6 +154,8 @@ type FakeStore struct {
     snap_known: []domain.KnownHost
     tunnels: []domain.Tunnel
     snap_tunnels: []domain.Tunnel
+    // Milestone 74.
+    workspaces: []domain.Workspace
     // Milestone 39: the vault id and key the last activity_attach was given.
     act_id: str
     act_key: []byte
@@ -185,7 +187,7 @@ type FakeBank struct {
 }
 
 fn new_fake_store() -> FakeStore {
-    return FakeStore{ file_path: "", file_salt: [], file_key: [], attached: false, meta_keys: [], meta_values: [], groups: [], hosts: [], keys: [], creds: [], known: [], snap_groups: [], snap_hosts: [], snap_keys: [], snap_creds: [], snap_known: [], tunnels: [], snap_tunnels: [], act_id: "", act_key: [], rk_key: [], rk_salt: [], rk_secrets: domain.VaultSecrets{ hosts: [], keys: [], creds: [] }, rk_act: false, rk_fail: "", rec_tokens: [], tombs: [], replaced: 0, copy_open: false, bank: make(shared[FakeBank], FakeBank{ blobs: [], reads: 0, late_after: 0 }) }
+    return FakeStore{ file_path: "", file_salt: [], file_key: [], attached: false, meta_keys: [], meta_values: [], groups: [], hosts: [], keys: [], creds: [], known: [], snap_groups: [], snap_hosts: [], snap_keys: [], snap_creds: [], snap_known: [], tunnels: [], snap_tunnels: [], workspaces: [], act_id: "", act_key: [], rk_key: [], rk_salt: [], rk_secrets: domain.VaultSecrets{ hosts: [], keys: [], creds: [] }, rk_act: false, rk_fail: "", rec_tokens: [], tombs: [], replaced: 0, copy_open: false, bank: make(shared[FakeBank], FakeBank{ blobs: [], reads: 0, late_after: 0 }) }
 }
 
 fn (self: FakeStore) vault_file_exists(path: str) -> bool {
@@ -235,7 +237,7 @@ fn (mut self: FakeStore) vault_attach_copy(path: str, page_key: []byte, salt: []
 
 fn (self: FakeStore) vault_records() -> domain.VaultRecords! {
     try self.need_attached()
-    return domain.VaultRecords{ groups: self.groups, hosts: self.hosts, keys: self.keys, creds: self.creds, known_hosts: self.known, tunnels: self.tunnels, tokens: self.rec_tokens, tombstones: self.tombs }
+    return domain.VaultRecords{ groups: self.groups, hosts: self.hosts, keys: self.keys, creds: self.creds, known_hosts: self.known, tunnels: self.tunnels, tokens: self.rec_tokens, workspaces: self.workspaces, tombstones: self.tombs }
 }
 
 fn (mut self: FakeStore) vault_replace_records(r: domain.VaultRecords) -> void! {
@@ -246,6 +248,7 @@ fn (mut self: FakeStore) vault_replace_records(r: domain.VaultRecords) -> void! 
     self.creds = r.creds
     self.known = r.known_hosts
     self.tunnels = r.tunnels
+    self.workspaces = r.workspaces
     self.rec_tokens = r.tokens
     self.tombs = r.tombstones
     self.replaced += 1
@@ -524,6 +527,41 @@ fn (mut self: FakeStore) tunnel_drop(id: str) -> void! {
     self.tunnels = next
 }
 
+fn (self: FakeStore) workspaces_all() -> []domain.Workspace! {
+    try self.need_attached()
+    return self.workspaces
+}
+
+// Like the SQL store: a name is unique, whatever its case.
+fn (mut self: FakeStore) workspace_put(w: domain.Workspace) -> void! {
+    try self.need_attached()
+    for o in self.workspaces {
+        if o.id != w.id && lower_ascii(o.name) == lower_ascii(w.name) {
+            return error(domain.coded(domain.ERR_CONFLICT, "UNIQUE constraint failed: workspaces.name"))
+        }
+    }
+    mut saved := w
+    saved.updated_at = w.updated_at + 1
+    for i, o in self.workspaces {
+        if o.id == w.id {
+            self.workspaces[i] = saved
+            return
+        }
+    }
+    self.workspaces.push(saved)
+}
+
+fn (mut self: FakeStore) workspace_drop(id: str) -> void! {
+    try self.need_attached()
+    mut next: []domain.Workspace = []
+    for w in self.workspaces {
+        if w.id != id {
+            next.push(w)
+        }
+    }
+    self.workspaces = next
+}
+
 // ---- Keychain and recents: temp files, since their methods are not `mut` -------
 
 type FakeKeychain struct {
@@ -534,12 +572,15 @@ type FakeKeychain struct {
     // (the presence switch, keys behind it, each ask) lives in files under `dir`.
     ready: bool
     confirm: bool
+    // `flint vault lock` from another binary (milestone 82): macOS refuses to remove
+    // a key this one did not save.
+    refuse_remove: bool
 }
 
 fn new_fake_keychain() -> FakeKeychain {
     dir := test_tmp() + "/flint-fake-kc-" + sha256.random_hex(8)
     _ = fs.mkdir_all(dir + "/behind")
-    return FakeKeychain{ dir: dir, enabled: true, ready: false, confirm: true }
+    return FakeKeychain{ dir: dir, enabled: true, ready: false, confirm: true, refuse_remove: false }
 }
 
 fn (self: FakeKeychain) asks() -> i64 {
@@ -598,6 +639,9 @@ fn (self: FakeKeychain) keychain_load(account: str) -> []byte! {
 
 fn (self: FakeKeychain) keychain_forget(account: str) -> void! {
     p := self.dir + "/" + account
+    if self.refuse_remove && (fs.exists(p) || self.behind(account)) {
+        return error(domain.core_msg(domain.MSG_KEYCHAIN_REFUSED_REMOVE, []))
+    }
     if fs.exists(p) {
         try fs.remove(p)
     }
@@ -608,6 +652,10 @@ fn (self: FakeKeychain) keychain_forget(account: str) -> void! {
 
 fn (self: FakeKeychain) keychain_presence_ready() -> bool {
     return self.enabled && self.ready
+}
+
+fn (self: FakeKeychain) keychain_behind_presence(account: str) -> bool {
+    return self.enabled && self.behind(account)
 }
 
 fn (self: FakeKeychain) keychain_use_presence(on: bool) {

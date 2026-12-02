@@ -1,0 +1,33 @@
+package main
+
+// Restore open sessions (milestone 75, D-178): the page keeps the open vault's tabs
+// in ui-state.json, as host aliases it sends and host ids the core stores, and reads
+// them back at that vault's first unlock after a start. Each handler parses its
+// request, calls one use case and returns its result (Principle 2).
+
+import "core:json"
+import "../../adapters/config"
+import "../../adapters/vault"
+import "../../application"
+
+// The tabs, with the vault path they were read for: a write that arrives after the
+// page moved to another vault, or while the vault is locked, is dropped.
+type OpenTabsReq struct {
+    vault:  str                       `json:"vault"`
+    tabs:   []application.OpenTabView `json:"tabs"`
+    active: i64                       `json:"active" default:"-1"`
+}
+
+fn rpc_open_tabs_get(ui: config.JsonUiStateStore, store: vault.LockedVaultStore, settings: config.JsonSettingsStore, st: GuiState) -> str! {
+    try st.require_unlocked()
+    return json.stringify(try application.open_tabs(ui, store, settings, st.vault_session().id))
+}
+
+fn rpc_open_tabs_set(params: str, mut ui: config.JsonUiStateStore, store: vault.LockedVaultStore, settings: config.JsonSettingsStore, st: GuiState) -> str! {
+    req := try parse_req[OpenTabsReq](params)
+    held := st.vault_session()
+    if !st.unlocked() || req.vault != held.path {
+        return json.stringify(application.OpenTabsView{ tabs: [], active: -1 })
+    }
+    return json.stringify(try application.save_open_tabs(mut ui, store, settings, held.id, application.OpenTabsView{ tabs: req.tabs, active: req.active }))
+}

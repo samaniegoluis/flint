@@ -194,6 +194,15 @@ function Appearance() {
       <Row title={t('settings_page.window')} desc={t('settings_page.applies_on_next_launch')}>
         <Toggle on={s.reopen_last_vault} onChange={(v) => set({ reopen_last_vault: v })} label={t('settings_page.reopen_the_last_vault_on')} />
       </Row>
+      <Row title={t('settings_page.tabs')} desc={t('settings_page.tabs_what_opens_at_start')}>
+        <label className="row" style={{ gap: 'var(--sp-3)', alignItems: 'flex-start', cursor: 'pointer' }}>
+          <button type="button" className="toggle" role="switch" aria-checked={s.reopen_tabs} aria-label={t('settings_page.reopen_tabs_at_start')} data-setting="reopen_tabs" onClick={() => set({ reopen_tabs: !s.reopen_tabs })} />
+          <span className="col" style={{ gap: 3 }}>
+            <span>{t('settings_page.reopen_tabs_at_start')}</span>
+            <span className="hint" style={{ lineHeight: 1.45, maxWidth: 440 }}>{t('settings_page.reopen_tabs_hint')}</span>
+          </span>
+        </label>
+      </Row>
     </>
   );
 }

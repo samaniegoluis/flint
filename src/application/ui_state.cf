@@ -42,12 +42,20 @@ fn ui_state_for[U: ports.UiStateStore](store: U, vault: str) -> UiStateView {
 // out of range are clamped and bad ids dropped, as on load.
 fn save_ui_state[U: ports.UiStateStore](mut store: U, vault: str, view: UiStateView) -> UiStateView! {
     current := load_ui_state(store)
-    mut next := domain.UiState{ sidebar_open: view.sidebar_open, sidebar_width: view.sidebar_width, files_width: view.files_width, fullscreen_note_seen: view.fullscreen_note_seen, monitors: view.monitors, monitors_note_seen: view.monitors_note_seen, vaults: [], rdp_pipeline_hosts: current.rdp_pipeline_hosts }
+    mut next := domain.UiState{ sidebar_open: view.sidebar_open, sidebar_width: view.sidebar_width, files_width: view.files_width, fullscreen_note_seen: view.fullscreen_note_seen, monitors: view.monitors, monitors_note_seen: view.monitors_note_seen, vaults: [], rdp_pipeline_hosts: current.rdp_pipeline_hosts, window: current.window }
     if vault.len() > 0 {
         if !domain.is_hex_id(vault) {
             return error(domain.coded(domain.ERR_INVALID, "internal: bad vault id"))
         }
-        next.vaults.push(domain.VaultUiState{ vault: vault, collapsed: view.collapsed })
+        // The vault's open tabs are written by save_open_tabs; kept as they are here.
+        mut entry := domain.VaultUiState{ vault: vault, collapsed: view.collapsed, tabs: [], active: -1 }
+        for v in current.vaults {
+            if v.vault == vault {
+                entry.tabs = v.tabs
+                entry.active = v.active
+            }
+        }
+        next.vaults.push(entry)
     }
     for v in current.vaults {
         if v.vault != vault {

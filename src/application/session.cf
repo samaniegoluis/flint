@@ -295,6 +295,32 @@ fn forget_cached_keys[S: ports.VaultStore, K: ports.Keychain, R: ports.RecentSto
     return n
 }
 
+// `flint vault lock` (milestone 82): locks as lock_vault does, but a keychain that
+// refuses to remove the key is not a failure: on macOS only the Flint that saved a
+// key may remove it (D-170), so the CLI, or a build signed differently, cannot. The
+// vault is locked either way. Returns whether a remembered key stays.
+pub fn lock_vault_keeping_refused[S: ports.VaultStore, K: ports.Keychain](mut store: S, keychain: K, path: str) -> bool! {
+    lock_vault(mut store, keychain, path) or err {
+        msg := "{err.message()}"
+        if domain.core_message_of(msg).id == domain.MSG_KEYCHAIN_REFUSED_REMOVE {
+            return true
+        }
+        return error(msg)
+    }
+    return false
+}
+
+// Whether a vault locked in this run may open again from the keychain (D-042, refined
+// by D-172 in milestone 82): only when its remembered key is behind presence, so the
+// read asks for Touch ID or the Mac's password and never opens it silently. False for
+// a key with no presence check, for no key, and for a vault Flint cannot read.
+pub fn reopens_with_presence[S: ports.VaultStore, K: ports.Keychain](store: S, keychain: K, path: str) -> bool {
+    salt := store.vault_read_salt(path) or {
+        return false
+    }
+    return keychain.keychain_behind_presence(vault_account(salt))
+}
+
 // Forgets the cached key, so the next use asks for the master password.
 pub fn lock_vault[S: ports.VaultStore, K: ports.Keychain](mut store: S, keychain: K, path: str) -> void! {
     try check_absolute(path)

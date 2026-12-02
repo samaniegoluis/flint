@@ -59,3 +59,28 @@ test "RDP hosts remembered as pipeline-only are row ids, each once, the newest f
     last := 299
     assert_eq(many.rdp_pipeline_hosts[0], "{last:032x}")
 }
+
+test "open tabs are cleaned: bad shapes, kinds and ids dropped, the active one followed (milestone 75)" {
+    a := "0123456789abcdef0123456789abcdef"
+    h := "00112233445566778899aabbccddeeff"
+    good := OpenTab{ kind: OPEN_TAB_SSH, workspace: "", layout: LAYOUT_GRID, cols: [1000, 1000], rows: [1000, 1000], places: [h, "", h, ""] }
+    rdp := OpenTab{ kind: OPEN_TAB_RDP, workspace: "", layout: LAYOUT_COLS, cols: [1000], rows: [1000], places: [h] }
+    bad_kind := OpenTab{ kind: "files", workspace: "", layout: LAYOUT_COLS, cols: [1000], rows: [1000], places: [h] }
+    bad_place := OpenTab{ kind: OPEN_TAB_SSH, workspace: "", layout: LAYOUT_COLS, cols: [1000], rows: [1000], places: ["web"] }
+    bad_ws := OpenTab{ kind: OPEN_TAB_SSH, workspace: "Deploy", layout: LAYOUT_COLS, cols: [1000], rows: [1000], places: [h] }
+    empty_rdp := OpenTab{ kind: OPEN_TAB_RDP, workspace: "", layout: LAYOUT_COLS, cols: [1000], rows: [1000], places: [""] }
+    bad_tracks := OpenTab{ kind: OPEN_TAB_SSH, workspace: "", layout: LAYOUT_GRID, cols: [1000], rows: [1000, 1000], places: [h, h] }
+    s := clean_ui_state(UiState{ sidebar_open: true, sidebar_width: 264, vaults: [VaultUiState{ vault: a, collapsed: [], tabs: [bad_kind, good, bad_place, bad_ws, empty_rdp, bad_tracks, rdp], active: 6 }] })
+    assert_eq(s.vaults[0].tabs.len(), usize(2))
+    assert_eq(s.vaults[0].tabs[1].kind, OPEN_TAB_RDP)
+    assert_eq(s.vaults[0].active, i64(1))
+    (_, gone) := clean_open_tabs([good, bad_kind], 1)
+    assert_eq(gone, i64(-1))
+    mut many: []OpenTab = []
+    for _ in 0..40 {
+        many.push(good)
+    }
+    (capped, act) := clean_open_tabs(many, 39)
+    assert_eq(capped.len(), UI_STATE_MAX_TABS)
+    assert_eq(act, i64(-1))
+}

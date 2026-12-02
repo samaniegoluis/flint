@@ -46,14 +46,17 @@ type VaultSource struct {
     kc:      flint_keychain.OsKeychain
     served:  bool
     session: application.VaultSession
+    // `vault lock` (milestone 82): a running Flint said this machine still remembers
+    // the vault's key, which this CLI cannot remove (D-170, D-171).
+    app_kept_key: bool
 }
 
 fn local_vault_source(kc: flint_keychain.OsKeychain) -> VaultSource {
-    return VaultSource{ kc: kc, served: false, session: application.VaultSession{ path: "", name: "", id: "", secrets_key: [], cached: false } }
+    return VaultSource{ kc: kc, served: false, session: application.VaultSession{ path: "", name: "", id: "", secrets_key: [], cached: false }, app_kept_key: false }
 }
 
 fn served_vault_source(kc: flint_keychain.OsKeychain, session: application.VaultSession) -> VaultSource {
-    return VaultSource{ kc: kc, served: true, session: session }
+    return VaultSource{ kc: kc, served: true, session: session, app_kept_key: false }
 }
 
 fn open_target(p: ParsedArgs, sec: SecretInput, c: flint_crypto.Sodium, mut store: vault.LockedVaultStore, src: VaultSource, recents: config.JsonRecentStore) -> application.VaultSession! {
@@ -131,9 +134,13 @@ fn cmd_vault(p: ParsedArgs, sec: SecretInput, as_json: bool, c: flint_crypto.Sod
         try p.allow_flags("vault lock", [])
         try p.expect_args("vault lock", 0, "[--vault <name|path>]")
         target := try application.resolve_vault(recents, vault_selector(p))
-        try application.lock_vault(mut store, src.kc, target.path)
+        // A key another Flint saved stays: the keychain lets only that Flint remove it
+        // (milestone 82). The vault is locked either way.
+        kept := try application.lock_vault_keeping_refused(mut store, src.kc, target.path) || src.app_kept_key
         if as_json {
-            say(json.stringify(application.VaultInfo{ path: target.path, name: target.name, format: domain.VAULT_FORMAT_V1, cached: false }))
+            say(json.stringify(application.VaultInfo{ path: target.path, name: target.name, format: domain.VAULT_FORMAT_V1, cached: kept }))
+        } else if kept {
+            say("Locked vault '{target.name}': Flint holds no key for it. This machine still remembers its key, which only Flint can remove: to forget it, use Forget key in Flint's Settings → Vault.")
         } else {
             say("Locked vault '{target.name}': Flint holds no key for it and none is cached on this machine.")
         }

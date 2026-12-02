@@ -45,6 +45,8 @@ pub UPDATE_ACTION_HOW: str = "how"
 UPDATE_HOW_PACKAGE: str = "package"
 UPDATE_HOW_SOURCE: str = "source"
 UPDATE_HOW_READONLY: str = "readonly"
+// Milestone 82: a Mac app run from its mounted disk image or translocated by Gatekeeper.
+pub UPDATE_HOW_MOVE: str = "move"
 UPDATE_HOW_NO_ASSET: str = "no_asset"
 
 // The page's states.
@@ -84,6 +86,30 @@ pub type UpdateHere struct {
     // For a .deb or .rpm, where it came from (INSTALL_FROM_*, milestone 54); "" otherwise
     // or when it could not be told, which reads as a file.
     source:   str
+    // Milestone 82: a Mac app run where it cannot stay (INSTALL_PLACE_*), "" otherwise.
+    place:    str
+}
+
+// Where a Mac app runs from when that is not where it was installed (milestone 82): its
+// disk image, mounted read-only under /Volumes, or a random read-only copy Gatekeeper
+// made of a quarantined app it was opened from (App Translocation).
+pub INSTALL_PLACE_IMAGE: str = "image"
+pub INSTALL_PLACE_TRANSLOCATED: str = "translocated"
+
+// The INSTALL_PLACE_* of the app folder `root` (Flint.app) on `os`, given whether this
+// process can replace it; "" where it can stay.
+pub fn install_place(os: str, root: str, writable: bool) -> str {
+    if os != "mac" {
+        return ""
+    }
+    if root.contains("/AppTranslocation/") {
+        return INSTALL_PLACE_TRANSLOCATED
+    }
+    // A writable folder under /Volumes is a disk the person installed to, not the image.
+    if root.starts_with("/Volumes/") && !writable {
+        return INSTALL_PLACE_IMAGE
+    }
+    return ""
 }
 
 // What the page shows: the state of the last check and what it found.
@@ -386,6 +412,8 @@ pub fn update_offer(m: UpdateManifest, here: UpdateHere, auto: bool, checked_at:
         s.how = UPDATE_HOW_SOURCE
     } else if s.asset_url.len() == 0 {
         s.how = UPDATE_HOW_NO_ASSET
+    } else if here.place.len() > 0 {
+        s.how = UPDATE_HOW_MOVE
     } else if !here.writable {
         s.how = UPDATE_HOW_READONLY
     } else {

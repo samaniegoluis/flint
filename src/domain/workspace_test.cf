@@ -1,0 +1,113 @@
+package domain
+
+HOST_A: str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+HOST_B: str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+
+fn ws_grid(id: str, name: str, at: i64) -> Workspace {
+    return Workspace{ id: id, name: name, shape: TabShape{ layout: LAYOUT_GRID, cols: [1000, 1000], rows: [1000, 1000], places: [HOST_A, HOST_B, "", HOST_A] }, place_names: ["web-01", "db-01", "", "web-01"], updated_at: at }
+}
+
+test "workspace: a 2 x 2 with an empty place is valid" {
+    check_workspace(ws_grid("w1", "Deploy", 1)) or err {
+        assert(false, err.message())
+    }
+}
+
+test "workspace: track counts follow the page's layouts" {
+    assert(layout_track_counts(LAYOUT_COLS, 3) == (3, 1))
+    assert(layout_track_counts(LAYOUT_ROWS, 2) == (1, 2))
+    assert(layout_track_counts(LAYOUT_GRID, 2) == (2, 1))
+    assert(layout_track_counts(LAYOUT_GRID, 3) == (2, 2))
+    assert(layout_track_counts(LAYOUT_LARGE, 3) == (2, 2))
+    assert(layout_track_counts(LAYOUT_LARGE, 4) == (2, 3))
+    assert(layout_track_counts(LAYOUT_GRID, 1) == (1, 1))
+}
+
+fn ws_refused(w: Workspace) -> bool {
+    check_workspace(w) or {
+        return true
+    }
+    return false
+}
+
+test "workspace: a bad shape or name is refused" {
+    mut w := ws_grid("w1", "Deploy", 1)
+    w.name = ""
+    assert(ws_refused(w), "no name")
+    w = ws_grid("w1", "Deploy", 1)
+    w.name = "a\tb"
+    assert(ws_refused(w), "a control character")
+    w = ws_grid("w1", "x".repeat(65), 1)
+    assert(ws_refused(w), "a name too long")
+    w = ws_grid("w1", "Deploy", 1)
+    w.shape.layout = "spiral"
+    assert(ws_refused(w), "an unknown layout")
+    w = ws_grid("w1", "Deploy", 1)
+    w.shape.cols = [1000]
+    assert(ws_refused(w), "too few columns")
+    w = ws_grid("w1", "Deploy", 1)
+    w.shape.rows = [1000, 0]
+    assert(ws_refused(w), "a track of nothing")
+    w = ws_grid("w1", "Deploy", 1)
+    w.shape.places = []
+    w.place_names = []
+    assert(ws_refused(w), "no place")
+    w = ws_grid("w1", "Deploy", 1)
+    w.shape.places.push("")
+    w.place_names.push("")
+    assert(ws_refused(w), "five places")
+    w = ws_grid("w1", "Deploy", 1)
+    w.shape.places[0] = "web-01"
+    assert(ws_refused(w), "a place holds an alias, not an id")
+    w = ws_grid("w1", "Deploy", 1)
+    w.place_names = ["web-01"]
+    assert(ws_refused(w), "the names do not match the places")
+}
+
+test "merge: a workspace added on each machine is on both after the merge" {
+    local := VaultRecords{ workspaces: [ws_grid("w1", "Deploy", 10)] }
+    other := VaultRecords{ workspaces: [ws_grid("w2", "Homelab", 20)] }
+    res := merge_vaults(local, other)
+    assert_eq(res.records.workspaces.len(), 2)
+    assert_eq(res.report.added, 1)
+    back := merge_vaults(other, local)
+    assert_eq(back.records.workspaces.len(), 2)
+}
+
+test "merge: a workspace edited on both sides keeps the newer, a delete newer than an edit wins" {
+    mut mine := ws_grid("w1", "Deploy", 100)
+    mut theirs := ws_grid("w1", "Deploy", 200)
+    theirs.shape.cols = [1400, 600]
+    res := merge_vaults(VaultRecords{ workspaces: [mine] }, VaultRecords{ workspaces: [theirs] })
+    assert_eq(res.records.workspaces[0].shape.cols[0], 1400)
+    assert_eq(res.report.updated, 1)
+    mine.updated_at = 300
+    gone := merge_vaults(VaultRecords{ workspaces: [mine] }, VaultRecords{ tombstones: [Tombstone{ kind: MERGE_KIND_WORKSPACE, id: "w1", deleted_at: 400 }] })
+    assert_eq(gone.records.workspaces.len(), 0)
+    assert_eq(gone.report.removed, 1)
+}
+
+test "merge: a workspace whose host is gone keeps the place, which opens empty" {
+    local := VaultRecords{ hosts: [Host{ id: HOST_A, alias: "web-01", updated_at: 1 }, Host{ id: HOST_B, alias: "db-01", updated_at: 1 }], workspaces: [ws_grid("w1", "Deploy", 10)] }
+    other := VaultRecords{ hosts: [Host{ id: HOST_A, alias: "web-01", updated_at: 1 }], tombstones: [Tombstone{ kind: MERGE_KIND_HOST, id: HOST_B, deleted_at: 50 }], workspaces: [ws_grid("w1", "Deploy", 10)] }
+    res := merge_vaults(local, other)
+    assert_eq(res.records.hosts.len(), 1)
+    assert_eq(res.records.workspaces.len(), 1)
+    assert_eq(res.records.workspaces[0].shape.places[1], HOST_B)
+    assert_eq(res.records.workspaces[0].updated_at, 10)
+}
+
+test "merge: a workspace name taken twice keeps the first and renames the second" {
+    res := merge_vaults(VaultRecords{ workspaces: [ws_grid("w1", "Deploy", 10)] }, VaultRecords{ workspaces: [ws_grid("w2", "deploy", 20)] })
+    assert_eq(res.records.workspaces.len(), 2)
+    mut renamed := ""
+    for w in res.records.workspaces {
+        if w.id == "w2" {
+            renamed = w.name
+            assert_eq(w.updated_at, 21)
+        }
+    }
+    assert_eq(renamed, "deploy (2)")
+    assert_eq(res.report.notes.len(), 1)
+    assert_eq(res.report.notes[0].kind, MERGE_KIND_WORKSPACE)
+}

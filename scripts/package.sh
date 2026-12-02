@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds Flint's release packages for one system into dist/ (spec v13, D-111, D-112):
 #
-#   scripts/package.sh macos      # → dist/Flint-<version>-macos-arm64.zip
+#   scripts/package.sh macos      # → dist/Flint-<version>-macos-arm64.zip and .dmg
 #   FLINT_MACOS_SIGN_IDENTITY="Developer ID Application: … (TEAMID)" scripts/package.sh macos
 #                                 # the same, signed with a Developer ID (then scripts/macos/notarize.sh)
 #   scripts/package.sh windows    # → dist/Flint-<version>-windows-x86_64.zip (windows/package.sh, MSYS2 CLANG64)
@@ -259,3 +259,6 @@ rm -rf "$stage"
 sum=$(shasum -a 256 "$zip" | awk '{print $1}')
 echo "package: $zip"
 echo "package: sha256 $sum"
+# 6. The disk image (milestone 82), from the zip: a release makes it again from the
+# notarized zip and notarizes it in turn (scripts/macos/notarize.sh).
+scripts/macos/dmg.sh "$zip"

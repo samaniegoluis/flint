@@ -217,6 +217,26 @@ ALTER TABLE hosts ADD COLUMN rdp_audio TEXT NOT NULL DEFAULT '';
 ALTER TABLE hosts ADD COLUMN rdp_microphone INTEGER NOT NULL DEFAULT 0;
 ` })
 
+    // 013: workspaces (milestone 74, D-149 (3)): a tab saved in the vault, so it syncs.
+    // The layout, the tracks in thousandths ("1700,1000"), the places in order joined
+    // by commas (a host id each, or "" for an empty place) and each place's alias when
+    // it was saved, joined by U+001F, only to name a host removed since. No foreign
+    // key: a place outlives its host and opens empty. Names are unique, whatever
+    // their case.
+    list.push(Migration{ version: 13, name: "workspaces", sql: `
+CREATE TABLE workspaces (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    layout TEXT NOT NULL,
+    cols TEXT NOT NULL,
+    rows TEXT NOT NULL,
+    places TEXT NOT NULL,
+    place_names TEXT NOT NULL,
+    updated_at INTEGER NOT NULL DEFAULT 0
+);
+CREATE UNIQUE INDEX workspaces_unique_name ON workspaces (name COLLATE NOCASE);
+` })
+
     return list
 }
 

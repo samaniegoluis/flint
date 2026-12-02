@@ -22,6 +22,7 @@
 #   docker run --rm -v flint-linux-cache:/c --entrypoint cat flint-linux-check /c/keep/serve/app.log
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
+. "$root/scripts/check-lock.sh" && flint_check_lock  # one check run at a time (D-176)
 image="flint-linux-check"
 
 # The container has no Node: the page is built here and copied in with the tree.

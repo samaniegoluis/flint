@@ -1,0 +1,21 @@
+package uievents
+
+import "../../domain"
+import "../../ports"
+
+fn accepts_window_frames[W: ports.WindowFrames](_w: W) -> bool {
+    return true
+}
+
+test "the shim's window line reads as a snapshot, and a bad one as none" {
+    assert(accepts_window_frames(new_os_window_frames()))
+    s := parse_window_snapshot("1\t113\t104\t1285\t806\t0\t33\t1512\t949\t1\t0\t100\t90\t1000\t700\n")
+    assert(s.seen && s.maximized && !s.fullscreen)
+    assert_eq(s.frame.w, i64(1285))
+    assert_eq(s.work.y, i64(33))
+    assert_eq(s.normal.h, i64(700))
+    assert(domain.window_fills(s.work, s.work))
+    assert(!parse_window_snapshot("0\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0").seen)
+    assert(!parse_window_snapshot("1\t1\t2").seen)
+    assert(!parse_window_snapshot("1\tx\t104\t1285\t806\t0\t33\t1512\t949\t1\t0\t100\t90\t1000\t700").seen)
+}

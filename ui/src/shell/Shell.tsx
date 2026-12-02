@@ -38,6 +38,10 @@ import { SyncStatusItem } from '../sync/SyncStatusItem';
 import { ApprovalDialog, useAccessState } from '../access/ApprovalDialog';
 import { TunnelsView } from '../tunnels/TunnelsView';
 import { tunnels, upOn, useTunnels } from '../tunnels/store';
+import { workspaces } from '../workspaces/store';
+import { restorer } from '../sessions/restore';
+import { WorkspaceRail } from '../workspaces/WorkspaceRail';
+import { NewWorkspaceDialog, SaveWorkspaceDialog } from '../workspaces/WorkspaceDialogs';
 import { UpdateStatusItem } from '../update/UpdateStatusItem';
 import { serverStats } from '../sessions/serverStats';
 import { ServerStatsItem } from './ServerStatsItem';
@@ -79,6 +83,8 @@ export function Shell() {
   const registerSync = useCallback((h: SyncHandle | null) => { syncActions.current = h; }, []);
   const [confirm, setConfirm] = useState<Confirm | null>(null);
   const [ask, setAsk] = useState<TextAsk | null>(null);
+  // Milestone 74: Save as workspace (for a tab) or New workspace.
+  const [wsDialog, setWsDialog] = useState<{ kind: 'save'; tab: string } | { kind: 'new' } | null>(null);
   const [zoom, setZoom] = useState(0);
   const filterRef = useRef<HTMLInputElement>(null);
   // Panes whose host's tunnels start once the pane is connected; `all`: every one.
@@ -98,6 +104,18 @@ export function Shell() {
     if (vault?.path) void tunnels.refresh();
   }, [vault?.path]);
   useEffect(() => { if (phase === 'main') void tunnels.refresh(); }, [phase, catalog]);
+  // Workspaces follow the open vault, read again with the catalog: a host renamed or
+  // removed changes what a place opens (milestone 74).
+  useEffect(() => { workspaces.clear(); }, [vault?.path]);
+  useEffect(() => { if (phase === 'main') workspaces.refresh().catch(() => {}); }, [phase, catalog]);
+  // Milestone 75 (D-178): the open vault's tabs come back at its first unlock in this run
+  // and are kept from then on, while it is open and unlocked.
+  const reopenTabs = useRef(settings.reopen_tabs);
+  reopenTabs.current = settings.reopen_tabs;
+  useEffect(() => {
+    if (phase !== 'main' || !vault?.path) return;
+    return restorer.enter(vault.path, () => reopenTabs.current);
+  }, [phase, vault?.path]);
   const approval = access.state?.pending[0] ?? null;
   const grantCount = access.state?.grants.length ?? 0;
   const waiting = access.state?.pending.length ?? 0;
@@ -368,6 +386,14 @@ export function Shell() {
       case 'broadcastAll': sessions.broadcastAll(sessions.get().active); setTimeout(() => focusTerminal(sessions.focused()?.id ?? null), 0); break;
       case 'stopBroadcast': sessions.stopBroadcast(sessions.get().active); setTimeout(() => focusTerminal(sessions.focused()?.id ?? null), 0); break;
       case 'layout1': case 'layout2': case 'layout3': case 'layout4': sessions.setLayout(LAYOUTS[Number(a.slice(6)) - 1]); break;
+      case 'saveWorkspace': { const id = sessions.get().active; if (id && sessions.shapeOf(id)) setWsDialog({ kind: 'save', tab: id }); break; }
+      case 'updateWorkspace': {
+        const id = sessions.get().active;
+        const ws = sessions.tab(id)?.workspace;
+        if (id && ws) workspaces.updateFromTab(ws, id).then((w) => notify({ kind: 'ok', text: t('workspaces.updated', { name: w.name }) })).catch(fail);
+        break;
+      }
+      case 'newWorkspace': setWsDialog({ kind: 'new' }); break;
       case 'toggleSidebar': if (SIDE_VIEWS.includes(view)) setSidebarCollapsed((c) => !c); else { setView('hosts'); setSidebarCollapsed(false); } break;
       // The Files view follows the active tab (⌘E, the toolbar's Files button).
       case 'viewFiles':
@@ -443,7 +469,7 @@ export function Shell() {
   }, [run, os, phase, windowLock]);
 
   const unlockedLabel = vault?.cached ? (os === 'mac' ? t('shell.unlocked_keychain') : t('shell.unlocked_keyring')) : t('shell.unlocked');
-  const anyOverlay = palette || editor || confirm || ask || manage;
+  const anyOverlay = palette || editor || confirm || ask || manage || wsDialog;
   const sessionsOpen = panes.filter(isLive).length;
   const crumb = tab?.alias ? <><span>{vault?.name}</span><span className="faint">/</span><span className="mono muted">{tab.alias}</span></> : <span>{vault?.name}</span>;
   const railBtn = (v: View, icon: 'hosts' | 'files' | 'tunnel' | 'key' | 'cred' | 'settings', label: string, action: Action, badge?: React.ReactNode) => (
@@ -476,6 +502,7 @@ export function Shell() {
         {railBtn('files', 'files', t('shell.rail.files'), 'viewFiles')}
         {railBtn('tunnels', 'tunnel', t('shell.rail.tunnels'), 'viewTunnels', tunnelsUp > 0
           ? <span className="rail-badge tun-count" aria-label={t('shell.tunnels_running', { count: tunnelsUp })} data-tunnels-badge>{tunnelsUp}</span> : null)}
+        <WorkspaceRail onOpened={() => setView((v) => (SIDE_VIEWS.includes(v) ? v : 'hosts'))} onNew={() => setWsDialog({ kind: 'new' })} onAsk={setAsk} />
         <span className="rail-sep" role="separator" />
         {railBtn('keys', 'key', t('shell.rail.keys'), 'viewKeys')}
         {railBtn('credentials', 'cred', t('shell.rail.credentials'), 'viewCredentials')}
@@ -585,6 +612,8 @@ export function Shell() {
       <GrantNoticesHost onLog={() => { setSection('access'); setView('settings'); }} />
       {confirm && <ConfirmDialog c={confirm} onClose={() => setConfirm(null)} />}
       {ask && <TextDialog ask={ask} onClose={() => setAsk(null)} />}
+      {wsDialog?.kind === 'save' && <SaveWorkspaceDialog tabId={wsDialog.tab} onClose={() => setWsDialog(null)} />}
+      {wsDialog?.kind === 'new' && <NewWorkspaceDialog onClose={() => setWsDialog(null)} />}
       {!anyOverlay && catalog.hosts.length === 0 && view === 'hosts' && tabs.length === 0 && (
         <EmptyVault onNewHost={() => setEditor({ alias: null, group: '' })} onAddKey={() => { setView('keys'); setAddingKey(true); }} onCreds={() => setView('credentials')} />
       )}

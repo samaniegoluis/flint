@@ -132,6 +132,15 @@ pub type TunnelStore interface {
     mut tunnel_drop(id: str) -> void!
 }
 
+// Workspaces, in the open vault (adapters/vault, migration 013, milestone 74). Served
+// by the same store as `VaultStore`; a name is unique, whatever its case (a clash is
+// `conflict`). Removing a host leaves its places in a workspace, which open empty.
+pub type WorkspaceStore interface {
+    workspaces_all() -> []domain.Workspace!
+    mut workspace_put(w: domain.Workspace) -> void!
+    mut workspace_drop(id: str) -> void!
+}
+
 // A remote vault server, protocol /v1 (adapters/vaultremote, milestones 43 and 45).
 // `url` is the resource: a vault (remote_vault_url), the list (remote_vaults_url) or
 // a vault's label (remote_label_url). Every request has a deadline (Principle 8) and
@@ -166,6 +175,9 @@ pub type Keychain interface {
     // Touch ID to open a vault (milestone 81, D-171). Whether this build can keep a
     // vault key behind presence (a signed Mac with biometrics).
     keychain_presence_ready() -> bool
+    // Whether `account`'s key is kept behind presence, so reading it asks the person
+    // first (milestone 82, D-172). Asks nothing; false when there is no such key.
+    keychain_behind_presence(account: str) -> bool
     // From now on, a vault key saved goes behind presence (on) or not (off). A key
     // already behind presence always asks before it is read, whatever this says.
     keychain_use_presence(on: bool)
@@ -510,6 +522,18 @@ pub type Screens interface {
     screens_list() -> []domain.LocalMonitor
     // The monitor Flint's main window is on ("" when unknown).
     screens_main() -> str
+}
+
+// The main window's frame and the screens' work areas (milestone 76, D-179): native per
+// system in the desktop app (CF-239). Coordinates are the system's own, the main
+// screen's top-left at 0,0.
+pub type WindowFrames interface {
+    // Each connected screen's work area (without the menu bar, Dock or taskbar).
+    window_work_areas() -> []domain.WindowRect
+    // The index in window_work_areas of the screen a new window opens on (-1: unknown).
+    window_landing() -> i64
+    // The window as the system last saw it (`seen` false: not yet).
+    window_snapshot() -> domain.WindowSnapshot
 }
 
 // Where a remote desktop tells its driver that it is up (webui events in the app).

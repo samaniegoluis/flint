@@ -1,0 +1,8 @@
+package build
+
+import "core:build"
+
+// CF-238: an importer's private name like the imported package's changes that package's header.
+X := build.Executable("x", {
+    Entry: "a/a_test.cf",
+})

@@ -56,6 +56,25 @@ Below about 1040 px of window width the sidebar starts hidden and opens over the
 Flint remembers the layout on this machine: whether the sidebar is open, its width, and
 which groups are collapsed in each vault. See [Layout on this machine](#layout-on-this-machine).
 
+### The window's size
+
+The first time Flint opens on a machine, its window takes 85 % of the screen's height (the
+part the menu bar and Dock, or the taskbar, leave free), 16:10 wide but never more than
+85 % of its width, centred on the screen your pointer is on. On a smaller screen
+(1280 × 800, 1366 × 768), where 16:10 would hide the side panel, it takes 85 % of the
+width instead. After that it opens the way
+you left it:
+
+- **It filled the screen** when you quit or closed it (maximized on Windows or Linux,
+  zoomed on the Mac, snapped to the whole screen by a tiling tool, or in full screen): it
+  opens filling the screen again, the one it was on if it is still connected. A window
+  that was in full screen opens filling the screen, not in full screen.
+- **Otherwise** it opens at its last size and place, when they still fit a connected
+  screen. A size that no longer fits (a smaller screen, a monitor that is gone) falls back
+  to the first launch's size, centred.
+
+Each machine keeps its own (see [Layout on this machine](#layout-on-this-machine)).
+
 ### Right-click and the browser's keys
 
 Flint's window is not a browser. A right-click in a text field opens Flint's own menu:
@@ -222,6 +241,27 @@ exit status, a failed login, a lost connection) with **Reconnect** (<kbd>⌘R</k
 keeps the scrollback. **Duplicate** (<kbd>⌥⌘D</kbd>, <kbd>Ctrl+Alt+D</kbd> on Linux)
 opens another session to the same host in a new tab.
 
+### Tabs come back at start
+
+When Flint starts again (after you quit it, or after an update's **Relaunch**), the tabs
+that were open come back as soon as the vault is unlocked: in their order, with their
+layouts and divider positions, the tab that was active in front, and every pane
+connecting to its host again, with the same prompts as any connect. A remote desktop tab
+comes back as a tab of its own. A pane whose host was deleted since comes back empty,
+with its host picker; an empty pane comes back empty. A tab opened from a
+[workspace](/guides/workspaces/) still stands for it. Broadcast input is never kept: every
+restored tab starts with it off.
+
+Each vault keeps its own tabs, and they come back at its first unlock after Flint
+starts. Unlocking after a lock does not reopen anything, since locking leaves the
+sessions running. Opening another vault later brings back that vault's tabs too.
+What comes back is the tabs, not their sessions: the scrollback and what was running on
+the server are not saved.
+
+Turn it off with **Settings → Appearance → Reopen tabs at start** (on by default). Off,
+this machine keeps no tabs, and the ones it kept are forgotten at once. What is kept is
+in [Layout on this machine](#layout-on-this-machine): host ids and layouts, never a name.
+
 ### Tunnels from a session
 
 The session toolbar's **Tunnels** button counts the host's tunnels that are up; its menu
@@ -271,7 +311,8 @@ way there. The tab's title, the session toolbar
 
 <kbd>⌘W</kbd> closes the focused pane and hangs up its session; the last pane closes the
 tab. The tab's **×** closes the tab and every pane in it. A prompt that opens in a pane
-without the focus shows a note naming its pane. Layouts are not kept when Flint quits.
+without the focus shows a note naming its pane. Layouts are not kept when Flint quits;
+save a tab you open often as a [workspace](/guides/workspaces/).
 
 #### What does not take the keys is dimmed
 
@@ -440,8 +481,9 @@ While you search, the palette also offers the [language](#language) and the them
 **Theme: Light**, **Theme: Match system**. The current one is marked **Current**. Each
 applies at once, like the row in Settings → Appearance. The rows are found by their words
 in either language, `language` or `idioma`, `light` or `claro`, so someone in the wrong
-language finds the way back. A row always reads in the window's language. The palette's
-other rows, hosts and actions, match the window's language only.
+language finds the way back. A row always reads in the window's language. An action also
+matches its name in the other language, so `workspace` or `split` find their action in a
+Spanish window; hosts match as they are named.
 
 ## Vaults
 
@@ -457,13 +499,15 @@ vault and in the list, and the file keeps its name and place (see
 **Lock** (<kbd>⌘L</kbd>) wipes the vault key from memory and shows the lock screen over
 the window. **Open sessions keep running** behind it and are there when you unlock; the
 `flint` CLI and new sessions wait. Once locked, the vault opens again only with its master
-password, never from the keychain, until Flint restarts. The unlock screen keeps
+password, never from the keychain, until Flint restarts, unless its key is behind Touch
+ID: then **Unlock with Touch ID** sits under the password field. The unlock screen keeps
 **Remember on this computer** ticked for a vault this computer remembers; untick it to
 remove its key. **Close vault** on the lock
 screen ends its sessions instead.
 
 On a Mac with Touch ID, Flint asks for Touch ID before it opens a vault it remembers, at
-launch too, and the unlock screen offers **Unlock with Touch ID** after a cancelled prompt;
+launch too, and the unlock screen offers **Unlock with Touch ID** after a cancelled prompt
+and after a lock (never a prompt on its own);
 **Settings → Vault → Touch ID** turns it off. See [Touch ID to open a vault](/guides/vaults/#touch-id-to-open-a-vault-macos).
 
 The vault also locks on its own: after **Settings → Vault → Lock after** (1 hour by
@@ -537,7 +581,8 @@ Settings belong to this machine, not to the vault, and save as you change them.
   accent colour; row density;
   the corner [toasts](#toasts) appear in (any of the four; bottom corners sit
   above the status bar, top corners under the tab bar); whether to follow the system's
-  reduce-motion setting; reopening the last vault.
+  reduce-motion setting; reopening the last vault; **Reopen tabs at start** (on; see
+  [Tabs come back at start](#tabs-come-back-at-start)).
 - **Terminal**: the colours (Default, Catppuccin, Tokyo Night, Aura, Dracula or Nord, each
   in a dark and a light variant that follows the app's theme), the font (any monospaced
   font installed on this machine, or the bundled JetBrains Mono), size, line height,
@@ -629,8 +674,11 @@ The sidebar (open or closed, and its width) and the collapsed groups of each vau
 kept in `ui-state.json` in the same config folder, not in the vault: a vault synced
 between machines is not rewritten each time you fold a group, and each machine keeps its
 own layout. It also lists the RDP hosts whose server takes only the graphics pipeline, so
-*Automatic* goes straight to it ([Remote desktop](/guides/remote-desktop/#graphics)). The
-file holds only ids: a vault is named by its id (kept inside it), and a group or a host
+*Automatic* goes straight to it ([Remote desktop](/guides/remote-desktop/#graphics)), and
+each vault's open tabs for [the next start](#tabs-come-back-at-start): their kind, layout,
+divider positions and the host id in each pane, the monitors a desktop across monitors
+last used, and [the window's size](#the-windows-size): whether it filled the screen, and
+its size and place as numbers. The file holds only ids: a vault is named by its id (kept inside it), and a group or a host
 by its random id, so it never contains a vault, group or host name or an address. A vault that is moved
 or renamed keeps its layout, and so does a renamed group. If the file is damaged, Flint
-starts from the default layout.
+starts from the default layout and the first launch's window size.

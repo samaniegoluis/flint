@@ -1,0 +1,146 @@
+package application
+
+// Workspaces (milestone 74, D-149 (3)): SaveWorkspace (a new one, or *Update
+// workspace* from a tab), RenameWorkspace, DeleteWorkspace and ListWorkspaces. A
+// workspace is kept in the vault, so it syncs; the page only ever names hosts by
+// alias, and these use cases turn them into host ids and back. A place whose host
+// was removed comes back empty, naming the host it held (design 28c5).
+
+import "../domain"
+import "../ports"
+
+// One place as the page sees it: `host` is the alias to connect ("" for an empty
+// place); `missing` names the host a place held when that host is gone.
+pub type WorkspacePlaceView struct {
+    host:    str `json:"host"`
+    missing: str `json:"missing"`
+}
+
+pub type WorkspaceView struct {
+    id:     str                  `json:"id"`
+    name:   str                  `json:"name"`
+    layout: str                  `json:"layout"`
+    cols:   []i64                `json:"cols"`
+    rows:   []i64                `json:"rows"`
+    places: []WorkspacePlaceView `json:"places"`
+}
+
+// What the page saves: `id` "" makes a new workspace; places are aliases, "" empty.
+pub type WorkspaceSave struct {
+    id:     str   `json:"id"`
+    name:   str   `json:"name"`
+    layout: str   `json:"layout"`
+    cols:   []i64 `json:"cols"`
+    rows:   []i64 `json:"rows"`
+    places: []str `json:"places"`
+}
+
+fn workspace_view(hosts: []domain.Host, w: domain.Workspace) -> WorkspaceView {
+    mut places: []WorkspacePlaceView = []
+    for i, id in w.shape.places {
+        mut p := WorkspacePlaceView{ host: "", missing: "" }
+        if id.len() > 0 {
+            idx := host_index_by_id(hosts, id)
+            if idx >= 0 {
+                p.host = hosts[usize(idx)].alias
+            } else if i < w.place_names.len() && w.place_names[i].len() > 0 {
+                p.missing = w.place_names[i]
+            } else {
+                p.missing = "a host"
+            }
+        }
+        places.push(p)
+    }
+    return WorkspaceView{ id: w.id, name: w.name, layout: w.shape.layout, cols: w.shape.cols, rows: w.shape.rows, places: places }
+}
+
+fn find_workspace_id(all: []domain.Workspace, id: str) -> i64 {
+    for i, w in all {
+        if w.id == id {
+            return i64(i)
+        }
+    }
+    return -1
+}
+
+fn require_workspace(all: []domain.Workspace, id: str) -> domain.Workspace! {
+    idx := find_workspace_id(all, id)
+    if idx < 0 {
+        return error(domain.coded(domain.ERR_NOT_FOUND, "no such workspace"))
+    }
+    return all[usize(idx)]
+}
+
+// Refuses a name another workspace has, whatever its case.
+fn check_workspace_name_free(all: []domain.Workspace, id: str, name: str) -> void! {
+    want := lower_ascii(name)
+    for w in all {
+        if w.id != id && lower_ascii(w.name) == want {
+            return error(domain.coded(domain.ERR_CONFLICT, "a workspace named '{w.name}' already exists"))
+        }
+    }
+}
+
+// The listing, in name order.
+pub fn list_workspaces[S: ports.VaultStore, W: ports.WorkspaceStore](store: S, ws: W) -> []WorkspaceView! {
+    cat := try load_catalog(store)
+    mut views: []WorkspaceView = []
+    for w in try ws.workspaces_all() {
+        views.push(workspace_view(cat.hosts, w))
+    }
+    return views
+}
+
+// Saves a new workspace (`req.id` "") or replaces one's name and shape (*Update
+// workspace*, or an edit). Each place's alias must name an SSH host of the vault: an
+// RDP host opens in a tab of its own (spec v8), so it is never a place.
+pub fn save_workspace[C: ports.Crypto, S: ports.VaultStore, W: ports.WorkspaceStore](crypto: C, store: S, mut ws: W, req: WorkspaceSave) -> WorkspaceView! {
+    cat := try load_catalog(store)
+    all := try ws.workspaces_all()
+    mut id := req.id
+    if id.len() == 0 {
+        id = new_row_id(crypto)
+    } else {
+        _ = try require_workspace(all, id)
+    }
+    mut places: []str = []
+    mut names: []str = []
+    for alias in req.places {
+        if alias.len() == 0 {
+            places.push("")
+            names.push("")
+            continue
+        }
+        h := try require_host(cat.hosts, alias)
+        if domain.is_rdp_host(h) {
+            return error(domain.coded(domain.ERR_INVALID, "'{h.alias}' is a remote desktop, which opens in a tab of its own"))
+        }
+        places.push(h.id)
+        names.push(h.alias)
+    }
+    w := domain.Workspace{ id: id, name: req.name.trim(), shape: domain.TabShape{ layout: req.layout, cols: req.cols, rows: req.rows, places: places }, place_names: names, updated_at: 0 }
+    try domain.check_workspace(w)
+    try check_workspace_name_free(all, id, w.name)
+    try ws.workspace_put(w)
+    return workspace_view(cat.hosts, w)
+}
+
+pub fn rename_workspace[S: ports.VaultStore, W: ports.WorkspaceStore](store: S, mut ws: W, id: str, name: str) -> WorkspaceView! {
+    cat := try load_catalog(store)
+    all := try ws.workspaces_all()
+    mut w := try require_workspace(all, id)
+    w.name = name.trim()
+    try domain.check_workspace_name(w.name)
+    try check_workspace_name_free(all, id, w.name)
+    try ws.workspace_put(w)
+    return workspace_view(cat.hosts, w)
+}
+
+// Deletes it from the vault (and so from every machine the vault syncs to); hosts
+// and open tabs stay as they are.
+pub fn delete_workspace[S: ports.VaultStore, W: ports.WorkspaceStore](store: S, mut ws: W, id: str) -> WorkspaceView! {
+    cat := try load_catalog(store)
+    w := try require_workspace(try ws.workspaces_all(), id)
+    try ws.workspace_drop(w.id)
+    return workspace_view(cat.hosts, w)
+}

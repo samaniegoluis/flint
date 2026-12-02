@@ -91,7 +91,7 @@ fn main() {
     mut app := make(webui.App, "Flint", 1280, 800)
     defer app.close()
     setup_webview(mut app)
-    app.set_min_size(900, 600)
+    app.set_min_size(WINDOW_MIN_W, WINDOW_MIN_H)
     if !fs.exists(ui_dir + "/index.html") {
         process.write_stderr("flint-gui: no page at {ui_dir}/index.html; build it with scripts/build-gui.sh\n")
         process.exit_process(1)
@@ -196,7 +196,7 @@ fn main() {
     app.bind_raw("alerts_status") |_params| { return rpc_alerts_status(st) }
     app.bind_raw("alerts_test") |_params| { return rpc_alerts_test(st) }
     app.bind_raw("alerts_new_topic") |_params| { return rpc_alerts_new_topic(c, mut settings_store, st) }
-    app.bind_raw("settings_set") |params| { return rpc_settings_set(params, c, mut settings_store, st, presence, kc, sys_lang, mut app) }
+    app.bind_raw("settings_set") |params| { return rpc_settings_set(params, c, mut settings_store, mut ui_state_store, st, presence, kc, sys_lang, mut app) }
     // Milestone 81: Touch ID to open a vault. Turning it off asks for Touch ID, so on a
     // worker.
     app.bind_raw("touch_id_state") |_params| { return rpc_touch_id_state(settings_store, kc) }
@@ -218,6 +218,9 @@ fn main() {
     app.bind_raw("fonts_mono") |_params| { return rpc_fonts_mono(font_catalog) }
     app.bind_raw("ui_state_get") |_params| { return rpc_ui_state_get(ui_state_store, store, st) }
     app.bind_raw("ui_state_set") |params| { return rpc_ui_state_set(params, mut ui_state_store, store, st) }
+    // Milestone 75: the open tabs, kept per vault for the next start.
+    app.bind_raw("open_tabs_get") |_params| { return rpc_open_tabs_get(ui_state_store, store, settings_store, st) }
+    app.bind_raw("open_tabs_set") |params| { return rpc_open_tabs_set(params, mut ui_state_store, store, settings_store, st) }
 
     app.bind_raw("vault_recents") |_params| { return rpc_vault_recents(store, recents) }
     // On a worker: captures are read-only there, and the copies share the store's
@@ -281,7 +284,7 @@ fn main() {
         mut a := app
         return rpc_access_answer(req, c, store, presence, st, mut a)
     }
-    app.bind_raw("vault_remembered") |params| { return rpc_vault_remembered(params, st) }
+    app.bind_raw("vault_remembered") |params| { return rpc_vault_remembered(params, store, kc, st) }
     app.bind_raw("window_state") |_params| { return rpc_window_state(st, presence) }
     // On a worker: Touch ID and polkit block until the person answers.
     app.bind_async[WindowUnlockReq]("window_unlock") |req| {
@@ -326,6 +329,11 @@ fn main() {
         mut a := app
         return rpc_tunnel_stop(params, store, st, mut a)
     }
+    // Workspaces (milestone 74, workspaces.cf).
+    app.bind_raw("workspaces_list") |_params| { return rpc_workspaces_list(store, st) }
+    app.bind_raw("workspace_save") |params| { return rpc_workspace_save(params, c, store, st) }
+    app.bind_raw("workspace_rename") |params| { return rpc_workspace_rename(params, store, st) }
+    app.bind_raw("workspace_rm") |params| { return rpc_workspace_rm(params, store, st) }
     app.bind_raw("secret_reveal") |params| { return rpc_secret_reveal(params, c, store, st) }
     app.bind_raw("secret_copy") |params| { return rpc_secret_copy(params, c, store, mut clipboard, st) }
 
@@ -384,6 +392,7 @@ fn main() {
         }
         app.bind_raw("e2e_close_window") |_params| {
             mut a := app
+            remember_window_now(ui_state_store)
             on_window_close(settings_store, st, mut a, e2e)
             return ok_json()
         }
@@ -585,6 +594,13 @@ fn main() {
         uievents.window_fullscreen_install(app)
         // The extra monitors' windows (milestone 38) load the same page folder.
         uievents.monitors_install(app, ui_dir)
+        // The window's size and place (milestone 76): after the monitors' install, which
+        // makes Windows' process aware of each monitor's DPI first.
+        window_plan := place_window(mut app, ui_state_store)
+        if e2e {
+            app.bind_raw("e2e_window") |_params| { return rpc_e2e_window(window_plan) }
+            app.bind_raw("e2e_window_act") |params| { return rpc_e2e_window_act(params) }
+        }
         // The tray (milestone 14): closing the window keeps Flint serving, with the
         // window locked. The headless end-to-end run keeps the old close.
         if !e2e {
@@ -592,6 +608,7 @@ fn main() {
         }
         app.on("window:close_requested") |_data| {
             mut a := app
+            remember_window_now(ui_state_store)
             on_window_close(settings_store, st, mut a, e2e)
         }
         app.on(TRAY_OPEN) |_data| {
@@ -626,6 +643,8 @@ fn main() {
             app.run()
         }
         st.holder.set_quitting()
+        // The window's last size and place, as the system last saw it (milestone 76).
+        remember_window_now(ui_state_store)
         uievents.gui_session_close_all()
         // Remote desktops too (milestone 30).
         rdp.close_all_desktops()

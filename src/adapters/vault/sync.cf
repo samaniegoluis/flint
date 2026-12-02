@@ -34,6 +34,9 @@ fn kind_table(kind: str) -> (str, str) {
     if kind == domain.MERGE_KIND_TUNNEL {
         return ("tunnels", "id")
     }
+    if kind == domain.MERGE_KIND_WORKSPACE {
+        return ("workspaces", "id")
+    }
     return ("tokens", "id")
 }
 
@@ -92,6 +95,7 @@ fn (self: SqlVaultStore) vault_records() -> domain.VaultRecords! {
             known_hosts: try self.known_hosts_all(),
             tunnels: try self.tunnels_all(),
             tokens: try self.tokens_all(),
+            workspaces: try self.workspaces_all(),
             tombstones: try self.tombstones_all(),
     }
 }
@@ -102,7 +106,7 @@ fn (self: SqlVaultStore) vault_records() -> domain.VaultRecords! {
 fn (self: SqlVaultStore) vault_replace_records(r: domain.VaultRecords) -> void! {
     try self.require_open()
     try self.conn().exec("PRAGMA defer_foreign_keys = ON;")
-    try self.conn().exec("DELETE FROM tunnels; DELETE FROM host_tags; DELETE FROM known_hosts; DELETE FROM hosts; DELETE FROM credentials; DELETE FROM ssh_keys; DELETE FROM groups; DELETE FROM tokens; DELETE FROM tombstones;")
+    try self.conn().exec("DELETE FROM tunnels; DELETE FROM host_tags; DELETE FROM known_hosts; DELETE FROM hosts; DELETE FROM credentials; DELETE FROM ssh_keys; DELETE FROM groups; DELETE FROM tokens; DELETE FROM workspaces; DELETE FROM tombstones;")
     for g in r.groups {
         try self.group_write(g, g.updated_at)
     }
@@ -123,6 +127,9 @@ fn (self: SqlVaultStore) vault_replace_records(r: domain.VaultRecords) -> void! 
     }
     for t in r.tokens {
         try self.token_write(t, t.updated_at)
+    }
+    for w in r.workspaces {
+        try self.workspace_write(w, w.updated_at)
     }
     for t in r.tombstones {
         try self.conn().run_sql("INSERT INTO tombstones (kind, id, deleted_at) VALUES (?1, ?2, ?3) ON CONFLICT(kind, id) DO UPDATE SET deleted_at = max(deleted_at, excluded.deleted_at);", [sql_text(t.kind), sql_text(t.id), sql_int(t.deleted_at)])

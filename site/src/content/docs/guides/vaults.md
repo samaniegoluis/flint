@@ -51,7 +51,7 @@ else asks the app:
 | Command | What it does |
 |---|---|
 | `flint vault unlock` | Asks Flint to unlock the vault (starting it if needed) and waits for you to unlock it there, as long as the approval wait |
-| `flint vault lock` | Locks the vault in Flint and removes any key cached on this machine |
+| `flint vault lock` | Locks the vault in Flint and removes the key cached on this machine where the CLI may; on macOS only Flint can remove a key it saved, and the command says so |
 | `flint vault status` | Shows whether Flint holds the vault unlocked, what it holds when it does, and why it is locked when it is not (`locked (keychain access denied)` after a Keychain **Deny**) |
 
 A command that needs a secret of its own (`--password`, `--passphrase`, a host's
@@ -97,7 +97,9 @@ Locking overwrites the vault key in memory. The window shows the lock screen, an
 CLI gets `locked` until you unlock. **Open sessions keep running** behind the lock
 screen: they hold no key, and you find them as you left them. Once locked, the vault opens
 again **only with its master password**, never from the keychain, until Flint is
-restarted. **Close vault** on the lock screen ends its sessions instead.
+restarted; the one exception is a key behind Touch ID on a Mac, which asks for Touch ID
+first ([below](#touch-id-to-open-a-vault-macos)). **Close vault** on the lock screen ends
+its sessions instead.
 
 On Linux, Flint hears the screen lock and sleep from logind (`Lock`, `PrepareForSleep`)
 and from the desktop's screensaver (`org.freedesktop.ScreenSaver` or
@@ -113,9 +115,17 @@ vault without the master password. Anyone using this computer while it is unlock
 open Flint too.* The CLI still goes through Flint and its approvals; it never reads the
 keychain.
 
+Ticked, the box also says: *Keep your master password somewhere safe: on another
+computer, or if this one loses the key, only the master password opens this vault. It
+cannot be recovered.* With the key remembered you may not type the password for months,
+and Flint has no way to recover it: keep it where you keep your other important passwords.
+
 Left unticked, no key reaches the keychain, and Flint asks for the master password on
 every launch. Unticking it on a vault this computer remembers removes its key, as do
-**Forget on this device** in **Settings → Vault** and `flint vault lock`.
+**Forget on this device** in **Settings → Vault** and `flint vault lock` where the CLI
+may remove it. On macOS a key is Flint's alone (the CLI never reads it), so the keychain
+lets only Flint remove it: `flint vault lock` then locks the vault and says the key
+stays, and **Forget key** in **Settings → Vault** removes it.
 
 Before version 3 (milestone 14) Flint cached the key on every unlock. The first time a
 newer Flint starts, it removes those keys once; tick the box at the next unlock to keep a
@@ -151,12 +161,17 @@ first. The master password still opens the vault as always.
 - Cancelling Touch ID at an open leaves the vault locked: **Unlock with Touch ID** asks
   again, or type the master password. *Remember on this computer* stays ticked, since the
   key is still there; untick it to remove the key.
+- **After a lock** (⌘L, the idle time, the screen lock, sleep), the lock screen shows
+  **Unlock with Touch ID** under the master password field: click it for Touch ID, or type
+  the password. Flint never asks for Touch ID on its own after a lock; you pick. The same
+  holds on the lock screen a waiting `flint` command brings up. With Touch ID off, a vault
+  locked in this run opens only with its master password, as before.
 - The key is in the Mac's data-protection keychain with a *user presence* access control:
   macOS itself, not Flint, refuses to hand it over without you. No other program, and no
-  copy of Flint that is not a release, can read it. **Forget on this device**, and
-  `flint vault lock` while Flint is running, remove it as before. With Flint closed,
-  `flint vault lock` cannot reach that keychain (the CLI never can): the key stays, still
-  behind Touch ID, until Flint's next lock or **Forget on this device**.
+  copy of Flint that is not a release, can read it. **Forget on this device** removes it.
+  `flint vault lock` cannot reach that keychain (the CLI never can): it locks the vault in
+  Flint, and the key stays, still behind Touch ID; with Flint running the command says
+  so.
 
 ## The window's own lock
 

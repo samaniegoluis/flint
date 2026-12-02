@@ -66,7 +66,10 @@ the vault you keep with *Remember on this computer* and for a vault server's tok
 (choose **Always Allow**), and for the microphone in a remote desktop. From 0.40.0 a vault
 server's token is kept for both the app and the `flint` CLI inside it, by their signature,
 so neither asks for a token the other saved
-([What each machine keeps](/guides/remote-vault/#what-each-machine-keeps)).
+([What each machine keeps](/guides/remote-vault/#what-each-machine-keeps)). An update always downloads the zip, never the disk image. A Flint run from its
+mounted disk image, or from a copy macOS made of a quarantined app it was opened from,
+cannot replace itself, so instead of **Download** it says to drag Flint to Applications
+and open it there.
 
 **Windows:** the whole `Flint` folder is replaced, by renaming it, never by writing over
 a file in use. A program that keeps a file in it open (a terminal whose current folder is

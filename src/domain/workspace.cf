@@ -1,0 +1,153 @@
+package domain
+
+// Workspaces (spec v19, milestone 74, D-149 (3)): a tab saved in the vault, so it
+// follows the vault to every machine. A workspace is a name and a tab's shape: its
+// layout, its divider positions and one host per place (or an empty place). It
+// changes only on an explicit save, update, rename or delete, never on a drag or a
+// split (D-030's reason for keeping UI state out of the vault).
+//
+// The shape of a tab (`TabShape`) is the one type milestone 75's restore shares.
+
+pub WORKSPACE_NAME_MAX: usize = 64
+// A tab holds one to four panes (the page's MAX_PANES, milestone 20).
+pub WORKSPACE_PLACES_MAX: usize = 4
+// A divider position is a track's share of the space in thousandths (1000 is one
+// share; the large pane starts at 1700). Whole numbers, so the vault and the merge
+// never compare floats.
+pub TRACK_MIN: i64 = 1
+pub TRACK_MAX: i64 = 100000
+
+pub LAYOUT_COLS: str = "cols"
+pub LAYOUT_ROWS: str = "rows"
+pub LAYOUT_GRID: str = "grid"
+pub LAYOUT_LARGE: str = "large"
+
+// A tab as it is drawn: the layout, the grid's tracks (thousandths, one per track)
+// and its places in order, each a host id or "" for an empty place.
+pub type TabShape struct {
+    layout: str
+    cols: []i64
+    rows: []i64
+    places: []str
+}
+
+pub type Workspace struct {
+    id: str
+    // Unique in the vault, whatever its case.
+    name: str
+    shape: TabShape
+    // Each place's host alias when it was saved ("" for an empty place): only so a
+    // place whose host was removed can say which one it was (design 28c5). The host
+    // id decides what a place opens.
+    place_names: []str
+    // When the record was last written, Unix milliseconds, set by the store (D-096).
+    updated_at: i64
+}
+
+pub fn layout_known(layout: str) -> bool {
+    return layout == LAYOUT_COLS || layout == LAYOUT_ROWS || layout == LAYOUT_GRID || layout == LAYOUT_LARGE
+}
+
+// How many column and row tracks `n` places take in `layout` (the page's trackCounts,
+// ui/src/lib/layout.ts).
+pub fn layout_track_counts(layout: str, n: i64) -> (i64, i64) {
+    if n <= 1 {
+        return (1, 1)
+    }
+    if layout == LAYOUT_COLS {
+        return (n, 1)
+    }
+    if layout == LAYOUT_ROWS {
+        return (1, n)
+    }
+    if layout == LAYOUT_GRID {
+        if n == 2 {
+            return (2, 1)
+        }
+        return (2, 2)
+    }
+    return (2, n - 1)
+}
+
+fn check_tracks(tracks: []i64, want: i64, what: str) -> void! {
+    if i64(tracks.len()) != want {
+        return error(coded(ERR_INVALID, "this layout takes {want} {what}, not {tracks.len()}"))
+    }
+    for t in tracks {
+        if t < TRACK_MIN || t > TRACK_MAX {
+            return error(coded(ERR_INVALID, "a divider position is out of range"))
+        }
+    }
+}
+
+pub fn check_tab_shape(s: TabShape) -> void! {
+    if !layout_known(s.layout) {
+        return error(coded(ERR_INVALID, "unknown layout '{s.layout}'"))
+    }
+    if s.places.len() == 0 || s.places.len() > WORKSPACE_PLACES_MAX {
+        return error(coded(ERR_INVALID, "a workspace has 1 to {WORKSPACE_PLACES_MAX} places"))
+    }
+    for p in s.places {
+        if p.len() > 0 && !is_hex_id(p) {
+            return error(coded(ERR_INVALID, "a place holds a host id or nothing"))
+        }
+    }
+    (c, r) := layout_track_counts(s.layout, i64(s.places.len()))
+    try check_tracks(s.cols, c, "columns")
+    try check_tracks(s.rows, r, "rows")
+}
+
+// The tracks as the vault keeps them: thousandths joined by commas ("1700,1000").
+pub fn tracks_text(list: []i64) -> str {
+    mut parts: []str = []
+    for v in list {
+        parts.push("{v}")
+    }
+    return parts.join(",")
+}
+
+// Reads `tracks_text` back; a part that is not a whole number reads as -1, which
+// `check_tab_shape` refuses.
+pub fn tracks_from_text(s: str) -> []i64 {
+    mut list: []i64 = []
+    if s.len() == 0 {
+        return list
+    }
+    for part in s.split(",") {
+        list.push(parse_version_tag(part))
+    }
+    return list
+}
+
+pub fn check_workspace_name(name: str) -> void! {
+    if name.len() == 0 {
+        return error(coded(ERR_INVALID, "a workspace needs a name"))
+    }
+    if name.len() > WORKSPACE_NAME_MAX {
+        return error(coded(ERR_INVALID, "a workspace name has at most {WORKSPACE_NAME_MAX} characters"))
+    }
+    for b in name.bytes() {
+        c := u8(b)
+        if c < 32 || c == 127 {
+            return error(coded(ERR_INVALID, "a workspace name has no control characters"))
+        }
+    }
+}
+
+pub fn check_workspace(w: Workspace) -> void! {
+    try check_workspace_name(w.name)
+    try check_tab_shape(w.shape)
+    if w.place_names.len() != w.shape.places.len() {
+        return error(coded(ERR_INVALID, "a workspace names each of its places"))
+    }
+    for n in w.place_names {
+        if n.len() > 64 {
+            return error(coded(ERR_INVALID, "a place's host name is too long"))
+        }
+        for b in n.bytes() {
+            if u8(b) < 32 {
+                return error(coded(ERR_INVALID, "a place's host name has no control characters"))
+            }
+        }
+    }
+}

@@ -1,12 +1,37 @@
 # The checks
 
 Every check Flint has, what each covers and costs, and how `scripts/checks-for-diff.sh`
-picks the ones a diff needs (milestone 85, D-161, D-163). The times are milestone 83's
+picks the ones a diff needs (milestone 85, D-161, D-163; two tiers since 2026-11-30,
+D-174). The times are milestone 83's
 warm baseline (`docs/check-times.md`, cfire `v0.12.7`): what a run costs when the change
 is small, which is the usual case.
 
+## Two tiers (D-174, D-175, D-176)
+
+- **The quick tier**, every milestone, trusted on its own: what `checks-for-diff.sh`
+  prints, **the Mac only**. Keys, the vault format, the socket and the window run the Mac's
+  **guards** (the build, cli-e2e's `vault,keys,lock,vaults,tokens,keychain-off`, serve-e2e,
+  gui-e2e `vault`) plus what the diff reaches, not the Mac's whole set. What the diff
+  reaches on Linux or Windows is printed as *owed at the whole set*, not run.
+- **The whole set** (`checks-for-diff.sh --whole`, a fixed list, whatever the diff): the
+  Mac's every check, Zorin's `scripts/linux/battery.sh` and the VM's battery and desktop
+  runs, at a spec's close, before a release and before a cfire upgrade. Zorin and the VM
+  start first and are polled; the owner reads the verdict after.
+- **Docker is no check** (D-175): Zorin is the Linux check. `scripts/linux-check.sh` stays
+  as a tool; Docker builds the `.deb`, `.rpm` and the server image in the release workflow.
+- **One run at a time** (D-176): `scripts/test.sh` (and every e2e script that runs through
+  it), `server-e2e.sh`, `sync-e2e.sh` and `linux-check.sh` take `scripts/check-lock.sh`'s
+  lock in the home directory, shared by every worktree; a second session waits and names
+  who holds it. Each run prints the disk's free space; `scripts/disk-clean.sh` (a dry run,
+  `--apply`) removes the caches the checks leave.
+
+Why (the review of 2026-11-30, `docs/checks-proposal.md`): in milestones 66 to 89 every
+Flint or packaging bug was found on the Mac; Docker found nothing; Zorin and the VM found
+things only at cfire upgrades.
+
 ```sh
-scripts/checks-for-diff.sh            # against main: the branch's commits and the working tree
+scripts/checks-for-diff.sh            # the quick tier, against main: the branch's commits and the working tree
+scripts/checks-for-diff.sh --whole    # the whole set on the three systems
 scripts/checks-for-diff.sh A --head B # a committed range only, e.g. a past milestone
 scripts/checks-for-diff.sh --self-test
 ```
@@ -59,8 +84,12 @@ scripts/checks-for-diff.sh --self-test
   `scripts/macos/keychain-presence-probe.sh` (milestone 81) on the Mac, which the whole set
   does not hold; each probe's own files run it alone, and `sign.sh` or the provisioning
   profile run the Mac package and the presence probe.
+- **The whole set** in these bullets means: the Mac's whole set when the path is outside
+  `src/` (the build, cfire's pin, the harness); for keys, the vault, the socket and the
+  window, the Mac's guards, and the other systems owed (D-174).
 - **Also the whole set**, whatever the diff: at each spec's close (`lean-spec`'s next-spec
-  run) and before a cfire upgrade. That is where a check the script left out shows up.
+  run), before a release and before a cfire upgrade (`--whole`). That is where a check the
+  script left out shows up.
 
 ### Misses
 
@@ -143,6 +172,7 @@ change reaches costs there. *[auto]* are cfire's generated json round-trips.
 | `scripts/sync-e2e.sh` | Two machines and the server: offline edits, renames, a new password, a second vault, the app's sync loop; 12 named sections (`FLINT_SYNC_E2E_ONLY`, milestone 89) | 115 | 100.6 | 195.0 | server-e2e (the server) and `vaultremote` |
 | gui-e2e `terminal` | Vault, keys, hosts, a host key, typing, reconnect, a jump host, the palette | 108 | 26.8 | 24.4 | — |
 | gui-e2e `broadcast` | Broadcast input | 24 | 13.1 | 11.0 | — |
+| gui-e2e `window` | The window's size and place over four launches: the first launch's, filled, set by hand, a damaged `ui-state.json` (milestone 76) | 16 | — | — | Skipped by the Mac's offscreen WebView (`FLINT_E2E_VISIBLE=0`): no window to place |
 | gui-e2e `vault` | Hosts and credentials in the editors, settings, the language, toasts, lock and unlock | 203 | 39.0 | 36.9 | The largest run |
 | gui-e2e `tunnels` | Tunnels | 21 | 9.5 | 8.8 | cli-e2e's and serve-e2e's tunnel sections |
 | gui-e2e `paste` | Paste into the terminal | 11 | 8.9 | 6.8 | — |

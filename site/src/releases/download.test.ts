@@ -11,6 +11,7 @@ const release = (names: string[], extra: Partial<Release> = {}): Release => ({
 	...extra,
 });
 const ALL = [
+	'Flint-0.16.0-macos-arm64.dmg',
 	'Flint-0.16.0-macos-arm64.zip',
 	'Flint-0.16.0-windows-x86_64.zip',
 	'flint_0.16.0_amd64.deb',
@@ -31,11 +32,14 @@ test('the system from the browser', () => {
 
 test('each system gets its own packages', () => {
 	const r = release(ALL);
-	assert.deepEqual(downloadsFor(r, 'macos').map((d) => d.name), ['Flint-0.16.0-macos-arm64.zip']);
+	assert.deepEqual(downloadsFor(r, 'macos').map((d) => d.name), ['Flint-0.16.0-macos-arm64.dmg', 'Flint-0.16.0-macos-arm64.zip']);
 	assert.deepEqual(downloadsFor(r, 'windows').map((d) => d.name), ['Flint-0.16.0-windows-x86_64.zip']);
 	assert.deepEqual(downloadsFor(r, 'linux').map((d) => d.name), ['flint_0.16.0_amd64.deb', 'flint-0.16.0.x86_64.rpm']);
-	assert.equal(downloadsFor(r, 'macos')[0].url, GH + 'Flint-0.16.0-macos-arm64.zip');
+	assert.equal(downloadsFor(r, 'macos')[0].url, GH + 'Flint-0.16.0-macos-arm64.dmg');
 	assert.equal(downloadsFor(r, 'macos')[0].label, 'Download for macOS');
+	assert.equal(downloadsFor(r, 'macos')[1].label, 'Download .zip');
+	// A release before milestone 82: its zip is the one Download for macOS.
+	assert.deepEqual(downloadsFor(release(['Flint-0.16.0-macos-arm64.zip']), 'macos').map((d) => d.label), ['Download for macOS']);
 });
 
 test('a system with no package in the release gets nothing', () => {
@@ -62,14 +66,17 @@ test('the version from the tag', () => {
 test('the other systems that have a package, in a fixed order', () => {
 	const names = (o: ReturnType<typeof othersFor>) => o.map((x) => `${x.system}:${x.downloads.map((d) => d.short).join(',')}`);
 	assert.deepEqual(names(othersFor(release(ALL), 'macos')), ['windows:zip', 'linux:.deb,.rpm']);
-	assert.deepEqual(names(othersFor(release(ALL), 'linux')), ['macos:zip', 'windows:zip']);
-	assert.deepEqual(names(othersFor(release(ALL), null)), ['macos:zip', 'windows:zip', 'linux:.deb,.rpm']);
+	assert.deepEqual(names(othersFor(release(ALL), 'linux')), ['macos:.dmg,zip', 'windows:zip']);
+	assert.deepEqual(names(othersFor(release(ALL), null)), ['macos:.dmg,zip', 'windows:zip', 'linux:.deb,.rpm']);
+	// A release before milestone 82 has the zip only.
+	assert.deepEqual(names(othersFor(release(['Flint-0.16.0-macos-arm64.zip', 'flint_0.16.0_amd64.deb']), 'linux')), ['macos:zip']);
 	assert.deepEqual(names(othersFor(release(['Flint-0.16.0-macos-arm64.zip']), 'macos')), []);
 	assert.deepEqual(othersFor(release(ALL, { prerelease: true }), 'macos'), []);
 });
 
-test('the unsigned note fits each system', () => {
-	assert.match(SIGNING.macos.text + ' ' + SIGNING.macos.link, /extra step/);
+test('the first-launch note fits each system', () => {
+	assert.match(SIGNING.macos.text + ' ' + SIGNING.macos.link, /notarized.*disk image.*Applications/);
+	assert.doesNotMatch(SIGNING.macos.text, /Not code-signed/);
 	assert.match(SIGNING.windows.text + ' ' + SIGNING.windows.link, /SmartScreen.*Run anyway/);
 	assert.doesNotMatch(SIGNING.linux.text + ' ' + SIGNING.linux.link, /extra step|code-signed/);
 	assert.match(SIGNING.linux.text, /apt or dnf/);

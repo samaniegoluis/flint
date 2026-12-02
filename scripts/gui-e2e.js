@@ -28,6 +28,10 @@
   //             a changed host key
   //   broadcast milestone 73: keys typed once into two panes (one in Kitty mode) read back
   //             in each pane's own encoding, paste, a pane that drops, stop
+  //   workspaces milestone 74: a 2 x 2 saved as a workspace, its tab closed, the vault
+  //             locked and unlocked, the workspace opened from the rail with every pane
+  //             connecting; a second open switches to its tab; rename, New workspace with
+  //             an empty place, a deleted host's place, Update, delete
   //   vault     test connection, initial command, palette, settings, known hosts,
   //             sidebar and groups, rename, lock, the tray
   //   tunnels   tunnels in the app (milestone 23)
@@ -51,12 +55,19 @@
   //   rdpbench  milestone 34's benchmark against a real Windows host (scripts/rdp-bench.sh,
   //             never part of the default runs): harmless input only, the Start menu and
   //             Task view, in each graphics mode
+  //   window    milestone 76: the window's size and place over four launches on one
+  //             config folder (PHASE): the first launch's size, filled, a manual frame,
+  //             a damaged ui-state.json
   const RUN = '@@RUN@@';
+  // window only: which of its launches this is (scripts/gui-e2e.sh's run_window).
+  const PHASE = '@@PHASE@@';
+  // window only: how long each launch holds its window before it quits (a person looks).
+  const HOLD = Number('@@HOLD@@') || 0;
   // webgl only: '1' when a person hides the window for the loss (FLINT_E2E_WEBGL_COVER).
   const COVER = '@@COVER@@';
   // fullscreen only: '1' when the window really goes full screen (FLINT_E2E_NATIVE_FS).
   const NATIVEFS = '@@NATIVEFS@@';
-  const RUNS = ['terminal', 'broadcast', 'vault', 'tunnels', 'paste', 'vim', 'rdp', 'webgl', 'fullscreen', 'multimon', 'rdpbench', 'clilink', 'update', 'selfupdate', 'phone'];
+  const RUNS = ['terminal', 'broadcast', 'workspaces', 'restore', 'window', 'vault', 'tunnels', 'paste', 'vim', 'rdp', 'webgl', 'fullscreen', 'multimon', 'rdpbench', 'clilink', 'update', 'selfupdate', 'phone'];
   // phone (mobile milestone 15): a flint-vault-server on loopback, its token, and the
   // scripted phone's control port (scripts/mobile/pair-phone.py).
   const RELAY_URL = '@@RELAY_URL@@';
@@ -204,6 +215,91 @@
     if ((await window.backend.app_info({})).os === 'windows') {
       await waitFor(() => document.hasFocus(), "the page's focus (windows/front.py's click)", 30000);
     }
+    // Milestone 76 (D-179): the window's size and place, one launch per PHASE on one
+    // config folder (scripts/gui-e2e.sh). No vault: the window is the app's own.
+    if (RUN === 'window') {
+      const win = () => window.backend.e2e_window({});
+      const near = (a, b, t = 16) => Math.abs(a.x - b.x) <= t && Math.abs(a.y - b.y) <= t && Math.abs(a.w - b.w) <= t && Math.abs(a.h - b.h) <= t;
+      const fmt = (r) => `${r.x},${r.y} ${r.w}x${r.h}`;
+      const first = await waitForAsync(async () => { const v = await win(); return v.seen ? v : null; }, 'the window seen by the system', 10000);
+      await setStep(`window: the ${PHASE} launch (${first.works.length} screen(s), work area ${fmt(first.work)}, plan ${first.plan.fill ? 'fill' : 'frame'} ${fmt(first.plan.frame)})`);
+      const linux = first.os === 'linux';
+      if (PHASE === 'first' || PHASE === 'damaged') {
+        await check(first.plan.apply && !first.plan.fill, `the ${PHASE === 'first' ? 'first launch' : 'damaged file'} opens at a size, not filling`);
+        await check(near(first.plan.frame, first.first, 0), `at the first launch's size: 85 % of the work area's height, 16:10, centred (${fmt(first.plan.frame)})`);
+        await waitForAsync(async () => { const v = await win(); return near(v.frame, first.plan.frame, linux ? 48 : 16) ? v : null; }, `the window at ${fmt(first.plan.frame)}`, 10000)
+          .then((v) => check(true, `the window is there (${fmt(v.frame)})`));
+        // Wide enough for the page's wide layout (Shell's NARROW, 1040 px) wherever 85 % of
+        // the work area's width allows it: the VM's 1280 x 800 screen opened at 1022 px and
+        // every run there started with its side panel hidden (2026-12-01).
+        if (first.work.w * 85 / 100 >= 1056) {
+          await waitFor(() => window.innerWidth >= 1040, `a page of at least 1040 px (${window.innerWidth})`, 10000);
+          await check(true, `the page keeps its wide layout (${window.innerWidth} px)`);
+        }
+        if (PHASE === 'first') {
+          await setStep('window: filled, as a person would');
+          await window.backend.e2e_window_act({ fill: true, x: 0, y: 0, w: 0, h: 0 });
+          let filled = await waitForAsync(async () => { const v = await win(); return v.maximized || near(v.frame, v.work) ? v : null; }, 'the window filling its screen', linux ? 3000 : 10000).catch(() => null);
+          if (!filled && linux) {
+            // Xvfb has no window manager to maximize: the work area by hand, as a tiling tool does.
+            await log('window: no window manager maximized the window; set to the work area instead');
+            await window.backend.e2e_window_act({ fill: false, ...first.work });
+            filled = await waitForAsync(async () => { const v = await win(); return near(v.frame, v.work, 48) ? v : null; }, 'the window at the work area', 10000);
+          }
+          await check(!!filled, `the window fills its screen (${fmt(filled.frame)}, maximized ${filled.maximized})`);
+        }
+      } else if (PHASE === 'filled') {
+        await check(first.plan.fill, 'a window that filled its screen opens filling it again');
+        if (linux) {
+          const v = await win();
+          await log(`window: on Linux the frame is ${fmt(v.frame)}, maximized ${v.maximized} (under Xvfb no window manager maximizes)`);
+        } else {
+          const v = await waitForAsync(async () => { const x = await win(); return x.maximized || near(x.frame, x.work) ? x : null; }, 'the window filling its screen', 10000);
+          await check(true, `it fills its screen (${fmt(v.frame)}, maximized ${v.maximized})`);
+        }
+        await setStep('window: a size by hand');
+        const f = first.first;
+        // Smaller than the first launch's, but never under the window's minimum (900 x 600
+        // of page, ~960 x 680 of window): on the VM's 1280 x 800 screen the first launch's
+        // is near it, and the system would refuse the size (2026-12-01).
+        const manual = { x: f.x + 40, y: f.y + 30, w: Math.max(f.w - 120, Math.min(960, f.w)), h: Math.max(f.h - 90, Math.min(680, f.h)) };
+        await window.backend.e2e_window_act({ fill: false, ...manual });
+        const v = await waitForAsync(async () => { const x = await win(); return !x.maximized && near(x.frame, manual, linux ? 48 : 16) ? x : null; }, `the window at ${fmt(manual)}`, 10000);
+        await check(true, `the window is at the size set by hand (${fmt(v.frame)})`);
+        await log(`window-manual: ${JSON.stringify(v.frame)}`);
+      } else if (PHASE === 'manual') {
+        await check(first.plan.apply && !first.plan.fill, 'a window closed at a size by hand opens at a size');
+        const v = await waitForAsync(async () => { const x = await win(); return near(x.frame, first.plan.frame, linux ? 48 : 16) ? x : null; }, `the window at ${fmt(first.plan.frame)}`, 10000);
+        await check(true, `the size and place set by hand came back (${fmt(v.frame)})`);
+      } else {
+        throw new Error(`unknown window phase "${PHASE}"`);
+      }
+      // What the owner saw on 2026-12-01: the page must follow the window, its welcome
+      // column centred in it, once the window has its size.
+      await setStep('window: the page follows the window');
+      const col = () => q('button.panel')?.closest('.col')?.parentElement?.closest('.col');
+      const fit = await waitForAsync(async () => {
+        const v = await win();
+        const dpr = window.devicePixelRatio || 1;
+        const c = col()?.getBoundingClientRect();
+        const pageW = window.innerWidth * (v.os === 'windows' ? dpr : 1);
+        const ok = c && Math.abs(pageW - v.frame.w) <= 24 && Math.abs((c.left + c.right) / 2 - window.innerWidth / 2) <= 4;
+        return ok ? { v, c, pageW } : null;
+      }, 'the page at the window\'s width with its content centred', 10000).catch(async () => {
+        const v = await win();
+        const c = col()?.getBoundingClientRect();
+        throw new Error(`check failed: the page is ${window.innerWidth}x${window.innerHeight} (dpr ${window.devicePixelRatio}) in a window of ${fmt(v.frame)}; its column ${c ? `${Math.round(c.left)}..${Math.round(c.right)}` : 'not found'}`);
+      });
+      await check(true, `the page is ${window.innerWidth}x${window.innerHeight} in a window of ${fmt(fit.v.frame)}, its column centred (${Math.round(fit.c.left)}..${Math.round(fit.c.right)})`);
+      if (HOLD > 0) {
+        await log(`window: held ${HOLD} ms for a look`);
+        await sleep(HOLD);
+      }
+      await log(`${passed} checks passed`);
+      await window.backend.e2e_report({ ok: true, detail: '' });
+      window.runtime.Quit();
+      return;
+    }
     if (RUN === 'selfupdate') {
       // Milestone 53 (24c2, 24c3, 24c4b, D-111): the self-update from a copy laid out by
       // scripts/gui-e2e.sh, against a manifest of its own. This script sits inside the
@@ -294,6 +390,54 @@
       // app quits here and update-apply takes over.
       rl.click();
       return;
+    }
+
+    // Milestone 75 (D-178): the restore run is three launches on one config folder
+    // (scripts/gui-e2e.sh). The first makes the tabs and quits; the next ones find the
+    // vault and unlock it: with Reopen tabs at start on, the tabs come back connected,
+    // then the setting goes off; with it off, nothing comes back.
+    if (RUN === 'restore') {
+      const which = await waitForAsync(async () => (hasText('Welcome to Flint') ? 'first' : q('#pw') ? 'again' : null), 'the welcome or the unlock screen', 30000);
+      if (which === 'again') {
+        const reopen = (await window.backend.settings_get({})).reopen_tabs;
+        await setStep(reopen ? 'restore: the second start' : 'restore: the third start, the setting off');
+        await check(qa('.tab').length === 0, 'no tab before the vault is unlocked');
+        await fill('#pw', MASTER);
+        await click('button[type="submit"]', 'Unlock');
+        await waitFor(() => !q('#pw') && q('.statusbar'), 'the vault unlocked', 30000);
+        if (reopen) {
+          await waitFor(() => qa('.tab').length === 2, 'two tabs back', 20000);
+          const grid = activeRegion();
+          const spanes = () => qa('.spane', grid);
+          await waitFor(() => spanes().length === 4 && spanes().filter((p) => p.dataset.status === 'ready').length === 3, 'three panes of the grid connected', 30000);
+          await check(spanes().map((p) => p.dataset.status).join(',') === 'ready,empty,ready,ready', `the grid tab came back first and in front, its empty place empty (${spanes().map((p) => p.dataset.status).join(',')})`);
+          const kept = await window.backend.open_tabs_get({});
+          await check(kept.tabs.length === 2 && kept.tabs[0].layout === 'grid' && kept.active === 0, 'the core still keeps both tabs, the grid active');
+          await check(kept.tabs[0].cols[0] !== kept.tabs[0].cols[1], `the moved divider came back (${kept.tabs[0].cols.join(',')})`);
+          await check(!q('[data-bc-bar]') && !q('[data-bc-tag]'), 'broadcast is off in a restored tab (Principle 22)');
+          qa('.tab')[1].click();
+          await waitFor(() => toolbarIs('ready'), 'the second tab connected', 30000);
+          await check(qa('.spane', activeRegion()).length <= 1, 'the second tab came back as one pane, connected');
+          await runInTerminal('echo restored-$((6*7))', 'restored-42');
+          await check(true, 'a restored pane is a live session');
+          await setStep('restore: Reopen tabs at start off');
+          await click('.rail-btn', 'Settings');
+          await click('.nav-i', 'Appearance');
+          const sw = await waitFor(() => q('[data-setting="reopen_tabs"]'), 'the Reopen tabs setting');
+          await check(sw.getAttribute('aria-checked') === 'true', 'Reopen tabs at start is on by default');
+          sw.click();
+          await waitForAsync(async () => ((await window.backend.settings_get({})).reopen_tabs === false ? true : null), 'the setting saved off');
+          await check((await window.backend.open_tabs_get({})).tabs.length === 0, 'off, the kept tabs are forgotten at once');
+        } else {
+          await sleep(2500);
+          await check(qa('.tab').length === 0, 'with Reopen tabs at start off, no tab comes back');
+          await check((await window.backend.open_tabs_get({})).tabs.length === 0, 'and none is kept');
+        }
+        await log(`${passed} checks passed`);
+        await window.backend.e2e_report({ ok: true, detail: '' });
+        window.runtime.Quit();
+        return;
+      }
     }
 
     await setStep('welcome');
@@ -1248,6 +1392,186 @@
       await fill('.palette input', 'broadcast');
       await check(byText('[role="option"]', 'Broadcast to all panes') && !byText('[role="option"]', 'Stop broadcast'), 'the palette offers "Broadcast to all panes" while it is off');
       q('.palette input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    }
+
+    if (RUN === 'restore') {
+      // The first launch (see the start of this script): a 2 x 2 of local with one
+      // place left empty and a divider moved, then a second tab of local, the grid in
+      // front, then quit.
+      const mac = (await window.backend.app_info({})).os === 'mac';
+      const send = (code, layer = '') => (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', {
+        key: '', code, bubbles: true, cancelable: true,
+        ...(mac ? { metaKey: true, shiftKey: layer === 'shift', altKey: layer === 'alt' }
+          : { ctrlKey: true, shiftKey: layer !== 'alt', altKey: layer !== '' }),
+      }));
+      const panes = () => qa('.spane', activeRegion());
+      const pickEnter = (el) => el.querySelector('[data-host-picker] input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true }));
+      await setStep('restore: a grid and a second tab');
+      await click('.tab', 'local');
+      await waitFor(() => toolbarIs('ready'), 'the local tab');
+      activePane().querySelector('textarea').focus();
+      await click('[data-split-button]');
+      await click('[data-split-menu] .mi', 'Grid 2 × 2');
+      await waitFor(() => panes().length === 4, 'four places');
+      for (const i of [2, 3]) {
+        await waitFor(() => panes()[i].querySelector('[data-host-picker] input') || (panes()[i].querySelector('[data-empty-connect]')?.click(), null), `pane ${i + 1}'s picker`);
+        pickEnter(panes()[i]);
+        await waitFor(() => panes()[i].dataset.status === 'ready', `pane ${i + 1} connected`, 30000);
+      }
+      const gridTab = q('.tab.on');
+      // The column divider moved right with its arrow key, as a person can.
+      const div = await waitFor(() => q('.sp-div.cols', activeRegion()), 'the column divider');
+      for (let i = 0; i < 3; i++) div.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', code: 'ArrowRight', bubbles: true, cancelable: true }));
+      (await waitFor(() => panes()[0].querySelector('textarea'), 'the first pane')).focus();
+      send('KeyD', 'alt');
+      await waitFor(() => qa('.tab').length === 2 && toolbarIs('ready'), 'a second tab of local', 30000);
+      gridTab.click();
+      await waitFor(() => q('.tab.on') === gridTab, 'the grid tab in front');
+      const kept = await waitForAsync(async () => { const v = await window.backend.open_tabs_get({}); return v.tabs.length === 2 && v.active === 0 && v.tabs[0].cols[0] > v.tabs[0].cols[1] ? v : null; }, 'both tabs kept', 10000);
+      await check(kept.tabs[0].places.join(',') === 'local,,local,local' && kept.tabs[1].places.join(',') === 'local', `the core keeps the grid with its empty place, and the second tab (${JSON.stringify(kept.tabs.map((t) => t.places))})`);
+      await log(`${passed} checks passed`);
+      await window.backend.e2e_report({ ok: true, detail: '' });
+      window.runtime.Quit();
+      return;
+    }
+
+    if (RUN === 'workspaces') {
+      // Milestone 74 (D-149 (3), design 28c): workspaces kept in the vault, opened from
+      // the rail. Only an explicit save, update, rename or delete writes the vault.
+      const mac = (await window.backend.app_info({})).os === 'mac';
+      const send = (code, layer = '') => (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', {
+        key: '', code, bubbles: true, cancelable: true,
+        ...(mac ? { metaKey: true, shiftKey: layer === 'shift', altKey: layer === 'alt' }
+          : { ctrlKey: true, shiftKey: layer !== 'alt', altKey: layer !== '' }),
+      }));
+      const panes = () => qa('.spane', activeRegion());
+      const wsItem = (name) => qa('.rail .rail-ws').find((b) => b.dataset.workspace === name);
+      const saves = () => window.__flintE2E.rpcLog.filter((m) => m === 'workspace_save' || m === 'workspace_rename' || m === 'workspace_rm').length;
+      const pickEnter = (el) => el.querySelector('[data-host-picker] input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true }));
+      const unlockAgain = async () => {
+        await click('.statusbar .sb-btn', 'Lock');
+        await waitFor(() => q('.lock-screen'), 'the lock screen');
+        await fill('#pw', MASTER);
+        await click('button[type="submit"]', 'Unlock');
+        await waitFor(() => !q('.lock-screen'), 'the vault unlocked again', 30000);
+      };
+
+      await setStep('workspaces: a 2 x 2 of hosts');
+      await check(!q('.rail .rail-ws') && !q('.rail .rail-ws-more'), 'a vault with no workspace shows none in the rail');
+      await click('.tab', 'local');
+      await waitFor(() => toolbarIs('ready'), 'the local tab');
+      activePane().querySelector('textarea').focus();
+      await click('[data-split-button]');
+      await click('[data-split-menu] .mi', 'Grid 2 × 2');
+      await waitFor(() => panes().length === 4, 'four places');
+      for (let i = 1; i < 4; i++) {
+        await waitFor(() => panes()[i].querySelector('[data-host-picker] input') || (panes()[i].querySelector('[data-empty-connect]')?.click(), null), `pane ${i + 1}'s picker`);
+        pickEnter(panes()[i]);
+        await waitFor(() => panes()[i].dataset.status === 'ready', `pane ${i + 1} connected`, 30000);
+      }
+      await check(panes().every((p) => p.dataset.status === 'ready'), 'four panes of local connected in a 2 x 2');
+
+      await setStep('workspaces: Save as workspace');
+      window.__flintE2E.rpcLog = [];
+      await click('[data-split-button]');
+      await click('[data-split-menu] .mi', 'Save as workspace…');
+      await waitFor(() => q('[data-save-workspace]'), 'the Save as workspace dialog');
+      await check(qa('[data-save-workspace] [data-ws-place]').length === 4 && qa('[data-save-workspace] [data-ws-place="local"]').length === 4, 'the dialog draws the tab: four places, each labelled local');
+      await fill('[data-save-workspace] [data-workspace-name]', 'Deploy');
+      await click('[data-workspace-save]');
+      await waitFor(() => wsItem('Deploy'), 'Deploy in the rail', 10000);
+      await check(!!wsItem('Deploy').querySelector('.rail-ws-open') && q('.tab.on')?.dataset.tabWorkspaceName === 'Deploy' && q('[data-tab-workspace]')?.textContent === 'workspace Deploy',
+        'saved: Deploy in the rail with its open edge, the tab titled Deploy, the toolbar names it');
+      const saved = (await window.backend.workspaces_list({}))[0];
+      await check(saved.layout === 'grid' && saved.places.length === 4 && saved.places.every((p) => p.host === 'local'), 'the vault holds a grid of four places on local');
+      // A split or a divider moved in a tab opened from a workspace never rewrites it.
+      const before = saves();
+      {
+        q('.tab.on')?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 200, clientY: 60 }));
+        await waitFor(() => q('[data-tab-menu]'), "the tab's menu");
+        await check(!!q('[data-tab-menu-item="wsSave"]') && !!q('[data-tab-menu-item="wsUpdate"]'), "the tab's menu offers Save as workspace… and Update workspace Deploy");
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        q('[data-tab-menu]')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        await waitFor(() => !q('[data-tab-menu]'), "the tab's menu closed");
+      }
+      activePane().querySelector('textarea').focus();
+      send('BracketRight');
+      await sleep(200);
+      await check(saves() === before, 'moving around a workspace\'s tab writes nothing to the vault');
+
+      await setStep('workspaces: closed, locked, opened from the rail');
+      q('.tab.on .tx')?.click();
+      await waitFor(() => !q('.tab[data-tab-workspace-name="Deploy"]'), 'the Deploy tab closed');
+      await check(!wsItem('Deploy').querySelector('.rail-ws-open'), 'with its tab closed, Deploy has no open edge');
+      await unlockAgain();
+      await waitFor(() => wsItem('Deploy'), 'Deploy in the rail after the unlock', 10000);
+      window.__flintE2E.rpcLog = [];
+      const tabsBefore = qa('.tab').length;
+      wsItem('Deploy').click();
+      await waitFor(() => q('.tab.on')?.dataset.tabWorkspaceName === 'Deploy', 'the Deploy tab', 10000);
+      await waitFor(() => panes().length === 4 && panes().every((p) => p.dataset.status === 'ready'), 'the four panes connected', 60000);
+      await check(qa('.tab').length === tabsBefore + 1 && window.__flintE2E.rpcLog.filter((m) => m === 'session_open').length === 4 && activeRegion().querySelector('.splits').style.gridTemplateColumns.split('fr').length - 1 === 2,
+        'opening Deploy from the rail opens a tab in its 2 x 2, all four panes connected');
+      await check(!q('[data-bc-bar]') && qa('.spane.bc').length === 0, 'an opened workspace starts with broadcast off (Principle 22)');
+      // Another tab in front (the one saved became Deploy), then Deploy again.
+      // (Duplicate: a host already open in a pane is only focused from the tree.)
+      activePane().querySelector('textarea').focus();
+      send('KeyD', 'alt');
+      await waitFor(() => q('.tab.on') && !q('.tab.on').dataset.tabWorkspaceName && toolbarIs('ready'), 'a plain local tab', 30000);
+      const tabsNow = qa('.tab').length;
+      wsItem('Deploy').click();
+      await waitFor(() => q('.tab.on')?.dataset.tabWorkspaceName === 'Deploy', 'back on Deploy');
+      await check(qa('.tab').length === tabsNow && window.__flintE2E.rpcLog.filter((m) => m === 'session_open').length === 5, 'a second open switches to its tab and connects nothing more');
+
+      await setStep('workspaces: rename');
+      wsItem('Deploy').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+      await waitFor(() => q('[data-workspace-menu]'), "the workspace's menu");
+      await click('[data-workspace-menu-item="rename"]');
+      await waitFor(() => q('.modal #ta'), 'the rename dialog');
+      await fill('.modal #ta', 'Daily work');
+      await click('.modal button[type="submit"]');
+      await waitFor(() => wsItem('Daily work'), 'Daily work in the rail', 10000);
+      await check(q('.tab.on')?.dataset.tabWorkspaceName === 'Daily work', 'renamed: the rail and the open tab follow');
+
+      await setStep('workspaces: New workspace with an empty place, then a host removed');
+      // A workspace made from scratch: side by side, local and pwhost.
+      const runAct = (name) => { q('.palette-btn').click(); return waitFor(() => q('.palette input'), 'the palette').then((inp) => { setValue(inp, name); return waitFor(() => byText('.palette [role="option"]', name), name).then((o) => o.click()); }); };
+      await runAct('New workspace…');
+      await waitFor(() => q('[data-new-workspace]'), 'the New workspace dialog');
+      await fill('[data-new-workspace] [data-workspace-name]', 'Half');
+      await click('[data-ws-layout="cols"]');
+      await click('[data-ws-place-button="0"]');
+      await click('[data-ws-pick-host="pwhost"]');
+      await check(q('[data-new-workspace] [data-ws-place="pwhost"]') && q('[data-new-workspace] .ws-thumb .is-empty'), 'New workspace: place 1 pwhost, place 2 left empty');
+      await click('[data-workspace-create]');
+      await waitFor(() => wsItem('Half'), 'Half in the rail', 10000);
+      await window.backend.host_rm({ name: 'pwhost' });
+      await unlockAgain();
+      await waitFor(() => wsItem('Half'), 'Half after the unlock', 10000);
+      wsItem('Half').click();
+      await waitFor(() => q('.tab.on')?.dataset.tabWorkspaceName === 'Half' && panes().length === 2, 'the Half tab');
+      await check(panes().every((p) => p.dataset.status === 'empty'), "a removed host's place and an empty place both open as empty panes");
+      await check(q('[data-picker-missing]')?.textContent.includes('pwhost was removed from this vault.'), "the removed host's place says so (28c5)");
+
+      await setStep('workspaces: Update from this tab, then delete');
+      await waitFor(() => panes()[0].querySelector('[data-host-picker] input'), "the first place's picker");
+      setValue(panes()[0].querySelector('[data-host-picker] input'), 'local');
+      await sleep(100);
+      pickEnter(panes()[0]);
+      await waitFor(() => panes()[0].dataset.status === 'ready', 'pane 1 on local', 30000);
+      await click('[data-split-button]');
+      await click('[data-split-menu] .mi', 'Update workspace Half');
+      await waitForAsync(async () => { const h = (await window.backend.workspaces_list({})).find((w) => w.name === 'Half'); return h && h.places[0].host === 'local' && h.places[1].host === '' ? h : null; }, 'Half updated', 10000);
+      await check(true, 'Update workspace saves the tab: local, then an empty place');
+      wsItem('Half').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+      await click('[data-workspace-menu-item="delete"]');
+      await waitFor(() => q('[data-workspace-delete-confirm]'), 'the delete confirm');
+      await check(hasText('It goes from the E2E Vault vault on every machine.'), 'the delete confirm says it leaves every machine');
+      await click('[data-workspace-delete]');
+      await waitFor(() => !wsItem('Half'), 'Half gone from the rail', 10000);
+      await check(qa('.spane', activeRegion()).length === 2 && !q('.tab.on')?.dataset.tabWorkspaceName, 'deleting a workspace leaves its open tab as a plain tab');
+      delete window.__flintE2E.rpcLog;
+      await log('workspaces: done');
     }
 
     if (RUN === 'vim') {
@@ -3203,19 +3527,18 @@
           target.dispatchEvent(ev);
           return ev;
         };
-        await runInTerminal('cat -v; echo cat-done-$((6*7))', 'cat -v');
+        // The marker prints once the shell runs the line (the typed line's echo says
+        // "cat -v" before that): keys pressed earlier reach the line editor, not cat
+        // (milestone 74, rule 9: the Mac failed so behind a slow prompt redraw).
+        await runInTerminal('echo cat-ready-$((6*7)); cat -v; echo cat-done-$((6*7))', 'cat-ready-42');
+        await sleep(200);
         const ta = activePane().querySelector('textarea');
         await check(press(ta, { key: 'r', code: 'KeyR', keyCode: 82, ctrlKey: true }).defaultPrevented, 'Ctrl+R in the terminal is not left to the engine');
         press(ta, { key: 'F5', code: 'F5', keyCode: 116 });
         await enter();
         // The tty echoes ^R as its reprint key (a new line), then cat prints F5's sequence.
-        try {
-          await waitFor(() => /cat -v;[^\n]*\n\^R\n[\s\S]*\^\[\[15~/.test(termText()), 'Ctrl+R and F5 echoed by the remote');
-        } catch (e) {
-          // Rule 9: what the remote showed, so a failure explains itself.
-          await log('diag: the terminal\'s tail: ' + JSON.stringify(termText().slice(-400)));
-          throw e;
-        }
+        await waitFor(() => /cat-ready-42\n[\s\S]*\^R\n[\s\S]*\^\[\[15~/.test(termText()), 'Ctrl+R and F5 echoed by the remote')
+          .catch(async (e) => { await log('diag: browser keys: the terminal ends ' + JSON.stringify(termText().slice(-300))); throw e; });
         await check(true, 'Ctrl+R and F5 in the terminal reach the remote program');
         // Ctrl+D ends cat (Ctrl+C would abort the shell's whole command list).
         press(ta, { key: 'd', code: 'KeyD', keyCode: 68, ctrlKey: true });
@@ -3995,6 +4318,15 @@
       await check(qa('.tab').length > 0 && !!q('.tab')?.closest('[inert]'), 'the tabs stay, behind the lock screen and out of reach');
       await check(hasText('keeps running') || hasText('keep running'), 'the lock screen says the sessions keep running');
       await check(q('[data-remember] input') && !q('[data-remember] input').checked, 'Remember on this computer is offered, unticked');
+      // Milestone 82 (D-172): with no key behind Touch ID, a vault locked in this run
+      // offers no Touch ID; ticked, Remember says the master password cannot be recovered.
+      await check(!q('[data-unlock-touch-id]') && (await window.backend.vault_remembered({ path: vaultPath })).touch_id === false,
+        'a vault locked in this run with no key behind Touch ID offers no Unlock with Touch ID');
+      await click('[data-remember] input');
+      await waitFor(() => q('[data-remember-keep-password]'), 'the line under a ticked Remember');
+      await check(hasText('It cannot be recovered.'), 'a ticked Remember says the master password cannot be recovered');
+      await click('[data-remember] input');
+      await waitFor(() => !q('[data-remember-keep-password]'), 'the line gone with Remember unticked');
       {
         let refused = '';
         try { await window.backend.catalog({}); } catch (e) { refused = String(e?.message ?? e); }
