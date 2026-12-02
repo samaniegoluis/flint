@@ -33,6 +33,23 @@ fn desk_host(cat: Catalog, alias: str) -> Host? {
     return none
 }
 
+// The user a host logs in as: its own, else its credential's ("" for neither), as
+// application's auth_user picks it (mobile milestone 17's real check: a host whose user
+// comes from its credential showed no user on the phone).
+fn desk_host_user(cat: Catalog, h: Host) -> str {
+    if h.username.len() > 0 {
+        return h.username
+    }
+    if h.credential_id.len() > 0 {
+        for c in cat.creds {
+            if c.id == h.credential_id {
+                return c.username
+            }
+        }
+    }
+    return ""
+}
+
 // The alias of the host `id` names ("" for none).
 fn desk_host_alias(cat: Catalog, id: str) -> str {
     if id.len() == 0 {
@@ -87,7 +104,7 @@ pub fn desk_request(ap: Approval, cat: Catalog, sudo_periods: bool, offset: i64)
         r.argv = ap.argv
         r.host = h.alias
         r.jump = desk_host_alias(cat, h.jump_host_id)
-        r.user = h.username
+        r.user = desk_host_user(cat, h)
         r.durations = MOBILE_DURATIONS
     } else if ap.need.action == ACCESS_READ {
         r.kind = MOBILE_KIND_READ

@@ -50,6 +50,24 @@ test "a plain exec reaches the phone with its argv, host, jump and user on the w
     assert(r.caller.len() > 0)
 }
 
+test "a plain exec on a host with no user of its own shows its credential's" {
+    mut cat := desk_cat()
+    cat.hosts[0].username = ""
+    cat.hosts[0].credential_id = "c-1"
+    cat.creds = [Credential{ id: "c-1", name: "lsamaniego", username: "lsamaniego", key_id: "", password: [], updated_at: 0 }]
+    r := desk_request(desk_exec("a1"), cat, false, 5000) or {
+        assert(false)
+        return
+    }
+    assert_eq(r.user, "lsamaniego")
+    cat.creds = []
+    r2 := desk_request(desk_exec("a2"), cat, false, 5000) or {
+        assert(false)
+        return
+    }
+    assert_eq(r2.user, "")
+}
+
 test "a sudo request offers periods only while they are on" {
     off := desk_request(desk_sudo("s1", true), desk_cat(), false, 0) or {
         assert(false)

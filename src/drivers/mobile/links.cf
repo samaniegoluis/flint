@@ -31,6 +31,9 @@ LINK_UNREACHABLE: str = "unreachable"
 type LinkPeer struct {
     rec: domain.PhonePairing
     state: domain.MobileState
+    // When `state` arrived, on the phone's clock: relay_state moves the state's `now` on
+    // by the time since, so the offset stays the one at receipt.
+    received: i64
     online: bool
     last_seen: i64
 }
@@ -102,13 +105,18 @@ fn (self: PhoneLinks) relay_hello(machine: str) -> domain.MobileHello! {
 // answered, so no request of it shows.
 fn (self: PhoneLinks) relay_state(machine: str) -> domain.MobileState! {
     if p := self.peer_of(machine) {
+        mut st := p.state
+        // The port's `now` is the desktop's clock at this call (ports.Relay): without
+        // this the offset grew with the state's age, and every time the page showed
+        // drifted later (mobile milestone 17's real check: ~25 s).
+        if p.received > 0 {
+            st.now += time.now().unix_millis() - p.received
+        }
         if !p.online {
-            mut st := p.state
             st.pending = []
             st.desk_waits = 0
-            return st
         }
-        return p.state
+        return st
     }
     return error(domain.coded(domain.ERR_NOT_FOUND, "no machine {machine} is paired"))
 }
@@ -212,10 +220,11 @@ fn (self: PhoneLinks) reload(recs: []domain.PhonePairing) {
             if r.state != domain.PHONE_PAIR_ACTIVE {
                 continue
             }
-            mut kept := LinkPeer{ rec: r, state: link_state_none(now), online: false, last_seen: 0 }
+            mut kept := LinkPeer{ rec: r, state: link_state_none(now), received: now, online: false, last_seen: 0 }
             for p in b.peers {
                 if p.rec.pairing == r.pairing {
                     kept.state = p.state
+                    kept.received = p.received
                     kept.online = p.online
                     kept.last_seen = p.last_seen
                     // the loop's copy is newer than the Keychain's read only for the hello
@@ -264,6 +273,7 @@ fn (self: PhoneLinks) set_state(pairing: str, st: domain.MobileState) {
         for i in 0..b.peers.len() {
             if b.peers[i].rec.pairing == pairing {
                 b.peers[i].state = st
+                b.peers[i].received = time.now().unix_millis()
                 machine = b.peers[i].rec.machine
             }
         }

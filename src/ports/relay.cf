@@ -11,7 +11,9 @@ import "../domain"
 pub type Relay interface {
     // The machines this phone is paired with, and whether each is online.
     relay_peers() -> []domain.MobilePeer!
-    // A machine's last `hello` and `state` (§4).
+    // A machine's last `hello` and `state` (§4). The state's `now` is the desktop's
+    // clock at this call, as the fake gives it: an adapter that keeps a state it received
+    // moves `now` on by the time since (the phone's offset is `phone now − state.now`).
     relay_hello(machine: str) -> domain.MobileHello!
     relay_state(machine: str) -> domain.MobileState!
     // Sends an `answer` (§4) and waits for the machine's `answered`.
