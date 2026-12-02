@@ -105,6 +105,35 @@
  *         | {type: 'changed'}} BackendEvent
  *   'ran': the first `state.recent` line whose request is the one just allowed.
  *   'changed': any other new `state` or `hello`; the page reloads what it shows.
+ *
+ * Pairing (B1.0–B1.3b, protocol §2, mobile milestone 16). The pasted link holds the
+ * pairing's secret: the page hands it to pairBegin() and to no other call, and never
+ * logs or notes it.
+ *
+ * @typedef {object} PairStart   What the offer left (B1.2a).
+ * @property {string} pairing   the pairing id, for the calls below
+ * @property {string} code      the 12 digits both ends show
+ * @property {string} host      the server's host, "via <host>" until the name is known
+ * @property {'mac'|'forge'|'win'|'tp'} colour   the first colour no machine has
+ * @property {number} expires   the pairing ends at this time unless the computer confirms
+ *
+ * @typedef {'pending'|'active'|'ended'} PairPoll   the computer has not confirmed yet;
+ *   it confirmed (the pairing is kept); it said the codes differ, or the pairing ran out
+ *   (nothing is kept). A refused begin or poll rejects with one of the codes: not_a_link,
+ *   newer, expired, insecure, used, unreachable, busy, failed; `unreachable` and `busy`
+ *   carry the server's host after a space ("unreachable sync.example.com").
+ *
+ * @typedef {object} Pairing   One pairing on this phone, never its keys or its token.
+ * @property {string} pairing
+ * @property {string} machine
+ * @property {'pending'|'active'} state
+ * @property {string} colour
+ * @property {string} host
+ * @property {string} code      while pending, else ""
+ * @property {number} expires   while pending
+ * @property {number} paired_at
+ * @property {string} name      the machine's `hello.name`, "" until the first hello
+ * @property {string} os        `hello.os`
  */
 
 /** The calls, by name: rpc.js must provide each one. */
@@ -119,6 +148,11 @@ export const CALLS = Object.freeze([
   'version',   // () → string | null: the app's version, from the core (null in the browser)
   'language',  // () → string | null: the device's language tag, from the core (null in the browser)
   'ready',     // (language) → void: the page has drawn home in that language (the app logs it, sim.sh waits for it)
+  'pairBegin', // (link) → PairStart: the link checked, the offer sent
+  'pairPoll',  // (pairing) → PairPoll: asks the server once whether the computer confirmed
+  'pairCancel', // (pairing) → void: *They don't match*, or closed while pending; nothing kept
+  'pairColour', // (pairing, colour) → void
+  'pairings',  // () → Pairing[]
 ]);
 
 /** Durations a ticket offers, in order; `label` is the catalog key of the words the

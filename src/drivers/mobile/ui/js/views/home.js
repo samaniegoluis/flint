@@ -1,4 +1,5 @@
-// Home (B2.1, B2.2): one machine per page, the rail shows the rest.
+// Home (B2.1, B2.2): one machine per page, the rail shows the rest, and a "+" at its
+// end that pairs another computer (B1.3).
 // Markup follows docs/mobile/design/screens/b/2-1-home and 2-2-home, and 3-6-after-later
 // for a request left with Later (the toast and the note under it); it only draws.
 
@@ -21,7 +22,7 @@ function rail(machines, selected, toast) {
   return html`<div class="mrail" role="tablist" aria-label="${t('home.rail')}"${toast ? html` style="margin-top: 72px"` : ''}>${machines.map((m) => html`
     <button class="mt ${m.colour}${m.id === selected ? ' on' : ''}" role="tab"
       aria-selected="${m.id === selected}" data-machine="${m.id}">
-      <span class="pip ${m.state === 'off' ? '' : m.state}"></span>${m.name}</button>`)}</div>`;
+      <span class="pip ${m.state === 'off' ? '' : m.state}"></span>${m.name}</button>`)}<button class="mt add" data-action="pairOpen" data-key="rail-add" aria-label="${t('pair.home.add')}" style="box-shadow: inset 0 0 0 1.5px var(--accent); background: var(--accent-subtle)">${icon('plus', 'i i-s')}</button></div>`;
 }
 
 function hero(m, now) {

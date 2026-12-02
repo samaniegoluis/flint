@@ -10,6 +10,11 @@
 // Scenarios (?scenario=, read by createFake's caller):
 //   flow (default)  the approval flow: a request on the Mac and a root one on forge
 //   home            milestone 2's data, for the B2.1 and B2.2 screenshots
+//   pair            nothing paired yet (B1.0): the pairing screens
+//   paired          the Mac alone, paired (B1.3): the second pairing
+//
+// Pairing: links made by fakeLink() pair with the fake's computers; the computer's side
+// is `globalThis.flintFakeDesk` (confirm, reject, timeout), for dev.js and flow.mjs.
 
 import { commandText, duration } from './contract.js';
 
@@ -65,10 +70,40 @@ function scenario(name, t0) {
     });
     machines[1].state = 'wait';
     detail.forge.grants = detail.forge.grants.filter((g) => !g.root);
+  } else if (name === 'pair' || name === 'paired') {
+    const mac = { ...machines[0], os: 'macOS 15', state: 'idle' };
+    return { machines: name === 'paired' ? [mac] : [], requests: [], detail: name === 'paired' ? { mac: { grants: [], recent: [] } } : {} };
   } else if (name !== 'home') {
     throw new Error(`fake backend: unknown scenario ${name}`);
   }
   return { machines, requests, detail };
+}
+
+// The computers a fake link pairs with: their hello and the code both ends show.
+const COMPUTERS = {
+  mac: { name: 'MacBook Pro', os: 'macOS 15', kind: 'laptop', code: '482177309152' },
+  forge: { name: 'forge', os: 'Fedora 41', kind: 'server', code: '039655182207' },
+};
+const PAIR_TTL = 10 * MIN;
+const b64url = (s) => btoa(s).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
+const unb64url = (s) => atob(s.replaceAll('-', '+').replaceAll('_', '/'));
+
+/**
+ * A pairing link as the desktop's Copy gives it, with invented keys, for the fake:
+ *   ok, forge      the Mac's, forge's            expired   ran out
+ *   notflint       not a link                    newer     flint-pair:2:
+ *   https          an http:// server             unreach   a server that does not answer
+ *   used           another phone offered first   busy      the server's caps
+ */
+export function fakeLink(kind = 'ok', now = Date.now()) {
+  if (kind === 'notflint') return 'https://sync.example.com/pair?code=4821';
+  const host = { https: 'http://sync.example.com', unreach: 'https://down.example.com', busy: 'https://busy.example.com' }[kind] ?? 'https://sync.example.com';
+  const payload = {
+    u: host, m: kind === 'forge' ? 'forge' : 'mac', p: kind === 'used' ? 'p-used' : `p-${kind}-${now}`,
+    s: 'c2VjcmV0LWludmVudGVkLWZvci10aGUtZmFrZQ', k: 'a2V5LWludmVudGVkLWZvci10aGUtZmFrZQ',
+    e: kind === 'expired' ? now - MIN : now + PAIR_TTL,
+  };
+  return `flint-pair:${kind === 'newer' ? 2 : 1}:${b64url(JSON.stringify(payload))}`;
 }
 
 export function createFake(name = 'flow', { ranDelay = 600 } = {}) {
@@ -109,7 +144,80 @@ export function createFake(name = 'flow', { ranDelay = 600 } = {}) {
     emit({ type: 'changed' });
   }, 500);
 
+  // Pairing (contract.js's PairStart, PairPoll, Pairing). The core's checks, mimicked.
+  const pairings = new Map();
+  const taken = () => db.machines.map((m) => m.colour);
+  function readLink(text) {
+    const m = /^flint-pair:(\d+):([\w-]+)$/.exec(text.trim());
+    if (!m) throw new Error('not_a_link');
+    if (m[1] !== '1') throw new Error('newer');
+    let p;
+    try { p = JSON.parse(unb64url(m[2])); } catch { throw new Error('not_a_link'); }
+    if (!p.u || !p.m || !p.p || !p.e || !(p.m in COMPUTERS)) throw new Error('not_a_link');
+    if (!p.u.startsWith('https://')) throw new Error('insecure');
+    if (now() >= p.e) throw new Error('expired');
+    return p;
+  }
+  const desk = {
+    // The person on the computer: the codes match, they don't, or nobody answers.
+    confirm() { for (const p of pairings.values()) if (p.state === 'pending') p.desk = 'active'; },
+    reject() { for (const p of pairings.values()) if (p.state === 'pending') p.desk = 'ended'; },
+    timeout() { for (const p of pairings.values()) if (p.state === 'pending') { p.expires = now() - 1; p.desk = 'ended'; } },
+  };
+  globalThis.flintFakeDesk = desk;
+
   return {
+    async pairBegin(link) {
+      await delay(0);
+      const p = readLink(link);
+      const host = new URL(p.u).host;
+      if (host.startsWith('down.')) throw new Error(`unreachable ${host}`);
+      if (host.startsWith('busy.')) throw new Error(`busy ${host}`);
+      if (p.p === 'p-used' || pairings.has(p.p)) throw new Error('used');
+      const free = ['mac', 'forge', 'win', 'tp'].find((c) => !taken().includes(c)) ?? 'mac';
+      const rec = { pairing: p.p, machine: p.m, state: 'pending', colour: free, host, code: COMPUTERS[p.m].code, expires: p.e, paired_at: 0, name: '', os: '', desk: 'pending' };
+      pairings.set(p.p, rec);
+      return copy({ pairing: rec.pairing, code: rec.code, host, colour: rec.colour, expires: rec.expires });
+    },
+
+    async pairPoll(id) {
+      await delay(0);
+      const p = pairings.get(id);
+      if (!p) return 'ended';
+      if (p.state === 'active') return 'active';
+      if (p.desk === 'ended' || now() >= p.expires) {
+        pairings.delete(id);
+        return 'ended';
+      }
+      if (p.desk !== 'active') return 'pending';
+      const c = COMPUTERS[p.machine];
+      Object.assign(p, { state: 'active', code: '', paired_at: now(), name: c.name, os: c.os });
+      db.machines = db.machines.filter((m) => m.id !== p.machine);
+      db.machines.push({ id: p.machine, name: c.name, os: c.os, kind: c.kind, colour: p.colour, state: 'idle' });
+      db.detail[p.machine] = { grants: [], recent: [] };
+      emit({ type: 'changed' });
+      return 'active';
+    },
+
+    async pairCancel(id) {
+      await delay(0);
+      if (pairings.get(id)?.state === 'pending') pairings.delete(id);
+    },
+
+    async pairColour(id, colour) {
+      await delay(0);
+      const p = pairings.get(id);
+      if (!p) throw new Error('not_found');
+      p.colour = colour;
+      const m = db.machines.find((x) => x.id === p.machine);
+      if (m) m.colour = colour;
+    },
+
+    async pairings() {
+      await delay(0);
+      return copy([...pairings.values()].map(({ desk: _desk, ...p }) => p));
+    },
+
     async machines() {
       await delay(0);
       return copy(db.machines);

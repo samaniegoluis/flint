@@ -40,7 +40,7 @@ const files = ['js', 'js/views', 'js/backend'].flatMap((d) =>
 const sources = Object.fromEntries(files.map((f) => [f, read(f)]));
 const all = Object.values(sources).join('\n');
 // A key is named as a quoted literal: `t('a.b')`, or `t(root ? 'a.b' : 'a.c')`.
-const used = new Set([...all.matchAll(/'([a-z_]+(?:\.[\w]+)+)'/g)].map((m) => m[1]).filter((k) => /^(app|ago|dock|home|grant|tail|root|duration|ticket|result|error)\./.test(k)));
+const used = new Set([...all.matchAll(/'([a-z_]+(?:\.[\w]+)+)'/g)].map((m) => m[1]).filter((k) => /^(app|ago|dock|home|grant|tail|root|duration|ticket|result|error|pair)\./.test(k)));
 for (const m of all.matchAll(/label: '([\w.]+)'/g)) used.add(m[1]);  // contract.js's DURATIONS
 const contract = read('js/backend/contract.js');
 const ids = (kind) => [...contract.slice(contract.indexOf(`${kind}: [`)).split(']')[0].matchAll(/id: '(\w+)'/g)].map((m) => m[1]);
@@ -51,6 +51,10 @@ for (const s of ['idle', 'lock', 'off']) used.add(`home.hero.${s}_lede`);
 // The core's refusals (contract.js's AnswerResult, rpc.js) and the signer's.
 const codes = contract.match(/call with one of its codes: ([^;.]*)[;.]/s)[1].replace(/\s*\*\s*/g, ' ').split(/,\s*/).map((c) => c.trim());
 for (const c of [...codes, 'signer_unavailable', 'unknown']) used.add(`error.${c}`);
+// Pairing (milestone 16): contract.js's PairPoll codes, and how a pairing ended.
+const pairCodes = contract.match(/rejects with one of the codes: ([^;]*);/s)[1].replace(/\s*\*\s*/g, ' ').split(/,\s*/).map((c) => c.trim());
+for (const c of pairCodes) used.add(`pair.err.${c}`);
+for (const r of ['nomatch', 'timeout', 'phone']) used.add(`pair.ended.${r}`);
 const has = (k) => k in en || `${k}.other` in en;
 const missing = [...used].filter((k) => !has(k));
 check(!missing.length, `every key the page names is in the catalog (${used.size})`, missing.join(', '));

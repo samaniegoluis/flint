@@ -11,10 +11,12 @@ import { homeView } from './views/home.js';
 import { noticeView } from './views/parts.js';
 import { ticketView } from './views/ticket.js';
 import { resultView } from './views/result.js';
+import { firstRunView, pairView } from './views/pair.js';
 
 const HOLD_MS = 2000;   // root's hold (B4.1)
 const TOAST_MS = 6000;  // B3.6's "Still waiting on…", and a refused answer's words
 const SWIPE_PX = 140;   // how far a ticket is pulled down before it counts as Later
+const POLL_MS = 2500;   // B1.2a: how often the phone asks whether the computer confirmed
 
 const params = new URLSearchParams(location.search);
 const framed = params.has('frame');
@@ -48,6 +50,9 @@ const note = (text) => { if (touchNotes) appNote(text); };
 let notedScreen = '';
 let noting = false;
 function screenKey() {
+  const pr = state.pair;
+  if (pr) return `pair ${pr.step}${pr.error ? ` error ${pr.error.code}` : ''}${pr.name ? ' named' : ''}`;
+  if (!state.machines.length) return 'first-run';
   const sc = state.screen;
   if (sc) return `${sc.name} ${sc.name === 'ticket' ? sc.phase : sc.allow ? 'allowed' : 'denied'} ${sc.request.id}${sc.request.root ? ' root' : ''}`;
   return state.selected ? `home ${state.selected}${state.toast ? ' toast' : ''}` : '';
@@ -81,13 +86,17 @@ function noteScreen() {
     notedScreen = key;
     const sc = state.screen;
     const rect = (el) => { const r = el.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round); };
-    const targets = { view: rect(sc ? layer : app) };
+    const over = sc || state.pair;
+    const targets = { view: rect(over ? layer : app) };
     const sheet = sc && layer.querySelector('.faceid');
     if (sheet) targets.sheet = rect(sheet);  // the page's own Face ID sheet (browser only)
-    const pick = sc ? '#layer [data-action], #layer [data-duration]' : '#app [data-machine], #app [data-request]';
+    const pick = over ? '#layer [data-action], #layer [data-duration], #layer [data-colour], #layer input'
+      : '#app [data-machine], #app [data-request], #app [data-action]';
     for (const el of document.querySelectorAll(pick)) {
       const d = el.dataset;
-      const name = d.action ? `action:${d.action}` : d.duration ? `duration:${d.duration}` : d.machine ? `machine:${d.machine}`
+      // The link's field by its key, never its value (it holds the pairing's secret).
+      const name = d.key === 'pairLink' ? 'field:link' : d.action ? `action:${d.action}` : d.duration ? `duration:${d.duration}`
+        : d.colour ? `colour:${d.colour}` : d.machine ? `machine:${d.machine}`
         : `${el.closest('.app-toast') ? 'toast' : 'request'}:${d.request}`;
       targets[name] ??= rect(el);
     }
@@ -101,6 +110,7 @@ function noteScreen() {
 const machineOf = (id) => state.machines.find((m) => m.id === id);
 
 function layerView(now) {
+  if (state.pair) return pairView(state.pair, machineOf(state.pair.machine));
   const sc = state.screen;
   const machine = machineOf(sc.request.machine);
   if (sc.name === 'ticket') {
@@ -132,7 +142,9 @@ function render() {
   const now = backend.now();
   const focus = document.activeElement?.dataset?.key;
   const railScroll = app.querySelector('.mrail')?.scrollLeft ?? 0;
-  mount(app, homeView(state, now));
+  // B1.0 has no dock, so no room is kept for it.
+  app.classList.toggle('no-dock', !state.machines.length);
+  mount(app, state.machines.length ? homeView(state, now) : firstRunView(state.version));
   const rail = app.querySelector('.mrail');
   if (rail) {
     rail.scrollLeft = railScroll;
@@ -141,7 +153,7 @@ function render() {
       rail.querySelector('.mt.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }
   }
-  if (state.screen) {
+  if (state.screen || state.pair) {
     mount(layer, layerView(now));
     layer.hidden = false;
   } else if (!layer.hidden) {
@@ -149,8 +161,12 @@ function render() {
     layer.textContent = '';
     layer.scrollTop = 0;
   }
-  app.inert = !!state.screen;
-  if (focus) (state.screen ? layer : app).querySelector(`[data-key="${focus}"]`)?.focus({ preventScroll: true });
+  app.inert = !!(state.screen || state.pair);
+  const field = focus && (state.screen || state.pair ? layer : app).querySelector(`[data-key="${focus}"]`);
+  if (field) {
+    field.focus({ preventScroll: true });
+    if (field.tagName === 'INPUT') field.setSelectionRange(field.value.length, field.value.length);
+  }
   chrome();
   noteScreen();
 }
@@ -246,7 +262,165 @@ export const actions = {
     await select(sc.request.machine);
     set({ screen: null });
   },
+
+  // ---- Pairing (B1.0–B1.3b) ----
+
+  // B1.0's button or the rail's "+" (B1.3): the paste screen, 1 of 2 or 2 of 2.
+  pairOpen() {
+    if (state.screen || state.pair) return;
+    note('pair open');
+    set({ pair: { step: 'paste', index: state.machines.length ? 2 : 1, link: '', error: null, busy: false } });
+  },
+
+  pairSetLink(link, redraw = false) {
+    const pr = state.pair;
+    if (pr?.step !== 'paste') return;
+    // A changed link clears the error, and Continue follows whether the field is empty;
+    // other typing is not redrawn, so the caret stays put.
+    if (redraw || pr.error || !pr.link.trim() !== !link.trim()) set({ pair: { ...pr, link, error: null } });
+    else pr.link = link;
+  },
+
+  async pairPaste() {
+    if (state.pair?.step !== 'paste') return;
+    let text = null;
+    try {
+      text = await navigator.clipboard.readText();
+    } catch (err) {
+      note(`pair paste refused ${err?.name ?? 'error'}`);
+    }
+    if (text == null) {
+      layer.querySelector('[data-key="pairLink"]')?.focus();
+      return;
+    }
+    note(`pair pasted ${text.trim().startsWith('flint-pair:') ? 'link' : 'other'} ${text.length}`);
+    set({ pair: { ...state.pair, link: text.trim(), error: null } });
+  },
+
+  async pairContinue() {
+    const pr = state.pair;
+    if (pr?.step !== 'paste' || pr.busy || !pr.link.trim()) return;
+    if (pr.error && !RETRY_PAIR.has(pr.error.code)) return;
+    set({ pair: { ...pr, busy: true, error: null } });
+    note('pair begin');
+    try {
+      const s = await backend.pairBegin(pr.link);
+      note(`pair offered ${s.pairing} via ${s.host}`);
+      // The link is dropped here: the core has wiped its secret (DM-047's rule, phone side).
+      set({ pair: { step: 'code', index: pr.index, pairing: s.pairing, code: s.code, host: s.host, colour: s.colour, expires: s.expires, machine: null, name: '', os: '' } });
+      pollPairing(s.pairing);
+    } catch (err) {
+      const [code, host = ''] = (err?.message ?? String(err)).split(/\s+/);
+      const known = has(`pair.err.${code}`) ? code : 'failed';
+      note(`pair refused ${known}`);
+      set({ pair: { ...pr, busy: false, error: { code: known, host } } });
+    }
+  },
+
+  async pairPollNow() {
+    if (state.pair?.step === 'code' || state.pair?.step === 'paired') await pollOnce(state.pair.pairing);
+  },
+
+  async pairColour(colour) {
+    const pr = state.pair;
+    if (!pr || (pr.step !== 'code' && pr.step !== 'paired') || pr.colour === colour) return;
+    set({ pair: { ...pr, colour } });
+    try {
+      await backend.pairColour(pr.pairing, colour);
+    } catch (err) {
+      console.error(err);
+    }
+    if (pr.step === 'paired') await refresh();
+  },
+
+  // *They don't match* on the phone: nothing is kept here (§2.2 step 5).
+  async pairNoMatch() {
+    const pr = state.pair;
+    if (pr?.step !== 'code') return;
+    stopPolling();
+    await backend.pairCancel(pr.pairing);
+    note('pair cancelled on the phone');
+    set({ pair: { ...pr, step: 'ended', reason: 'phone' } });
+  },
+
+  async pairDone() {
+    const pr = state.pair;
+    if (pr?.step !== 'paired') return;
+    stopPolling();
+    set({ pair: null });
+    await refresh();
+    const id = pr.machine ?? state.machines[state.machines.length - 1]?.id;
+    if (id && state.machines.some((m) => m.id === id)) await select(id);
+  },
+
+  pairAgain() {
+    const pr = state.pair;
+    if (pr?.step !== 'ended') return;
+    set({ pair: { step: 'paste', index: state.machines.length ? 2 : 1, link: '', error: null, busy: false } });
+  },
+
+  // Close on the paste screen or once ended; a pending pairing is never left by Close
+  // (B1.2a has none: *They don't match* ends it).
+  pairClose() {
+    const pr = state.pair;
+    if (!pr || pr.step === 'code') return;
+    stopPolling();
+    set({ pair: null });
+  },
 };
+
+const RETRY_PAIR = new Set(['unreachable', 'busy', 'failed']);
+
+// B1.2a → B1.2 or B1.2x: the server is asked every few seconds while the code shows,
+// and once paired, until the computer's first hello names it.
+let polling = null;
+function stopPolling() {
+  clearInterval(polling);
+  polling = null;
+}
+function pollPairing(pairing) {
+  stopPolling();
+  polling = setInterval(() => pollOnce(pairing), POLL_MS);
+}
+async function pollOnce(pairing) {
+  const pr = state.pair;
+  if (!pr || pr.pairing !== pairing) return stopPolling();
+  if (pr.step === 'code') {
+    let st;
+    try {
+      st = await backend.pairPoll(pairing);
+    } catch (err) {
+      // The server out of reach: the pairing stays pending, the next poll asks again.
+      note(`pair poll refused ${err?.message ?? err}`);
+      return;
+    }
+    if (state.pair?.pairing !== pairing || state.pair.step !== 'code') return;
+    if (st === 'ended') {
+      stopPolling();
+      const reason = backend.now() >= pr.expires ? 'timeout' : 'nomatch';
+      note(`pair ended ${reason}`);
+      set({ pair: { ...state.pair, step: 'ended', reason } });
+      return;
+    }
+    if (st !== 'active') return;
+    note('pair active');
+    set({ pair: { ...state.pair, step: 'paired' } });
+    await refresh();
+  }
+  // Paired: the name and the OS arrive with the computer's first hello.
+  const cur = state.pair;
+  if (cur?.step !== 'paired' || cur.name) return;
+  const row = (await backend.pairings()).find((x) => x.pairing === pairing);
+  if (!row || state.pair?.pairing !== pairing) return;
+  if (row.name) {
+    note('pair named');
+    stopPolling();
+    set({ pair: { ...state.pair, machine: row.machine, name: row.name, os: row.os } });
+    await refresh();
+  } else if (!cur.machine) {
+    state.pair.machine = row.machine;
+  }
+}
 
 // Inside the app the core asks for Face ID itself when it signs (rpc.js); in the
 // browser the page shows the step for a moment (faceid.js).
@@ -301,6 +475,11 @@ app.addEventListener('click', (e) => {
     actions.open(req.dataset.request);
     return;
   }
+  const act = e.target.closest('[data-action]');
+  if (act && act.dataset.action.startsWith('pair')) {
+    actions[act.dataset.action]?.();
+    return;
+  }
   // Log and Settings come with later milestones; links that lead nowhere do nothing.
   if (e.target.closest('a[href="#"]')) e.preventDefault();
 });
@@ -315,9 +494,23 @@ layer.addEventListener('click', (e) => {
   }
   const d = e.target.closest('[data-duration]');
   if (d) return actions.choose(d.dataset.duration);
+  const c = e.target.closest('[data-colour]');
+  if (c) return actions.pairColour(c.dataset.colour);
   const a = e.target.closest('[data-action]');
-  if (a && a.dataset.action !== 'hold') actions[a.dataset.action]?.();
+  if (a && a.dataset.action !== 'hold' && a.getAttribute('aria-disabled') !== 'true') actions[a.dataset.action]?.();
 }, true);
+
+// The pairing link's field (B1.1p): typed or pasted by hand; Go is Continue.
+layer.addEventListener('input', (e) => {
+  if (e.target.dataset?.key === 'pairLink') actions.pairSetLink(e.target.value);
+});
+layer.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && e.target.dataset?.key === 'pairLink') {
+    e.preventDefault();
+    e.target.blur();
+    actions.pairContinue();
+  }
+});
 
 // Root's hold: press and keep pressing for 2 s (pointer, or Space/Enter on the
 // button). Letting go early empties it. The fill is moved here, between redraws, and
@@ -483,10 +676,17 @@ async function boot() {
   // Nothing paired yet (milestone 16): home has no machine to show.
   const start = params.get('machine') ?? first?.id;
   if (start) await select(start);
+  // A pairing still pending (the app was closed on B1.2a): its code again, and the wait.
+  const pending = (await backend.pairings()).find((p) => p.state === 'pending' && p.expires > backend.now());
+  if (pending) {
+    note(`pair resumed ${pending.pairing}`);
+    set({ pair: { step: 'code', index: machines.length ? 2 : 1, pairing: pending.pairing, code: pending.code, host: pending.host, colour: pending.colour, expires: pending.expires, machine: pending.machine, name: '', os: '' } });
+    pollPairing(pending.pairing);
+  }
   // Countdowns, drains and grant rings move once a second, but never under a finger:
   // the redraw replaces the nodes, and iOS WebKit sends no touchend and no click for a
   // touch whose node went away (milestone 8). The tick waits until the click is in.
-  setInterval(() => { if (!fingerDown) render(); }, 1000);
+  setInterval(() => { if (!fingerDown && !state.pair) render(); }, 1000);
   // Development only: ?go= walks the flow to a screen, for the screenshots (dev.js).
   if (params.has('go')) await (await import('./dev.js')).go(params.get('go'), actions);
   document.body.dataset.ready = '1';

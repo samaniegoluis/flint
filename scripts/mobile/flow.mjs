@@ -297,6 +297,87 @@ async function rootHold(page) {
   check((await page.text('#layer .tl.fresh')).includes('sudo -- systemctl restart nginx'), 'the live line shows Flint\'s sudo --');
 }
 
+// Pairing (B1.0–B1.3b, mobile milestone 16) against the fake: the first run, a wrong
+// link refused, a link pasted from the clipboard, the code, the colour, the computer's
+// confirm, Done, then a second computer from the rail's "+": an expired link, and the
+// codes said not to match on the phone.
+const one = (s) => s.replace(/\s+/g, ' ').trim();
+async function typeInto(page, selector, text) {
+  await page.eval(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); el.focus(); el.select(); })()`);
+  await page.send('Input.insertText', { text });
+}
+const disabled = (page, key) => page.eval(`document.querySelector('[data-key="${key}"]')?.getAttribute('aria-disabled') === 'true'`);
+const fakeLink = (page, kind) => page.eval(`import('./js/backend/fake.js').then((m) => m.fakeLink(${JSON.stringify(kind)}))`);
+
+async function pairing(page) {
+  diag('run: pairing, first and second computer');
+  await page.send('Browser.grantPermissions', { origin: new URL(base).origin, permissions: ['clipboardReadWrite', 'clipboardSanitizedWrite'] });
+  await page.load(`${base}/index.html?theme=dark&frame&scenario=pair&${q}`);
+  check(one(await page.text('.bigst')) === one(tx('pair.first.title')), 'nothing paired: the first run (B1.0)');
+  await noEnglish(page, 'first run');
+
+  await page.click('[data-key="pairOpen"]');
+  await page.waitFor('document.querySelector("[data-key=pairLink]")', 'the paste screen');
+  check(one(await page.text('#layer .mlabel')) === one(tx('pair.paste.step1')).toUpperCase() || one(await page.text('#layer .mlabel')) === one(tx('pair.paste.step1')), 'the paste screen says 1 of 2');
+  check(await disabled(page, 'pairContinue'), 'Continue is disabled while the field is empty');
+  await noEnglish(page, 'paste');
+
+  await typeInto(page, '[data-key="pairLink"]', 'https://sync.example.com/pair?code=4821');
+  check(!(await disabled(page, 'pairContinue')), 'Continue is enabled once something is in the field');
+  await page.click('[data-key="pairContinue"]');
+  await page.waitFor('document.querySelector("#layer [role=alert]")', 'the error line');
+  check(one(await page.text('#layer [role=alert]')) === one(tx('pair.err.not_a_link')), 'a text that is not a link is refused (B1.1e)');
+  check(await disabled(page, 'pairContinue'), 'Continue is disabled after that error');
+
+  // The link from the clipboard, as the desktop's Copy leaves it.
+  const link = await fakeLink(page, 'ok');
+  await page.eval(`navigator.clipboard.writeText(${JSON.stringify(link)})`);
+  await page.click('[data-key="pairPaste"]');
+  await page.waitFor(`document.querySelector('[data-key=pairLink]').value === ${JSON.stringify(link)}`, 'the pasted link in the field');
+  check(!(await page.eval('!!document.querySelector("#layer [role=alert]")')), 'pasting clears the error');
+  await page.click('[data-key="pairContinue"]');
+  await page.waitFor('document.querySelector("#layer [data-key=pairNoMatch]")', 'the code (B1.2a)');
+  const code = one(await page.eval('[...document.querySelectorAll("#layer [role=img] .mono")].map((e) => e.textContent).join(" ")'));
+  check(code === '4821 7730 9152', 'the code shows in three groups of four', code);
+  check(one(await page.text('#layer .mlabel')).toLowerCase() === one(tx('pair.code.via', { host: 'sync.example.com' })).toLowerCase(), 'via the link\'s server');
+  check(!(await page.eval('document.body.innerHTML.includes("c2VjcmV0")')), 'the link and its secret are gone from the page');
+  await noEnglish(page, 'code');
+
+  await page.click('[data-colour="forge"]');
+  await page.waitFor('document.querySelector("[data-colour=forge]").getAttribute("aria-checked") === "true"', 'forge\'s colour chosen');
+  check(true, 'a colour is chosen on the code screen');
+
+  await page.eval('globalThis.flintFakeDesk.confirm()');
+  await page.waitFor('document.querySelector("#layer [data-key=pairDone]")', 'Paired (B1.2)', 6000);
+  check(one(await page.text('#layer .bigst')) === one(tx('pair.paired.title')), 'the computer confirmed: Paired');
+  check(one(await page.text('#layer .mlabel')).toLowerCase() === 'macbook pro · macos 15', 'the computer\'s name once confirmed');
+  await noEnglish(page, 'paired');
+  await page.click('[data-key="pairDone"]');
+  await page.waitFor('document.getElementById("layer").hidden && document.querySelector(".mrail [data-machine=mac]")', 'home with the Mac');
+  check(await page.eval('document.querySelector(".mrail [data-machine=mac]").classList.contains("forge")'), 'home shows the Mac in the colour chosen');
+
+  // A second computer, from the rail's "+" (B1.3).
+  await page.click('[data-key="rail-add"]');
+  await page.waitFor('document.querySelector("[data-key=pairLink]")', 'the paste screen again');
+  check(one(await page.text('#layer .mlabel')).toLowerCase() === one(tx('pair.paste.step2')).toLowerCase(), 'the second pairing says 2 of 2 (B1.3b)');
+  await typeInto(page, '[data-key="pairLink"]', await fakeLink(page, 'expired'));
+  await page.click('[data-key="pairContinue"]');
+  await page.waitFor('document.querySelector("#layer [role=alert]")', 'the expired error');
+  check(one(await page.text('#layer [role=alert]')) === one(tx('pair.err.expired')), 'an expired link is refused');
+  await typeInto(page, '[data-key="pairLink"]', await fakeLink(page, 'forge'));
+  await page.click('[data-key="pairContinue"]');
+  await page.waitFor('document.querySelector("#layer [data-key=pairNoMatch]")', 'forge\'s code');
+  check(await page.eval('document.querySelector("[data-colour=mac]").getAttribute("aria-checked") === "true"'), 'the second computer gets the first colour no machine has (mac: the Mac took forge)');
+  await page.click('[data-key="pairNoMatch"]');
+  await page.waitFor('document.querySelector("#layer [data-key=pairAgain]")', 'Nothing was paired (B1.2x)');
+  check(one(await page.text('#layer .lede')) === one(tx('pair.ended.phone')), 'They don\'t match on the phone: nothing was paired');
+  await noEnglish(page, 'ended');
+  check((await page.eval('import("./js/backend/index.js").then((m) => m.backend.pairings())')).length === 1, 'only the Mac\'s pairing is kept');
+  await page.click('[data-key="pairCloseEnded"]');
+  await page.waitFor('document.getElementById("layer").hidden', 'home again');
+  check(await page.eval('document.querySelectorAll(".mrail [data-machine]").length') === 1, 'home still has one computer');
+}
+
 // In Spanish: no English sentence of the catalog left on screen (a word or two may be
 // the same in both, so only longer texts that differ, without parameters).
 const ENGLISH = Object.entries(EN)
@@ -321,6 +402,7 @@ try {
   await allowOneHour(page);
   await rootLaterAndDeny(page);
   await rootHold(page);
+  await pairing(page);
 
   for (const e of page.errors) check(false, 'no errors in the page', e);
   console.log(failures ? `flow (${lang}): ${failures} check(s) failed` : `flow (${lang}): all checks passed`);

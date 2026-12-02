@@ -19,6 +19,7 @@ mkdir -p "$out"
 # flow to the screen (js/dev.js), freeze=faceid stops it at the Face ID step.
 M=go=open:req-1                     # the Mac's request, from home
 R=go=open:req-1,allow,next          # the Mac's answered, then forge's root request
+P=scenario=pair\&go=pair             # nothing paired yet: the paste screen (milestone 16)
 SHOTS=(
   "2-1-home scenario=home&machine=mac 2-1-home"
   "2-2-home scenario=home&machine=forge 2-2-home"
@@ -42,6 +43,22 @@ SHOTS=(
   "4-1c-ran-as-root-once $R,hold 4-1c-ran-as-root-once"
   "4-1c-root-for-5-minutes $R,dur:5m,hold 4-1c-root-for-5-minutes"
   "4-2-denied $R,deny 4-2-denied"
+  "1-0-first-run scenario=pair 1-0-first-run"
+  "1-1p-paste $P,link:ok 1-1p-paste"
+  "1-1e-expired $P,link:expired,continue 1-1e-expired"
+  "1-1e-not-flint $P,link:notflint,continue 1-1e-not-flint"
+  "1-1e-newer-flint $P,link:newer,continue 1-1e-newer-flint"
+  "1-1e-not-https $P,link:https,continue 1-1e-not-https"
+  "1-1e-unreachable $P,link:unreach,continue 1-1e-unreachable"
+  "1-1e-used-by-another $P,link:used,continue 1-1e-used-by-another"
+  "pair-busy $P,link:busy,continue -"
+  "1-2a-code-waiting $P,link:ok,continue 1-2a-code-waiting"
+  "1-2-paired $P,link:ok,continue,confirm 1-2-paired"
+  "1-2x-ended-no-match $P,link:ok,continue,reject 1-2x-ended-no-match"
+  "1-2x-ended-timed-out $P,link:ok,continue,timeout 1-2x-ended-timed-out"
+  "pair-ended-phone $P,link:ok,continue,nomatch -"
+  "1-3-second-machine scenario=paired&machine=mac 1-3-second-machine"
+  "1-3b-paste-2-of-2 scenario=paired&machine=mac&go=pair 1-3b-paste-2-of-2"
 )
 # B3.5 (the ticket pulled halfway down) is a gesture, not a state: flow.mjs drives it.
 

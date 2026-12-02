@@ -16,6 +16,12 @@ export const state = {
   toast: null,      // { machine, requestId, expiresAt, until }
   notice: null,     // a refused answer's words (milestone 10): { text, until }
   version: null,    // the app's version, from the core; null in the browser
+  // Pairing (B1.1p–B1.2x), drawn over home; null when not pairing, else
+  //   { step: 'paste', index, link, error: {code, host}|null, busy }
+  //   { step: 'code'|'paired', index, pairing, code, host, colour, expires, machine, name, os }
+  //   { step: 'ended', ..., reason: 'nomatch'|'timeout'|'phone' }
+  // `link` holds the pasted link, the pairing's secret, only while the paste screen shows.
+  pair: null,
 };
 
 export function set(patch) {

@@ -115,11 +115,19 @@ scripts/mobile/flow.sh             # the approval flow clicked through by a scri
   views get, `fake.js` implements them over canned data, `rpc.js` over the core's
   `ext:webui` bindings (`mobile_*`, milestone 9), `index.js` picks one: the core inside
   the app, the fake in the browser. `?scenario=flow` (default: a request on the Mac and a
-  root one on forge) or `home` (milestone 2's data).
+  root one on forge), `home` (milestone 2's data), `pair` (nothing paired, B1.0) or
+  `paired` (the Mac alone, B1.3).
+- Pairing (B1.0–B1.3b, milestone 16) is `ui/js/views/pair.js`, drawn over home from
+  `state.pair`. In the browser, `fakeLink(kind)` in `fake.js` makes links the fake pairs
+  with, and `globalThis.flintFakeDesk` plays the computer (`confirm`, `reject`,
+  `timeout`). The pasted link holds the pairing's secret: only `pairBegin()` gets it, the
+  page drops it once the offer went, and the touch notes name the field, never its value.
 - In the browser Face ID is faked in the page (`ui/js/faceid.js`); inside the app the
   core asks for it when it signs, inside `answer()` (`signsWithFaceId`).
 - `?go=open:req-1,dur:1h,allow` walks the flow to a screen and `&freeze=faceid` stops its
-  last step at Face ID (`ui/js/dev.js`, development only): `shots.sh` uses them.
+  last step at Face ID (`ui/js/dev.js`, development only): `shots.sh` uses them. The
+  pairing's steps: `pair`, `link:<kind>`, `continue`, `confirm`, `reject`, `timeout`,
+  `nomatch`, `colour:<c>`, `done`, `again`, `close`.
 - `shots.sh` and `flow.sh` need a headless Chromium: `$FLINT_CHROMIUM`, or the newest one
   in the Playwright cache. `flow.sh` also needs Node 22+ (its own WebSocket).
 

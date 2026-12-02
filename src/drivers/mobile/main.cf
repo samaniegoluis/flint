@@ -257,9 +257,18 @@ fn main() {
 
         // Pairing (B1.1–B1.3, mobile milestone 16). Errors are the reason's code alone.
         app.bind_async[PairBeginReq]("mobile_pair_begin") |req| {
-            start := application.phone_pair_begin(sodium, keys, api, mut pairs, req.link, PHONE_NAME, time.unix_seconds() * 1000) or err {
+            now := time.unix_seconds() * 1000
+            start := application.phone_pair_begin(sodium, keys, api, mut pairs, req.link, PHONE_NAME, now) or err {
                 eprintln("flint-mobile: pair refused: {err.message()}")
-                return error(err.message())
+                // The page names the server in these two (B1.1e): the link's host, never
+                // the link itself.
+                code := err.message()
+                if code == application.PHONE_PAIR_UNREACHABLE || code == application.PHONE_PAIR_BUSY {
+                    if payload := application.phone_pair_read(req.link, now).ignore_error() {
+                        return error("{code} {application.phone_server_host(payload.u)}")
+                    }
+                }
+                return error(code)
             }
             eprintln("flint-mobile: pair offered via {start.host}")
             return json.stringify(start)
