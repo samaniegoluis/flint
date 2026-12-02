@@ -156,6 +156,9 @@ each pairing's own id for the signing key, and Cancel on the page under a finger
   identity and the phones' keys kept apart from the vault's key (a keychain item, like
   the server's token), or the loop holding the book it read at the last unlock.
   Milestone 17 kept it as it is (DM-058): the phone shows nothing of a machine offline.
+  At its real check (owner) the locked machine read *Closed: Flint is closed on this
+  computer*, though Flint was open and a CLI could still reach it: locked and closed must
+  read apart (one more option: a last sealed `state` `lock` sent as the vault locks).
   **The owner (2026-12-02): to review when it
   comes, dropped if it cannot be done or is too complex.** Flint locks its vault when the
   screen locks (the auto-lock setting), while an agent keeps running, so a request made
@@ -203,17 +206,6 @@ each pairing's own id for the signing key, and Cancel on the page under a finger
   them; rule 9's diagnosis pass if they come back): gui-e2e's `terminal` failed in a
   full run, then passed alone and in three full runs; `flow.sh` in Spanish failed once,
   its log not kept, then passed twice.
-- **A locked vault shows as locked, not as Flint closed** (owner, milestone 17's real
-  check on the iPhone): locking with a request open showed *Closed: Flint is closed on
-  this computer*, though Flint was open and a CLI can still reach it (and, later, ask the
-  owner to unlock). The protocol and the design already have it (`state` `lock`,
-  `lock_wait_since`; B4.4 *Vault locked*, "Agent waits 8:40"), but the pairing's keys are
-  in the vault, so a locked desktop cannot seal anything (`relay: not sealed … locked`)
-  and its relay goes offline (DM-058): to the phone, locked and closed are both offline.
-  Options: a last sealed `state` `lock` sent as the vault locks, before the keys go (the
-  phone then keeps *Locked* while offline, until a `hello` or a new state); or a key
-  outside the vault that can only seal "locked". Either touches what the desktop keeps
-  while locked (an `(owner review)` Principle), so its own milestone.
 - **Root's hold felt longer than its 2 s** (owner, same check): the hold is 2.0 s from
   the touch (`HOLD_MS`), then Face ID and the relay's round trip. Options: a shorter
   hold (the design's B4.1, the owner's call), or Face ID asked as the hold ends; the
