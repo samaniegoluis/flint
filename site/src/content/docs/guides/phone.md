@@ -24,6 +24,9 @@ to come back. A paired iPhone can answer.
   A vault kept only on this computer shows *Pairing a phone needs a vault server*, with a
   link to **Settings → Vault**.
 - The vault **unlocked**: the relay's connection is open only while it is.
+- **On Linux**, a libcurl with WebSocket support (`curl --version` lists `ws` and `wss`
+  under *Protocols*): Debian 13 and Fedora 43 have it; **Ubuntu 24.04 and its derivatives
+  do not**, so there a phone pairs but Flint cannot reach the relay to send it requests.
 
 With no phone paired, Flint opens no connection to the relay and sends nothing.
 
