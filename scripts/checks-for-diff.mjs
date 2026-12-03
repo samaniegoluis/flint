@@ -749,7 +749,8 @@ function commands(sys, checks) {
     const steps = [];
     if (suites.length) steps.push('tests');
     for (const e of ['cli', 'serve', 'server', 'sync']) if (e2es.includes(e)) steps.push(e);
-    if (guiRuns.length) steps.push('gui');
+    if (guiRuns.some((r) => r !== 'phone')) steps.push('gui');
+    if (guiRuns.includes('phone')) steps.push('gui-phone');
     if (steps.length) {
       const env = [];
       if (guiRuns.length && only) env.push(only.trim());

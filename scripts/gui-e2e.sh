@@ -28,6 +28,7 @@ fi
 # failure names its run and one run can be repeated alone. vim fails under Xvfb on Linux
 # (ROADMAP, "gui-e2e's vim step"), so there it runs only when FLINT_E2E_VIM=1.
 #   FLINT_E2E_ONLY=tunnels scripts/gui-e2e.sh    runs only the named runs (comma-separated)
+#   FLINT_E2E_SKIP=phone scripts/gui-e2e.sh      runs every run but the named ones
 #   FLINT_E2E_WEBGL_COVER=1 FLINT_E2E_ONLY=webgl  a person hides the window (⌘H) for the
 #                                                 webgl run's loss, as the window asks
 #   FLINT_E2E_NATIVE_FS=1 FLINT_E2E_ONLY=fullscreen  macOS: the fullscreen run asks for the
@@ -72,6 +73,14 @@ if [[ -n "$only" ]]; then
   done
   runs=("${picked[@]}")
   run_vim=1
+fi
+# FLINT_E2E_SKIP=<runs>: every run but these (Zorin's battery runs `phone` apart, on a
+# keyring of its own; milestone 97).
+if [[ -n "${FLINT_E2E_SKIP:-}" ]]; then
+  IFS=, read -r -a skipped <<<"$FLINT_E2E_SKIP"
+  kept=()
+  for r in "${runs[@]}"; do [[ " ${skipped[*]} " == *" $r "* ]] || kept+=("$r"); done
+  runs=("${kept[@]}")
 fi
 # The rdp run needs FreeRDP's sample server, which scripts/test.sh starts where FreeRDP
 # ships one.

@@ -19,7 +19,7 @@ export PATH=$HOME/.local/bin:$PATH:/usr/sbin
 . scripts/env.sh
 B="${FLINT_BATTERY_LOGS:-$HOME/battery}"
 mkdir -p "$B"
-steps="${1:-tests,keychain,cli,server,sync,gui,serve}"
+steps="${1:-tests,keychain,cli,server,sync,gui,gui-phone,serve}"
 # A keyring of its own: the box's real login.keyring does not open with flint-test.
 kr() { local kd; kd=$(mktemp -d); dbus-run-session -- bash -c "printf flint-test | XDG_DATA_HOME=$kd gnome-keyring-daemon --unlock --components=secrets >/dev/null && $1"; local rc=$?; rm -rf "$kd"; return $rc; }
 step() {
@@ -36,7 +36,10 @@ step keychain kr "scripts/test.sh src/adapters/keychain"
 step cli    kr "scripts/cli-e2e.sh"
 step server env FLINT_SERVER_BIN=./build/flint-vault-server scripts/server-e2e.sh
 step sync   kr "scripts/sync-e2e.sh"
-step gui    env FLINT_E2E_NOBUILD=1 scripts/gui-e2e.sh
+step gui    env FLINT_E2E_NOBUILD=1 FLINT_E2E_SKIP=phone scripts/gui-e2e.sh
+# The phone run keeps the vault server's token in the keychain: on a keyring of its own,
+# as inside.sh runs it (milestone 97: without one it failed at *connect the vault*).
+step gui-phone kr "FLINT_E2E_NOBUILD=1 FLINT_E2E_ONLY=phone scripts/gui-e2e.sh"
 rm -rf "$B/keep-serve"; mkdir -p "$B/keep-serve"
 step serve  dbus-run-session -- env FLINT_TEST_PRIVATE_DBUS=1 FLINT_E2E_KEEP="$B/keep-serve" scripts/serve-e2e.sh
 echo "$(date +%T) done" >> "$B/summary"
