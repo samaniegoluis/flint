@@ -423,6 +423,20 @@
           await check(qa('.spane', activeRegion()).length <= 1, 'the second tab came back as one pane, connected');
           await runInTerminal('echo restored-$((6*7))', 'restored-42');
           await check(true, 'a restored pane is a live session');
+          // Milestone 93 (design 09): the palette's actions name what they act on.
+          await setStep('restore: the palette in context');
+          q('.palette-btn').click();
+          await waitFor(() => q('.palette input'), 'the palette');
+          const acts = () => qa('.palette [role="option"]').map((o) => o.textContent);
+          await waitFor(() => acts().some((x) => x.includes('Reconnect local')), 'Reconnect local in the palette');
+          await check(acts().some((x) => x.includes('Open Files on local')), 'the palette offers Open Files on the focused host');
+          const actIds = qa('.palette [role="option"]').filter((o) => o.id.startsWith('pi-a:')).map((o) => o.id.slice(5));
+          const hostRows = qa('.palette [role="option"]').filter((o) => o.id.startsWith('pi-h:')).map((o) => o.id.slice(5));
+          await check(hostRows[0] === 'local' && hostRows[1] === 'second', `with nothing typed the palette's hosts come recent first (${hostRows.join(',')})`);
+          await check(actIds.slice(0, 2).join(',') === 'reconnect,viewFiles', `the contextual actions lead the actions (${actIds.slice(0, 4).join(',')})`);
+          await check(!!q('[data-palette-hosts-only]'), 'the footer offers ⌘P for hosts only');
+          q('.palette input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+          await waitFor(() => !q('.palette'), 'the palette closed');
           await setStep('restore: Reopen tabs at start off');
           await click('.rail-btn', 'Settings');
           await click('.nav-i', 'Appearance');
@@ -435,6 +449,16 @@
           await sleep(2500);
           await check(qa('.tab').length === 0, 'with Reopen tabs at start off, no tab comes back');
           await check((await window.backend.open_tabs_get({})).tabs.length === 0, 'and none is kept');
+          // Milestone 93 (design 13b): No open sessions lists the recent hosts, newest first.
+          await setStep('restore: recent hosts on No open sessions');
+          const list = await waitFor(() => q('[data-start-hosts="recent"]'), 'the recent hosts on No open sessions');
+          const shownHosts = qa('[data-start-host]', list).map((b) => b.dataset.startHost);
+          await check(shownHosts.join(',') === 'local,second', `No open sessions lists local then second (${shownHosts.join(',')})`);
+          await check(list.textContent.includes('Recent hosts') && /ago|just now/.test(list.textContent), 'each with when it was connected');
+          q('[data-start-host="second"]').click();
+          await waitFor(() => q('.tab.on')?.textContent.includes('second') && toolbarIs('ready'), 'a recent host connects from the page', 30000);
+          await waitForAsync(async () => ((await window.backend.recent_hosts_get({})).hosts[0]?.alias === 'second' ? true : null), 'second first in the recent hosts');
+          await check(true, 'connecting it moves it to the front');
         }
         await log(`${passed} checks passed`);
         await window.backend.e2e_report({ ok: true, detail: '' });
@@ -1409,6 +1433,22 @@
       }));
       const panes = () => qa('.spane', activeRegion());
       const pickEnter = (el) => el.querySelector('[data-host-picker] input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true }));
+      // Milestone 93: a second host on the same server, connected and closed first, so
+      // the recent hosts are local (the grid's, newest) then second.
+      await setStep('restore: a second host, connected and closed');
+      await newSshHost('.side-head .icon-btn[aria-label^="New host"]');
+      await fill('#ha', 'second');
+      await fill('#hh', '127.0.0.1');
+      await fill('#hp', PORT);
+      await click('.seg button', 'Key');
+      await pick('SSH key', 'e2e-key');
+      await fill('#hu', USER);
+      await click('.modal button[type="submit"]', 'Add host');
+      await waitFor(() => byText('.tree .ti', 'second'), 'second in the tree');
+      byText('.tree .ti', 'second').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+      await waitFor(() => q('.tab.on')?.textContent.includes('second') && toolbarIs('ready'), 'second connected', 30000);
+      await click('.tab.on .tx');
+      await waitFor(() => !qa('.tab').some((tb) => tb.textContent.includes('second')), 'second closed');
       await setStep('restore: a grid and a second tab');
       await click('.tab', 'local');
       await waitFor(() => toolbarIs('ready'), 'the local tab');
@@ -1432,6 +1472,8 @@
       await waitFor(() => q('.tab.on') === gridTab, 'the grid tab in front');
       const kept = await waitForAsync(async () => { const v = await window.backend.open_tabs_get({}); return v.tabs.length === 2 && v.active === 0 && v.tabs[0].cols[0] > v.tabs[0].cols[1] ? v : null; }, 'both tabs kept', 10000);
       await check(kept.tabs[0].places.join(',') === 'local,,local,local' && kept.tabs[1].places.join(',') === 'local', `the core keeps the grid with its empty place, and the second tab (${JSON.stringify(kept.tabs.map((t) => t.places))})`);
+      const recent = (await window.backend.recent_hosts_get({})).hosts.map((h) => h.alias);
+      await check(recent.join(',') === 'local,second', `the core keeps the recent hosts, newest first (${recent.join(',')})`);
       await log(`${passed} checks passed`);
       await window.backend.e2e_report({ ok: true, detail: '' });
       window.runtime.Quit();

@@ -544,7 +544,8 @@ PY
 # first makes two tabs (a 2 x 2 with an empty place, a moved divider) and quits; then
 # ui-state.json must hold both tabs by host id and no host name (Principle 5). The
 # second unlocks: the tabs come back connected, then Reopen tabs at start goes off,
-# which empties them on disk; the third unlocks to no tab.
+# which empties them on disk; the third unlocks to no tab, and No open sessions lists
+# the recent hosts (milestone 93), kept as host ids and times only.
 run_restore() {
   local js="$1" cfg="$2" log="$3" cap="$4" i st=0
   : > "$log"
@@ -557,7 +558,7 @@ run_restore() {
       python3 -I - "$ui" <<'PY' | tee -a "$log" || st=1
 import json, re, sys
 raw = open(sys.argv[1], encoding="utf-8").read()
-for marker in ("local", "pwhost", "127.0.0.1", "E2E Vault"):
+for marker in ("local", "pwhost", "second", "127.0.0.1", "E2E Vault"):
     if marker in raw:
         print(f"e2e: fail: ui-state.json holds '{marker}'"); sys.exit(1)
 tabs = [t for v in json.loads(raw)["vaults"] for t in v.get("tabs", [])]
@@ -565,6 +566,20 @@ places = [p for t in tabs for p in t["places"]]
 if len(tabs) != 2 or not all(p == "" or re.fullmatch(r"[0-9a-f]{32}", p) for p in places) or "broadcast" in raw:
     print(f"e2e: fail: ui-state.json's tabs are not two tabs of host ids: {tabs}"); sys.exit(1)
 print("e2e: ui-state.json keeps the two tabs by host id only, no host name, no broadcast")
+# Milestone 93: the recent hosts are host ids and times only, two of them.
+recent = [r for v in json.loads(raw)["vaults"] for r in v.get("recent", [])]
+if len(recent) != 2 or not all(re.fullmatch(r"[0-9a-f]{32}", r["host"]) and r["at"] > 0 for r in recent):
+    print(f"e2e: fail: ui-state.json's recent hosts are not two host ids with times: {recent}"); sys.exit(1)
+print("e2e: ui-state.json keeps the two recent hosts by host id and time only")
+PY
+    elif [[ "$i" == 3 ]]; then
+      python3 -I - "$ui" <<'PY' | tee -a "$log" || st=1
+import sys
+raw = open(sys.argv[1], encoding="utf-8").read()
+for marker in ("local", "pwhost", "second", "127.0.0.1", "E2E Vault"):
+    if marker in raw:
+        print(f"e2e: fail: ui-state.json holds '{marker}'"); sys.exit(1)
+print("e2e: after the third start ui-state.json still holds no host name")
 PY
     elif [[ "$i" == 2 ]]; then
       python3 -I - "$ui" <<'PY' | tee -a "$log" || st=1
