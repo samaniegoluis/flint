@@ -655,6 +655,14 @@ is `docs/mobile/protocol.md`; `DM-NNN` are `docs/mobile/decisions.md`.
   iOS more than its own 5 s to bring up, coreauthd's `UI activation timed out`, was
   handled by moving Face ID's answer out of the touch check into the flow check, once
   per run; `mobile-touch-flaky`.)
+- **The phone with two pairings of one computer** (milestone 98, 2026-12-03): before
+  CFI-011's fix the TestFlight app also listed the development app's pairing of the same
+  Mac (dead: no signing key in this app), and with both tabs named alike, a request the
+  owner answered (on the phone or the desktop) stayed on the phone's screen while the
+  desktop had closed it; with one pairing it leaves at once. The phone should keep each
+  computer's state per pairing and tell two pairings of one machine apart (or refuse the
+  second). The development app's old items stay in the keychain, now unseen by both apps
+  (iOS keeps keychain items past an uninstall).
 - **`sim.sh --check touch`: a long press's release lost once** (milestone 98,
   2026-12-03): the light run's 1.1 s press on the Mac's request logged
   `pointerdown touch at 201,298 on span scroll 0` and then nothing, no `pointerup` and
