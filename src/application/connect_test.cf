@@ -168,6 +168,25 @@ test "the agent is tried last and a terminal password prompt follows" {
     assert_eq(typed_link.calls[typed_link.calls.len() - 1], "password typed")
 }
 
+// Milestone 92: an automatic reconnect's prompter has no prompt to give (the GUI's
+// unattended session_open), so a login the vault cannot make fails with auth, the code
+// that stops the retries, and nothing is asked: an asked prompter would fail with usage.
+test "a connect with no prompt to give fails with auth where it would have asked a password" {
+    crypto := FakeCrypto{ derive_calls: 0 }
+    mut store := new_fake_store()
+    s := ssh_fixture(crypto, mut store)
+    _ = try add_host(crypto, mut store, s, host_patch_user("lone", "lone.example.org", "me"))
+    mut link := new_fake_link()
+    link.good_password = "typed"
+    mut r := ""
+    open_link(crypto, mut store, s, mut link, no_prompter(), "lone", accept_opts()) or err { r = "{err.message()}" }
+    assert_eq(err_code(r), "auth")
+    for c in link.calls {
+        assert(!c.starts_with("password"), "no password was tried: none was asked")
+    }
+    assert(link.hung_up)
+}
+
 fn host_patch_user(alias: str, hostname: str, user: str) -> HostPatch {
     mut p := host_patch(alias, hostname)
     p.user = user

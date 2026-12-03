@@ -100,6 +100,15 @@ test "settings are validated on save and repaired field by field on load" {
     undimmed.toast_corner = "middle"
     store.saved = undimmed
     assert(!(try load_settings(store)).dim_unfocused)
+
+    // Reconnecting on its own (milestone 92) is on by default, and turned off it stays
+    // off through a file with another bad field.
+    assert(domain.default_settings().auto_reconnect)
+    mut manual := domain.default_settings()
+    manual.auto_reconnect = false
+    manual.toast_corner = "middle"
+    store.saved = manual
+    assert(!(try load_settings(store)).auto_reconnect)
 }
 
 test "installed mono fonts are deduplicated and sorted" {

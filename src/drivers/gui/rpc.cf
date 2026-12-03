@@ -182,6 +182,8 @@ type SessionOpenReq struct {
     no_command:          bool `json:"no_command"`
     // A session with no terminal for the Files view's second pane (milestone 19).
     files_only:          bool `json:"files_only"`
+    // Milestone 92: an automatic reconnect (design 11c), which asks nothing.
+    unattended:          bool `json:"unattended" default:"false"`
 }
 
 type SessionInputReq struct {
@@ -894,7 +896,10 @@ fn run_gui_session(mut app: webui.App, c: flint_crypto.Sodium, mut store: vault.
     // Lends the session to the Files view once its shell is open (D-053).
     mut link := flint_ssh.new_shared_link(req.session)
     mut term := uievents.new_gui_terminal(app, req.session)
-    prompter := uievents.new_gui_prompter(app, req.session)
+    mut prompter := uievents.new_gui_prompter(app, req.session)
+    if req.unattended {
+        prompter = uievents.new_unattended_gui_prompter(app, req.session)
+    }
     mut clock := process.new_system_clock()
     mut result: i64! = 0
     if req.files_only {

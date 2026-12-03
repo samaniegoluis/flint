@@ -250,19 +250,30 @@ type GuiPrompter struct {
     app: webui.App
     session: str
     timeout_ms: i32
+    // Milestone 92: an automatic reconnect asks nothing by itself (design 11c), so
+    // the connect fails where it would have asked (a password, an unknown key).
+    attended: bool
 }
 
 pub fn new_gui_prompter(app: webui.App, session_id: str) -> GuiPrompter {
-    return GuiPrompter{ app: app, session: session_id, timeout_ms: PROMPT_TIMEOUT_MS }
+    return GuiPrompter{ app: app, session: session_id, timeout_ms: PROMPT_TIMEOUT_MS, attended: true }
+}
+
+// The prompter of an automatic reconnect: it never asks.
+pub fn new_unattended_gui_prompter(app: webui.App, session_id: str) -> GuiPrompter {
+    return GuiPrompter{ app: app, session: session_id, timeout_ms: PROMPT_TIMEOUT_MS, attended: false }
 }
 
 fn (self: GuiPrompter) prompt_available() -> bool {
-    return true
+    return self.attended
 }
 
 // Emits a prompt and blocks this worker until the page answers it. Returns the
 // answer; "" with `cancelled` set when the person cancelled.
 fn (self: GuiPrompter) ask(kind: str, user: str, alias: str, q: domain.HostKeyQuestion) -> PromptAnswer! {
+    if !self.attended {
+        return error(domain.coded(domain.ERR_AUTH, "an automatic reconnect asks nothing"))
+    }
     mut seq: i64 = 0
     // CFIRE-UPSTREAM: CF-026
     cpp {
