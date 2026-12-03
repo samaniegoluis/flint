@@ -3,7 +3,8 @@
 # slim Debian with libsodium, run as an unprivileged user over a volume at /data.
 #
 #   scripts/server-image.sh            # builds it (context: the repo root)
-#   scripts/server-image.sh --push     # builds for amd64 and arm64 and pushes to GHCR
+#   scripts/server-image.sh --push     # builds for amd64 and pushes to GHCR (D-186)
+#   scripts/server-image.sh --arm64    # builds for arm64, kept local
 FROM debian:trixie AS build
 
 # cfire's published Linux archive, as scripts/linux/Dockerfile installs it (migration
