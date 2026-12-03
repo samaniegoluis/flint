@@ -655,6 +655,14 @@ is `docs/mobile/protocol.md`; `DM-NNN` are `docs/mobile/decisions.md`.
   iOS more than its own 5 s to bring up, coreauthd's `UI activation timed out`, was
   handled by moving Face ID's answer out of the touch check into the flow check, once
   per run; `mobile-touch-flaky`.)
+- **`sim.sh --check touch`: a long press's release lost once** (milestone 98,
+  2026-12-03): the light run's 1.1 s press on the Mac's request logged
+  `pointerdown touch at 201,298 on span scroll 0` and then nothing, no `pointerup` and
+  no `pointercancel`, so the ticket never opened; the dark run's same press, minutes
+  before, passed, and so did the next whole run. A different symptom from the pull
+  above: the up of AXe's press never reached the page. The diff of that milestone only
+  changed an Info.plist key. Next time: log AXe's own exit and timing for the press,
+  and the page's `pointerup`/`lostpointercapture`, to see which side drops it.
 - **Cancel, then Allow did not ask again: not reproduced** (milestone 12, rule 9). Seen
   twice by hand on 2026-11-27 (the build at c0242b45, iPhone 18 Pro, outside sim.sh, no
   notes: which element was tapped, and whether the request had run out, are unknown).
