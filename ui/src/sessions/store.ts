@@ -373,7 +373,7 @@ class SessionStore {
     let retry: Retry | null = null;
     let spent = 0;
     if (retries({ kind: t.kind, enabled: this.autoReconnect, wasReady: t.wasReady, automatic: t.automatic, code: end.code })) {
-      retry = t.wasReady || !t.retry ? firstRetry(now) : nextRetry(t.retry, now);
+      retry = t.wasReady || !t.retry ? firstRetry(now, end) : nextRetry(t.retry, now);
       if (!retry) spent = RETRY_ATTEMPTS;
     }
     this.patch(paneId, { status: 'ended', prompt: null, end, retry, automatic: false, wasReady: false, retriesSpent: spent });

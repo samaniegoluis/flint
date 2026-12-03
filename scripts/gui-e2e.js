@@ -2413,6 +2413,12 @@
         // The first try finds nobody listening: the second waits longer.
         await waitFor(() => retryStatus().includes('attempt 2 of 5'), 'the second try after a refused one', 15000);
         await check(/in (9|10) s/.test(retryStatus()), `the second try waits about 10 s (${retryStatus()})`);
+        {
+          const lostLine = q('[data-retry-lost]', activePane())?.textContent ?? '';
+          const lastLine = q('[data-retry-last]', activePane())?.textContent ?? '';
+          await check(lostLine.includes('connection was lost') && lastLine.startsWith('Last try:'), `the card keeps why it was lost and says why the try failed (${lostLine} | ${lastLine})`);
+          await check(q('[data-sb-reconnecting]')?.textContent.includes('1 reconnecting'), `the status bar counts the pane reconnecting (${q('[data-sb-sessions]')?.textContent})`);
+        }
         await dctl('up');
         await waitFor(() => toolbarIs('ready'), 'the pane reconnected on its own', 20000);
         await check(termText().includes('Reconnected on its own'), 'the terminal says it reconnected on its own');

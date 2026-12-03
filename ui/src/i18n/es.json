@@ -2300,5 +2300,8 @@
   "sessions.reconnected_on_its_own": "Reconectado automáticamente a las {time}",
   "settings_page.reconnect_on_its_own": "Reconectar automáticamente",
   "settings_page.reconnect_desc": "Cuando una conexión se pierde, no cuando se cierra.",
-  "settings_page.reconnect_hint": "Una sesión de terminal perdida vuelve a intentarlo tras 5, 10, 20, 40 y 60 segundos, y luego se detiene. Nunca pide una contraseña ni confía en una clave de host cambiada por su cuenta."
+  "settings_page.reconnect_hint": "Una sesión de terminal perdida vuelve a intentarlo tras 5, 10, 20, 40 y 60 segundos, y luego se detiene. Nunca pide una contraseña ni confía en una clave de host cambiada por su cuenta.",
+  "session_cards.last_try": "Último intento: {reason}",
+  "shell.reconnecting_count.one": "{count} reconectando",
+  "shell.reconnecting_count.other": "{count} reconectando"
 }

@@ -489,6 +489,8 @@ export function Shell() {
   const unlockedLabel = vault?.cached ? (os === 'mac' ? t('shell.unlocked_keychain') : t('shell.unlocked_keyring')) : t('shell.unlocked');
   const anyOverlay = palette || editor || confirm || ask || manage || wsDialog;
   const sessionsOpen = panes.filter(isLive).length;
+  // Milestone 92 (11c's status bar): panes counting down to an automatic try.
+  const reconnecting = panes.filter((p) => p.retry).length;
   const crumb = tab?.alias ? <><span>{vault?.name}</span><span className="faint">/</span><span className="mono muted">{tab.alias}</span></> : <span>{vault?.name}</span>;
   const railBtn = (v: View, icon: 'hosts' | 'files' | 'tunnel' | 'key' | 'cred' | 'settings', label: string, action: Action, badge?: React.ReactNode) => (
     <button className={'rail-btn' + (view === v ? (SIDE_VIEWS.includes(v) && collapsed ? ' is-collapsed is-on' : ' is-on') : '')} data-item={v}
@@ -584,7 +586,7 @@ export function Shell() {
         <span className="sb-item" title={unlockedLabel}><Icon name="unlock" /><span className="sb-lock-label">{unlockedLabel}</span></span>
         <button className="sb-btn" data-sb-lock onClick={() => lock().catch(fail)}>{t('common.lock')}<Kbd action="lock" /></button>
         <SyncStatusItem />
-        <span className="sb-item" data-sb-sessions>{sessionsOpen === 0 ? t('shell.no_sessions') : t('shell.sessions_open', { count: sessionsOpen })}</span>
+        <span className="sb-item" data-sb-sessions>{sessionsOpen === 0 ? t('shell.no_sessions') : t('shell.sessions_open', { count: sessionsOpen })}{reconnecting > 0 && <span data-sb-reconnecting>{' · '}{t('shell.reconnecting_count', { count: reconnecting })}</span>}</span>
         {tab && <span className="sb-item mono sb-host">{tab.alias || t('shell.pane_empty', { n: paneNo })}</span>}
         {tab?.kind === 'ssh' && tab.alias && settings.server_stats && (
           <ServerStatsItem alias={tab.alias} view={stats.get(tab.session) ?? null} colour={settings.server_stats_colour} compact={narrow}

@@ -22,6 +22,8 @@ export interface Retry {
   held: boolean;
   /** When the session was lost (ms), for the card's time. */
   lostAt: number;
+  /** Why it was lost (the core's end of the session that was up); a try's own failure is the pane's `end`. */
+  lost: { code: string; message: string; id?: string; params?: string[] };
 }
 
 /** What a session's end needs to tell whether it retries. */
@@ -53,14 +55,14 @@ export function retries(f: EndFacts): boolean {
 }
 
 /** The first try after a loss at `now`. */
-export function firstRetry(now: number): Retry {
-  return { attempt: 1, at: now + RETRY_DELAYS_MS[0], held: false, lostAt: now };
+export function firstRetry(now: number, lost: Retry['lost']): Retry {
+  return { attempt: 1, at: now + RETRY_DELAYS_MS[0], held: false, lostAt: now, lost };
 }
 
 /** The try after `r` failed at `now`, or null when it was the last: the retries stop. */
 export function nextRetry(r: Retry, now: number): Retry | null {
   if (r.attempt >= RETRY_ATTEMPTS) return null;
-  return { attempt: r.attempt + 1, at: now + RETRY_DELAYS_MS[r.attempt], held: false, lostAt: r.lostAt };
+  return { ...r, attempt: r.attempt + 1, at: now + RETRY_DELAYS_MS[r.attempt], held: false };
 }
 
 /** Whole seconds left before `r` fires, never below 0 (the card's "in 12 s"). */

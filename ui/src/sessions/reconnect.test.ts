@@ -24,14 +24,16 @@ const { sessions, statusLabel } = await import('./store');
 describe('the retry schedule', () => {
   it('waits longer before each try, five tries, then stops', () => {
     expect(RETRY_DELAYS_MS).toEqual([5000, 10000, 20000, 40000, 60000]);
-    let r = firstRetry(1000);
-    expect(r).toEqual({ attempt: 1, at: 6000, held: false, lostAt: 1000 });
+    const lost = { code: 'network', message: 'the connection was lost' };
+    let r = firstRetry(1000, lost);
+    expect(r).toEqual({ attempt: 1, at: 6000, held: false, lostAt: 1000, lost });
     const waits = [r.at - 1000];
     for (let now = r.at; ; now = r.at) {
       const n = nextRetry(r, now);
       if (!n) break;
       waits.push(n.at - now);
       expect(n.lostAt).toBe(1000);
+      expect(n.lost).toBe(lost);
       r = n;
     }
     expect(waits).toEqual(RETRY_DELAYS_MS);
@@ -40,7 +42,7 @@ describe('the retry schedule', () => {
   });
 
   it('counts whole seconds down to zero', () => {
-    const r = firstRetry(0);
+    const r = firstRetry(0, { code: 'network', message: '' });
     expect(secondsLeft(r, 0)).toBe(5);
     expect(secondsLeft(r, 4001)).toBe(1);
     expect(secondsLeft(r, 5000)).toBe(0);
@@ -96,9 +98,11 @@ describe('a pane that lost its session', () => {
     expect(opens).toHaveLength(2);
     expect(lastOpen().unattended).toBe(true);
     expect(sessions.pane(p)).toMatchObject({ status: 'connecting', automatic: true, retry: { attempt: 1 } });
-    // The host is still down: the second try waits 10 s.
+    // The host is still down: the second try waits 10 s, and the card keeps why the
+    // session was lost beside the try's own failure (the pane's end).
     state(lastOpen().session, 'ended', 'network', 'connect to web:22 failed');
-    expect(sessions.pane(p)!.retry).toMatchObject({ attempt: 2, at: 1_015_000, lostAt: 1_000_000 });
+    expect(sessions.pane(p)!.retry).toMatchObject({ attempt: 2, at: 1_015_000, lostAt: 1_000_000, lost: { message: 'the connection was lost' } });
+    expect(sessions.pane(p)!.end).toMatchObject({ message: 'connect to web:22 failed' });
     vi.advanceTimersByTime(10_000);
     expect(opens).toHaveLength(3);
     state(lastOpen().session, 'ready');

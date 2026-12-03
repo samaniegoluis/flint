@@ -151,7 +151,9 @@ function Retrying({ tab, split }: { tab: Pane; split: boolean }) {
               <span className="grow" />
               <span className="mono faint" style={{ fontSize: 'var(--fs-xs)' }}>{at}</span>
             </div>
-            <span className="mono muted" style={{ fontSize: 'var(--fs-xs)' }}>{coreText(tab.end!)}</span>
+            <span className="mono muted" data-retry-lost style={{ fontSize: 'var(--fs-xs)' }}>{coreText(r.lost)}</span>
+            {/* A try that failed says why, below the loss's own reason. */}
+            {r.attempt > 1 && tab.end && <span className="mono faint" data-retry-last style={{ fontSize: 'var(--fs-xs)' }}>{t('session_cards.last_try', { reason: coreText(tab.end) })}</span>}
             <span className="hint" data-retry-status aria-live="polite">{status}</span>
             {tab.leftBroadcast && <span className="hint" data-left-broadcast>{t('session_cards.left_broadcast')}</span>}</div></div>
         <div className="row" style={{ gap: 'var(--sp-2)' }}>

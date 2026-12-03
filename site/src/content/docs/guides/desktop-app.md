@@ -260,7 +260,9 @@ opens another session to the same host in a new tab.
 
 When a terminal session that was up is lost (the network dropped, the server restarted,
 the Mac woke from sleep), the pane tries again by itself. The card says **Connection
-lost**, why and when, and counts down: **Retrying automatically in 5 s · attempt 1 of 5**.
+lost**, why and when, and counts down: **Retrying automatically in 5 s · attempt 1 of 5**;
+after a try that failed it also says why (**Last try: …**), and the status bar counts the
+pane as **1 reconnecting**.
 Each try waits longer than the one before, 5, 10, 20, 40 and then 60 seconds; after the
 fifth, the card stays with **Reconnect** and says how many times Flint tried. The tab
 says **reconnecting** meanwhile, and once a try gets through the terminal gets a dim line,
