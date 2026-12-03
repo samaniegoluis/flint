@@ -34,7 +34,14 @@ const OS_LABEL = { mac: 'macOS (this Mac)', linux: 'Linux (Zorin)', windows: 'Wi
 // the window runs on the Mac in place of the whole set.
 const GUARD_CLI = ['vault', 'keys', 'lock', 'vaults', 'tokens', 'keychain-off'];
 const GUARDS = ['build', ...GUARD_CLI.map((s) => `e2e:cli:${s}`), 'e2e:serve', 'gui:vault'];
-const GUI_RUNS = ['terminal', 'broadcast', 'workspaces', 'restore', 'window', 'vault', 'tunnels', 'paste', 'rdp', 'webgl', 'fullscreen', 'vim', 'clilink', 'update', 'selfupdate'];
+const GUI_RUNS = ['terminal', 'broadcast', 'workspaces', 'restore', 'window', 'vault', 'tunnels', 'paste', 'rdp', 'webgl', 'fullscreen', 'vim', 'clilink', 'update', 'selfupdate', 'phone'];
+// The iOS app's checks (milestone 97, D-185), on the Mac: the simulator (`mobile:sim` is a
+// plain launch in both themes, `mobile:sim:<mode>` one `--check`), the page in a headless
+// Chromium, its catalogs, and the relay's runs on loopback.
+const SIM_CHECKS = ['signer', 'crypto', 'touch', 'flow', 'flow-tamper', 'flow-cancel', 'ws', 'relay', 'pair', 'approve'];
+const sim = (...modes) => modes.map((c) => `mobile:sim:${c}`);
+const MOBILE_ALL = ['mobile:sim', ...sim(...SIM_CHECKS), 'mobile:flow', 'mobile:i18n', 'mobile:relay', 'mobile:link', 'mobile:curlws'];
+const MOBILE_WHOLE = `scripts/mobile/sim.sh && for c in ${SIM_CHECKS.join(' ')}; do scripts/mobile/sim.sh --check $c || break; done && scripts/mobile/flow.sh && FLINT_LANG=es scripts/mobile/flow.sh && node scripts/mobile/i18n-check.mjs && scripts/mobile/relay-e2e.sh && scripts/mobile/link-e2e.sh && scripts/mobile/curl-ws-e2e.sh`;
 const E2E = ['cli', 'serve', 'server', 'sync'];
 // The sections of cli-e2e and sync-e2e (milestone 89): `e2e:cli:<section>` runs that one
 // (FLINT_CLI_E2E_ONLY; the script adds what it needs), `e2e:cli` the whole run.
@@ -274,11 +281,14 @@ function lineOses(parsed, lineNo, lang) {
 
 // ---- the source graph ------------------------------------------------------------------
 
-const DRIVERS = new Set(['src/drivers/cli', 'src/drivers/clicmd', 'src/drivers/gui', 'src/drivers/vault-server', 'src/drivers/update-root']);
+const DRIVERS = new Set(['src/drivers/cli', 'src/drivers/clicmd', 'src/drivers/gui', 'src/drivers/vault-server', 'src/drivers/update-root', 'src/drivers/mobile']);
+// The app's own build (src/drivers/mobile/build.cf): the desktop's `cfire build` never
+// compiles it (Principle 29), so its declarations ask for the app's checks, not `build`.
+const MOBILE = 'src/drivers/mobile';
 // Composition roots and dispatch: reached from another driver file, they would reach
 // every command and every RPC; they count only when changed or reached from outside the
 // drivers.
-const DISPATCH = new Set(['src/drivers/cli/main.cf', 'src/drivers/clicmd/run.cf', 'src/drivers/gui/main.cf']);
+const DISPATCH = new Set(['src/drivers/cli/main.cf', 'src/drivers/clicmd/run.cf', 'src/drivers/gui/main.cf', 'src/drivers/mobile/main.cf']);
 
 function buildGraph(root, head, allFiles) {
   const cfFiles = allFiles.filter((p) => p.startsWith('src/') && p.endsWith('.cf') && !p.includes('/.cfire/'));
@@ -390,13 +400,24 @@ function driverChecks(pkg, file) {
         tunnels: ['gui:tunnels'], rdp: ['gui:rdp'], paste: ['gui:paste'], update: ['gui:update', 'gui:selfupdate'],
         cli: ['gui:clilink'], serve: ['e2e:serve'], window_frame: ['gui:window'], access: ['e2e:serve', 'gui:vault'],
         sync: ['e2e:sync', 'gui:vault'], remote: ['e2e:sync', 'gui:vault'],
+        phone: ['gui:phone', 'mobile:sim:approve'],
       };
       // sync-e2e drives the app only in its app sections.
       for (const k of Object.keys(table)) table[k] = table[k].flatMap((c) => (c === 'e2e:sync' ? SYNC_APP : [c]));
       return table[base] || [...GUI_RUNS.map((r) => `gui:${r}`), 'e2e:serve', ...SYNC_APP];
     }
     case 'src/drivers/vault-server':
+      if (base === 'relay_ws') return ['e2e:server', 'mobile:relay', 'mobile:link', 'gui:phone'];
       return ['e2e:server', 'e2e:sync'];
+    case MOBILE: {
+      // A check mode's own file runs that check; the rest of the app runs them all.
+      const table = {
+        check: sim('signer'), check_crypto: sim('crypto'), check_ws: sim('ws'), check_relay: sim('relay'),
+        check_pair: sim('pair'), check_approve: sim('approve'), links: sim('relay', 'pair', 'approve'),
+        language: ['mobile:sim', 'mobile:flow'],
+      };
+      return table[base] || ['mobile:sim', ...sim(...SIM_CHECKS), 'mobile:flow'];
+    }
     case 'src/drivers/update-root':
       return ['selfupdate-linux'];
     default:
@@ -432,6 +453,29 @@ const ALSO = [
 const m = (check, sys = 'mac') => ({ check, os: sys });
 const ALL_GUI = GUI_RUNS.map((r) => m(`gui:${r}`));
 const PATHS = [
+  // The iOS app (milestone 97): its page, bundle and scripts. Its .cf files go through the
+  // graph like the rest of src/.
+  [/^src\/drivers\/mobile\/ui\/i18n\//, () => [m('mobile:i18n'), m('mobile:flow'), m('mobile:sim')]],
+  [/^src\/drivers\/mobile\/ui\//, () => [m('mobile:i18n'), m('mobile:flow'), m('mobile:sim'), ...sim('touch', 'flow').map((c) => m(c))]],
+  [/^src\/drivers\/mobile\/build\.cf$|^src\/adapters\/pkgconfig\/ios[^/]*\/|^scripts\/mobile\/(cxx|deps-ios)\.sh$/, () => MOBILE_ALL.filter((c) => c.startsWith('mobile:sim')).map((c) => m(c))],
+  [/^src\/drivers\/mobile\/|^scripts\/mobile\/make-icon\.sh$/, () => [m('mobile:sim')]],
+  [/^docs\/mobile\/design\//, () => [m('mobile:flow'), m('mobile:sim')]],
+  [/^scripts\/mobile\/sim\.sh$/, () => MOBILE_ALL.filter((c) => c.startsWith('mobile:sim')).map((c) => m(c))],
+  [/^scripts\/mobile\/(touch|find-label)\.py$/, () => sim('touch', 'flow', 'flow-tamper', 'flow-cancel', 'signer', 'approve').map((c) => m(c))],
+  [/^scripts\/mobile\/verify-signature\.sh$/, () => [m('mobile:sim:signer')]],
+  [/^scripts\/mobile\/verify-flow\.py$/, () => sim('flow', 'flow-tamper', 'flow-cancel').map((c) => m(c))],
+  [/^scripts\/mobile\/envelope\.py$/, () => [m('mobile:sim:crypto'), m('script:python3 -I scripts/mobile/envelope.py pair')]],
+  [/^scripts\/mobile\/(flow\.(sh|mjs)|serve\.sh)$/, () => [m('mobile:flow')]],
+  [/^scripts\/mobile\/i18n-check\.mjs$/, () => [m('mobile:i18n')]],
+  [/^scripts\/mobile\/(relay-e2e\.sh|relay-run\.py|ws-client\.py)$/, () => [m('mobile:relay')]],
+  [/^scripts\/mobile\/relay-pair\.sh$/, () => [m('mobile:sim:relay'), m('mobile:sim:approve')]],
+  [/^scripts\/mobile\/(link-e2e\.sh|link-check\/)/, () => [m('mobile:link'), m('mobile:sim:relay')]],
+  [/^scripts\/mobile\/(curl-ws-e2e\.sh|curl-ws\/)/, () => [m('mobile:curlws')]],
+  [/^scripts\/mobile\/ws-echo-server\.py$/, () => [m('mobile:sim:ws'), m('mobile:sim:relay')]],
+  [/^scripts\/mobile\/pair-phone\.py$/, () => [m('gui:phone')]],
+  [/^scripts\/mobile\/pair-desk\.py$/, () => [m('mobile:sim:pair'), m('mobile:sim:approve')]],
+  [/^scripts\/mobile\/repros\/([^/]+)\//, (p, mm) => [m(`script:(cd scripts/mobile/repros/${mm[1]} && cfire test .)`)]],
+  [/^scripts\/mobile\/device\.sh$/, () => [m('mobile:sim'), m('script:scripts/mobile/device.sh (the owner, with the iPhone)')]],
   [/^(docs\/|README\.md$|ROADMAP\.md$|CONTRIBUTING\.md$|SECURITY\.md$|LICENSE$)/, () => [m('site')]],
   [/^(CHANGELOG\.md|cliff\.toml)$/, () => [m('release-test'), m('site'), m('site-releases')]],
   [/^(CLAUDE\.md|\.claude\/|\.mcp\.json$|\.gitignore$|\.gitattributes$|spike\/)/, () => []],
@@ -494,7 +538,10 @@ export function analyze({ root, base = 'main', head = null }) {
   const notes = [];
   const add = (check, sys, why) => req.push({ check, os: sys, why });
   const changed = [...files.values()];
-  const srcChanged = changed.filter((c) => c.path.startsWith('src/') && !c.path.includes('/.cfire/'));
+  // The app's files under src/ that are not its code (the page, the bundle's resources, its
+  // build.cf, the iOS pkg-config files) go through the path table, not the graph.
+  const appFile = (p) => /^src\/adapters\/pkgconfig\/ios[^/]*\//.test(p) || (p.startsWith(`${MOBILE}/`) && (!p.endsWith('.cf') || p === `${MOBILE}/build.cf`));
+  const srcChanged = changed.filter((c) => c.path.startsWith('src/') && !c.path.includes('/.cfire/') && !appFile(c.path));
   // Whole set and path table.
   for (const c of changed) {
     if (c.path.includes('/.cfire/')) continue;
@@ -512,7 +559,7 @@ export function analyze({ root, base = 'main', head = null }) {
         if (!guard) continue;
       }
     }
-    if (c.path.startsWith('src/')) continue;
+    if (c.path.startsWith('src/') && !appFile(c.path)) continue;
     const row = PATHS.find(([re]) => re.test(c.path));
     if (!row) { for (const sys of OSES) add('whole', sys, `${c.path}: a path this script does not know`); continue; }
     const got = row[1](c.path, row[0].exec(c.path));
@@ -611,8 +658,9 @@ export function analyze({ root, base = 'main', head = null }) {
         const why = r.direct ? r.why : `${r.why} → ${d.file}`;
         if (suite) add(`suite:${suite}`, sys, why);
         if (d.isTest) continue;
-        if (sys === 'mac' || d.osBranch || r.direct) add('build', sys, why);
-        if (DRIVERS.has(d.pkg)) for (const ch of driverChecks(d.pkg, d.file)) add(ch, ch === 'selfupdate-linux' ? 'linux' : sys, why);
+        if (d.pkg !== MOBILE && (sys === 'mac' || d.osBranch || r.direct)) add('build', sys, why);
+        // The app's checks run on the Mac only: the simulator needs Xcode.
+        if (DRIVERS.has(d.pkg)) for (const ch of driverChecks(d.pkg, d.file)) add(ch, ch === 'selfupdate-linux' ? 'linux' : ch.startsWith('mobile:') ? 'mac' : sys, why);
       }
     }
   }
@@ -632,7 +680,7 @@ function normalize(req) {
     }
     if (by.has('whole')) {
       const keep = new Map([['whole', by.get('whole')]]);
-      for (const [k, v] of by) if (/^(package|script|repro|workflow|server-image|selfupdate-linux|self-test|site-releases|site-demo|release-test|i18n)/.test(k)) keep.set(k, v);
+      for (const [k, v] of by) if (/^(package|script|repro|workflow|server-image|selfupdate-linux|self-test|site-releases|site-demo|release-test|i18n)/.test(k) || (sys !== 'mac' && k.startsWith('mobile:'))) keep.set(k, v);
       plan[sys] = Object.fromEntries(keep);
       continue;
     }
@@ -653,7 +701,7 @@ function normalize(req) {
   return plan;
 }
 function order(k) {
-  return ['whole', 'suite', 'build', 'e2e', 'gui', 'ui', 'i18n', 'release', 'site', 'self', 'selfupdate', 'server', 'package', 'workflow', 'repro', 'script']
+  return ['whole', 'suite', 'build', 'e2e', 'gui', 'ui', 'i18n', 'mobile', 'release', 'site', 'self', 'selfupdate', 'server', 'package', 'workflow', 'repro', 'script']
     .findIndex((p) => k.startsWith(p)) + 1 || 99;
 }
 
@@ -673,6 +721,7 @@ function commands(sys, checks) {
   const tag = (cmd, ks) => out.push({ cmd, keys: ks });
   if (sys === 'mac') {
     if (keys.includes('whole')) tag('scripts/test.sh && cfire build && scripts/build-gui.sh && scripts/cli-e2e.sh && scripts/serve-e2e.sh && scripts/server-e2e.sh && scripts/sync-e2e.sh && scripts/gui-e2e.sh && (cd ui && npm test) && (cd site && npm run build && npm test && npm run test:e2e)', ['whole']);
+    if (keys.includes('whole')) tag(MOBILE_WHOLE, []);
     if (suites.length) tag(`scripts/test.sh ${suites.includes('*') ? '' : suites.join(' ')}`.trim(), suites.map((s) => `suite:${s}`));
     if (keys.includes('build')) tag('cfire build && scripts/build-gui.sh', ['build']);
     for (const e of e2es) tag(`${onlyEnv(e)}scripts/${e}-e2e.sh`, e2eKeys(e));
@@ -686,6 +735,13 @@ function commands(sys, checks) {
     if (keys.includes('self-test')) tag('scripts/checks-for-diff.sh --self-test', ['self-test']);
     if (keys.includes('server-image')) tag('scripts/server-image.sh && FLINT_SERVER_IMAGE=<the image> scripts/server-e2e.sh', ['server-image']);
     if (keys.includes('package:macos')) tag('scripts/package.sh macos', ['package:macos']);
+    if (keys.includes('mobile:sim')) tag('scripts/mobile/sim.sh', ['mobile:sim']);
+    for (const c of SIM_CHECKS) if (keys.includes(`mobile:sim:${c}`)) tag(`scripts/mobile/sim.sh --check ${c}`, [`mobile:sim:${c}`]);
+    if (keys.includes('mobile:flow')) tag('scripts/mobile/flow.sh && FLINT_LANG=es scripts/mobile/flow.sh', ['mobile:flow']);
+    if (keys.includes('mobile:i18n')) tag('node scripts/mobile/i18n-check.mjs', ['mobile:i18n']);
+    if (keys.includes('mobile:relay')) tag('scripts/mobile/relay-e2e.sh', ['mobile:relay']);
+    if (keys.includes('mobile:link')) tag('scripts/mobile/link-e2e.sh', ['mobile:link']);
+    if (keys.includes('mobile:curlws')) tag('scripts/mobile/curl-ws-e2e.sh', ['mobile:curlws']);
     if (keys.includes('workflow')) tag('the release workflow dispatched on the branch with run=linux-packages (or the release itself)', ['workflow']);
   } else if (sys === 'linux') {
     // Zorin's battery (D-175: Docker is no check); its `tests` step runs every suite.
@@ -736,6 +792,7 @@ const WHOLE_SET = [
     'scripts/test.sh && cfire build && scripts/build-gui.sh && scripts/cli-e2e.sh && scripts/serve-e2e.sh && scripts/server-e2e.sh && scripts/sync-e2e.sh && scripts/gui-e2e.sh && (cd ui && npm test && npx tsc --noEmit) && (cd site && npm run build && npm test && npm run test:e2e && npm run test:releases)',
     'scripts/release-test.sh && scripts/i18n-missing.sh && scripts/checks-for-diff.sh --self-test && tools/cfire-repros/run.sh',
   ]],
+  ['iOS app (this Mac, the simulator)', [MOBILE_WHOLE]],
 ];
 
 function renderWhole() {
@@ -818,8 +875,60 @@ const FIXTURE = {
   'docs/spec.md': '# Spec\n',
   'build.cf': 'package build\n',
   'scripts/cli-e2e.sh': '#!/bin/sh\n',
+  // The iOS app (milestone 97).
+  'src/domain/mobile_approval.cf': 'package domain\n\nfn approval_bytes() -> str {\n    return "v1"\n}\n',
+  'src/drivers/mobile/main.cf': 'package main\n\nfn main() {\n    _ = rpc_answer()\n    _ = check_crypto()\n}\n',
+  'src/drivers/mobile/answer.cf': 'package main\n\nimport "../../domain"\n\nfn rpc_answer() -> str {\n    return domain.approval_bytes()\n}\n',
+  'src/drivers/mobile/check_crypto.cf': 'package main\n\nfn check_crypto() -> str {\n    return "kx"\n}\n',
+  'src/drivers/mobile/build.cf': 'package build\n',
+  'src/drivers/mobile/ui/js/main.js': 'export const m = 1;\n',
+  'src/drivers/vault-server/relay_ws.cf': 'package main\n\nfn relay_upgrade() -> str {\n    return "101"\n}\n',
+  'src/drivers/gui/phone.cf': 'package main\n\nfn rpc_phone_pair() -> str {\n    return "pair"\n}\n',
+  'docs/mobile/design/screens.html': '<p>B1</p>\n',
+  'scripts/mobile/relay-e2e.sh': '#!/bin/sh\n',
 };
 const CASES = [
+  {
+    name: 'a shared file of the app reaches the app\'s checks, on the Mac only, and no desktop build',
+    change: { 'src/domain/mobile_approval.cf': (t) => t.replace('"v1"', '"v2"') },
+    want: { mac: ['suite:src/domain', 'mobile:sim', 'mobile:sim:approve', 'mobile:flow'] },
+    not: { mac: ['whole'], linux: ['mobile:sim'], windows: ['mobile:sim'] },
+  },
+  {
+    name: 'an app check mode\'s own file runs that check alone',
+    change: { 'src/drivers/mobile/check_crypto.cf': (t) => t.replace('"kx"', '"kx2"') },
+    want: { mac: ['mobile:sim:crypto'] }, not: { mac: ['build', 'mobile:sim:flow', 'whole'] }, none: ['linux', 'windows'],
+  },
+  {
+    name: 'the app\'s page runs the page\'s checks, not the desktop\'s',
+    change: { 'src/drivers/mobile/ui/js/main.js': 'export const m = 2;\n' },
+    want: { mac: ['mobile:flow', 'mobile:i18n', 'mobile:sim'] }, not: { mac: ['build', 'ui', 'whole', 'gui:terminal'] }, none: ['linux', 'windows'],
+  },
+  {
+    name: 'the app\'s build.cf runs every simulator check, not the whole set',
+    change: { 'src/drivers/mobile/build.cf': 'package build\n// ios\n' },
+    want: { mac: ['mobile:sim', 'mobile:sim:signer', 'mobile:sim:approve'] }, not: { mac: ['whole', 'build'] }, none: ['linux', 'windows'],
+  },
+  {
+    name: 'the relay\'s socket on the server runs the relay\'s runs and the phone screen',
+    change: { 'src/drivers/vault-server/relay_ws.cf': (t) => t.replace('"101"', '"426"') },
+    want: { mac: ['e2e:server', 'mobile:relay', 'mobile:link', 'gui:phone'] }, not: { windows: ['mobile:relay'], linux: ['mobile:relay'] },
+  },
+  {
+    name: 'Settings → Phone runs gui-e2e phone and the approve check',
+    change: { 'src/drivers/gui/phone.cf': (t) => t.replace('"pair"', '"paired"') },
+    want: { mac: ['gui:phone', 'mobile:sim:approve'] }, not: { mac: ['gui:terminal'] },
+  },
+  {
+    name: 'the app\'s design runs its page, not the site',
+    change: { 'docs/mobile/design/screens.html': '<p>B2</p>\n' },
+    want: { mac: ['mobile:flow', 'mobile:sim'] }, not: { mac: ['site'] },
+  },
+  {
+    name: 'an app script runs what it drives',
+    change: { 'scripts/mobile/relay-e2e.sh': '#!/bin/sh\n# x\n' },
+    want: { mac: ['mobile:relay'] }, not: { mac: ['whole'] }, none: ['linux', 'windows'],
+  },
   {
     name: 'a docs-only change runs the site build and its tests',
     change: { 'docs/spec.md': '# Spec\n\nMore.\n', 'site/src/content/docs/index.mdx': '# Flint, a client\n' },

@@ -84,6 +84,21 @@ scripts/checks-for-diff.sh --self-test
   `scripts/macos/keychain-presence-probe.sh` (milestone 81) on the Mac, which the whole set
   does not hold; each probe's own files run it alone, and `sign.sh` or the provisioning
   profile run the Mac package and the presence probe.
+- **The iOS app** (milestone 97, D-185), on the Mac only (the simulator needs Xcode):
+  `src/drivers/mobile/` is a driver in the graph, its own build (Principle 29), so its
+  declarations run the app's checks and never the desktop's `cfire build`. A check
+  mode's own file (`check_crypto.cf` → `sim.sh --check crypto`, `check_approve.cf`,
+  `links.cf`…) runs that mode; the rest of the app runs `sim.sh`, every `--check` and
+  `flow.sh`. A shared file it reaches (`domain/mobile_*.cf`, the ports, the adapters)
+  runs its suite and the same. `gui/phone.cf` runs gui-e2e `phone` and `--check approve`;
+  the server's `relay_ws.cf` runs server-e2e, `relay-e2e.sh`, `link-e2e.sh` and gui-e2e
+  `phone`. Through the path table: the page (`ui/`) runs `flow.sh` (English and Spanish),
+  `i18n-check.mjs`, `sim.sh` and the touch and flow checks; its `build.cf`, the iOS
+  pkg-config files, `cxx.sh`, `deps-ios.sh` and `sim.sh` every simulator check;
+  `docs/mobile/design/` the page and `sim.sh` (the page links the design's assets); each
+  script under `scripts/mobile/` what it drives; `device.sh` is named for the owner (the
+  iPhone). The Mac's whole set ends with the app's line (every `sim.sh` check, both
+  `flow.sh` runs, the catalogs and the three relay runs).
 - **The whole set** in these bullets means: the Mac's whole set when the path is outside
   `src/` (the build, cfire's pin, the harness); for keys, the vault, the socket and the
   window, the Mac's guards, and the other systems owed (D-174).
@@ -185,6 +200,13 @@ change reaches costs there. *[auto]* are cfire's generated json round-trips.
 | gui-e2e `selfupdate` | A real update applied, a bad SHA, a rollback, signed | 12 | 41.3 | skip | The `process` suite |
 | `scripts/macos/keychain-presence-probe.sh` | Touch ID to open a vault with no dialog: the signed app with its provisioning profile keeps a key behind presence, a silent read is refused, a copy without the profile and an ad-hoc copy cannot reach it (milestone 81, needs a Developer ID and the profile) | 12 | ~5 | — | — |
 | `scripts/macos/keychain-acl-probe.sh` | The server token's access list on a temporary keychain: the signed app and CLI read each other's token with no question, also after an update; other programs refused; an old item gains the list (milestone 80, needs a Developer ID) | 31 | ~10 | — | sync-e2e's app part with `FLINT_SYNC_E2E_SIGN=1` |
+| gui-e2e `phone` | *Settings → Phone* against a scripted phone and a local server: pairing, the code, a forged MAC, unpair (mobile milestone 15) | 32 | | | `relay-e2e.sh`, `link-e2e.sh` |
+| `scripts/mobile/sim.sh` (+ `--check signer`, `crypto`, `touch`, `flow`, `flow-tamper`, `flow-cancel`, `ws`, `relay`, `pair`, `approve`) | The iOS app in the simulator: a launch in both themes, then each check mode (`docs/mobile/README.md`, *How to run*) | | | | Each mode has its own `check_*.cf` |
+| `scripts/mobile/flow.sh` | The app's page in a headless Chromium, the approval flow clicked through, English and Spanish | | | | `sim.sh --check flow` on the core |
+| `node scripts/mobile/i18n-check.mjs` | The app's catalogs: the same keys and parameters, every key used, no English left in the views | | | | — |
+| `scripts/mobile/relay-e2e.sh` | The relay on a real `flint-vault-server` on loopback: pairing routes, sockets, mailboxes, caps, unpairing, the log | | | | server-e2e (the vault routes beside it) |
+| `scripts/mobile/link-e2e.sh` | Both ends of the relay's client on the Mac against a local server: 17 checks | | | | `sim.sh --check relay` |
+| `scripts/mobile/curl-ws-e2e.sh` | libcurl's WebSocket (the desktop's socket on Linux and Windows) against a local server | | | | gui-e2e `phone` on Zorin and the VM |
 | `scripts/release-test.sh` | `release.sh`, `cliff.toml`, `release-draft.sh` on a scratch repository | 56 | | | — |
 | `scripts/i18n-missing.sh` | The core's message ids against the page's catalogs | | | | — |
 | ui `npm test`, `tsc` | The page's logic (vitest) and types | 309 | | | — |
