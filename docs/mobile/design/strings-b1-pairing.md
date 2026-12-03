@@ -25,11 +25,11 @@
 | `err.notflint` | That isn't a Flint pairing link. | Eso no es un enlace de emparejamiento de Flint. |
 | `err.newer` | Made by a newer Flint. Update this app, then paste it again. | Lo creó un Flint más nuevo. Actualiza esta app y vuelve a pegarlo. |
 | `err.https` | The server in this link isn't https, so this phone won't use it. | El servidor de este enlace no usa https, así que este teléfono no lo usará. |
-| `err.unreach` | Couldn't reach sync.luis.dev. Check your connection and try again. | No se pudo conectar con sync.luis.dev. Revisa tu conexión e inténtalo de nuevo. |
+| `err.unreach` | Couldn't reach sync.example.com. Check your connection and try again. | No se pudo conectar con sync.example.com. Revisa tu conexión e inténtalo de nuevo. |
 | `err.used` | Another phone used this link first. Pair again on the computer. | Otro teléfono usó este enlace primero. Vuelve a emparejar en la computadora. |
 | `err.update` | Update in the App Store | Actualizar en el App Store |
 | `err.retry` | Try again | Reintentar |
-| `code.via` | via sync.luis.dev | vía sync.luis.dev |
+| `code.via` | via sync.example.com | vía sync.example.com |
 | `code.title` | Compare the code | Compara el código |
 | `code.lede` | Check the computer shows the same code, then confirm there. | Comprueba que la computadora muestre el mismo código y confirma allí. |
 | `code.colour` | Colour on this phone | Color en este teléfono |

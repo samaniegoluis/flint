@@ -784,7 +784,7 @@ carries, the design is corrected (DM-007) and the row says so.
 | B5.3 Event | when, host, via, agent, root, `Failed · exit 1`, `Took 2.4 s`, grant `Root · once · this iPhone` | a `Line`: `at`, `host`, `jump`, `caller`, `root`, `exit`, `took`, `grant_duration`, and the grant's `approved` while it lives |
 | | `db1.lan` (the host's address) | **not carried**, corrected (DM-007): the log keeps the alias, not the address |
 | | `claude › zsh › flint` (the caller's chain) | **not carried**, corrected (DM-007): the log does not keep the chain |
-| B5.4 Loading | `reaching forge through sync.luis.dev`, `key 9F3A 51C0 77E2 verified` | local: the server URL, `hello.key_id` checked against the key paired |
+| B5.4 Loading | `reaching forge through sync.example.com`, `key 9F3A 51C0 77E2 verified` | local: the server URL, `hello.key_id` checked against the key paired |
 | B5.5 Empty | `0`, *Nothing ran today* | `log_page.total` 0 |
 | B6.1 Active grant | `Claude Code · running since 09:40`, *until locked*, hosts, root, `Approved this iPhone · Face ID · 09:40`, `Ran under it · 14`, its lines | `Grant`: `caller`, `created`, `expires` 0, `hosts`, `root`, `approved`, `ran`; its lines by `live` on the grant (DM-014) |
 | B6.2 Stop | the same | `Grant`; Yes sends `stop` |

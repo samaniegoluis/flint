@@ -92,8 +92,8 @@
   "es": "El servidor de este enlace no usa https, así que este teléfono no lo usará."
  },
  "err.unreach": {
-  "en": "Couldn't reach sync.luis.dev. Check your connection and try again.",
-  "es": "No se pudo conectar con sync.luis.dev. Revisa tu conexión e inténtalo de nuevo."
+  "en": "Couldn't reach sync.example.com. Check your connection and try again.",
+  "es": "No se pudo conectar con sync.example.com. Revisa tu conexión e inténtalo de nuevo."
  },
  "err.used": {
   "en": "Another phone used this link first. Pair again on the computer.",
@@ -108,8 +108,8 @@
   "es": "Reintentar"
  },
  "code.via": {
-  "en": "via sync.luis.dev",
-  "es": "vía sync.luis.dev"
+  "en": "via sync.example.com",
+  "es": "vía sync.example.com"
  },
  "code.title": {
   "en": "Compare\nthe code",
