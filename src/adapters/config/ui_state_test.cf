@@ -71,7 +71,7 @@ test "every ui state field round-trips through the file" {
     h := "00112233445566778899aabbccddeeff"
     tab := domain.OpenTab{ kind: domain.OPEN_TAB_SSH, workspace: a, layout: domain.LAYOUT_COLS, cols: [1000, 1700], rows: [1000], places: [h, ""] }
     win := domain.WindowUiState{ saved: true, filled: true, x: -1200, y: 30, w: 1400, h: 900 }
-    full := domain.UiState{ sidebar_open: false, sidebar_width: 310, files_width: 400, fullscreen_note_seen: true, monitors: ["69733382", "1"], monitors_note_seen: true, vaults: [domain.VaultUiState{ vault: a, collapsed: [h], tabs: [tab], active: 0 }], rdp_pipeline_hosts: [h], window: win }
+    full := domain.UiState{ sidebar_open: false, sidebar_width: 310, files_width: 400, fullscreen_note_seen: true, monitors: ["69733382", "1"], monitors_note_seen: true, vaults: [domain.VaultUiState{ vault: a, collapsed: [h], tabs: [tab], active: 0, recent: [domain.RecentHost{ host: h, at: 1764700000000 }] }], rdp_pipeline_hosts: [h], window: win }
     try store.ui_state_save(full)
     back := try store.ui_state_load()
     assert(!back.sidebar_open)
@@ -84,6 +84,8 @@ test "every ui state field round-trips through the file" {
     assert_eq(back.vaults[0].collapsed[0], h)
     assert_eq(back.vaults[0].tabs[0].workspace, a)
     assert_eq(back.vaults[0].active, i64(0))
+    assert_eq(back.vaults[0].recent[0].host, h)
+    assert_eq(back.vaults[0].recent[0].at, i64(1764700000000))
     assert_eq(back.rdp_pipeline_hosts[0], h)
     assert(back.window.saved && back.window.filled)
     assert_eq(back.window.x, i64(-1200))
@@ -96,5 +98,10 @@ test "every ui state field round-trips through the file" {
     assert(!old.window.saved)
     assert_eq(old.monitors.len(), usize(0))
     assert(!old.monitors_note_seen)
+    // A file before milestone 93 has no recent hosts.
+    try fs.write_text(dir + "/ui-state.json", "\{\"version\":1,\"sidebar_open\":true,\"sidebar_width\":264,\"vaults\":[\{\"vault\":\"" + a + "\",\"collapsed\":[]\}]\}")
+    pre := try store.ui_state_load()
+    assert_eq(pre.vaults.len(), usize(1))
+    assert_eq(pre.vaults[0].recent.len(), usize(0))
     try fs.remove(dir)
 }

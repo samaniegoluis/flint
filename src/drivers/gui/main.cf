@@ -221,6 +221,8 @@ fn main() {
     // Milestone 75: the open tabs, kept per vault for the next start.
     app.bind_raw("open_tabs_get") |_params| { return rpc_open_tabs_get(ui_state_store, store, settings_store, st) }
     app.bind_raw("open_tabs_set") |params| { return rpc_open_tabs_set(params, mut ui_state_store, store, settings_store, st) }
+    app.bind_raw("recent_hosts_get") |_params| { return rpc_recent_hosts_get(ui_state_store, store, st) }
+    app.bind_raw("recent_hosts_touch") |params| { return rpc_recent_hosts_touch(params, mut ui_state_store, store, st) }
 
     app.bind_raw("vault_recents") |_params| { return rpc_vault_recents(store, recents) }
     // On a worker: captures are read-only there, and the copies share the store's

@@ -11,6 +11,16 @@ pub type VaultUiState struct {
     // Milestone 75: the tabs open in this vault and the active one's index (-1: none).
     tabs:      []OpenTab `json:"tabs"`
     active:    i64   `json:"active" default:"-1"`
+    // Milestone 93: the hosts last connected in this vault on this machine, the newest
+    // first (host ids and times only, Principle 5).
+    recent:    []RecentHost `json:"recent"`
+}
+
+// A host connected from this machine (milestone 93): its row id and when, in
+// milliseconds since the epoch.
+pub type RecentHost struct {
+    host: str `json:"host"`
+    at:   i64 `json:"at"`
 }
 
 pub type UiState struct {
@@ -160,7 +170,7 @@ pub fn clean_ui_state(s: UiState) -> UiState {
         }
         if !seen {
             (tabs, active) := clean_open_tabs(v.tabs, v.active)
-            res.vaults.push(VaultUiState{ vault: v.vault, collapsed: clean_collapsed(v.collapsed), tabs: tabs, active: active })
+            res.vaults.push(VaultUiState{ vault: v.vault, collapsed: clean_collapsed(v.collapsed), tabs: tabs, active: active, recent: clean_recent_hosts(v.recent) })
         }
     }
     return res
@@ -258,4 +268,48 @@ pub fn clean_open_tabs(tabs: []OpenTab, active: i64) -> ([]OpenTab, i64) {
         res.push(t)
     }
     return (res, act)
+}
+
+// ---- Recent hosts (milestone 93, design 13b) -------------------------------------
+//
+// The hosts last connected in a vault on this machine, so *No open sessions*, an empty
+// pane's picker and the palette offer them after a restart. Host ids and times only,
+// never an alias (Principle 5).
+
+// Recent hosts kept per vault; the oldest fall off.
+pub UI_STATE_MAX_RECENT: usize = 10
+
+// Valid row ids, each once (its first, the newest, kept), a time after the epoch, at
+// most UI_STATE_MAX_RECENT, in the order given.
+pub fn clean_recent_hosts(list: []RecentHost) -> []RecentHost {
+    mut res: []RecentHost = []
+    for r in list {
+        if res.len() >= UI_STATE_MAX_RECENT {
+            break
+        }
+        if !is_hex_id(r.host) || r.at <= 0 {
+            continue
+        }
+        mut seen := false
+        for o in res {
+            if o.host == r.host {
+                seen = true
+            }
+        }
+        if !seen {
+            res.push(r)
+        }
+    }
+    return res
+}
+
+// `list` with host `id` connected at `at`, at the front; the cap applies.
+pub fn touch_recent_host(list: []RecentHost, id: str, at: i64) -> []RecentHost {
+    mut next: []RecentHost = [RecentHost{ host: id, at: at }]
+    for r in list {
+        if r.host != id {
+            next.push(r)
+        }
+    }
+    return clean_recent_hosts(next)
 }

@@ -48,11 +48,12 @@ fn save_ui_state[U: ports.UiStateStore](mut store: U, vault: str, view: UiStateV
             return error(domain.coded(domain.ERR_INVALID, "internal: bad vault id"))
         }
         // The vault's open tabs are written by save_open_tabs; kept as they are here.
-        mut entry := domain.VaultUiState{ vault: vault, collapsed: view.collapsed, tabs: [], active: -1 }
+        mut entry := domain.VaultUiState{ vault: vault, collapsed: view.collapsed, tabs: [], active: -1, recent: [] }
         for v in current.vaults {
             if v.vault == vault {
                 entry.tabs = v.tabs
                 entry.active = v.active
+                entry.recent = v.recent
             }
         }
         next.vaults.push(entry)

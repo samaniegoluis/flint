@@ -84,3 +84,28 @@ test "open tabs are cleaned: bad shapes, kinds and ids dropped, the active one f
     assert_eq(capped.len(), UI_STATE_MAX_TABS)
     assert_eq(act, i64(-1))
 }
+
+test "recent hosts: ids only, each once, newest first, capped" {
+    a := "0123456789abcdef0123456789abcdef"
+    b := "00112233445566778899aabbccddeeff"
+    clean := clean_recent_hosts([RecentHost{ host: a, at: 5 }, RecentHost{ host: "web", at: 4 }, RecentHost{ host: a, at: 3 }, RecentHost{ host: b, at: 0 }, RecentHost{ host: b, at: 2 }])
+    assert_eq(clean.len(), usize(2))
+    assert_eq(clean[0].host, a)
+    assert_eq(clean[0].at, i64(5))
+    assert_eq(clean[1].host, b)
+    t := touch_recent_host(clean, b, 9)
+    assert_eq(t[0].host, b)
+    assert_eq(t[0].at, i64(9))
+    assert_eq(t.len(), usize(2))
+    mut many: []RecentHost = []
+    for i in 0..20 {
+        many = touch_recent_host(many, "{i:032x}", i64(i + 1))
+    }
+    assert_eq(many.len(), UI_STATE_MAX_RECENT)
+    last: i64 = 19
+    assert_eq(many[0].host, "{last:032x}")
+    // A damaged entry in a stored vault is dropped with the rest of its damage.
+    s := clean_ui_state(UiState{ sidebar_open: true, sidebar_width: 264, vaults: [VaultUiState{ vault: a, collapsed: [], recent: [RecentHost{ host: "../etc", at: 1 }, RecentHost{ host: b, at: 7 }] }] })
+    assert_eq(s.vaults[0].recent.len(), usize(1))
+    assert_eq(s.vaults[0].recent[0].host, b)
+}

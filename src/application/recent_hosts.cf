@@ -1,0 +1,89 @@
+package application
+
+// Recent hosts (spec v20, milestone 93, design 13b): the hosts last connected in a
+// vault on this machine, kept in ui-state.json (D-030) so *No open sessions*, an empty
+// pane's picker and the palette offer them after a restart. The page speaks aliases;
+// the file holds host ids and times only (Principle 5). A host removed since is left
+// out when read, and dropped at the next write.
+
+import "../domain"
+import "../ports"
+
+// One recent host as the page sees it: its alias today and when it was connected
+// (milliseconds since the epoch).
+pub type RecentHostView struct {
+    alias: str `json:"alias"`
+    at:    i64 `json:"at"`
+}
+
+pub type RecentHostsView struct {
+    hosts: []RecentHostView `json:"hosts"`
+}
+
+fn recent_of(s: domain.UiState, vault: str) -> []domain.RecentHost {
+    for v in s.vaults {
+        if v.vault == vault {
+            return v.recent
+        }
+    }
+    return []
+}
+
+// Vault `vault`'s recent hosts, the newest first, as aliases; none with no vault.
+pub fn recent_hosts[U: ports.UiStateStore, S: ports.VaultStore](ui: U, store: S, vault: str) -> RecentHostsView! {
+    mut res := RecentHostsView{ hosts: [] }
+    if vault.len() == 0 {
+        return res
+    }
+    list := recent_of(load_ui_state(ui), vault)
+    if list.len() == 0 {
+        return res
+    }
+    cat := try load_catalog(store)
+    for r in list {
+        idx := host_index_by_id(cat.hosts, r.host)
+        if idx >= 0 {
+            res.hosts.push(RecentHostView{ alias: cat.hosts[usize(idx)].alias, at: r.at })
+        }
+    }
+    return res
+}
+
+// Host `alias` connected at `at` in vault `vault`: it moves to the front of that
+// vault's recent hosts, and hosts no longer in the vault are dropped. An alias the
+// vault does not hold changes nothing. Returns the list as kept.
+pub fn touch_recent_host[U: ports.UiStateStore, S: ports.VaultStore](mut ui: U, store: S, vault: str, alias: str, at: i64) -> RecentHostsView! {
+    if !domain.is_hex_id(vault) {
+        return error(domain.coded(domain.ERR_INVALID, "internal: bad vault id"))
+    }
+    cat := try load_catalog(store)
+    idx := host_index_by_alias(cat.hosts, alias)
+    if idx < 0 || at <= 0 {
+        return try recent_hosts(ui, store, vault)
+    }
+    current := load_ui_state(ui)
+    mut kept: []domain.RecentHost = []
+    for r in domain.touch_recent_host(recent_of(current, vault), cat.hosts[usize(idx)].id, at) {
+        if host_index_by_id(cat.hosts, r.host) >= 0 {
+            kept.push(r)
+        }
+    }
+    mut next := current
+    next.vaults = []
+    mut entry := domain.VaultUiState{ vault: vault, collapsed: [], tabs: [], active: -1, recent: kept }
+    for v in current.vaults {
+        if v.vault == vault {
+            entry.collapsed = v.collapsed
+            entry.tabs = v.tabs
+            entry.active = v.active
+        }
+    }
+    next.vaults.push(entry)
+    for v in current.vaults {
+        if v.vault != vault {
+            next.vaults.push(v)
+        }
+    }
+    try ui.ui_state_save(domain.clean_ui_state(next))
+    return try recent_hosts(ui, store, vault)
+}

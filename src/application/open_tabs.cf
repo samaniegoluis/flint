@@ -125,10 +125,11 @@ pub fn save_open_tabs[U: ports.UiStateStore, S: ports.VaultStore, T: ports.Setti
     current := load_ui_state(ui)
     mut next := current
     next.vaults = []
-    mut entry := domain.VaultUiState{ vault: vault, collapsed: [], tabs: tabs, active: active }
+    mut entry := domain.VaultUiState{ vault: vault, collapsed: [], tabs: tabs, active: active, recent: [] }
     for v in current.vaults {
         if v.vault == vault {
             entry.collapsed = v.collapsed
+            entry.recent = v.recent
         }
     }
     next.vaults.push(entry)
