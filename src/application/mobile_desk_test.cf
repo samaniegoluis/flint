@@ -1,0 +1,154 @@
+package application
+
+// Mobile milestone 17: the desktop takes a phone's answer through §6 (fake signer and
+// verifier, as mobile_test.cf; the real P-256 check is adapters/p256's suite).
+
+import "core:encoding/base64"
+import "core:json"
+import "../domain"
+
+fn dk_cat() -> domain.Catalog {
+    h := domain.Host{ id: "h-api", alias: "prod-api-01", label: "", hostname: "api.example", port: 22, username: "luis", tags: [], color: "", notes: "", password: [], sudo_password: [] }
+    return domain.Catalog{ groups: [], hosts: [h], keys: [], creds: [] }
+}
+
+fn dk_book() -> domain.AccessBook {
+    c := domain.Caller{ uid: 501, chain: [] }
+    mut ap := domain.new_approval("r1", "v1", c, "flint exec prod-api-01", domain.AccessNeed{ action: domain.ACCESS_EXEC, host: "prod-api-01", host2: "" }, 1000)
+    ap.argv = ["uptime"]
+    mut b := domain.empty_access_book()
+    b.pending = [ap]
+    return b
+}
+
+// Book times are monotonic from 1000; the wall clock is T_NOW ahead of them.
+DK_OFFSET: i64 = 1795689000000
+
+fn dk_policy(on: bool) -> domain.DeskPolicy {
+    return domain.DeskPolicy{ phone_approvals: on, sudo_periods: false, locked: false }
+}
+
+// What the phone signs for `r` (fake_sig, as FakeMobileSigner does).
+fn dk_signed(r: domain.MobileRequest, duration: str) -> domain.MobileAnswer {
+    c := FakeCrypto{ derive_calls: 0 }
+    hash := mobile_command_hash(c, r.argv) or []
+    nonce := base64.decode(r.nonce) or []
+    msg := domain.approval_bytes(domain.mobile_approval(MACHINE, DEVICE, r, duration, hash, nonce)) or []
+    return domain.MobileAnswer{ request: r.id, allow: true, duration: duration, sig: base64.encode(fake_sig(msg), url_safe: true) }
+}
+
+fn dk_sent(mut sent: []DeskSent, b: domain.AccessBook) -> domain.MobileRequest {
+    p := domain.desk_pending(b, dk_cat(), false, 2000, DK_OFFSET)
+    with := desk_nonces(FakeCrypto{ derive_calls: 0 }, mut sent, DEVICE, p)
+    return with.requests[0]
+}
+
+test "each request gets one nonce per device, kept while it waits, dropped once it is gone" {
+    b := dk_book()
+    mut sent: []DeskSent = []
+    first := dk_sent(mut sent, b)
+    assert_eq((base64.decode(first.nonce) or []).len(), 32)
+    again := dk_sent(mut sent, b)
+    assert_eq(again.nonce, first.nonce)
+    other := desk_nonces(FakeCrypto{ derive_calls: 0 }, mut sent, "another-device", domain.desk_pending(b, dk_cat(), false, 2000, DK_OFFSET))
+    assert(other.requests[0].nonce != first.nonce)
+    assert_eq(sent.len(), 2)
+    _ = desk_nonces(FakeCrypto{ derive_calls: 0 }, mut sent, DEVICE, domain.desk_pending(domain.empty_access_book(), dk_cat(), false, 2000, DK_OFFSET))
+    assert_eq(sent.len(), 1)
+}
+
+test "a signed allow for an hour becomes the phone's grant, and its nonce is used" {
+    mut b := dk_book()
+    mut sent: []DeskSent = []
+    r := dk_sent(mut sent, b)
+    out := desk_answer(FakeCrypto{ derive_calls: 0 }, FakeVerifier{ tag: 0 }, mut b, mut sent, MACHINE, DEVICE, fake_public_key("p"), dk_policy(true), dk_cat(), dk_signed(r, "1h"), false, 2000, DK_OFFSET)
+    assert(out.answered.ok && out.changed)
+    assert_eq(out.answered.grant.hosts.join(","), "prod-api-01")
+    assert_eq(out.answered.grant.expires, 2000 + 3600000 + DK_OFFSET)
+    assert_eq(out.answered.grant.approved.by, "phone")
+    assert_eq(b.grants.len(), 1)
+    assert_eq(b.pending[0].state, domain.APPROVAL_ALLOWED)
+    assert(sent[0].used)
+    // The same answer again: the request is closed.
+    replay := desk_answer(FakeCrypto{ derive_calls: 0 }, FakeVerifier{ tag: 0 }, mut b, mut sent, MACHINE, DEVICE, fake_public_key("p"), dk_policy(true), dk_cat(), dk_signed(r, "1h"), false, 2000, DK_OFFSET)
+    assert_eq(replay.answered.error, domain.MOBILE_ERR_CLOSED)
+    assert_eq(b.grants.len(), 1)
+}
+
+test "a tampered answer is refused and the request still waits" {
+    mut b := dk_book()
+    mut sent: []DeskSent = []
+    r := dk_sent(mut sent, b)
+    // Signed for once, sent as until locked.
+    mut ans := dk_signed(r, "once")
+    ans.duration = "lock"
+    out := desk_answer(FakeCrypto{ derive_calls: 0 }, FakeVerifier{ tag: 0 }, mut b, mut sent, MACHINE, DEVICE, fake_public_key("p"), dk_policy(true), dk_cat(), ans, false, 2000, DK_OFFSET)
+    assert_eq(out.answered.error, domain.MOBILE_ERR_BAD_SIGNATURE)
+    assert(!out.changed)
+    assert_eq(b.pending[0].state, domain.APPROVAL_PENDING)
+    assert(!sent[0].used)
+    // A command the phone was not shown.
+    mut shown := r
+    shown.argv = ["rm", "-rf", "/"]
+    other := desk_answer(FakeCrypto{ derive_calls: 0 }, FakeVerifier{ tag: 0 }, mut b, mut sent, MACHINE, DEVICE, fake_public_key("p"), dk_policy(true), dk_cat(), dk_signed(shown, "1h"), false, 2000, DK_OFFSET)
+    assert_eq(other.answered.error, domain.MOBILE_ERR_BAD_SIGNATURE)
+    assert_eq(b.grants.len(), 0)
+}
+
+test "with Approve from this phone off, even a good signature gives nothing" {
+    mut b := dk_book()
+    mut sent: []DeskSent = []
+    r := dk_sent(mut sent, b)
+    out := desk_answer(FakeCrypto{ derive_calls: 0 }, FakeVerifier{ tag: 0 }, mut b, mut sent, MACHINE, DEVICE, fake_public_key("p"), dk_policy(false), dk_cat(), dk_signed(r, "1h"), false, 2000, DK_OFFSET)
+    assert_eq(out.answered.error, domain.MOBILE_ERR_NOT_ALLOWED)
+    assert_eq(b.pending[0].state, domain.APPROVAL_PENDING)
+}
+
+test "an answer to a request never sent to this phone, or past its deadline, is refused" {
+    mut b := dk_book()
+    mut sent: []DeskSent = []
+    r := dk_sent(mut sent, b)
+    mut stranger := dk_signed(r, "1h")
+    stranger.request = "nope"
+    assert_eq(desk_answer(FakeCrypto{ derive_calls: 0 }, FakeVerifier{ tag: 0 }, mut b, mut sent, MACHINE, DEVICE, fake_public_key("p"), dk_policy(true), dk_cat(), stranger, false, 2000, DK_OFFSET).answered.error, domain.MOBILE_ERR_CLOSED)
+    late: i64 = 1000 + 120000
+    assert_eq(desk_answer(FakeCrypto{ derive_calls: 0 }, FakeVerifier{ tag: 0 }, mut b, mut sent, MACHINE, DEVICE, fake_public_key("p"), dk_policy(true), dk_cat(), dk_signed(r, "1h"), false, late, DK_OFFSET).answered.error, domain.MOBILE_ERR_CLOSED)
+    assert_eq(b.pending[0].state, domain.APPROVAL_PENDING)
+}
+
+test "a deny needs no signature and denies" {
+    mut b := dk_book()
+    mut sent: []DeskSent = []
+    r := dk_sent(mut sent, b)
+    out := desk_answer(FakeCrypto{ derive_calls: 0 }, FakeVerifier{ tag: 0 }, mut b, mut sent, MACHINE, DEVICE, fake_public_key("p"), dk_policy(true), dk_cat(), domain.MobileAnswer{ request: r.id, allow: false, duration: "", sig: "" }, false, 2000, DK_OFFSET)
+    assert(out.answered.ok && out.changed)
+    assert_eq(out.answered.grant.id, "")
+    assert_eq(b.pending[0].state, domain.APPROVAL_DENIED)
+}
+
+test "the messages carry their type and read back as the phone and the desktop parse them" {
+    st := domain.desk_state(domain.desk_pending(dk_book(), dk_cat(), false, 2000, DK_OFFSET), true, 5)
+    msg := desk_state_message(st)
+    assert_eq(phone_message_type(msg), "state")
+    back := json.parse[domain.MobileState](msg) or {
+        assert(false)
+        return
+    }
+    assert_eq(back.pending[0].argv.join(" "), "uptime")
+    assert(back.approve)
+    // Approve from this phone off reaches the phone (mobile milestone 17's real check:
+    // the message left it out, and the phone read the default).
+    off := json.parse[domain.MobileState](desk_state_message(domain.desk_state(domain.desk_pending(dk_book(), dk_cat(), false, 2000, DK_OFFSET), false, 5))) or {
+        assert(false)
+        return
+    }
+    assert(!off.approve && off.desk_waits == 1)
+    assert_eq(phone_message_type(desk_answered_message(domain.mobile_refused("r1", "closed"))), "answered")
+    ans := phone_answer_message(domain.MobileAnswer{ request: "r1", allow: true, duration: "1h", sig: "AA" })
+    assert_eq(phone_message_type(ans), "answer")
+    a := json.parse[domain.MobileAnswer](ans) or {
+        assert(false)
+        return
+    }
+    assert(a.allow && a.duration == "1h" && a.sig == "AA")
+}

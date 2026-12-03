@@ -49,6 +49,12 @@
   //             popover, a lost connection, leaving. Needs two monitors: Linux runs it
   //             under Xorg's dummy driver with two outputs, macOS on a person's screens
   //             with FLINT_E2E_MULTIMON=1
+  //   phone     mobile milestone 15 (29*): Settings → Phone with no server, connect one,
+  //             pair a scripted phone (the codes equal, its hello opened), Approve from
+  //             this phone, a forged answer refused, codes that differ, unpair; mobile
+  //             milestone 17: `flint exec` sent to the phone, a tampered answer refused,
+  //             allowed for an hour, denied, allowed once, waiting at the desk with
+  //             Approve off
   //   rdpbench  milestone 34's benchmark against a real Windows host (scripts/rdp-bench.sh,
   //             never part of the default runs): harmless input only, the Start menu and
   //             Task view, in each graphics mode
@@ -64,7 +70,12 @@
   const COVER = '@@COVER@@';
   // fullscreen only: '1' when the window really goes full screen (FLINT_E2E_NATIVE_FS).
   const NATIVEFS = '@@NATIVEFS@@';
-  const RUNS = ['terminal', 'broadcast', 'workspaces', 'restore', 'window', 'vault', 'tunnels', 'paste', 'vim', 'rdp', 'webgl', 'fullscreen', 'multimon', 'rdpbench', 'clilink', 'update', 'selfupdate'];
+  const RUNS = ['terminal', 'broadcast', 'workspaces', 'restore', 'window', 'vault', 'tunnels', 'paste', 'vim', 'rdp', 'webgl', 'fullscreen', 'multimon', 'rdpbench', 'clilink', 'update', 'selfupdate', 'phone'];
+  // phone (mobile milestone 15): a flint-vault-server on loopback, its token, and the
+  // scripted phone's control port (scripts/mobile/pair-phone.py).
+  const RELAY_URL = '@@RELAY_URL@@';
+  const RELAY_TOKEN = '@@RELAY_TOKEN@@';
+  const PHONECTL = '@@PHONECTL@@';
   // The benchmark's host (rdpbench only; '' otherwise).
   const BHOST = '@@BHOST@@';
   const BUSER = '@@BUSER@@';
@@ -3345,6 +3356,151 @@
       await click('.menu .mi', 'Delete host');
       await click('.modal button', 'Delete host');
       await waitFor(() => !byText('.tree .ti', 'through'), 'through deleted');
+    }
+
+    if (RUN === 'phone') {
+      const phone = async (path, body) => {
+        const r = await fetch(`http://127.0.0.1:${PHONECTL}${path}`, body === undefined ? { cache: 'no-store' }
+          : { method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        const j = await r.json();
+        if (!r.ok) throw new Error(`the scripted phone's ${path}: ${j.error}`);
+        return j;
+      };
+      await setStep('Settings → Phone with no server (29a1)');
+      await click('.rail-btn', 'Settings');
+      await click('.nav-i', 'Phone');
+      await waitFor(() => q('[data-phone-no-server]'), '29a1: pairing needs a vault server');
+      await check(!q('[data-phone-pair]'), 'no Pair a phone without a server');
+
+      await setStep('connect the vault to the server');
+      await window.backend.vault_remote_connect({ url: RELAY_URL, token: RELAY_TOKEN, password: MASTER, label: '' });
+      await click('.nav-i', 'Notifications');
+      await click('.nav-i', 'Phone');
+      await waitFor(() => q('[data-phone-empty]'), '29a2: nothing paired yet');
+      const host = new URL(RELAY_URL).host;
+      await check(q('[data-phone-host]')?.textContent === host, `the server it will pair through is named (${q('[data-phone-host]')?.textContent})`);
+
+      await setStep('pair a phone (29b1, 29b2, 29b3)');
+      await click('[data-phone-pair]');
+      const linkEl = await waitFor(() => q('[data-phone-link]'), '29b1: the link', 15000);
+      const link = linkEl.getAttribute('title');
+      await check(link.startsWith('flint-pair:1:'), `a flint-pair:1: link (${link.slice(0, 16)}…)`);
+      await check(!!q('[data-phone-qr] path')?.getAttribute('d'), 'a QR code is drawn');
+      await check(/^Expires in \d+:\d\d$/.test(q('[role="timer"]')?.textContent ?? ''), `a countdown (${q('[role="timer"]')?.textContent})`);
+      const payload = JSON.parse(atob(link.slice(13).replace(/-/g, '+').replace(/_/g, '/')));
+      await check(payload.u === RELAY_URL && /^[0-9a-f]{32}$/.test(payload.m) && /^[0-9a-f]{32}$/.test(payload.p) && payload.e > Date.now(), "the payload names the server, the machine, the pairing and an expiry");
+      const offered = await phone('/pair', { link });
+      const codeEl = await waitFor(() => q('[data-phone-code]'), '29b2: the code', 15000);
+      await check(codeEl.dataset.phoneCode === offered.code, `the desktop's code is the phone's (${codeEl.dataset.phoneCode} vs ${offered.code})`);
+      await check(q('[data-phone-name]')?.textContent === offered.name, "the phone's name is shown");
+      await click('[data-phone-match]');
+      await waitFor(() => q('[data-phone-paired]'), '29b3: paired');
+      await check(q('[data-phone-done-approve]')?.getAttribute('aria-checked') === 'false', 'Approve from this phone is off');
+      const got = await phone('/hello', {});
+      await check(got.hello.type === 'hello' && got.hello.key_id === offered.key_id, `the phone opens the machine's hello, its key id the phone's (${got.hello.key_id})`);
+      await check(['macos', 'linux', 'windows'].includes(got.hello.os_family) && got.hello.name.length > 0 && got.hello.flint === VERSION, `hello names this machine (${got.hello.name}, ${got.hello.os}, ${got.hello.flint})`);
+      await check(got.padded % 512 === 0, `the hello is padded to 512 (${got.padded})`);
+      await click('[data-phone-done]');
+
+      await setStep('the paired phones (29a3)');
+      const row = await waitFor(() => q(`[data-phone-row="${offered.device}"]`), "the phone's row");
+      await check(row.textContent.includes(offered.name) && row.textContent.includes(offered.device.slice(0, 4) + '·' + offered.device.slice(4, 8)), "the row names the phone and its short id");
+      const kid = offered.key_id.toUpperCase().replace(/(.{4})(?=.)/g, '$1 ');
+      await check(q('[data-phone-key-id]')?.textContent === kid, `this computer's key is the one the phone computes (${q('[data-phone-key-id]')?.textContent})`);
+      await click(`[data-phone-approve="${offered.device}"]`);
+      await waitFor(() => q(`[data-phone-approve="${offered.device}"]`)?.getAttribute('aria-checked') === 'true', 'Approve from this phone turns on');
+
+      // Mobile milestone 17: an approval from the desktop to the phone. The scripted phone
+      // signs with a real P-256 key (openssl), the desktop checks it with OpenSSL (§6).
+      await setStep('an exec waits for the phone (mobile 17)');
+      await phone('/state', { pending: 0, within: 15000 });
+      const run1 = await phone('/exec', { args: ['exec', 'local', '--', 'echo', 'phone-ok'] });
+      const st1 = await phone('/state', { pending: 1, within: 15000 });
+      const r1 = st1.pending[0];
+      await check(st1.state === 'wait' && r1.kind === 'exec' && r1.host === 'local' && r1.user === USER && r1.jump === '' && !r1.root,
+        `the phone gets the request: ${r1.kind} on ${r1.host} as ${r1.user}`);
+      await check(r1.argv.join(' ') === 'echo phone-ok' && r1.durations.join(' ') === 'once 15m 1h 4h lock' && r1.nonce.length === 43,
+        `with the remote argv, the durations and a 32-byte nonce (${r1.argv.join(' ')})`);
+      await check(r1.expires > Date.now() && r1.expires - r1.asked === 120000, 'its times are the wall clock, two minutes apart');
+
+      await setStep('a tampered answer is refused (mobile 17)');
+      const bad = await phone('/answer', { request: r1.id, allow: true, duration: 'once', tamper: 'lock' });
+      await check(!bad.ok && bad.error === 'bad_signature', `an answer signed for once and sent as until locked: ${bad.error}`);
+      const still = await phone('/exec_wait', { id: run1.id, within: 1000 });
+      await check(!still.done, 'the command still waits');
+
+      await setStep('allowed from the phone for an hour (mobile 17)');
+      const ok1 = await phone('/answer', { request: r1.id, allow: true, duration: '1h' });
+      await check(ok1.ok && ok1.grant.duration === '1h' && ok1.grant.hosts.join(',') === 'local' && ok1.grant.approved.by === 'phone'
+        && ok1.grant.approved.device === offered.device, `answered: a 1 h grant on local, approved by this phone (${JSON.stringify(ok1.grant.approved)})`);
+      await check(Math.abs(ok1.grant.expires - Date.now() - 3600000) < 10000, "the grant's end is an hour from now on the wall clock");
+      const done1 = await phone('/exec_wait', { id: run1.id, within: 20000 });
+      await check(done1.done && done1.code === 0 && done1.out.includes('phone-ok'), `the command ran (exit ${done1.code}): ${done1.out.trim().slice(-60)}`);
+      await phone('/state', { pending: 0, within: 10000 });
+      await check(true, 'the phone is told nothing waits any more');
+      const acc1 = await window.backend.access_state({});
+      await check(acc1.grants.length === 1, `the grant is in Settings → Access (${acc1.grants.length})`);
+      await window.backend.access_revoke({ name: '' });
+
+      await setStep('denied from the phone (mobile 17)');
+      const run2 = await phone('/exec', { args: ['exec', 'local', '--', 'echo', 'deny-me'] });
+      const r2 = (await phone('/state', { pending: 1, within: 15000 })).pending[0];
+      await check(r2.nonce !== r1.nonce, 'a new request has a new nonce');
+      const no2 = await phone('/answer', { request: r2.id, allow: false });
+      await check(no2.ok && !no2.grant.id, 'answered: denied, no grant');
+      const done2 = await phone('/exec_wait', { id: run2.id, within: 20000 });
+      await check(done2.done && done2.code !== 0 && !done2.out.includes('deny-me\n') && /denied/.test(done2.out), `the command was refused (exit ${done2.code}): ${done2.out.trim().slice(-80)}`);
+
+      await setStep('allowed once from the phone (mobile 17)');
+      const run3 = await phone('/exec', { args: ['exec', 'local', '--', 'echo', 'once-ok'] });
+      const r3 = (await phone('/state', { pending: 1, within: 15000 })).pending[0];
+      const ok3 = await phone('/answer', { request: r3.id, allow: true, duration: 'once' });
+      await check(ok3.ok && !ok3.grant.id, 'answered: allowed once, no grant');
+      const done3 = await phone('/exec_wait', { id: run3.id, within: 20000 });
+      await check(done3.done && done3.code === 0 && done3.out.includes('once-ok'), `the command ran once (exit ${done3.code})`);
+      await check((await window.backend.access_state({})).grants.length === 0, 'and no grant was left');
+      const again = await phone('/answer', { request: r3.id, allow: true, duration: 'once' }).catch((e) => ({ error: String(e) }));
+      await check(/not in the newest state|closed/.test(again.error ?? ''), 'the same request cannot be answered again');
+
+      await setStep('Approve from this phone off: the request waits at the desk (mobile 17)');
+      await click(`[data-phone-approve="${offered.device}"]`);
+      await waitFor(() => q(`[data-phone-approve="${offered.device}"]`)?.getAttribute('aria-checked') === 'false', 'Approve from this phone turns off');
+      const run4 = await phone('/exec', { args: ['exec', 'local', '--', 'echo', 'desk-only'] });
+      const st4 = await waitForAsync(async () => { const x = await phone('/state', { pending: 0, within: 2000 }); return x.desk_waits === 1 ? x : null; }, 'a state with one request at the desk', 15000);
+      await check(st4.pending.length === 0 && st4.desk_waits === 1 && st4.state === 'wait', 'nothing to answer reaches the phone; it waits at the desk');
+      const pend4 = (await window.backend.access_state({})).pending;
+      await window.backend.access_answer({ id: pend4[0].id, allow: false, scope: { all: true, groups: [], hosts: [] }, read: false, exec: false, write: false, duration: '', password: '', sudo_password: '', save_sudo_password: false, notify: false, period: '' });
+      await phone('/exec_wait', { id: run4.id, within: 20000 });
+
+      await setStep('a forged answer is refused (29b4b)');
+      await click('[data-phone-pair]');
+      const link2 = (await waitFor(() => q('[data-phone-link]'), 'a second link', 15000)).getAttribute('title');
+      await check(link2 !== link, 'a new pairing has a new link');
+      await phone('/pair', { link: link2, forge: true });
+      await waitFor(() => q('[data-phone-failure="refused"]'), '29b4b: refused', 15000);
+      await check(hasText("didn't come from the phone that saw this code"), "it says the answer didn't come from that phone");
+
+      await setStep('codes that differ (29b4c)');
+      await click('[data-phone-retry]');
+      const link3 = (await waitFor(() => q('[data-phone-link]'), 'a third link', 15000)).getAttribute('title');
+      await phone('/pair', { link: link3 });
+      await waitFor(() => q('[data-phone-code]'), 'the third code', 15000);
+      await click('[data-phone-mismatch]');
+      await waitFor(() => q('[data-phone-failure="mismatch"]'), '29b4c: cancelled', 10000);
+      await click('.modal-f button', 'Close');
+      await waitFor(() => !q('[data-phone-pair-modal]'), 'the modal closed');
+      await check(qa('[data-phone-row]').length === 1, 'still one phone: neither the forged nor the cancelled one was kept');
+
+      await setStep('unpair (29c1)');
+      await click(`[data-phone-more="${offered.device}"]`);
+      await click('.mi', 'Unpair');
+      await waitFor(() => q('[data-phone-unpair-confirm]'), '29c1: the confirmation');
+      await click('[data-phone-unpair]');
+      await waitFor(() => q('[data-phone-empty]'), 'back to 29a2', 10000);
+      const closed = await waitForAsync(async () => { const c = (await phone('/closed')).code; return c ? c : null; }, "the phone's socket closed", 15000);
+      await check(closed === 4001, `the phone's socket closed as unpaired (${closed})`);
+      // The server's token leaves the OS keychain with the link (its own e2e service).
+      await window.backend.vault_remote_disconnect({});
     }
 
     if (RUN === 'vault') {

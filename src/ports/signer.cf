@@ -1,0 +1,33 @@
+package ports
+
+// The phone's signing key (Flint mobile, docs/mobile/protocol.md §9, DM-005, DM-012).
+// One P-256 key per pairing id. Its private part never leaves the hardware that holds
+// it (Principle 2 of docs/mobile/spec.md): the port has no call that returns it, and
+// every `signer_sign` asks for the owner's authentication (Face ID, Touch ID or the
+// passcode) before the key is used. Only the app implements it (adapters/signer, iOS).
+
+// What `signer_kind` answers: the Secure Enclave on an iPhone, or the simulator's
+// dev-only stand-in, a software key that a device build does not contain.
+pub SIGNER_SECURE_ENCLAVE: str = "secure-enclave"
+pub SIGNER_SIMULATOR: str = "simulator"
+
+// The error messages `signer_*` fail with; the page maps them to its own words.
+pub SIGNER_CANCELLED: str = "signer_cancelled"     // the owner cancelled or failed the prompt
+pub SIGNER_NO_KEY: str = "signer_no_key"           // no key for that pairing id
+pub SIGNER_UNAVAILABLE: str = "signer_unavailable" // no passcode set, no Secure Enclave
+pub SIGNER_FAILED: str = "signer_failed"           // anything else
+
+pub type Signer interface {
+    signer_kind() -> str
+    // Makes a new key for `pairing`, replacing any key it had, and returns its public
+    // key: 65 bytes, X9.63 uncompressed (`04 ‖ x ‖ y`).
+    signer_create(pairing: str) -> []byte!
+    // The public key of `pairing`'s key, or [] when it has none.
+    signer_public_key(pairing: str) -> []byte!
+    // ECDSA P-256 with SHA-256 over `message`, as raw `r ‖ s` (64 bytes) with a low `s`
+    // (protocol §5.2). Blocks until the owner answers the prompt, which shows `reason`:
+    // never call it on the UI thread.
+    signer_sign(pairing: str, message: []byte, reason: str) -> []byte!
+    // Deletes `pairing`'s key; no key is not an error.
+    signer_delete(pairing: str) -> void!
+}

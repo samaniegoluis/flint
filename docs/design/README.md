@@ -564,3 +564,33 @@ One rule for the whole app: **what is drawn at full contrast receives what you t
 | `28e5` | An RDP tab with the window inactive: the remote screen at full contrast, only the chrome quieter. |
 | `28e6` | Settings → Terminal: "Dim what does not have focus" (on) next to "Reopen tabs at start". |
 | `28e7` | 900 × 600 version of 28e1. |
+
+## Pair a phone (mobile spec 3, milestone 15)
+
+On the second canvas, page 19. The computer's side of pairing the iPhone companion app that will answer approval windows (16a*, 17*). Approving from the phone comes later, so each phone's switch exists but is off.
+
+**Rules:**
+- Pairing needs the vault connected to a server (23*). The phone and this computer talk through that server; every message is sealed end to end and the server only relays it.
+- Nothing is sent until the person starts a pairing. With no phone paired, Flint keeps no connection open.
+- The phone never gets the vault, a password or a key. Each screen says so once.
+- Every phone is its own pairing; unpairing one never touches the others.
+- "Approve from this phone" is off by default, per phone.
+
+**Settings → Phone** is a new nav item with a phone icon (`i-phone`), between Notifications and About. The nav is now: Appearance, Terminal, Remote desktop, Keyboard shortcuts, Vault, Access, Notifications, Phone, About.
+
+**Pairing** happens in a modal over Settings → Phone (like 28c2): a QR on a light tile (about 180 px, so it scans in both themes) holding the one-use link, the link in mono with Copy, three steps, and a 10-minute countdown. Then the phone answers, the person compares a 12-digit code, and the phone is paired. A failure replaces the QR with an empty tile and a calm danger line, with Try again.
+
+| Screen | What it shows |
+|---|---|
+| `29a1` | No server: the vault is local only. One explanation and **Connect a server…** (Settings → Vault). |
+| `29a2` | Nothing paired yet: what the app does; requests and answers sealed end to end, the server only relays; the phone never holds the vault; the server in mono (`sync.example.dev`); **Pair a phone**; "Nothing is sent until you start a pairing." |
+| `29a3` | Paired phones: one row each (name, "Paired 12 Nov 2026", a short device id in mono, "Approve from this phone" off, overflow); **Pair another phone**; "This computer's key 9F3A 51C0 77E2", the same one the phone shows. |
+| `29b1` | Waiting for the phone: QR, link `flint-pair:1:eyJ1Ijoi…` (truncated) with Copy, three steps, "Expires in 9:42", Cancel. |
+| `29b2` | The phone answered: "4821 7730 9152" in large mono, the phone's name, "Does your phone show the same code?", **They match** and **They don't match** (danger text). |
+| `29b3` | Paired: the phone's name, "Approve from this phone" off, "You can turn it on later in Settings → Phone", Done. |
+| `29b4a` | "The link expired before a phone answered." |
+| `29b4b` | "The answer didn't come from the phone that saw this code. Nothing was paired." |
+| `29b4c` | "Pairing cancelled. Nothing was saved on either side." |
+| `29b4d` | "Couldn't reach sync.example.dev (timed out)." |
+| `29c1` | Unpair confirm: "Unpair Luis's iPhone? It stops getting requests from this computer. Grants already running keep going until they end." Cancel · Unpair (danger). |
+| `29d1` / `29d2` | 900 × 600: 29b1 and 29a3. |

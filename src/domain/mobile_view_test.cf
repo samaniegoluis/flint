@@ -1,0 +1,108 @@
+package domain
+
+fn hello_of(family: str, battery: bool) -> MobileHello {
+    return MobileHello{ name: "forge", os: "Fedora 41", os_family: family, battery: battery, flint: "0.37.0", key_id: "", now: 0 }
+}
+
+fn state_of(s: str) -> MobileState {
+    return MobileState{ now: 1000, state: s, lock_wait_since: 0, pending: [], desk_waits: 0, approve: true, grants: [], recent: [] }
+}
+
+test "a machine's icon comes from its OS family and battery" {
+    assert_eq(phone_machine_kind(hello_of("windows", true)), "window")
+    assert_eq(phone_machine_kind(hello_of("macos", true)), "laptop")
+    assert_eq(phone_machine_kind(hello_of("linux", false)), "server")
+}
+
+test "an offline machine is off, its last seen on the phone's clock" {
+    p := MobilePeer{ machine: "m", pairing: "m", device: "d", colour: "forge", online: false, last_seen: 500 }
+    m := phone_machine(p, hello_of("linux", false), state_of("work"), 100)
+    assert_eq(m.state, "off")
+    assert_eq(m.last_seen, 600)
+    mut on := p
+    on.online = true
+    assert_eq(phone_machine(on, hello_of("linux", false), state_of("work"), 100).state, "work")
+}
+
+test "home learns the requests waiting at the desk and whether this phone may approve" {
+    p := MobilePeer{ machine: "m", pairing: "m", device: "d", colour: "forge", online: true, last_seen: 500 }
+    mut st := state_of("wait")
+    st.desk_waits = 2
+    st.approve = false
+    m := phone_machine(p, hello_of("linux", false), st, 100)
+    assert_eq(m.desk_waits, 2)
+    assert(!m.approve)
+}
+
+test "times move by the offset; until locked has no end" {
+    g := MobileGrant{ id: "g", caller: "c", hosts: ["h"], root: false, duration: "lock", created: 10, expires: 0,
+        approved: MobileApproved{ by: "phone", device: "d", at: 10 }, ran: 0 }
+    pg := phone_grant(g, 5)
+    assert(pg.until_locked)
+    assert_eq(pg.ends_at, 0)
+    assert_eq(pg.started_at, 15)
+    assert_eq(pg.approved.at, 15)
+    mut timed := g
+    timed.expires = 100
+    assert_eq(phone_grant(timed, 5).ends_at, 105)
+}
+
+test "a line is ok only allowed, ended and exit 0; only the newest is fresh" {
+    l := MobileLine{ id: 1, at: 1000, caller: "c", host: "h", jump: "", command: "ls", root: false, outcome: "allowed",
+        running: false, exit: 0, took: 1, waited: 0, grant: "", grant_duration: "", request: "r", event: "" }
+    assert(phone_line(l, 0, true, 2000).ok)
+    assert(phone_line(l, 0, true, 2000).fresh)
+    assert(!phone_line(l, 0, false, 2000).fresh)
+    mut failed := l
+    failed.exit = 1
+    assert(!phone_line(failed, 0, true, 2000).ok)
+    mut expired := l
+    expired.outcome = "expired"
+    assert(phone_line(expired, 0, true, 2000).denied)
+    assert_eq(phone_line(l, 0, true, 2000).request_id, "r")
+}
+
+test "the command is quoted as the page quotes it" {
+    assert_eq(phone_command_text(["git", "pull", "--ff-only"]), "git pull --ff-only")
+    assert_eq(phone_command_text(["echo", "a b", "it's"]), "echo 'a b' 'it'\\''s'")
+    assert_eq(phone_command_text(["x", ""]), "x ''")
+}
+
+test "the Face ID prompt names the command, the host and how long" {
+    r := MobileRequest{ id: "r", kind: "exec", caller: "c", argv: ["git", "pull"], host: "prod", jump: "", user: "u",
+        root: false, has_password: false, asked: 0, expires: 0, nonce: "", durations: [] }
+    assert_eq(mobile_sign_reason(r, "1h", "en"), "Allow git pull on prod for 1 hour")
+    assert_eq(mobile_sign_reason(r, "once", "en"), "Allow git pull on prod, once")
+    assert_eq(mobile_sign_reason(r, "lock", "en"), "Allow git pull on prod until the vault locks")
+    mut root := r
+    root.root = true
+    root.kind = "sudo"
+    assert_eq(mobile_sign_reason(root, "5m", "en"), "Allow git pull as root on prod for 5 minutes")
+}
+
+test "the Face ID prompt in Spanish, and English for any other language" {
+    r := MobileRequest{ id: "r", kind: "exec", caller: "c", argv: ["git", "pull"], host: "prod", jump: "", user: "u",
+        root: false, has_password: false, asked: 0, expires: 0, nonce: "", durations: [] }
+    assert_eq(mobile_sign_reason(r, "1h", "es"), "Permitir git pull en prod por 1 hora")
+    assert_eq(mobile_sign_reason(r, "4h", "es"), "Permitir git pull en prod por 4 horas")
+    assert_eq(mobile_sign_reason(r, "15m", "es"), "Permitir git pull en prod por 15 minutos")
+    assert_eq(mobile_sign_reason(r, "once", "es"), "Permitir git pull en prod, una vez")
+    assert_eq(mobile_sign_reason(r, "lock", "es"), "Permitir git pull en prod hasta que se bloquee la bóveda")
+    mut root := r
+    root.root = true
+    root.kind = "sudo"
+    assert_eq(mobile_sign_reason(root, "2m", "es"), "Permitir git pull como root en prod por 2 minutos")
+    mut read := r
+    read.kind = "read"
+    assert_eq(mobile_sign_reason(read, "once", "es"), "Permitir git pull, una vez")
+    assert_eq(mobile_sign_reason(r, "1h", "fr"), "Allow git pull on prod for 1 hour")
+    assert_eq(mobile_sign_reason(r, "1h", ""), "Allow git pull on prod for 1 hour")
+}
+
+test "a plain exec shows the line its remote shell runs; sudo quotes its words" {
+    // Mobile milestone 17: quoted, `ls; rm -rf ~` would look like one harmless word.
+    assert_eq(phone_command_line("exec", ["ls; rm -rf ~"]), "ls; rm -rf ~")
+    assert_eq(phone_command_line("exec", ["echo", "$HOME"]), "echo $HOME")
+    assert_eq(phone_command_line("sudo", ["echo", "$HOME"]), "echo '$HOME'")
+    assert_eq(phone_command_line("read", ["flint host list"]), "flint host list")
+}

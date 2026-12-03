@@ -1,0 +1,115 @@
+package main
+
+// The app's check modes (DM-018): what only iOS can show, written to the console as
+// `flint-mobile: …` lines that scripts/mobile/sim.sh and device.sh read. Chosen by
+// FLINT_MOBILE_CHECK (the simulator: `SIMCTL_CHILD_FLINT_MOBILE_CHECK`) or by an
+// argument `--check=<mode>` (a device, through `cfire run --ios-device -- …`).
+//
+// `signer` (milestone 6): makes a key for a throwaway pairing id, signs protocol §5.3's
+// approval bytes (the owner allows the prompt), signs them again (the owner cancels or
+// fails it: it must be refused), then deletes the key. The scripts verify the signature
+// with openssl; the key's private part never appears (Principle 2): the shim has no
+// call that reads it.
+
+import "core:os"
+import "core:encoding/hex"
+import "core:encoding/base64"
+import "../../adapters/signer"
+import "../../application"
+import "../../domain"
+import "../../ports"
+
+// The approval of docs/mobile/protocol.md §5.3, its 248 bytes as hex: the worked
+// example's machine, device, request, `git pull --ff-only` on prod-api-01 through
+// bastion as luis, 1 h. Milestone 9 builds them in the core; this is the fixed vector.
+APPROVAL_5_3_HEX: str = "00000017666c696e742f6d6f62696c652d617070726f76652f7631000000203564316139653063376233663432653861366331643066396232653461376333000000206330666665653131643265333466353661376238633964306531663261336234000000103966326334653831613764303362353600000004657865630000002" + "0ae7280d020f247f2e9bc89c2cdaa15bf662e4361ff217c22613c639db03c665d0000000b70726f642d6170692d30310000000762617374696f6e000000046c75697300000000023168000001a21776524000000020000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+
+// Not a real pairing: the check's key is made and deleted in the same run.
+CHECK_PAIRING: str = "m06-check"
+
+fn check_mode() -> str {
+    env := (os.getenv("FLINT_MOBILE_CHECK") or "")
+    if env.len() > 0 {
+        return env
+    }
+    for a in os.args() {
+        if a.starts_with("--check=") {
+            return a[8..]
+        }
+    }
+    return ""
+}
+
+fn say(line: str) {
+    eprintln("flint-mobile: {line}")
+}
+
+fn run_signer_check[S: ports.Signer](s: S) {
+    say("signer kind {s.signer_kind()}")
+    message := hex.decode(APPROVAL_5_3_HEX) or err {
+        say("signer check failed: the vector is not hex")
+        return
+    }
+    say("signer message {message.len()} bytes")
+    pub_key := s.signer_create(CHECK_PAIRING) or err {
+        say("signer check failed: create: {err.message()}")
+        return
+    }
+    say("signer public key {hex.encode(pub_key)}")
+    again := s.signer_public_key(CHECK_PAIRING) or err {
+        say("signer check failed: public key: {err.message()}")
+        return
+    }
+    if hex.encode(again) != hex.encode(pub_key) {
+        say("signer check failed: the public key read back differs")
+        return
+    }
+
+    // 1. The owner allows: a signature.
+    say("signer asking: allow")
+    sig := s.signer_sign(CHECK_PAIRING, message, "Allow git pull --ff-only on prod-api-01 for 1 hour") or err {
+        say("signer check failed: sign: {err.message()}")
+        return
+    }
+    say("signer signature {hex.encode(sig)}")
+
+    // 2. The owner cancels or fails: refused.
+    say("signer asking: refuse")
+    refused := s.signer_sign(CHECK_PAIRING, message, "Cancel this one: Flint checks it is refused") or err {
+        say("signer refused: {err.message()}")
+        signer_check_cleanup(s)
+        return
+    }
+    say("signer check failed: a refused prompt still signed ({refused.len()} bytes)")
+    signer_check_cleanup(s)
+}
+
+fn signer_check_cleanup[S: ports.Signer](s: S) {
+    s.signer_delete(CHECK_PAIRING) or err {
+        say("signer check failed: delete: {err.message()}")
+        return
+    }
+    gone := s.signer_public_key(CHECK_PAIRING) or err {
+        say("signer check failed: public key after delete: {err.message()}")
+        return
+    }
+    if gone.len() != 0 {
+        say("signer check failed: the key is still there after delete")
+        return
+    }
+    say("signer deleted")
+    say("signer check done")
+}
+
+// The `flow` and `flow-tamper` checks (milestone 9): the desktop's side of an allow as
+// the fake relay checked it, for scripts/mobile/verify-signature.sh: the bytes it
+// rebuilt from its own approval (the scenario's invented request), the device's public
+// key, the signature, and the verdict.
+fn log_desk_check(chk: application.DeskCheck, key: []byte, ans: domain.MobileAnswer) {
+    sig := base64.decode(ans.sig) or []
+    say("flow desk duration {ans.duration}")
+    say("flow desk message {hex.encode(chk.message)}")
+    say("flow desk public key {hex.encode(key)}")
+    say("flow desk signature {hex.encode(sig)}")
+    say("flow desk verdict {if chk.code.len() == 0 { "ok" } else { chk.code }}")
+}

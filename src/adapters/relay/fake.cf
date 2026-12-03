@@ -1,0 +1,356 @@
+package relay
+
+// The `Relay` port's in-memory fake (Flint mobile, spec 2): it plays the paired desktops
+// the app talks to until the real relay exists (docs/mobile/spec.md milestone 9). Its
+// machines and requests are spec 1's flow scenario (ui/js/backend/fake.js), with the
+// Mac's request carrying protocol §5.3's machine, device, request, command and nonce,
+// so the bytes the app signs can be checked against the worked example.
+//
+// It keeps each desktop's state and runs its side as protocol §6 says, but the check
+// of an answer is the core's: `check` is application.desk_check_answer, wired by the
+// app (an adapter never imports the application layer). Requests run out at 0:00, an
+// allowed command's line arrives a moment after the allow. Nothing is sealed: the
+// envelope (§3) is checked apart (milestone 7). Every value is invented.
+
+import "core:sync"
+import "core:time"
+import "core:encoding/base64"
+import "../../domain"
+
+// How long after an allow the command's first line arrives (fake.js's `ranDelay`).
+FAKE_RAN_MS: i64 = 600
+
+// §5.3's ids: the Mac's machine id, this phone's device id, the request.
+FAKE_MAC: str = "5d1a9e0c7b3f42e8a6c1d0f9b2e4a7c3"
+FAKE_FORGE: str = "a3c94f1e0b2d47c6958e1f0a7b3d2c64"
+FAKE_WIN: str = "e7b20d4c19f3486aa05c2d8e6f1b9a37"
+FAKE_TP: str = "41f8c3a2d06e4b9f87a1e5c0d2b3f469"
+FAKE_DEVICE: str = "c0ffee11d2e34f56a7b8c9d0e1f2a3b4"
+FAKE_REQUEST: str = "9f2c4e81a7d03b56"
+FAKE_ROOT_REQUEST: str = "4b7a19c2e05d83f1"
+
+type FakeMachine struct {
+    peer: domain.MobilePeer
+    hello: domain.MobileHello
+    state: str
+    lock_wait_since: i64
+    grants: []domain.MobileGrant
+    recent: []domain.MobileLine
+    approvals: []domain.DeskApproval
+    // This phone's signing key, once paired.
+    key: []byte
+}
+
+// A line due to arrive at `at` (the command an allow let run).
+type FakeDue struct {
+    machine: str
+    at: i64
+    line: domain.MobileLine
+}
+
+type FakeDesks struct {
+    machines: []FakeMachine
+    policy: domain.DeskPolicy
+    due: []FakeDue
+    changed: []str
+    seq: i64
+    // The relay changes an allow's duration on the way: the check of a tampered
+    // answer (sim.sh --check flow-tamper).
+    tamper: bool
+}
+
+pub type FakeRelay struct {
+    desks: sync.Mutex[FakeDesks]
+    // The desktop's check of one answer, before it is applied: an error code, or "".
+    check: fn(domain.DeskApproval, domain.DeskPolicy, []byte, domain.MobileAnswer, i64) -> str
+}
+
+FAKE_MIN: i64 = 60000
+
+fn fake_line(id: i64, at: i64, command: str, host: str, outcome: str, exit: i64, request: str) -> domain.MobileLine {
+    return domain.MobileLine{ id: id, at: at, caller: "Claude Code", host: host, jump: "", command: command, root: false,
+        outcome: outcome, running: false, exit: exit, took: 2400, waited: 0, grant: "", grant_duration: "",
+        request: request, event: "" }
+}
+
+fn fake_grant(id: str, caller: str, hosts: []str, root: bool, duration: str, created: i64, expires: i64) -> domain.MobileGrant {
+    return domain.MobileGrant{ id: id, caller: caller, hosts: hosts, root: root, duration: duration, created: created,
+        expires: expires, approved: domain.MobileApproved{ by: "desk", device: "", at: created }, ran: 0 }
+}
+
+fn fake_nonce(seed: u8) -> str {
+    mut b: []byte = []
+    for i in 0..32 {
+        b.push(u8((i64(seed) + i64(i)) % 256))
+    }
+    return base64.encode(b, url_safe: true)
+}
+
+fn fake_machine(id: str, colour: str, name: str, os: str, family: str, battery: bool, state: str) -> FakeMachine {
+    return FakeMachine{
+        peer: domain.MobilePeer{ machine: id, pairing: id, device: FAKE_DEVICE, colour: colour, online: true, last_seen: 0 },
+        hello: domain.MobileHello{ name: name, os: os, os_family: family, battery: battery, flint: "0.37.0", key_id: "", now: 0 },
+        state: state, lock_wait_since: 0, grants: [], recent: [], approvals: [], key: [],
+    }
+}
+
+fn fake_approval(machine: str, r: domain.MobileRequest) -> domain.DeskApproval {
+    return domain.DeskApproval{ machine: machine, device: FAKE_DEVICE, request: r, pending: true, nonce_used: false }
+}
+
+// Spec 1's flow scenario at `t0`.
+fn fake_scenario(t0: i64) -> []FakeMachine {
+    mut mac := fake_machine(FAKE_MAC, "mac", "MacBook Pro", "macOS 15", "macos", true, "wait")
+    mac.approvals.push(fake_approval(FAKE_MAC, domain.MobileRequest{
+        id: FAKE_REQUEST, kind: "exec", caller: "Claude Code", argv: ["git", "pull", "--ff-only"],
+        host: "prod-api-01", jump: "bastion", user: "luis", root: false, has_password: false,
+        asked: t0 - 48000, expires: t0 + 252000, nonce: fake_nonce(0), durations: domain.MOBILE_DURATIONS,
+    }))
+    mac.grants.push(fake_grant("a41c07e2", "Codex", ["CodeBox"], false, "1h", t0 - 8 * FAKE_MIN, t0 + 52 * FAKE_MIN))
+    mac.recent.push(fake_line(1831, t0 - 20 * FAKE_MIN, "docker compose ps", "CodeBox", "allowed", 0, ""))
+    mac.recent.push(fake_line(1830, t0 - 60 * FAKE_MIN, "journalctl -u api -n 50", "prod-api-01", "allowed", 0, ""))
+
+    // forge asks for root after the Mac's request; root waits 3 minutes, not 5.
+    mut forge := fake_machine(FAKE_FORGE, "forge", "forge", "Fedora 41", "linux", false, "wait")
+    forge.approvals.push(fake_approval(FAKE_FORGE, domain.MobileRequest{
+        id: FAKE_ROOT_REQUEST, kind: "sudo", caller: "Claude Code", argv: ["systemctl", "restart", "nginx"],
+        host: "db1", jump: "bastion", user: "luis", root: true, has_password: true,
+        asked: t0 - 30000, expires: t0 + 150000, nonce: fake_nonce(32), durations: domain.MOBILE_ROOT_DURATIONS,
+    }))
+    forge.grants.push(fake_grant("b7d2e019", "Claude Code", ["db1", "nas"], false, "lock", t0 - 30 * FAKE_MIN, 0))
+    forge.recent.push(fake_line(912, t0 - 1 * FAKE_MIN, "pg_dump -Fc app", "db1", "allowed", 0, ""))
+    forge.recent.push(fake_line(911, t0 - 2 * FAKE_MIN, "du -sh /backups", "nas", "allowed", 0, ""))
+    mut failed := fake_line(910, t0 - 4 * FAKE_MIN, "sudo -- systemctl restart nginx", "db1", "allowed", 1, "")
+    failed.root = true
+    forge.recent.push(failed)
+
+    mut win := fake_machine(FAKE_WIN, "win", "win11-vm", "Windows 11", "windows", false, "lock")
+    win.recent.push(fake_line(77, t0 - 35 * FAKE_MIN, "Get-Service sshd", "win11-vm", "allowed", 0, ""))
+
+    mut tp := fake_machine(FAKE_TP, "tp", "thinkpad", "Ubuntu 24.04", "linux", true, "idle")
+    tp.peer.online = false
+    tp.peer.last_seen = t0 - 3 * 24 * 60 * FAKE_MIN
+    return [mac, forge, win, tp]
+}
+
+pub fn new_fake_relay(check: fn(domain.DeskApproval, domain.DeskPolicy, []byte, domain.MobileAnswer, i64) -> str, tamper: bool) -> FakeRelay {
+    return FakeRelay{
+        desks: make(sync.Mutex[FakeDesks], FakeDesks{
+            machines: fake_scenario(wall_ms()),
+            // Approve from this phone and Allow sudo for a while are on; the vaults open.
+            policy: domain.DeskPolicy{ phone_approvals: true, sudo_periods: true, locked: false },
+            due: [], changed: [], seq: 0, tamper: tamper,
+        }),
+        check: check,
+    }
+}
+
+// The desktop's wall clock, Unix ms, which the protocol's times are in (`time.now_ms()`
+// is a monotonic clock: right for a deadline, not for a time the page shows).
+fn wall_ms() -> i64 {
+    return time.now().unix_millis()
+}
+
+fn find_machine(d: FakeDesks, id: str) -> i64 {
+    for i, m in d.machines {
+        if m.peer.machine == id {
+            return i64(i)
+        }
+    }
+    return -1
+}
+
+fn mark_changed(mut d: FakeDesks, machine: str) {
+    if !domain.str_in(d.changed, machine) {
+        d.changed.push(machine)
+    }
+}
+
+fn settle(mut m: FakeMachine) {
+    mut waiting := false
+    for ap in m.approvals {
+        if ap.pending {
+            waiting = true
+        }
+    }
+    if m.state == "wait" && !waiting {
+        m.state = "work"
+    }
+}
+
+fn add_recent(mut m: FakeMachine, l: domain.MobileLine) {
+    m.recent.insert(0, l)
+    if m.recent.len() > 5 {
+        m.recent.pop()
+    }
+}
+
+fn request_command(r: domain.MobileRequest) -> str {
+    return (if r.root { "sudo -- " } else { "" }) + domain.phone_command_line(r.kind, r.argv)
+}
+
+// What time does on its own: requests run out at 0:00 (Flint denies them on the
+// computer), and the lines of allowed commands arrive.
+fn advance(mut d: FakeDesks, now: i64) {
+    for mi in 0..d.machines.len() {
+        for ai in 0..d.machines[mi].approvals.len() {
+            ap := d.machines[mi].approvals[ai]
+            if ap.pending && ap.request.expires <= now {
+                d.machines[mi].approvals[ai].pending = false
+                d.seq += 1
+                add_recent(mut d.machines[mi], fake_line(5000 + d.seq, ap.request.expires, request_command(ap.request),
+                    ap.request.host, "expired", 0, ap.request.id))
+                settle(mut d.machines[mi])
+                id := d.machines[mi].peer.machine
+                mark_changed(mut d, id)
+            }
+        }
+    }
+    mut later: []FakeDue = []
+    for due in d.due {
+        if due.at > now {
+            later.push(due)
+            continue
+        }
+        i := find_machine(d, due.machine)
+        if i >= 0 {
+            add_recent(mut d.machines[usize(i)], due.line)
+            mark_changed(mut d, due.machine)
+        }
+    }
+    d.due = later
+}
+
+fn (self: FakeRelay) relay_peers() -> []domain.MobilePeer! {
+    return self.desks.with_lock(|mut d: FakeDesks| -> []domain.MobilePeer {
+        mut out: []domain.MobilePeer = []
+        for m in d.machines {
+            out.push(m.peer)
+        }
+        return out
+    })
+}
+
+fn (self: FakeRelay) relay_hello(machine: str) -> domain.MobileHello! {
+    found := self.desks.with_lock(|mut d: FakeDesks| -> domain.MobileHello? {
+        i := find_machine(d, machine)
+        if i < 0 {
+            return none
+        }
+        mut h := d.machines[usize(i)].hello
+        h.now = wall_ms()
+        return h
+    })
+    if h := found {
+        return h
+    }
+    return error("relay: no machine {machine}")
+}
+
+fn (self: FakeRelay) relay_state(machine: str) -> domain.MobileState! {
+    now := wall_ms()
+    found := self.desks.with_lock(|mut d: FakeDesks| -> domain.MobileState? {
+        advance(mut d, now)
+        i := find_machine(d, machine)
+        if i < 0 {
+            return none
+        }
+        m := d.machines[usize(i)]
+        mut pending: []domain.MobileRequest = []
+        for ap in m.approvals {
+            if ap.pending {
+                pending.push(ap.request)
+            }
+        }
+        return domain.MobileState{ now: now, state: m.state, lock_wait_since: m.lock_wait_since, pending: pending,
+            desk_waits: 0, approve: true, grants: m.grants, recent: m.recent }
+    })
+    if st := found {
+        return st
+    }
+    return error("relay: no machine {machine}")
+}
+
+fn (self: FakeRelay) relay_answer(machine: str, answer: domain.MobileAnswer) -> domain.MobileAnswered! {
+    now := wall_ms()
+    check := self.check
+    return self.desks.with_lock(|mut d: FakeDesks| -> domain.MobileAnswered {
+        advance(mut d, now)
+        mi := find_machine(d, machine)
+        if mi < 0 {
+            return domain.mobile_refused(answer.request, domain.MOBILE_ERR_CLOSED)
+        }
+        mut ans := answer
+        if d.tamper && ans.allow {
+            // Someone on the way turns the allow into a longer one (§5.2: "once could
+            // become until locked").
+            ans.duration = if ans.duration == "4h" { "lock" } else { "4h" }
+        }
+        m := d.machines[usize(mi)]
+        for ai, ap in m.approvals {
+            if ap.request.id != ans.request {
+                continue
+            }
+            code := check(ap, d.policy, m.key, ans, now)
+            if code.len() > 0 {
+                return domain.mobile_refused(ans.request, code)
+            }
+            // §6 step 6: the nonce is used, the approval answered.
+            d.machines[usize(mi)].approvals[ai].pending = false
+            d.machines[usize(mi)].approvals[ai].nonce_used = true
+            d.seq += 1
+            r := ap.request
+            mut grant := domain.mobile_no_grant()
+            if ans.allow {
+                grant = domain.mobile_grant_for(ap, ans.duration, "g{d.seq:04x}", now)
+                if grant.id.len() > 0 {
+                    d.machines[usize(mi)].grants.insert(0, grant)
+                }
+                mut l := fake_line(6000 + d.seq, now + FAKE_RAN_MS, request_command(r), r.host, "allowed", 0, r.id)
+                l.root = r.root
+                l.jump = r.jump
+                l.grant = grant.id
+                l.grant_duration = ans.duration
+                d.due.push(FakeDue{ machine: machine, at: now + FAKE_RAN_MS, line: l })
+            } else {
+                mut l := fake_line(6000 + d.seq, now, request_command(r), r.host, "denied", 0, r.id)
+                l.root = r.root
+                add_recent(mut d.machines[usize(mi)], l)
+            }
+            settle(mut d.machines[usize(mi)])
+            mark_changed(mut d, machine)
+            return domain.MobileAnswered{ request: r.id, ok: true, grant: grant, error: "" }
+        }
+        return domain.mobile_refused(ans.request, domain.MOBILE_ERR_CLOSED)
+    })
+}
+
+fn (self: FakeRelay) relay_pair(machine: str, device: str, sign_key: []byte) -> void! {
+    ok := self.desks.with_lock(|mut d: FakeDesks| -> bool {
+        i := find_machine(d, machine)
+        if i < 0 || device != d.machines[usize(i)].peer.device {
+            return false
+        }
+        d.machines[usize(i)].key = sign_key
+        return true
+    })
+    if !ok {
+        return error("relay: no pairing for {machine}")
+    }
+}
+
+fn (self: FakeRelay) relay_wait(timeout_ms: i64) -> []str {
+    deadline := time.now_ms() + timeout_ms
+    for {
+        changed := self.desks.with_lock(|mut d: FakeDesks| -> []str {
+            advance(mut d, wall_ms())
+            out := d.changed
+            d.changed = []
+            return out
+        })
+        if changed.len() > 0 || time.now_ms() >= deadline {
+            return changed
+        }
+        time.sleep_ms(100)
+    }
+}

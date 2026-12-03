@@ -1,0 +1,87 @@
+package relaysocket
+
+// The `RelaySocket` port on the system's own WebSocket (ports/relay_socket.cf, mobile
+// milestones 14 and 15), through native/flint_relay_ws.hpp: URLSessionWebSocketTask on
+// Apple systems, for the app on iOS and the desktop's GUI on macOS (both built as
+// Objective-C++: they import ext:webui), and libcurl's WebSocket on Linux and Windows,
+// for the desktop's GUI (DM-045: cfire's client sends no header, CF-213). Anywhere else
+// (a plain C++ build on macOS) every open answers "other: unavailable". No `_ios.cf`
+// suffix: the macOS GUI takes the same file. The CLI and the server never import it.
+
+// CFIRE-UPSTREAM: CFI-008, CF-213
+import cpp "flint_relay_ws.hpp"
+import "../../domain"
+
+pub type SystemRelaySocket struct {
+    // Shared by every copy of this value (CF-026's pattern): one socket.
+    native: shared[cpp.flint_relay_ws::Socket]
+}
+
+pub fn new_system_relay_socket() -> SystemRelaySocket {
+    mut s := SystemRelaySocket{}
+    // CFIRE-UPSTREAM: CF-026
+    cpp {
+        s.native = std::make_shared<flint_relay_ws::Socket>();
+    }
+    return s
+}
+
+fn (mut self: SystemRelaySocket) socket_open(url: str, token: str, timeout_ms: i64) -> domain.RelayOpen {
+    mut rc: i32 = 0
+    mut status: i64 = 0
+    mut detail := ""
+    // CFIRE-UPSTREAM: CFI-008
+    cpp {
+        rc = flint_relay_ws::open(self.native, url, token, timeout_ms, status, detail);
+    }
+    if rc == 0 {
+        return domain.relay_opened()
+    }
+    mut reason: str = domain.RELAY_OPEN_OTHER
+    if rc == 1 {
+        reason = domain.RELAY_OPEN_REFUSED
+    } else if rc == 2 {
+        reason = domain.RELAY_OPEN_UNREACHABLE
+    } else if rc == 3 {
+        reason = domain.RELAY_OPEN_TIMEOUT
+    } else if rc == 4 {
+        reason = domain.RELAY_OPEN_TLS
+    }
+    return domain.relay_not_opened(reason, status, detail)
+}
+
+fn (mut self: SystemRelaySocket) socket_send(text: str) -> void! {
+    mut rc: i32 = 0
+    // CFIRE-UPSTREAM: CFI-008
+    cpp {
+        rc = flint_relay_ws::send(self.native, text);
+    }
+    if rc != 0 {
+        return error("relay: the socket is not open")
+    }
+    return
+}
+
+fn (mut self: SystemRelaySocket) socket_recv(timeout_ms: i64) -> domain.RelayRecv {
+    mut rc: i32 = 0
+    mut text := ""
+    mut code: i64 = 0
+    // CFIRE-UPSTREAM: CFI-008
+    cpp {
+        rc = flint_relay_ws::recv(self.native, timeout_ms, text, code);
+    }
+    if rc == 0 {
+        return domain.relay_recv_text(text)
+    }
+    if rc == 1 {
+        return domain.relay_recv_idle()
+    }
+    return domain.relay_recv_closed(code)
+}
+
+fn (mut self: SystemRelaySocket) socket_shut(code: i64) {
+    // CFIRE-UPSTREAM: CFI-008
+    cpp {
+        flint_relay_ws::shut(self.native, code);
+    }
+}

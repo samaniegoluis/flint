@@ -1,0 +1,31 @@
+package signer
+
+// The `ApprovalVerifier` port on iOS (ports/approval_verifier.cf): the check of a
+// phone's approval signature that spec 2's fake relay runs as the desktop would
+// (docs/mobile/protocol.md §6 step 5; DM-023). Security.framework verifies; the
+// signature's encoding (r ‖ s, low s) is checked in pure cfire first (signature.cf).
+// An `_ios.cf` file: the desktop's builds and `cfire test` never compile it.
+
+// CFIRE-UPSTREAM: CFI-006
+import cpp "flint_verifier.hpp"
+
+pub type AppleVerifier struct {
+    // Unused: a struct needs a field.
+    tag: i32
+}
+
+pub fn new_apple_verifier() -> AppleVerifier {
+    return AppleVerifier{ tag: 0 }
+}
+
+fn (self: AppleVerifier) approval_verify(public_key: []byte, message: []byte, sig: []byte) -> bool {
+    der := raw_to_der_low_s(sig) or err {
+        return false
+    }
+    mut ok := false
+    // CFIRE-UPSTREAM: CFI-006
+    cpp {
+        ok = flint_verifier::verify(public_key, message, der);
+    }
+    return ok
+}

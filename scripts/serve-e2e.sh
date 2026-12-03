@@ -746,7 +746,7 @@ wait "$app_pid" || app_status=$?
 app_pid=""
 # 137 is a SIGKILL (on Linux in Docker, the OOM killer), 139 a SIGSEGV.
 echo "diag: the app exited with status $app_status"
-sed 's/^/app: /' "$tmp/app.log" | grep -E "ok |FAILED|checks passed|e2e:|page text|locks on|vault locked|diag:" || true
+sed 's/^/app: /' "$tmp/app.log" | grep -E "ok |FAILED|checks passed|e2e:|page text|locks on|vault locked|window:|diag:" || true
 if ! grep -q "^e2e: pass" "$tmp/app.log"; then
   echo "diag: the app log's last lines that are not the page's:"
   grep -v '^\[page\]' "$tmp/app.log" | tail -20 | sed 's/^/app: /'

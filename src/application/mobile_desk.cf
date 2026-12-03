@@ -1,0 +1,164 @@
+package application
+
+// The desktop's side of an approval sent to a paired phone (mobile milestone 17,
+// docs/mobile/protocol.md §4, §6, §8): the nonce each request gets per device, and an
+// answer taken through §6's steps 2 to 6 (desk_check_answer, then the domain's change
+// to the access book). The GUI's relay loop holds the book's lock around
+// `desk_answer` and seals what it returns.
+
+import "core:encoding/base64"
+import "core:encoding/hex"
+import "core:json"
+import "../domain"
+import "../ports"
+
+// One request as sent to one device: the nonce the desktop made for it (§4 Request.nonce:
+// for this request and this device) inside `request`, and whether an answer used it.
+pub type DeskSent struct {
+    device: str
+    request: domain.MobileRequest
+    used: bool
+}
+
+// Gives each request of `p` its nonce for `device`: the one already sent, or 32 new
+// random bytes. `sent` keeps, for this device, only the requests still in `p`, each as
+// last sent (the answer is checked against what the phone was shown).
+pub fn desk_nonces[C: ports.Crypto](c: C, mut sent: []DeskSent, device: str, p: domain.DeskPending) -> domain.DeskPending {
+    mut kept: []DeskSent = []
+    for s in sent {
+        if s.device != device {
+            kept.push(s)
+        }
+    }
+    mut out := domain.DeskPending{ requests: [], desk_waits: p.desk_waits }
+    for r in p.requests {
+        mut nr := r
+        mut used := false
+        nr.nonce = ""
+        for s in sent {
+            if s.device == device && s.request.id == r.id {
+                nr.nonce = s.request.nonce
+                used = s.used
+            }
+        }
+        if nr.nonce.len() == 0 {
+            nr.nonce = base64.encode(c.random_bytes(32), url_safe: true)
+        }
+        kept.push(DeskSent{ device: device, request: nr, used: used })
+        out.requests.push(nr)
+    }
+    sent = kept
+    return out
+}
+
+// What `desk_answer` did: the reply for the phone, and what the book now holds.
+pub type DeskAnswerOut struct {
+    answered: domain.MobileAnswered
+    // The book changed (an allow or a deny was applied): the GUI puts it back and tells
+    // the page.
+    changed: bool
+    // The grant given was a root period (the GUI's log line says so).
+    root: bool
+}
+
+// An answer refused with `code`: nothing changed. A function, not a closure local:
+// CFIRE-UPSTREAM: CF-243 (a closure named `refuse` resolved to the GUI's own `refuse`).
+fn desk_refusal(ans: domain.MobileAnswer, code: str) -> DeskAnswerOut {
+    return DeskAnswerOut{ answered: domain.mobile_refused(ans.request, code), changed: false, root: false }
+}
+
+// Answer `ans` from `device` (its signing key `device_key`, 65 bytes) on `machine`, run
+// through §6 against what this device was sent (`sent`) and the approval in `book`:
+// steps 2 to 5 (desk_check_answer), the nonce marked used, then step 6
+// (domain.desk_apply). `policy` holds *Approve from this phone* for this device and
+// *Allow sudo for a while*; `notify` is *notify grants*; `now` the book's monotonic
+// clock and `offset` to the wall clock. Never fails: a refusal is an `answered` with
+// its error, and changes nothing.
+pub fn desk_answer[C: ports.Crypto, V: ports.ApprovalVerifier](c: C, v: V, mut book: domain.AccessBook, mut sent: []DeskSent, machine: str, device: str, device_key: []byte, policy: domain.DeskPolicy, cat: domain.Catalog, ans: domain.MobileAnswer, notify: bool, now: i64, offset: i64) -> DeskAnswerOut {
+    mut at: i64 = -1
+    for i in 0..sent.len() {
+        if sent[i].device == device && sent[i].request.id == ans.request {
+            at = i64(i)
+        }
+    }
+    if at < 0 {
+        // Never sent to this phone: answered at the desk, withdrawn, or another phone's.
+        if !policy.phone_approvals {
+            return desk_refusal(ans, domain.MOBILE_ERR_NOT_ALLOWED)
+        }
+        return desk_refusal(ans, domain.MOBILE_ERR_CLOSED)
+    }
+    s := sent[usize(at)]
+    ap := domain.find_approval(book, ans.request) or {
+        return desk_refusal(ans, domain.MOBILE_ERR_CLOSED)
+    }
+    dap := domain.DeskApproval{ machine: machine, device: device, request: s.request,
+        pending: ap.state == domain.APPROVAL_PENDING && now < ap.deadline_ms, nonce_used: s.used }
+    check := desk_check_answer(c, v, dap, policy, device_key, ans, now + offset)
+    if check.code.len() > 0 {
+        return desk_refusal(ans, check.code)
+    }
+    // §6 step 6: the nonce is used before anything is given, so it never counts twice.
+    sent[usize(at)].used = true
+    applied := domain.desk_apply(mut book, ap, cat, device, ans, hex.encode(c.random_bytes(8)), notify, now) or err {
+        msg := err.message()
+        if msg == domain.MOBILE_ERR_CLOSED {
+            return desk_refusal(ans, domain.MOBILE_ERR_CLOSED)
+        }
+        // A host gone from the vault since the request was made, or a duration the
+        // book refuses: nothing given, the request still waits at the desk.
+        return desk_refusal(ans, domain.MOBILE_ERR_BAD_DURATION)
+    }
+    mut out := DeskAnswerOut{ answered: domain.MobileAnswered{ request: ans.request, ok: true, grant: domain.mobile_no_grant(), error: "" }, changed: true, root: false }
+    if applied.given {
+        out.answered.grant = domain.desk_mobile_grant(applied.grant, cat, offset)
+        out.root = applied.grant.root
+    }
+    return out
+}
+
+// ---- The messages of an approval (§4), as sealed between the ends -------------------
+
+type DeskStateMessage struct {
+    type_: str `json:"type"`
+    now: i64 `json:"now"`
+    state: str `json:"state"`
+    lock_wait_since: i64 `json:"lock_wait_since"`
+    pending: []domain.MobileRequest `json:"pending"`
+    desk_waits: i64 `json:"desk_waits"`
+    approve: bool `json:"approve"`
+    grants: []domain.MobileGrant `json:"grants"`
+    recent: []domain.MobileLine `json:"recent"`
+}
+
+type DeskAnsweredMessage struct {
+    type_: str `json:"type"`
+    request: str `json:"request"`
+    ok: bool `json:"ok"`
+    grant: domain.MobileGrant `json:"grant"`
+    error: str `json:"error"`
+}
+
+type PhoneAnswerMessage struct {
+    type_: str `json:"type"`
+    request: str `json:"request"`
+    allow: bool `json:"allow"`
+    duration: str `json:"duration"`
+    sig: str `json:"sig"`
+}
+
+// The machine's `state` message (§4).
+pub fn desk_state_message(s: domain.MobileState) -> str {
+    return json.stringify(DeskStateMessage{ type_: "state", now: s.now, state: s.state, lock_wait_since: s.lock_wait_since,
+        pending: s.pending, desk_waits: s.desk_waits, approve: s.approve, grants: s.grants, recent: s.recent })
+}
+
+// The machine's `answered` message (§4).
+pub fn desk_answered_message(a: domain.MobileAnswered) -> str {
+    return json.stringify(DeskAnsweredMessage{ type_: "answered", request: a.request, ok: a.ok, grant: a.grant, error: a.error })
+}
+
+// The phone's `answer` message (§4); a deny carries no duration and no signature.
+pub fn phone_answer_message(a: domain.MobileAnswer) -> str {
+    return json.stringify(PhoneAnswerMessage{ type_: "answer", request: a.request, allow: a.allow, duration: a.duration, sig: a.sig })
+}

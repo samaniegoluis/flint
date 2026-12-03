@@ -4,7 +4,7 @@
 
 import type {
   AccessAnswer, AccessState, ActivityEntry, AppInfo, CliLinkStatus, RdpStats, RdpTypeInfo, RetentionDays, Catalog, CredPatch, CredView, GroupView, HostPatch, HostView, KeyView,
-  CopyResult, DesktopSpan, OpenTabsView, RemoteLinkView, RemoteProbe, RemoteStatus, SyncOutcome, FileEntry, MonitorPick, MonitorsView, PasswordStrength, RdpPointer, TunnelSave, TunnelView, WorkspaceSave, WorkspaceView, KnownHostView, RecentView, Settings, AlertStatus, UiStateView, TokensState, TouchIdState, UnlockRequest, VaultInfo, VaultStatus, WindowState, WhatsNew,
+  CopyResult, DesktopSpan, OpenTabsView, RemoteLinkView, RemoteProbe, RemoteStatus, SyncOutcome, FileEntry, MonitorPick, MonitorsView, PasswordStrength, RdpPointer, TunnelSave, TunnelView, WorkspaceSave, WorkspaceView, KnownHostView, RecentView, Settings, AlertStatus, UiStateView, TokensState, TouchIdState, UnlockRequest, VaultInfo, VaultStatus, WindowState, WhatsNew, PhoneStatus, PhonePairView,
 } from './types';
 
 type Rpc = (params?: unknown) => Promise<unknown>;
@@ -85,6 +85,15 @@ export const api = {
   alertsTest: () => call('alerts_test'),
   /** *New topic*: the settings with the new topic. */
   alertsNewTopic: () => call<Settings>('alerts_new_topic'),
+  /** Mobile milestone 15 (29*): Settings → Phone. */
+  phoneStatus: () => call<PhoneStatus>('phone_status'),
+  phonePairStart: () => call<PhonePairView>('phone_pair_start'),
+  phonePairPoll: () => call<PhonePairView>('phone_pair_poll'),
+  phonePairConfirm: () => call<PhonePairView>('phone_pair_confirm'),
+  phonePairMismatch: () => call<PhonePairView>('phone_pair_mismatch'),
+  phonePairCancel: () => call<PhonePairView>('phone_pair_cancel'),
+  phoneUnpair: (device: string) => call('phone_unpair', { device }),
+  phoneApprove: (device: string, on: boolean) => call('phone_approve', { device, on }),
   fonts: () => call<{ fonts: string[] }>('fonts_mono'),
   uiStateGet: () => call<UiStateView>('ui_state_get'),
   uiStateSet: (s: UiStateView & { vault: string }) => call<UiStateView>('ui_state_set', s),

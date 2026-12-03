@@ -921,6 +921,33 @@ button.link { background: none; border: 0; padding: 0; font: inherit; cursor: po
 .app:not([data-dim="off"])[data-inactive="true"] .spane.focus .sp-num { background: var(--surface-active); color: var(--text-secondary); }
 .app:not([data-dim="off"])[data-inactive="true"] .badge.accent { background: var(--surface-active); color: var(--text-secondary); }
 
+/* Settings → Phone (mobile milestone 15, designs 29*), from the design's flint.css. */
+.ph-p { margin: 0; font-size: var(--fs-sm); line-height: 1.55; color: var(--text-secondary); }
+.ph-facts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-2); font-size: var(--fs-sm); color: var(--text-secondary); line-height: 1.45; }
+.ph-facts li { display: flex; gap: var(--sp-2); align-items: flex-start; }
+.ph-facts li .ic { margin-top: 2px; flex: none; }
+.ph-via { gap: 6px; padding: var(--sp-2) var(--sp-3); border-radius: var(--radius-sm); background: var(--surface-sunken); border: 1px solid var(--border-subtle); font-size: var(--fs-sm); align-self: flex-start; }
+.ph-list { padding: 0; }
+.ph-row { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4); }
+.ph-row + .ph-row { border-top: 1px solid var(--border-subtle); }
+.ph-ic { width: 32px; height: 32px; flex: none; display: grid; place-items: center; border-radius: var(--radius-sm); background: var(--surface-active); color: var(--text-secondary); }
+.ph-fp { gap: 6px; font-size: var(--fs-sm); }
+.ph-fp .mono { letter-spacing: 0.04em; }
+.ph-qr { width: 200px; height: 200px; }
+.ph-qr.nt-qr-empty { color: var(--text-tertiary); }
+.ph-qr.nt-qr-empty .ic { width: 28px; height: 28px; }
+.ph-link { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-xs); }
+.ph-steps { font-size: var(--fs-sm); }
+.ph-code { display: flex; gap: var(--sp-4); font-size: 34px; line-height: 1.1; font-weight: var(--fw-semibold); color: var(--text-primary); letter-spacing: 0.06em; padding: var(--sp-3) var(--sp-5); border-radius: var(--radius-md); background: var(--surface-sunken); border: 1px solid var(--border-default); font-variant-numeric: tabular-nums; }
+.ph-ok { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; background: var(--success-subtle); color: var(--success); }
+.ph-ok .ic { width: 20px; height: 20px; }
+.btn.danger-t { color: var(--danger-text, var(--danger)); }
+.ph-link { flex: 0 1 auto; min-width: 0; display: block; line-height: 28px; }
+/* 900 × 600 (29d1, 29d2): the design's `data-collapsed` width. */
+@media (max-width: 1100px) {
+  .ph-pair { gap: var(--sp-4); }
+  .ph-row { flex-wrap: wrap; }
+}
 /* ===== v19 · 28c Workspaces (milestone 74) ===== */
 /* In the rail above Keys: the layout's picture, the name, an ember edge while its tab is open. */
 .rail-ws { height: 46px; }

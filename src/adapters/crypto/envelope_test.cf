@@ -1,0 +1,42 @@
+package flint_crypto
+
+// The envelope of Flint mobile (docs/mobile/protocol.md §3.2, mobile milestone 14)
+// through libsodium: the m2p envelope scripts/mobile/envelope.py sealed on the Mac with
+// Homebrew's libsodium (the vector check_crypto.cf opens on iOS), opened here under the
+// domain's additional data, and `Sodium` as the `EnvelopeCrypto` port the application
+// seals with.
+
+import "core:encoding/hex"
+import "../../domain"
+import "../../ports"
+
+ENV_M2P_NONCE: str = "e574bd45a9408fa8e8c5ed56b6e59889c86fa92b8ba314f0"
+ENV_M2P_BOX: str = "da97456eabe8f06f9f8a5ce2e4a0351de88c14665097eb9d090b19256d754736ce77b9d52ac58072ffe94eda3d2ef94fbada437f34c0297189ead3fa7b966b5137835f23d29d872a1c580267b04a741694cf9dfd3bb61ab1e5b4a7cca6599ae411a7172f1457b8e0d1fc74f885b065818782f9fdcb8790116905e95079923399138cf6734b5b1853cbea4779a997b747bb3b6c5fefba0e530c0a3c90a867f5d8e3211b689a76bdf912684e97ce1688fc98bb2ac1be8171af309b353e145d3a39f60341a3a8927ab9bedd50db83d962f8ae3e8abc87bb9a2d03463ab7d11d7a4163be26f646a7eeca95f12866571471adb2a5003d96a26b12020c4b8c1dcbb8be06599678c2a2820060895d844550b3754b05a5fe17eb514b21d7f63b6e4d63d6459c407db4b5579ead246cd92e62612c6164e8fc3cb89e49872b88f85d63c6391de7f4db4d3ab12cc563ef8e73ddefd635f6a2c07e5d4cc9d4bcb904eee943fa4f83929fca29de3a1496fee910d68bb8073ee3faec2373776ee9a563a895bcda2aff878428ccdb235d5e3f2d98d7fc2745dbf25f6570c1b3bb5aef3066f6b62c568d4377fd68eddb1f38c8515d4212b6beed980d6f8fa3fd29aa9039ecf80391b5ec8c2e362b5ee9c3b0c82d9403456fce3dd17d43903bcc8f095698bcf2d8fa5e2e9d79abd3134211f25e69314e36aa67536fee52d1c611590799ba5730d14938579ec4d402959166e4d76d10d56b6d"
+ENV_M2P_MESSAGE: str = "{\"type\":\"hello\",\"name\":\"MacBook Pro\",\"os\":\"macOS 15\",\"os_family\":\"macos\"}"
+
+fn is_envelope_crypto[C: ports.EnvelopeCrypto](_c: C) -> bool {
+    return true
+}
+
+test "the Mac's m2p envelope opens under the domain's additional data, and only under it" {
+    c := try new_sodium()
+    assert(is_envelope_crypto(c))
+    phone := try c.kx_seed_keypair(kx_seed(0))
+    desk := try c.kx_seed_keypair(kx_seed(32))
+    keys := try c.kx_client_session_keys(phone, desk.public_key)
+    mut sealed := try hex.decode(ENV_M2P_NONCE)
+    for b in (try hex.decode(ENV_M2P_BOX)) {
+        sealed.push(b)
+    }
+    machine := "5d1a9e0c7b3f42e8a6c1d0f9b2e4a7c3"
+    device := "c0ffee11d2e34f56a7b8c9d0e1f2a3b4"
+    padded := try c.unseal(keys.rx, sealed, domain.envelope_ad(machine, device, "m2p", 42, "queue"))
+    assert_eq(padded.len(), domain.MOBILE_PAD_BLOCK)
+    assert_eq(str(try c.unpad(padded, domain.MOBILE_PAD_BLOCK)), ENV_M2P_MESSAGE)
+    mut opened := true
+    c.unseal(keys.rx, sealed, domain.envelope_ad(machine, device, "m2p", 43, "queue")) or { opened = false }
+    assert(!opened)
+    opened = true
+    c.unseal(keys.rx, sealed, domain.envelope_ad(machine, device, "m2p", 42, "state")) or { opened = false }
+    assert(!opened)
+}

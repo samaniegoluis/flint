@@ -1,0 +1,61 @@
+package p256
+
+import "core:encoding/hex"
+
+// docs/mobile/protocol.md §5.3: the worked example's 248 bytes, its test key (never a
+// real one) and its deterministic low-s signature.
+EX_MESSAGE: str = "00000017666c696e742f6d6f62696c652d617070726f76652f76310000002035643161396530633762336634326538613663316430663962326534613763330000002063306666656531316432653334663536613762386339643065316632613362340000001039663263346538316137643033623536000000046578656300000020ae7280d020f247f2e9bc89c2cdaa15bf662e4361ff217c22613c639db03c665d0000000b70726f642d6170692d30310000000762617374696f6e000000046c75697300000000023168000001a21776524000000020000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+EX_PUBLIC: str = "04ab6b33aac5c5fe5a3440e323c30cdf81eaf4e76d53d8d7f1ddd8440a9a0f2cbe908969a835d906bca30cdfa7fafbceee50b4322d5ef2eedec5f49dc021db13e7"
+EX_R: str = "c3bb52a98968a2f6632577c8854d53d1e2bcb0ee370c3591928093ba11be1d69"
+EX_S: str = "4d60a8de0c7badf1317c807eaea1d95338b2c9378121d0805b2763e8a880c482"
+// n - EX_S: the same signature with a high s, which OpenSSL alone would accept.
+EX_HIGH_S: str = "b29f5720f384520fce837f81515e26ac8434317625f5ce04989266da53e260cf"
+
+fn bytes_of(h: str) -> []byte {
+    return hex.decode(h) or []
+}
+
+fn verifies(public_hex: str, message_hex: str, sig_hex: str) -> bool {
+    v := new_openssl_verifier()
+    return v.approval_verify(bytes_of(public_hex), bytes_of(message_hex), bytes_of(sig_hex))
+}
+
+// One byte of `h` at `at` (a byte index) flipped.
+fn flip(h: str, at: usize) -> str {
+    mut b := bytes_of(h)
+    b[at] = b[at] ^ 0x01
+    return hex.encode(b)
+}
+
+test "the worked example's signature verifies" {
+    assert(bytes_of(EX_MESSAGE).len() == 248)
+    assert(verifies(EX_PUBLIC, EX_MESSAGE, EX_R + EX_S))
+}
+
+test "a changed message is refused" {
+    // The duration's byte (1h → 1i), the root flag, the nonce's last byte.
+    assert(!verifies(EX_PUBLIC, flip(EX_MESSAGE, 203), EX_R + EX_S))
+    assert(!verifies(EX_PUBLIC, flip(EX_MESSAGE, 197), EX_R + EX_S))
+    assert(!verifies(EX_PUBLIC, flip(EX_MESSAGE, 247), EX_R + EX_S))
+    assert(!verifies(EX_PUBLIC, EX_MESSAGE + "00", EX_R + EX_S))
+}
+
+test "a changed signature is refused" {
+    assert(!verifies(EX_PUBLIC, EX_MESSAGE, flip(EX_R + EX_S, 0)))
+    assert(!verifies(EX_PUBLIC, EX_MESSAGE, flip(EX_R + EX_S, 63)))
+    assert(!verifies(EX_PUBLIC, EX_MESSAGE, EX_S + EX_R))
+}
+
+test "a high s is refused, though it is the same signature" {
+    assert(!verifies(EX_PUBLIC, EX_MESSAGE, EX_R + EX_HIGH_S))
+}
+
+test "another key, a point off the curve or a bad shape is refused" {
+    // The last byte of y changed: no longer a point on P-256.
+    assert(!verifies(flip(EX_PUBLIC, 64), EX_MESSAGE, EX_R + EX_S))
+    // Compressed form, short key, short signature.
+    assert(!verifies("02" + EX_PUBLIC[2..66], EX_MESSAGE, EX_R + EX_S))
+    assert(!verifies(EX_PUBLIC[0..64], EX_MESSAGE, EX_R + EX_S))
+    assert(!verifies(EX_PUBLIC, EX_MESSAGE, EX_R))
+    assert(!verifies(EX_PUBLIC, EX_MESSAGE, ""))
+}

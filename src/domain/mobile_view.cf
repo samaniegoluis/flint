@@ -1,0 +1,231 @@
+package domain
+
+// What the phone's page shows, from the protocol's messages (Flint mobile): the shapes
+// of the page's contract (src/drivers/mobile/ui/js/backend/contract.js), with its field
+// names, so the app's RPC hands them over as they are. Times move from the desktop's
+// clock to the phone's by the offset of protocol §4 (`state.now`).
+
+// One machine this phone is paired with, as the relay knows it. `device` and `colour`
+// are the pairing's, kept on the phone; spec 2's fake relay holds them. `pairing` names
+// the signing key (one per pairing id, mobile milestone 16; the fake's is the machine's).
+pub type MobilePeer struct {
+    machine: str `json:"machine"`
+    pairing: str `json:"pairing"`
+    device: str `json:"device"`
+    colour: str `json:"colour"`
+    online: bool `json:"online"`
+    last_seen: i64 `json:"last_seen"`
+}
+
+// contract.js `Machine`. 0 stands for an absent number.
+pub type PhoneMachine struct {
+    id: str `json:"id"`
+    name: str `json:"name"`
+    os: str `json:"os"`
+    kind: str `json:"kind"`
+    colour: str `json:"colour"`
+    state: str `json:"state"`
+    last_seen: i64 `json:"lastSeen"`
+    lock_wait_since: i64 `json:"lockWaitSince"`
+    desk_waits: i64 `json:"deskWaits"`
+    approve: bool `json:"approve"`
+}
+
+// contract.js `Request`.
+pub type PhoneRequest struct {
+    id: str `json:"id"`
+    machine: str `json:"machine"`
+    kind: str `json:"kind"`
+    caller: str `json:"caller"`
+    argv: []str `json:"argv"`
+    host: str `json:"host"`
+    jump: str `json:"jump"`
+    user: str `json:"user"`
+    root: bool `json:"root"`
+    has_password: bool `json:"hasPassword"`
+    durations: []str `json:"durations"`
+    asked_at: i64 `json:"askedAt"`
+    expires_at: i64 `json:"expiresAt"`
+}
+
+// contract.js `Grant`.
+pub type PhoneGrant struct {
+    id: str `json:"id"`
+    caller: str `json:"caller"`
+    hosts: []str `json:"hosts"`
+    root: bool `json:"root"`
+    duration: str `json:"duration"`
+    until_locked: bool `json:"untilLocked"`
+    started_at: i64 `json:"startedAt"`
+    ends_at: i64 `json:"endsAt"`
+    approved: MobileApproved `json:"approved"`
+    ran: i64 `json:"ran"`
+}
+
+// contract.js `ActivityLine`.
+pub type PhoneLine struct {
+    at: i64 `json:"at"`
+    command: str `json:"command"`
+    host: str `json:"host"`
+    caller: str `json:"caller"`
+    jump: str `json:"jump"`
+    root: bool `json:"root"`
+    outcome: str `json:"outcome"`
+    ok: bool `json:"ok"`
+    exit: i64 `json:"exit"`
+    denied: bool `json:"denied"`
+    took: i64 `json:"took"`
+    waited: i64 `json:"waited"`
+    grant_duration: str `json:"grantDuration"`
+    fresh: bool `json:"fresh"`
+    request_id: str `json:"requestId"`
+}
+
+// contract.js `MachineDetail`.
+pub type PhoneDetail struct {
+    pending: []PhoneRequest `json:"pending"`
+    grants: []PhoneGrant `json:"grants"`
+    recent: []PhoneLine `json:"recent"`
+}
+
+// How long the newest line stays highlighted (contract.js `fresh`).
+PHONE_FRESH_MS: i64 = 5 * 60000
+
+// The icon: a window for Windows, a laptop with a battery, a server without one.
+fn phone_machine_kind(h: MobileHello) -> str {
+    if h.os_family == "windows" {
+        return "window"
+    }
+    if h.battery {
+        return "laptop"
+    }
+    return "server"
+}
+
+// A machine as home shows it. Offline is `off` whatever its last state said: the
+// desktop never sends it (§8).
+pub fn phone_machine(p: MobilePeer, h: MobileHello, st: MobileState, offset: i64) -> PhoneMachine {
+    mut m := PhoneMachine{ id: p.machine, name: h.name, os: h.os, kind: phone_machine_kind(h), colour: p.colour,
+        state: st.state, last_seen: 0, lock_wait_since: 0, desk_waits: st.desk_waits, approve: st.approve }
+    if !p.online {
+        m.state = "off"
+        m.last_seen = p.last_seen + offset
+    }
+    if m.state == "lock" && st.lock_wait_since > 0 {
+        m.lock_wait_since = st.lock_wait_since + offset
+    }
+    return m
+}
+
+pub fn phone_request(machine: str, r: MobileRequest, offset: i64) -> PhoneRequest {
+    return PhoneRequest{ id: r.id, machine: machine, kind: r.kind, caller: r.caller, argv: r.argv, host: r.host,
+        jump: r.jump, user: r.user, root: r.root, has_password: r.has_password, durations: r.durations,
+        asked_at: r.asked + offset, expires_at: r.expires + offset }
+}
+
+pub fn phone_grant(g: MobileGrant, offset: i64) -> PhoneGrant {
+    mut a := g.approved
+    if a.at > 0 {
+        a.at = a.at + offset
+    }
+    return PhoneGrant{ id: g.id, caller: g.caller, hosts: g.hosts, root: g.root, duration: g.duration,
+        until_locked: g.expires == 0, started_at: g.created + offset,
+        ends_at: if g.expires == 0 { i64(0) } else { g.expires + offset }, approved: a, ran: g.ran }
+}
+
+// `ok`: allowed, ended, exit 0. `denied`: it never ran (denied, or expired at 0:00).
+pub fn phone_line(l: MobileLine, offset: i64, newest: bool, now: i64) -> PhoneLine {
+    at := l.at + offset
+    return PhoneLine{ at: at, command: l.command, host: l.host, caller: l.caller, jump: l.jump, root: l.root,
+        outcome: l.outcome, ok: l.outcome == "allowed" && !l.running && l.exit == 0, exit: l.exit,
+        denied: l.outcome != "allowed", took: l.took, waited: l.waited, grant_duration: l.grant_duration,
+        fresh: newest && now - at < PHONE_FRESH_MS, request_id: l.request }
+}
+
+pub fn phone_detail(machine: str, st: MobileState, offset: i64, now: i64) -> PhoneDetail {
+    mut d := PhoneDetail{ pending: [], grants: [], recent: [] }
+    for r in st.pending {
+        d.pending.push(phone_request(machine, r, offset))
+    }
+    for g in st.grants {
+        d.grants.push(phone_grant(g, offset))
+    }
+    for i, l in st.recent {
+        d.recent.push(phone_line(l, offset, i == 0, now))
+    }
+    return d
+}
+
+// contract.js `AnswerResult`: the request as it was answered and the grant it opened
+// (none for once and for a deny).
+pub type PhoneAnswerResult struct {
+    request: PhoneRequest `json:"request"`
+    grant: PhoneGrant? `json:"grant"`
+}
+
+fn shell_safe_char(c: u8) -> bool {
+    return (c >= 0x61 && c <= 0x7a) || (c >= 0x41 && c <= 0x5a) || (c >= 0x30 && c <= 0x39) ||
+        c == 0x5f || c == 0x40 || c == 0x25 || c == 0x2b || c == 0x3d || c == 0x3a || c == 0x2c ||
+        c == 0x2e || c == 0x2f || c == 0x2d
+}
+
+// The command as the page writes it (contract.js `commandText`): each argument quoted
+// only when it must be.
+pub fn phone_command_text(argv: []str) -> str {
+    mut parts: []str = []
+    for a in argv {
+        mut safe := a.len() > 0
+        for c in a.bytes() {
+            if !shell_safe_char(c) {
+                safe = false
+            }
+        }
+        parts.push(if safe { a } else { "'" + a.replace("'", "'\\''") + "'" })
+    }
+    return parts.join(" ")
+}
+
+// The command line a request runs, as the ticket shows it (mobile milestone 17): a
+// plain `exec` runs its words joined by spaces on the remote shell, as Flint's window
+// shows it, so the phone shows that line, never quoted words that would look safer than
+// what runs (`ls; rm -rf ~` is not `'ls; rm -rf ~'`); `exec --sudo` runs each argument
+// quoted by Flint (sudo_command_line), so its words are quoted when they must be. What is
+// signed is the argv either way (§5.2). A read's one word is the CLI command as the
+// window shows it.
+pub fn phone_command_line(kind: str, argv: []str) -> str {
+    if kind == "exec" || kind == "read" {
+        return argv.join(" ")
+    }
+    return phone_command_text(argv)
+}
+
+// What the system's Face ID prompt says when the phone signs an allow: the command, the
+// host and how long, as the ticket shows them (the prompt is the last thing the owner
+// reads before the signature, Principle 2), in the app's language: "es" or English
+// (milestone 10, DM-027). iOS draws this prompt, not the page, so its words cannot come
+// from the page's catalog: the core builds them from the request it signs.
+pub fn mobile_sign_reason(r: MobileRequest, duration: str, lang: str) -> str {
+    cmd := phone_command_line(r.kind, r.argv)
+    if lang == "es" {
+        what := if r.kind == "read" { "Permitir {cmd}" } else if r.root { "Permitir {cmd} como root en {r.host}" } else { "Permitir {cmd} en {r.host}" }
+        if duration == "once" {
+            return what + ", una vez"
+        }
+        if duration == "lock" {
+            return what + " hasta que se bloquee la bóveda"
+        }
+        words := if duration == "15m" { "15 minutos" } else if duration == "2m" { "2 minutos" } else if duration == "5m" { "5 minutos" }
+            else if duration == "1h" { "1 hora" } else if duration == "4h" { "4 horas" } else { duration }
+        return what + " por " + words
+    }
+    what := if r.kind == "read" { "Allow {cmd}" } else if r.root { "Allow {cmd} as root on {r.host}" } else { "Allow {cmd} on {r.host}" }
+    if duration == "once" {
+        return what + ", once"
+    }
+    if duration == "lock" {
+        return what + " until the vault locks"
+    }
+    words := if duration == "15m" { "15 minutes" } else if duration == "2m" { "2 minutes" } else if duration == "5m" { "5 minutes" }
+        else if duration == "1h" { "1 hour" } else if duration == "4h" { "4 hours" } else { duration }
+    return what + " for " + words
+}

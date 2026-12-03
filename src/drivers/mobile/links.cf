@@ -1,0 +1,459 @@
+package main
+
+// The phone on the real relay (mobile milestone 16): every active pairing in the
+// Keychain gets a socket to the relay of the server it named (Principle 7), through the
+// core's relay client and envelope over the Apple socket (adapters/relaysocket). One
+// thread turns them all; what arrives (the machine's `hello`, its `state`, whether its
+// Flint is online) is kept here for the page's calls, as `ports.Relay`. Each message
+// taken moves the pair's `seq`, kept in the pairing's Keychain item before the next
+// (protocol §3.2). The fake relay (adapters/relay) stays for the check modes.
+
+import "core:sync"
+import "core:json"
+import "core:time"
+import "../../adapters/relaysocket"
+import "../../adapters/phonestore"
+import "../../adapters/signer"
+import "../../adapters/crypto" as flint_crypto
+import "../../application"
+import "../../domain"
+
+// How long one turn waits for a frame per pairing, and how often the Keychain is read
+// again for pairings made or dropped.
+LINK_TURN_MS: i64 = 150
+LINK_RELOAD_MS: i64 = 2000
+// How long an answer waits for the computer's `answered` (mobile milestone 17).
+LINK_ANSWER_MS: i64 = 15000
+// What an answer fails with when it does not reach the computer: not one of §4's
+// codes, so the page says "The answer could not be sent" and keeps the ticket.
+LINK_UNREACHABLE: str = "unreachable"
+
+type LinkPeer struct {
+    rec: domain.PhonePairing
+    state: domain.MobileState
+    // When `state` arrived, on the phone's clock: relay_state moves the state's `now` on
+    // by the time since, so the offset stays the one at receipt.
+    received: i64
+    online: bool
+    last_seen: i64
+}
+
+// A message for a pairing's socket, sealed and sent by the loop's thread (mobile
+// milestone 17: an `answer`).
+type LinkOut struct {
+    pairing: str
+    msg: str
+}
+
+type LinkBook struct {
+    peers: []LinkPeer
+    changed: []str
+    outbox: []LinkOut
+    // The computers' `answered` replies, until the call that waits takes its own.
+    answered: []domain.MobileAnswered
+}
+
+type PhoneLinks struct {
+    book: sync.Mutex[LinkBook]
+}
+
+fn new_phone_links() -> PhoneLinks {
+    return PhoneLinks{ book: make(sync.Mutex[LinkBook], LinkBook{ peers: [], changed: [], outbox: [], answered: [] }) }
+}
+
+fn link_state_none(now: i64) -> domain.MobileState {
+    return domain.MobileState{ now: now, state: "idle", lock_wait_since: 0, pending: [], desk_waits: 0, approve: true, grants: [], recent: [] }
+}
+
+fn wall_now() -> i64 {
+    return time.unix_seconds() * 1000
+}
+
+fn (self: PhoneLinks) peer_of(machine: str) -> LinkPeer? {
+    return self.book.with_lock(|mut b: LinkBook| -> LinkPeer? {
+        for p in b.peers {
+            if p.rec.machine == machine {
+                return p
+            }
+        }
+        return none
+    })
+}
+
+fn (self: PhoneLinks) relay_peers() -> []domain.MobilePeer! {
+    return self.book.with_lock(|mut b: LinkBook| -> []domain.MobilePeer {
+        mut out: []domain.MobilePeer = []
+        for p in b.peers {
+            // A machine shows once its `hello` named it.
+            if p.rec.hello.name.len() > 0 {
+                out.push(domain.MobilePeer{ machine: p.rec.machine, pairing: p.rec.pairing, device: p.rec.device, colour: p.rec.colour, online: p.online, last_seen: p.last_seen })
+            }
+        }
+        return out
+    })
+}
+
+fn (self: PhoneLinks) relay_hello(machine: str) -> domain.MobileHello! {
+    if p := self.peer_of(machine) {
+        return p.rec.hello
+    }
+    return error(domain.coded(domain.ERR_NOT_FOUND, "no machine {machine} is paired"))
+}
+
+// A machine's last `state`. While its Flint is offline (closed, or its vault locked:
+// the desktop's relay connects only while it is unlocked) nothing of it can be
+// answered, so no request of it shows.
+fn (self: PhoneLinks) relay_state(machine: str) -> domain.MobileState! {
+    if p := self.peer_of(machine) {
+        mut st := p.state
+        // The port's `now` is the desktop's clock at this call (ports.Relay): without
+        // this the offset grew with the state's age, and every time the page showed
+        // drifted later (mobile milestone 17's real check: ~25 s).
+        if p.received > 0 {
+            st.now += time.now().unix_millis() - p.received
+        }
+        if !p.online {
+            st.pending = []
+            st.desk_waits = 0
+        }
+        return st
+    }
+    return error(domain.coded(domain.ERR_NOT_FOUND, "no machine {machine} is paired"))
+}
+
+// Sends an `answer` (§4) through the loop's thread, which seals it on the pairing's
+// channel, and waits up to LINK_ANSWER_MS for the computer's `answered`.
+fn (self: PhoneLinks) relay_answer(machine: str, answer: domain.MobileAnswer) -> domain.MobileAnswered! {
+    p := self.peer_of(machine) or {
+        return error(domain.coded(domain.ERR_NOT_FOUND, "no machine {machine} is paired"))
+    }
+    if !p.online {
+        return error(LINK_UNREACHABLE)
+    }
+    msg := application.phone_answer_message(answer)
+    self.book.with_lock(|mut b: LinkBook| {
+        b.answered = []
+        b.outbox.push(LinkOut{ pairing: p.rec.pairing, msg: msg })
+    })
+    deadline := time.now_ms() + LINK_ANSWER_MS
+    for time.now_ms() < deadline {
+        got := self.book.with_lock(|mut b: LinkBook| -> domain.MobileAnswered? {
+            mut found: domain.MobileAnswered? = none
+            mut kept: []domain.MobileAnswered = []
+            for a in b.answered {
+                if a.request == answer.request && found == none {
+                    found = a
+                } else {
+                    kept.push(a)
+                }
+            }
+            b.answered = kept
+            return found
+        })
+        if a := got {
+            return a
+        }
+        time.sleep_ms(50)
+    }
+    link_say("no answered for {answer.request} within {LINK_ANSWER_MS / 1000} s")
+    return error(LINK_UNREACHABLE)
+}
+
+// The messages waiting for `pairing`'s socket, taken.
+fn (self: PhoneLinks) take_out(pairing: str) -> []str {
+    return self.book.with_lock(|mut b: LinkBook| -> []str {
+        mut mine: []str = []
+        mut kept: []LinkOut = []
+        for o in b.outbox {
+            if o.pairing == pairing {
+                mine.push(o.msg)
+            } else {
+                kept.push(o)
+            }
+        }
+        b.outbox = kept
+        return mine
+    })
+}
+
+fn (self: PhoneLinks) put_answered(a: domain.MobileAnswered) {
+    self.book.with_lock(|mut b: LinkBook| {
+        b.answered.push(a)
+    })
+}
+
+// The signing key's public half reached the desktop in the sealed offer (§2.2).
+fn (self: PhoneLinks) relay_pair(_machine: str, _device: str, _sign_key: []byte) -> void! {
+}
+
+fn (self: PhoneLinks) relay_wait(timeout_ms: i64) -> []str {
+    deadline := time.now_ms() + timeout_ms
+    for {
+        changed := self.book.with_lock(|mut b: LinkBook| -> []str {
+            out := b.changed
+            b.changed = []
+            return out
+        })
+        if changed.len() > 0 || time.now_ms() >= deadline {
+            return changed
+        }
+        time.sleep_ms(100)
+    }
+}
+
+// Something of `machine` changed: the page's `changed` event follows.
+fn (self: PhoneLinks) touch(machine: str) {
+    self.book.with_lock(|mut b: LinkBook| {
+        if !b.changed.contains(machine) {
+            b.changed.push(machine)
+        }
+    })
+}
+
+// The book's pairings from the Keychain's active ones; what arrived for a pairing still
+// there is kept.
+fn (self: PhoneLinks) reload(recs: []domain.PhonePairing) {
+    now := wall_now()
+    self.book.with_lock(|mut b: LinkBook| {
+        mut next: []LinkPeer = []
+        for r in recs {
+            if r.state != domain.PHONE_PAIR_ACTIVE {
+                continue
+            }
+            mut kept := LinkPeer{ rec: r, state: link_state_none(now), received: now, online: false, last_seen: 0 }
+            for p in b.peers {
+                if p.rec.pairing == r.pairing {
+                    kept.state = p.state
+                    kept.received = p.received
+                    kept.online = p.online
+                    kept.last_seen = p.last_seen
+                    // the loop's copy is newer than the Keychain's read only for the hello
+                    if p.rec.hello.name.len() > 0 && r.hello.name.len() == 0 {
+                        kept.rec.hello = p.rec.hello
+                    }
+                }
+            }
+            next.push(kept)
+        }
+        if next.len() != b.peers.len() {
+            b.changed.push("")
+        }
+        b.peers = next
+    })
+}
+
+fn (self: PhoneLinks) set_online(pairing: str, online: bool, last_seen: i64) {
+    mut machine := ""
+    self.book.with_lock(|mut b: LinkBook| {
+        for i in 0..b.peers.len() {
+            if b.peers[i].rec.pairing == pairing {
+                b.peers[i].online = online
+                b.peers[i].last_seen = last_seen
+                machine = b.peers[i].rec.machine
+            }
+        }
+    })
+    self.touch(machine)
+}
+
+fn (self: PhoneLinks) set_rec(rec: domain.PhonePairing) {
+    self.book.with_lock(|mut b: LinkBook| {
+        for i in 0..b.peers.len() {
+            if b.peers[i].rec.pairing == rec.pairing {
+                b.peers[i].rec = rec
+            }
+        }
+    })
+    self.touch(rec.machine)
+}
+
+fn (self: PhoneLinks) set_state(pairing: str, st: domain.MobileState) {
+    mut machine := ""
+    self.book.with_lock(|mut b: LinkBook| {
+        for i in 0..b.peers.len() {
+            if b.peers[i].rec.pairing == pairing {
+                b.peers[i].state = st
+                b.peers[i].received = time.now().unix_millis()
+                machine = b.peers[i].rec.machine
+            }
+        }
+    })
+    self.touch(machine)
+}
+
+// One pairing's socket in the loop.
+type LinkConn struct {
+    pairing: str
+    rec: domain.PhonePairing
+    cl: application.RelayClient
+    sock: relaysocket.SystemRelaySocket
+    ch: application.MobileChannel
+    // The client stopped for good (a refused token, `unpaired`, another socket).
+    stopped: bool
+}
+
+fn link_say(line: str) {
+    eprintln("flint-mobile: link {line}")
+}
+
+fn link_open(c: flint_crypto.Sodium, rec: domain.PhonePairing) -> LinkConn! {
+    ch := try application.phone_pair_channel(c, rec)
+    cl := try application.relay_client(rec.server, rec.token, true, "")
+    return LinkConn{ pairing: rec.pairing, rec: rec, cl: cl, sock: relaysocket.new_system_relay_socket(), ch: ch, stopped: false }
+}
+
+// Takes one envelope: opens it on the pair's channel, keeps the `seq` (and a `hello`)
+// in the Keychain, and hands a `state` to the book.
+fn link_take(c: flint_crypto.Sodium, links: PhoneLinks, mut store: phonestore.KeychainPairStore, mut conn: LinkConn, f: domain.RelayFrame) {
+    msg := application.relay_take(c, mut conn.cl, mut conn.sock, mut conn.ch, f) or err {
+        link_say("a message from {domain.device_short(conn.rec.machine)} refused: {err.message()}")
+        return
+    }
+    if msg.len() == 0 {
+        return
+    }
+    conn.rec.seq = conn.ch.seq
+    kind := application.phone_message_type(msg)
+    if kind == "hello" {
+        application.phone_take_hello(c, mut conn.rec, msg) or err {
+            link_say("hello refused: {err.message()}")
+        }
+    }
+    store.phone_pairing_put(conn.rec) or err {
+        link_say("seq not kept: {err.message()}")
+    }
+    if kind == "hello" {
+        link_say("hello {conn.rec.hello.name} ({conn.rec.hello.os})")
+        links.set_rec(conn.rec)
+        return
+    }
+    if kind == "state" {
+        st := json.parse[domain.MobileState](msg) or {
+            link_say("a state that does not read")
+            return
+        }
+        links.set_state(conn.pairing, st)
+        return
+    }
+    if kind == "answered" {
+        a := json.parse[domain.MobileAnswered](msg) or {
+            link_say("an answered that does not read")
+            return
+        }
+        link_say("answered {a.request} {if a.ok { "ok" } else { a.error }}")
+        links.put_answered(a)
+        return
+    }
+    links.set_rec(conn.rec)
+}
+
+// Seals `msg` on the pairing's channel (its `seq` kept in the Keychain first, §3.2)
+// and sends it; one the socket cannot take now waits in the client's outbox.
+fn link_send(c: flint_crypto.Sodium, mut store: phonestore.KeychainPairStore, mut conn: LinkConn, msg: str) {
+    env := application.mobile_seal(c, mut conn.ch, domain.MOBILE_SLOT_QUEUE, msg) or err {
+        link_say("not sealed: {err.message()}")
+        return
+    }
+    conn.rec.seq = conn.ch.seq
+    store.phone_pairing_put(conn.rec) or err {
+        link_say("seq not kept: {err.message()}")
+    }
+    application.relay_send_envelope(mut conn.cl, mut conn.sock, env) or err {
+        link_say("not sent: {err.message()}")
+    }
+}
+
+// The loop: runs for the app's life on a worker of its own.
+fn run_phone_links(links: PhoneLinks, c: flint_crypto.Sodium, keys: signer.AppleSigner) {
+    mut store := phonestore.new_keychain_pair_store()
+    mut conns: []LinkConn = []
+    mut loaded_at: i64 = 0
+    for {
+        now := time.now_ms()
+        if now - loaded_at >= LINK_RELOAD_MS {
+            loaded_at = now
+            mut recs: []domain.PhonePairing = []
+            match store.phone_pairings() {
+                Ok(v) => { recs = v },
+                Err(e) => { link_say("pairings not read: {e.message()}") },
+            }
+            links.reload(recs)
+            // Drop the sockets of pairings gone; open the new ones.
+            mut kept: []LinkConn = []
+            for i in 0..conns.len() {
+                mut there := false
+                for r in recs {
+                    if r.pairing == conns[i].pairing && r.state == domain.PHONE_PAIR_ACTIVE {
+                        there = true
+                    }
+                }
+                if there {
+                    kept.push(conns[i])
+                } else {
+                    application.relay_stop(mut conns[i].cl, mut conns[i].sock)
+                    link_say("closed {domain.device_short(conns[i].rec.machine)}")
+                }
+            }
+            conns = kept
+            for r in recs {
+                if r.state != domain.PHONE_PAIR_ACTIVE {
+                    continue
+                }
+                mut has := false
+                for k in conns {
+                    if k.pairing == r.pairing {
+                        has = true
+                    }
+                }
+                if !has {
+                    conn := link_open(c, r) or err {
+                        link_say("not opened: {err.message()}")
+                        continue
+                    }
+                    conns.push(conn)
+                }
+            }
+        }
+        if conns.len() == 0 {
+            time.sleep_ms(500)
+            continue
+        }
+        for i in 0..conns.len() {
+            if conns[i].stopped {
+                continue
+            }
+            for out in links.take_out(conns[i].pairing) {
+                link_send(c, mut store, mut conns[i], out)
+            }
+            ev := application.relay_turn(mut conns[i].cl, mut conns[i].sock, time.now_ms(), LINK_TURN_MS)
+            if ev.kind == domain.RELAY_EVENT_CONNECTED {
+                link_say("connected {domain.device_short(conns[i].rec.machine)}")
+                continue
+            }
+            if ev.kind == domain.RELAY_EVENT_STOPPED {
+                link_say("stopped {domain.device_short(conns[i].rec.machine)}: {ev.reason} {ev.status}")
+                conns[i].stopped = true
+                links.set_online(conns[i].pairing, false, wall_now())
+                continue
+            }
+            if ev.kind != domain.RELAY_EVENT_FRAME {
+                continue
+            }
+            kind := domain.relay_frame_kind(ev.frame)
+            if kind == domain.RELAY_FRAME_MACHINE {
+                links.set_online(conns[i].pairing, ev.frame.online, ev.frame.last_seen)
+            } else if kind == domain.RELAY_FRAME_UNPAIRED {
+                // The computer unpaired this phone (§2.3): its keys go.
+                link_say("unpaired by {domain.device_short(conns[i].rec.machine)}")
+                application.phone_pair_forget(keys, mut store, conns[i].pairing)
+                conns[i].stopped = true
+                loaded_at = 0
+            } else if kind == domain.RELAY_FRAME_ENVELOPE {
+                link_take(c, links, mut store, mut conns[i], ev.frame)
+            }
+        }
+        // Down sockets wait their retry inside relay_turn; a short pause keeps an
+        // all-down loop from spinning.
+        time.sleep_ms(20)
+    }
+}

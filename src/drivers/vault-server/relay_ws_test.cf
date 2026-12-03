@@ -1,0 +1,360 @@
+package main
+
+// The relay over real sockets (mobile milestones 11 and 13): the upgrade admitted by a
+// token before the 101, a pairing through the routes, messages both ways and from the
+// mailbox, the caps, the pings, an unpaired socket closed, and the vault routes as they
+// were meanwhile. The frames are written by hand: cfire's client sends no
+// Authorization (CF-213).
+
+import "core:json"
+import "core:net"
+import "core:os"
+import "core:time"
+import "../../application/vaultserver"
+
+WS_UPGRADE: str = "Upgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n"
+WS_MACHINE: str = "5d1a9e0c7b3f42e8a6c1d0f9b2e4a7c3"
+WS_PAIRING: str = "7e3b0d9c4a5f4e21b8c6d1a0f3e2b5c4"
+
+fn upgrade_text(authorization: str) -> str {
+    return "GET {vaultserver.RELAY_WS_PATH}?machine={WS_MACHINE} HTTP/1.1\r\nHost: x\r\n{authorization}{WS_UPGRADE}\r\n"
+}
+
+fn bearer(token: str) -> str {
+    return "Authorization: Bearer {token}\r\n"
+}
+
+// A client's text frame: FIN, masked, with the length's short, 16-bit or 64-bit form.
+fn client_frame(payload: str) -> str {
+    mut b: []byte = [byte(u8(0x81))]
+    n := payload.len()
+    if n < 126 {
+        b.push(byte(u8(0x80) | u8(n)))
+    } else if n < 65536 {
+        b.push(byte(u8(0xfe)))
+        b.push(byte(u8((n >> 8) & 0xff)))
+        b.push(byte(u8(n & 0xff)))
+    } else {
+        b.push(byte(u8(0xff)))
+        for i in 0..8 {
+            b.push(byte(u8((n >> usize(56 - 8 * i)) & 0xff)))
+        }
+    }
+    mask: []byte = [byte(u8(0x11)), byte(u8(0x22)), byte(u8(0x33)), byte(u8(0x44))]
+    for m in mask {
+        b.push(m)
+    }
+    mut i: usize = 0
+    for c in payload.bytes() {
+        b.push(byte(u8(c) ^ u8(mask[i % 4])))
+        i += 1
+    }
+    return str(b)
+}
+
+// An end of the relay is its socket and what it read past the last frame, kept apart:
+// a struct holding a `net.TcpConn` does not compile (CF-234).
+fn fill(mut c: net.TcpConn, mut buf: []byte, want: usize) -> bool {
+    for buf.len() < want {
+        chunk := c.read_text(65536) or {
+            return false
+        }
+        if chunk.len() == 0 {
+            return false
+        }
+        for x in chunk.bytes() {
+            buf.push(x)
+        }
+    }
+    return true
+}
+
+// The bytes of `buf` from `from` on, as a new buffer.
+fn bytes_from(buf: []byte, from: usize) -> []byte {
+    mut rest: []byte = []
+    for i in from..buf.len() {
+        rest.push(buf[i])
+    }
+    return rest
+}
+
+// The next frame from the server: its opcode and payload; opcode -1 when the socket
+// ended or timed out first. A ping is answered and skipped.
+type WsFrame struct {
+    op:      i32
+    payload: str
+}
+
+fn next_frame(mut c: net.TcpConn, mut buf: []byte) -> WsFrame {
+    for {
+        if !fill(mut c, mut buf, 2) {
+            return WsFrame{ op: -1, payload: "" }
+        }
+        op := i32(u8(buf[0]) & u8(0x0f))
+        mut n := usize(u8(buf[1]) & u8(0x7f))
+        mut head: usize = 2
+        if n == 126 {
+            if !fill(mut c, mut buf, 4) {
+                return WsFrame{ op: -1, payload: "" }
+            }
+            n = (usize(u8(buf[2])) << 8) | usize(u8(buf[3]))
+            head = 4
+        }
+        if !fill(mut c, mut buf, head + n) {
+            return WsFrame{ op: -1, payload: "" }
+        }
+        mut pb: []byte = []
+        for i in head..head + n {
+            pb.push(buf[i])
+        }
+        payload := str(pb)
+        buf = bytes_from(buf, head + n)
+        if op == 9 {
+            pong: []byte = [byte(u8(0x8a)), byte(u8(0x80) | u8(payload.len())), byte(u8(0)), byte(u8(0)), byte(u8(0)), byte(u8(0))]
+            _ = c.write_text(str(pong) + payload) or {
+                return WsFrame{ op: -1, payload: "" }
+            }
+            continue
+        }
+        return WsFrame{ op: op, payload: payload }
+    }
+}
+
+fn send_frame(mut c: net.TcpConn, text: str) -> void! {
+    _ = try c.write_text(client_frame(text))
+}
+
+// The control frame's name, or the envelope's direction and seq ("m2p1").
+fn next_name(mut c: net.TcpConn, mut buf: []byte) -> str {
+    f := next_frame(mut c, mut buf)
+    if f.op != 1 {
+        return "op{f.op}"
+    }
+    e := json.parse[WsEnvelope](f.payload) or {
+        return "?"
+    }
+    if e.ctl.len() > 0 {
+        return e.ctl
+    }
+    return "{e.dir}{e.seq}"
+}
+
+type WsEnvelope struct {
+    v:       i64 `json:"v"`
+    ctl:     str `json:"ctl"`
+    machine: str `json:"machine"`
+    device:  str `json:"device"`
+    dir:     str `json:"dir"`
+    seq:     i64 `json:"seq"`
+    slot:    str `json:"slot"`
+    nonce:   str `json:"nonce"`
+    box:     str `json:"box"`
+}
+
+fn ws_envelope(device: str, dir: str, seq: i64) -> str {
+    return json.stringify(WsEnvelope{ v: 1, ctl: "", machine: WS_MACHINE, device: device, dir: dir, seq: seq, slot: "queue", nonce: "bm9uY2U", box: "Ym94" })
+}
+
+// The 101 read; what came after it is left in `buf`.
+fn upgraded(port: u16, authorization: str, mut buf: []byte) -> net.TcpConn! {
+    mut c := try net.connect("127.0.0.1", port)
+    c.set_timeout_ms(3000)
+    _ = try c.write_text(upgrade_text(authorization))
+    buf = []
+    // The 101's head is ASCII; the frames after it are read as bytes.
+    mut head_end: usize = 0
+    for head_end == 0 {
+        if !fill(mut c, mut buf, buf.len() + 1) {
+            break
+        }
+        for i in 3..buf.len() {
+            if head_end == 0 && buf[i - 3] == byte(u8(13)) && buf[i - 2] == byte(u8(10)) && buf[i - 1] == byte(u8(13)) && buf[i] == byte(u8(10)) {
+                head_end = i + 1
+            }
+        }
+    }
+    mut hb: []byte = []
+    for i in 0..head_end {
+        hb.push(buf[i])
+    }
+    head := str(hb)
+    if head_end == 0 || !head.starts_with("HTTP/1.1 101") {
+        return error("no 101: {head}")
+    }
+    buf = bytes_from(buf, head_end)
+    return c
+}
+
+// One request with a body, its status and body back.
+fn call(port: u16, method: str, path: str, authorization: str, body: str) -> str {
+    return raw(port, "{method} {path} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n{authorization}Content-Length: {body.len()}\r\n\r\n{body}")
+}
+
+fn status_of(resp: str) -> str {
+    if resp.len() < 12 {
+        return resp
+    }
+    return str(resp[9..12])
+}
+
+type WsOffer struct {
+    device: str `json:"device"`
+    token:  str `json:"token"`
+}
+
+// The desktop registers its machine and pairs a phone through the routes; the phone's
+// device id and token back.
+fn ws_pair(port: u16) -> WsOffer! {
+    assert_eq(status_of(call(port, "POST", "/v1/relay/machines/{WS_MACHINE}", auth(), "")), "200")
+    expires := time.now().unix_millis() + 60000
+    pairing := "\{\"machine\":\"{WS_MACHINE}\",\"pairing\":\"{WS_PAIRING}\",\"expires\":{expires}\}"
+    assert_eq(status_of(call(port, "POST", "/v1/relay/pairings", auth(), pairing)), "201")
+    offered := call(port, "POST", "/v1/relay/pairings/{WS_PAIRING}/offer", "", "\{\"sealed\":\"c2VhbGVk\"\}")
+    assert_eq(status_of(offered), "201")
+    o := try json.parse[WsOffer](body_of(offered))
+    assert_eq(status_of(call(port, "POST", "/v1/relay/pairings/{WS_PAIRING}/confirm", auth(), "\{\"device\":\"{o.device}\"\}")), "200")
+    return o
+}
+
+test "a phone paired through the routes and its desktop: a message each way at once, then from the mailbox" {
+    try with_server("relay-pair", 8192, 2000, 2000, |port: u16| -> void! {
+        o := try ws_pair(port)
+        mut desk_b: []byte = []
+        mut desk := try upgraded(port, auth(), mut desk_b)
+        mut phone_b: []byte = []
+        mut phone := try upgraded(port, bearer(o.token), mut phone_b)
+        assert_eq(next_name(mut phone, mut phone_b), "machine")
+        assert_eq(next_name(mut desk, mut desk_b), "presence")
+        try send_frame(mut desk, ws_envelope(o.device, "m2p", 1))
+        try send_frame(mut phone, ws_envelope(o.device, "p2m", 1))
+        // the vault routes answer meanwhile
+        assert(raw(port, get_text("/v1/vaults/{TEST_VID}")).starts_with("HTTP/1.1 404"))
+        assert_eq(next_name(mut phone, mut phone_b), "m2p1")
+        assert_eq(next_name(mut desk, mut desk_b), "p2m1")
+        // the phone leaves; what the desktop sends waits in the mailbox
+        phone.close()
+        assert_eq(next_name(mut desk, mut desk_b), "presence")
+        try send_frame(mut desk, ws_envelope(o.device, "m2p", 2))
+        try send_frame(mut desk, ws_envelope(o.device, "m2p", 3))
+        time.sleep_ms(300)
+        mut back_b: []byte = []
+        mut back := try upgraded(port, bearer(o.token), mut back_b)
+        assert_eq(next_name(mut back, mut back_b), "machine")
+        assert_eq(next_name(mut back, mut back_b), "m2p1")
+        assert_eq(next_name(mut back, mut back_b), "m2p2")
+        assert_eq(next_name(mut back, mut back_b), "m2p3")
+        try send_frame(mut back, "\{\"ctl\":\"ack\",\"seq\":3\}")
+        back.close()
+        assert_eq(next_name(mut desk, mut desk_b), "presence")
+        assert_eq(next_name(mut desk, mut desk_b), "presence")
+        time.sleep_ms(200)
+        mut last_b: []byte = []
+        mut last := try upgraded(port, bearer(o.token), mut last_b)
+        assert_eq(next_name(mut last, mut last_b), "machine")
+        last.set_timeout_ms(500)
+        assert_eq(next_name(mut last, mut last_b), "op-1")
+        last.close()
+        desk.close()
+    })
+}
+
+test "an upgrade with no token, a wrong one, the desktop's for no machine, or a POST is refused before the 101" {
+    try with_server("ws-refused", 100, 2000, 2000, |port: u16| -> void! {
+        none_given := raw(port, upgrade_text(""))
+        assert(none_given.starts_with("HTTP/1.1 401"))
+        assert(none_given.contains("Bearer"))
+        assert(!none_given.contains(TEST_TOKEN))
+        assert(raw(port, upgrade_text("Authorization: Bearer nope\r\n")).starts_with("HTTP/1.1 401"))
+        // the machine is not registered yet
+        assert(raw(port, upgrade_text(auth())).starts_with("HTTP/1.1 404"))
+        post := "POST {vaultserver.RELAY_WS_PATH} HTTP/1.1\r\nHost: x\r\n{auth()}{WS_UPGRADE}\r\n"
+        assert(raw(port, post).starts_with("HTTP/1.1 400"))
+    })
+}
+
+test "the relay's path without an upgrade, and an upgrade to a vault route, answer as before" {
+    try with_server("ws-plain", 100, 2000, 2000, |port: u16| -> void! {
+        assert(raw(port, get_text(vaultserver.RELAY_WS_PATH)).starts_with("HTTP/1.1 404"))
+        assert(raw(port, "GET {vaultserver.RELAY_WS_PATH} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n").starts_with("HTTP/1.1 401"))
+        up := "GET /v1/vaults/{TEST_VID} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n{auth()}{WS_UPGRADE}\r\n"
+        assert(raw(port, up).starts_with("HTTP/1.1 404"))
+        post := raw(port, "POST /v1/vault HTTP/1.1\r\nHost: x\r\nConnection: close\r\n{auth()}Content-Length: 0\r\n\r\n")
+        assert(post.starts_with("HTTP/1.1 405"))
+        assert(post.contains("Allow: GET, PUT") || post.contains("allow: GET, PUT"))
+    })
+}
+
+test "a relay route's 405 names its own methods" {
+    try with_server("relay-405", 8192, 2000, 2000, |port: u16| -> void! {
+        r := call(port, "PUT", "/v1/relay/pairings", auth(), "")
+        assert(r.starts_with("HTTP/1.1 405"))
+        assert(r.contains("Allow: POST") || r.contains("allow: POST"))
+        assert(!r.contains("GET, PUT"))
+    })
+}
+
+test "a message over the cap closes the socket with 1009; one not the protocol's with 1008" {
+    try with_server("ws-cap", 8192, 2000, 2000, |port: u16| -> void! {
+        _ = try ws_pair(port)
+        mut a_b: []byte = []
+        mut a := try upgraded(port, auth(), mut a_b)
+        try send_frame(mut a, "y".repeat(vaultserver.RELAY_MESSAGE_MAX + 1))
+        f := next_frame(mut a, mut a_b)
+        assert_eq(f.op, i32(8))
+        bytes := f.payload.bytes()
+        assert_eq(u8(bytes[0]), u8(0x03))
+        assert_eq(u8(bytes[1]), u8(0xf1))
+        a.close()
+        mut b_b: []byte = []
+        mut b := try upgraded(port, auth(), mut b_b)
+        try send_frame(mut b, "hello")
+        g := next_frame(mut b, mut b_b)
+        assert_eq(g.op, i32(8))
+        gb := g.payload.bytes()
+        assert_eq(u8(gb[0]), u8(0x03))
+        assert_eq(u8(gb[1]), u8(0xf0))
+        b.close()
+    })
+}
+
+test "the desktop unpairs a phone: its socket gets unpaired, then 4001, and its token reaches nothing" {
+    try with_server("relay-unpair", 8192, 2000, 2000, |port: u16| -> void! {
+        o := try ws_pair(port)
+        mut phone_b: []byte = []
+        mut phone := try upgraded(port, bearer(o.token), mut phone_b)
+        assert_eq(next_name(mut phone, mut phone_b), "machine")
+        assert_eq(status_of(call(port, "DELETE", "/v1/relay/devices/{o.device}", auth(), "")), "204")
+        assert_eq(next_name(mut phone, mut phone_b), "unpaired")
+        f := next_frame(mut phone, mut phone_b)
+        assert_eq(f.op, i32(8))
+        fb := f.payload.bytes()
+        assert_eq(u8(fb[0]), u8(0x0f))
+        assert_eq(u8(fb[1]), u8(0xa1))
+        phone.close()
+        assert(raw(port, upgrade_text(bearer(o.token))).starts_with("HTTP/1.1 401"))
+    })
+}
+
+test "an end that answers no ping is dropped after two, and its desktop told" {
+    os.setenv("FLINT_VAULT_RELAY_PING_MS", "200")
+    defer {
+        os.setenv("FLINT_VAULT_RELAY_PING_MS", "")
+    }
+    try with_server("relay-ping", 8192, 2000, 2000, |port: u16| -> void! {
+        o := try ws_pair(port)
+        mut desk_b: []byte = []
+        mut desk := try upgraded(port, auth(), mut desk_b)
+        // a phone that never reads: no pong ever goes back
+        mut phone_b: []byte = []
+        mut phone := try upgraded(port, bearer(o.token), mut phone_b)
+        assert_eq(next_name(mut desk, mut desk_b), "presence")
+        started := time.now_ms()
+        // the desktop reads (and answers pings), so it stays
+        assert_eq(next_name(mut desk, mut desk_b), "presence")
+        took := time.now_ms() - started
+        assert(took >= 350)
+        assert(took < 2500)
+        phone.close()
+        desk.close()
+    })
+}

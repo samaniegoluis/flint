@@ -1,0 +1,84 @@
+package serverfs
+
+// The relay's records on disk (mobile milestone 13).
+
+import "core:fs"
+import "../../domain"
+import "../../ports"
+
+MID: str = "5d1a9e0c7b3f42e8a6c1d0f9b2e4a7c3"
+DEV: str = "c0ffee00c0ffee00c0ffee00c0ffee00"
+DEV2: str = "0badc0de0badc0de0badc0de0badc0de"
+
+fn device_count[R: ports.RelayStore](r: R) -> i64 {
+    l := r.relay_devices() or {
+        return -1
+    }
+    return i64(l.len())
+}
+
+test "a store nobody pairs with has no records and no relay folder" {
+    dir := temp_store_dir("relay-empty")
+    _ = try new_file_blob_store(dir)
+    r := try new_file_relay_store(dir)
+    assert_eq((try r.relay_machines()).len(), usize(0))
+    assert_eq(device_count(r), i64(0))
+    assert(!fs.exists(dir + "/relay"))
+    _ = fs.remove(dir)
+}
+
+test "machines and devices are written, read back by a new store, and a device removed" {
+    dir := temp_store_dir("relay-records")
+    mut r := try new_file_relay_store(dir)
+    try r.relay_put_machine(domain.RelayMachine{ machine: MID, registered_at: 1000 })
+    try r.relay_put_machine(domain.RelayMachine{ machine: MID, registered_at: 2000 })
+    try r.relay_put_device(domain.RelayDevice{ device: DEV, machine: MID, token_hash: "ab".repeat(32), paired_at: 3000 })
+    try r.relay_put_device(domain.RelayDevice{ device: DEV2, machine: MID, token_hash: "cd".repeat(32), paired_at: 4000 })
+    again := try new_file_relay_store(dir)
+    machines := try again.relay_machines()
+    assert_eq(machines.len(), usize(1))
+    assert_eq(machines[0].registered_at, i64(2000))
+    devices := try again.relay_devices()
+    assert_eq(devices.len(), usize(2))
+    assert_eq(devices[0].device, DEV2)
+    assert_eq(devices[1].token_hash, "ab".repeat(32))
+    try r.relay_delete_device(DEV)
+    assert_eq(device_count(again), i64(1))
+    r.relay_delete_device(DEV) or err {
+        assert_eq(domain.error_code_of(err.message()), domain.ERR_NOT_FOUND)
+        assert(!fs.exists(dir + "/relay/devices/{DEV}.json.tmp"))
+        _ = fs.remove(dir)
+        return
+    }
+    assert(false)
+}
+
+test "the vaults' store does not see the relay's records" {
+    dir := temp_store_dir("relay-beside")
+    mut b := try new_file_blob_store(dir)
+    mut r := try new_file_relay_store(dir)
+    try r.relay_put_machine(domain.RelayMachine{ machine: MID, registered_at: 1 })
+    try b.blob_write(VID, 1, "sealed", 5)
+    vaults := try b.blob_vaults()
+    assert_eq(vaults.len(), usize(1))
+    assert_eq(vaults[0].id, VID)
+    // and a store opened again keeps both as they were
+    b2 := try new_file_blob_store(dir)
+    assert_eq(b2.moved, "")
+    assert_eq((try r.relay_machines()).len(), usize(1))
+    _ = fs.remove(dir)
+}
+
+test "a record that is not one, or an id that is not one, is left out" {
+    dir := temp_store_dir("relay-bad")
+    mut r := try new_file_relay_store(dir)
+    try r.relay_put_machine(domain.RelayMachine{ machine: MID, registered_at: 1 })
+    try fs.write_text(dir + "/relay/machines/" + DEV + ".json", "not json")
+    try fs.write_text(dir + "/relay/machines/nothex.json", "\{\}")
+    assert_eq((try r.relay_machines()).len(), usize(1))
+    r.relay_put_machine(domain.RelayMachine{ machine: "../x", registered_at: 1 }) or {
+        _ = fs.remove(dir)
+        return
+    }
+    assert(false)
+}

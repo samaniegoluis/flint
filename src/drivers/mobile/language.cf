@@ -1,0 +1,17 @@
+package main
+
+// The device's language (milestone 10, DM-019): the first of iOS's preferred
+// languages ("es-MX"), read once at start through cfire's `os.preferred_languages`
+// (CoreFoundation on Apple systems, iOS included; CF-191 fixed in cfire v0.13.3). The
+// app language it stands for is the desktop's rule, `domain.language_of_locale`: "es"
+// for Spanish, "en" otherwise.
+
+import "core:os"
+
+fn device_language_tag() -> str {
+    langs := os.preferred_languages()
+    if langs.len() > 0 {
+        return langs[0]
+    }
+    return ""
+}

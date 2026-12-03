@@ -1,0 +1,230 @@
+package domain
+
+// Principle 3 of docs/mobile/spec.md: the approval's encoding, checked byte for byte
+// against docs/mobile/protocol.md §5.3's worked example. BLAKE2b is libsodium's, so the
+// command hash itself is checked in adapters/crypto (mobile_hash_test.cf); here it is
+// §5.3's value.
+
+import "core:encoding/hex"
+import "core:json"
+
+HASH_5_3: str = "ae7280d020f247f2e9bc89c2cdaa15bf662e4361ff217c22613c639db03c665d"
+NONCE_5_3: str = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+
+fn request_5_3() -> MobileRequest {
+    return MobileRequest{
+        id: "9f2c4e81a7d03b56", kind: "exec", caller: "Claude Code", argv: ["git", "pull", "--ff-only"],
+        host: "prod-api-01", jump: "bastion", user: "luis", root: false, has_password: false,
+        asked: 1795689612000, expires: 1795689960000, nonce: "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+        durations: ["once", "15m", "1h", "4h", "lock"],
+    }
+}
+
+fn approval_5_3() -> MobileApproval {
+    h := hex.decode(HASH_5_3) or []
+    n := hex.decode(NONCE_5_3) or []
+    return mobile_approval("5d1a9e0c7b3f42e8a6c1d0f9b2e4a7c3", "c0ffee11d2e34f56a7b8c9d0e1f2a3b4", request_5_3(), "1h", h, n)
+}
+
+test "argv_bytes is §5.3's" {
+    assert_eq(hex.encode(argv_bytes(["git", "pull", "--ff-only"])),
+        "00000003" + "00000003676974" + "0000000470756c6c" + "000000092d2d66662d6f6e6c79")
+}
+
+test "each argument is kept whole" {
+    assert(hex.encode(argv_bytes(["a b"])) != hex.encode(argv_bytes(["a", "b"])))
+    assert_eq(hex.encode(argv_bytes([])), "00000000")
+}
+
+test "the command preimage is the raw domain string, then argv_bytes" {
+    pre := command_preimage(["git", "pull", "--ff-only"])
+    assert_eq(str(pre[0..23]), "flint/mobile-command/v1")
+    assert_eq(hex.encode(pre[23..]), hex.encode(argv_bytes(["git", "pull", "--ff-only"])))
+}
+
+test "the approval is §5.3's 248 bytes, field by field" {
+    b := approval_bytes(approval_5_3()) or err {
+        assert(false)
+        return
+    }
+    want := "00000017666c696e742f6d6f62696c652d617070726f76652f7631" +
+        "000000203564316139653063376233663432653861366331643066396232653461376333" +
+        "000000206330666665653131643265333466353661376238633964306531663261336234" +
+        "0000001039663263346538316137643033623536" +
+        "0000000465786563" +
+        "00000020ae7280d020f247f2e9bc89c2cdaa15bf662e4361ff217c22613c639db03c665d" +
+        "0000000b70726f642d6170692d3031" +
+        "0000000762617374696f6e" +
+        "000000046c756973" +
+        "00" +
+        "000000023168" +
+        "000001a217765240" +
+        "00000020000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+    assert_eq(b.len(), 248)
+    assert_eq(hex.encode(b), want)
+}
+
+test "every field changes the bytes" {
+    base := approval_bytes(approval_5_3()) or []
+    mut a := approval_5_3()
+    a.machine = "5d1a9e0c7b3f42e8a6c1d0f9b2e4a7c4"
+    mut variants: []MobileApproval = [a]
+    a = approval_5_3()
+    a.device = "c0ffee11d2e34f56a7b8c9d0e1f2a3b5"
+    variants.push(a)
+    a = approval_5_3()
+    a.request = "9f2c4e81a7d03b57"
+    variants.push(a)
+    a = approval_5_3()
+    a.kind = "sudo"
+    variants.push(a)
+    a = approval_5_3()
+    a.command_hash = hex.decode(NONCE_5_3) or []
+    variants.push(a)
+    a = approval_5_3()
+    a.host = "prod-api-02"
+    variants.push(a)
+    a = approval_5_3()
+    a.jump = ""
+    variants.push(a)
+    a = approval_5_3()
+    a.user = "root"
+    variants.push(a)
+    a = approval_5_3()
+    a.root = true
+    variants.push(a)
+    a = approval_5_3()
+    a.duration = "4h"
+    variants.push(a)
+    a = approval_5_3()
+    a.expires = a.expires + 1
+    variants.push(a)
+    a = approval_5_3()
+    a.nonce = hex.decode(HASH_5_3) or []
+    variants.push(a)
+    for v in variants {
+        got := approval_bytes(v) or []
+        assert(got.len() > 0)
+        assert(hex.encode(got) != hex.encode(base))
+    }
+}
+
+test "the text is not normalised: two spellings of é sign differently" {
+    mut a := approval_5_3()
+    a.user = "jos\u{e9}"
+    mut b := approval_5_3()
+    b.user = "jose\u{301}"
+    assert(hex.encode(approval_bytes(a) or []) != hex.encode(approval_bytes(b) or []))
+}
+
+test "a hash or nonce of the wrong length is refused" {
+    mut a := approval_5_3()
+    a.command_hash = [1, 2, 3]
+    assert_eq((approval_bytes(a) or []).len(), 0)
+    mut b := approval_5_3()
+    b.nonce = []
+    assert_eq((approval_bytes(b) or []).len(), 0)
+}
+
+// ---- §6 ----
+
+fn desk(req: MobileRequest) -> DeskApproval {
+    return DeskApproval{ machine: "m", device: "d", request: req, pending: true, nonce_used: false }
+}
+
+fn policy() -> DeskPolicy {
+    return DeskPolicy{ phone_approvals: true, sudo_periods: true, locked: false }
+}
+
+fn allow(id: str, d: str) -> MobileAnswer {
+    return MobileAnswer{ request: id, allow: true, duration: d, sig: "x" }
+}
+
+fn root_request() -> MobileRequest {
+    mut r := request_5_3()
+    r.kind = "sudo"
+    r.root = true
+    r.has_password = true
+    r.durations = ["once", "2m", "5m", "15m"]
+    return r
+}
+
+test "an answer in time, for an offered duration, goes on to the signature" {
+    assert_eq(desk_precheck(desk(request_5_3()), policy(), allow("9f2c4e81a7d03b56", "1h"), 1795689900000), "")
+}
+
+test "§6's checks, in order" {
+    r := request_5_3()
+    t := 1795689900000
+    mut off := policy()
+    off.phone_approvals = false
+    off.locked = true
+    assert_eq(desk_precheck(desk(r), off, allow(r.id, "1h"), t), MOBILE_ERR_NOT_ALLOWED)
+    mut locked := policy()
+    locked.locked = true
+    assert_eq(desk_precheck(desk(r), locked, allow(r.id, "1h"), t), MOBILE_ERR_LOCKED)
+    mut closed := desk(r)
+    closed.pending = false
+    assert_eq(desk_precheck(closed, policy(), allow(r.id, "1h"), t), MOBILE_ERR_CLOSED)
+    mut used := desk(r)
+    used.nonce_used = true
+    assert_eq(desk_precheck(used, policy(), allow(r.id, "1h"), t), MOBILE_ERR_CLOSED)
+    assert_eq(desk_precheck(desk(r), policy(), allow("another", "1h"), t), MOBILE_ERR_CLOSED)
+    assert_eq(desk_precheck(desk(r), policy(), allow(r.id, "1h"), r.expires), MOBILE_ERR_EXPIRED)
+    mut other := r
+    other.kind = "token"
+    assert_eq(desk_precheck(desk(other), policy(), allow(r.id, "1h"), t), MOBILE_ERR_DESK_ONLY)
+}
+
+test "a duration the request did not offer is refused" {
+    mut r := request_5_3()
+    r.durations = ["once", "15m"]
+    assert_eq(desk_precheck(desk(r), policy(), allow(r.id, "4h"), 1795689900000), MOBILE_ERR_BAD_DURATION)
+    assert_eq(desk_precheck(desk(r), policy(), allow(r.id, "forever"), 1795689900000), MOBILE_ERR_BAD_DURATION)
+}
+
+test "root: a password, periods only while allowed, never until locked" {
+    r := root_request()
+    t := 1795689900000
+    assert_eq(desk_precheck(desk(r), policy(), allow(r.id, "5m"), t), "")
+    mut nopw := r
+    nopw.has_password = false
+    assert_eq(desk_precheck(desk(nopw), policy(), allow(r.id, "once"), t), MOBILE_ERR_NO_PASSWORD)
+    mut noperiods := policy()
+    noperiods.sudo_periods = false
+    assert_eq(desk_precheck(desk(r), noperiods, allow(r.id, "5m"), t), MOBILE_ERR_PERIODS_OFF)
+    assert_eq(desk_precheck(desk(r), noperiods, allow(r.id, "once"), t), "")
+    mut lock := r
+    lock.durations = ["once", "2m", "5m", "15m", "lock"]
+    assert_eq(desk_precheck(desk(lock), policy(), allow(r.id, "lock"), t), MOBILE_ERR_BAD_DURATION)
+}
+
+test "a deny needs no duration and no signature" {
+    r := request_5_3()
+    deny := MobileAnswer{ request: r.id, allow: false, duration: "", sig: "" }
+    assert_eq(desk_precheck(desk(r), policy(), deny, 1795689900000), "")
+}
+
+test "the grant an allow opens" {
+    ap := desk(request_5_3())
+    assert_eq(mobile_grant_for(ap, "once", "g", 1000).id, "")
+    g := mobile_grant_for(ap, "1h", "g", 1000)
+    assert_eq(g.id, "g")
+    assert_eq(g.expires, 1000 + 3600000)
+    assert_eq(g.approved.by, "phone")
+    assert_eq(g.approved.device, "d")
+    assert_eq(mobile_grant_for(ap, "lock", "g", 1000).expires, 0)
+}
+
+test "a state without approve reads as approving (an older desktop's)" {
+    st := json.parse[MobileState]("\{\"now\":1,\"state\":\"idle\",\"lock_wait_since\":0,\"pending\":[],\"desk_waits\":0,\"grants\":[],\"recent\":[]\}") or {
+        assert(false)
+        return
+    }
+    assert(st.approve)
+    off := json.parse[MobileState]("\{\"now\":1,\"state\":\"idle\",\"lock_wait_since\":0,\"pending\":[],\"desk_waits\":0,\"approve\":false,\"grants\":[],\"recent\":[]\}") or {
+        assert(false)
+        return
+    }
+    assert(!off.approve)
+}

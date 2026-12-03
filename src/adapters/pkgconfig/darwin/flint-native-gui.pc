@@ -4,5 +4,5 @@
 Name: flint-native-gui
 Description: Native shims of Flint's desktop app (macOS)
 Version: 1
-Cflags: -I${pcfiledir}/../../uievents/native
+Cflags: -I${pcfiledir}/../../uievents/native -I${pcfiledir}/../../relaysocket/native
 Libs: -framework AppKit -framework IOKit -framework CoreFoundation -framework LocalAuthentication

@@ -1,0 +1,143 @@
+package main
+
+// The `pair` check mode (mobile milestone 16): the app pairs as a phone through the
+// core (application/mobile_pair_phone.cf), the Keychain (adapters/phonestore) and the
+// relay's routes over NSURLSession (adapters/relayhttp), with a scripted desktop on the
+// Mac (scripts/mobile/pair-desk.py) and flint-vault-server on its loopback. sim.sh gives
+// it the desktop's links from the environment:
+//
+// - FLINT_MOBILE_PAIR_LINK, _LINK2: two machines; each is offered, its code printed for
+//   the desktop to compare, waited on until the desktop confirms, and its `hello` taken
+//   over the real relay (links.cf), its key id checked.
+// - FLINT_MOBILE_PAIR_LINK3: a third the desktop ends as *They don't match*: the phone
+//   sees it end and keeps nothing.
+// - FLINT_MOBILE_PAIR_BAD: links that must be refused, `|`-separated, each refused before
+//   any key is made.
+//
+// One `flint-mobile: pair <step>: <value>` line per step: the codes (the screens show
+// them), never a link, a key or a token. Every pairing this check made is forgotten at
+// the end, its signing key too.
+
+import "core:os"
+import "core:time"
+import "../../adapters/relayhttp"
+import "../../adapters/phonestore"
+import "../../adapters/signer"
+import "../../adapters/crypto" as flint_crypto
+import "../../application"
+import "../../domain"
+
+fn pair_say(step: str, value: str) {
+    say("pair {step}: {value}")
+}
+
+// Offers on `link` and waits for the desktop: `active` or `ended`, or "" on a failure.
+fn pair_one(c: flint_crypto.Sodium, keys: signer.AppleSigner, api: relayhttp.AppleRelayApi, mut store: phonestore.KeychainPairStore, label: str, link: str) -> (str, str) {
+    start := application.phone_pair_begin(c, keys, api, mut store, link, PHONE_NAME, time.unix_seconds() * 1000) or err {
+        pair_say("{label} refused", err.message())
+        return ("", "")
+    }
+    pair_say("{label} code", start.code)
+    pair_say("{label} via", start.host)
+    pair_say("{label} colour", start.colour)
+    deadline := time.now_ms() + 60000
+    for time.now_ms() < deadline {
+        state := application.phone_pair_poll(keys, api, mut store, start.pairing, time.unix_seconds() * 1000) or err {
+            pair_say("{label} poll", err.message())
+            time.sleep_ms(1000)
+            continue
+        }
+        if state != application.PHONE_POLL_PENDING {
+            pair_say("{label} state", state)
+            return (state, start.pairing)
+        }
+        time.sleep_ms(1000)
+    }
+    pair_say("{label} state", "timed out")
+    return ("", start.pairing)
+}
+
+// Waits for the machine of `pairing` to name itself over the relay.
+fn pair_hello(links: PhoneLinks, label: str, pairing: str) {
+    deadline := time.now_ms() + 30000
+    for time.now_ms() < deadline {
+        peers := links.relay_peers() or []
+        for p in peers {
+            if p.pairing == pairing {
+                h := links.relay_hello(p.machine) or domain.mobile_hello_empty()
+                pair_say("{label} hello", "{h.name} · {h.os} · key {h.key_id}")
+                pair_say("{label} online", "{p.online}")
+                return
+            }
+        }
+        time.sleep_ms(250)
+    }
+    pair_say("{label} hello", "none within 30 s")
+}
+
+fn pair_gone(store: phonestore.KeychainPairStore, pairing: str) -> bool {
+    rows := store.phone_pairings() or []
+    for r in rows {
+        if r.pairing == pairing {
+            return false
+        }
+    }
+    return true
+}
+
+fn run_pair_check(c: flint_crypto.Sodium, keys: signer.AppleSigner, api: relayhttp.AppleRelayApi, links: PhoneLinks) {
+    mut store := phonestore.new_keychain_pair_store()
+    // A clean start: what an earlier run left is forgotten (the simulator only).
+    for r in (store.phone_pairings() or []) {
+        application.phone_pair_forget(keys, mut store, r.pairing)
+    }
+    for bad in (os.getenv("FLINT_MOBILE_PAIR_BAD") or "").split("|") {
+        if bad.len() == 0 {
+            continue
+        }
+        application.phone_pair_begin(c, keys, api, mut store, bad, PHONE_NAME, time.unix_seconds() * 1000) or err {
+            pair_say("bad refused", err.message())
+            continue
+        }
+        pair_say("bad refused", "NOT REFUSED")
+    }
+    after_bad := store.phone_pairings() or []
+    pair_say("pairings after the bad links", "{after_bad.len()}")
+    labels: []str = ["first", "second"]
+    envs: []str = ["FLINT_MOBILE_PAIR_LINK", "FLINT_MOBILE_PAIR_LINK2"]
+    mut made: []str = []
+    for i, label in labels {
+        link := (os.getenv(envs[i]) or "")
+        if link.len() == 0 {
+            pair_say(label, "skipped: no link")
+            continue
+        }
+        (state, pairing) := pair_one(c, keys, api, mut store, label, link)
+        if pairing.len() > 0 {
+            made.push(pairing)
+        }
+        if state == application.PHONE_POLL_ACTIVE {
+            pair_hello(links, label, pairing)
+        }
+    }
+    third := (os.getenv("FLINT_MOBILE_PAIR_LINK3") or "")
+    if third.len() > 0 {
+        (state, pairing) := pair_one(c, keys, api, mut store, "third", third)
+        kept := !pair_gone(store, pairing)
+        pair_say("third kept", "{kept}")
+        if state.len() > 0 {
+            left := keys.signer_public_key(pairing) or []
+            no_key := left.len() == 0
+            pair_say("third key deleted", "{no_key}")
+        }
+    }
+    rows := store.phone_pairings() or []
+    pair_say("pairings kept", "{rows.len()}")
+    for r in rows {
+        pair_say("kept", "{r.state} {r.colour} {r.hello.name}")
+    }
+    for p in made {
+        application.phone_pair_forget(keys, mut store, p)
+    }
+    say("pair check done")
+}

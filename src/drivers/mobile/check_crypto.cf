@@ -1,0 +1,140 @@
+package main
+
+// The `crypto` check mode (milestone 7): libsodium built for iOS, called through the
+// crypto adapter from the app, against values the Mac computed with its own libsodium
+// (scripts/mobile/envelope.py). It logs `flint-mobile: crypto <name>: <value>` lines that
+// envelope.py verify reads:
+//
+// 1. the phone's and the desktop's crypto_kx key pairs from fixed seeds, and the phone's
+//    session keys (protocol §3.1), which must equal the Mac's;
+// 2. an m2p envelope the Mac sealed (§3.2: header as additional data, 512-byte padding),
+//    opened here; the same box with a changed byte, or under another seq, refused;
+// 3. a p2m envelope sealed here, which the Mac must open (and refuse when changed).
+//
+// The seeds are public test values, so the keys logged are no one's: a real pairing's
+// keys come from kx_keypair and are never logged. The envelope is the core's (mobile
+// milestone 14): application.mobile_open and mobile_seal, with domain.envelope_ad.
+
+import "core:encoding/hex"
+import "core:encoding/base64"
+import "../../adapters/crypto" as flint_crypto
+import "../../application"
+import "../../domain"
+
+ENV_MACHINE: str = "5d1a9e0c7b3f42e8a6c1d0f9b2e4a7c3"
+ENV_DEVICE: str = "c0ffee11d2e34f56a7b8c9d0e1f2a3b4"
+
+// Sealed on the Mac (envelope.py vectors) with the desktop's tx key: m2p, seq 42, queue.
+M2P_SEQ: u64 = 42
+M2P_MESSAGE: str = "{\"type\":\"hello\",\"name\":\"MacBook Pro\",\"os\":\"macOS 15\",\"os_family\":\"macos\"}"
+M2P_NONCE_HEX: str = "e574bd45a9408fa8e8c5ed56b6e59889c86fa92b8ba314f0"
+M2P_BOX_HEX: str = "da97456eabe8f06f9f8a5ce2e4a0351de88c14665097eb9d090b19256d754736ce77b9d52ac58072ffe94eda3d2ef94fbada437f34c0297189ead3fa7b966b5137835f23d29d872a1c580267b04a741694cf9dfd3bb61ab1e5b4a7cca6599ae411a7172f1457b8e0d1fc74f885b065818782f9fdcb8790116905e95079923399138cf6734b5b1853cbea4779a997b747bb3b6c5fefba0e530c0a3c90a867f5d8e3211b689a76bdf912684e97ce1688fc98bb2ac1be8171af309b353e145d3a39f60341a3a8927ab9bedd50db83d962f8ae3e8abc87bb9a2d03463ab7d11d7a4163be26f646a7eeca95f12866571471adb2a5003d96a26b12020c4b8c1dcbb8be06599678c2a2820060895d844550b3754b05a5fe17eb514b21d7f63b6e4d63d6459c407db4b5579ead246cd92e62612c6164e8fc3cb89e49872b88f85d63c6391de7f4db4d3ab12cc563ef8e73ddefd635f6a2c07e5d4cc9d4bcb904eee943fa4f83929fca29de3a1496fee910d68bb8073ee3faec2373776ee9a563a895bcda2aff878428ccdb235d5e3f2d98d7fc2745dbf25f6570c1b3bb5aef3066f6b62c568d4377fd68eddb1f38c8515d4212b6beed980d6f8fa3fd29aa9039ecf80391b5ec8c2e362b5ee9c3b0c82d9403456fce3dd17d43903bcc8f095698bcf2d8fa5e2e9d79abd3134211f25e69314e36aa67536fee52d1c611590799ba5730d14938579ec4d402959166e4d76d10d56b6d"
+
+// Sealed here, opened on the Mac: p2m, seq 7, queue.
+P2M_SEQ: u64 = 7
+P2M_MESSAGE: str = "{\"type\":\"state_get\"}"
+
+fn seed_from(from: u8) -> []byte {
+    mut s := make([]byte, 32)
+    for i in 0..32 {
+        s[i] = from + u8(i)
+    }
+    return s
+}
+
+fn crypto_say(name: str, value: str) {
+    say("crypto {name}: {value}")
+}
+
+fn run_crypto_check() {
+    c := flint_crypto.new_sodium() or err {
+        say("crypto check failed: {err.message()}")
+        return
+    }
+    say("crypto libsodium {flint_crypto.sodium_version()}")
+    phone := c.kx_seed_keypair(seed_from(0)) or err {
+        say("crypto check failed: phone key pair: {err.message()}")
+        return
+    }
+    desk := c.kx_seed_keypair(seed_from(32)) or err {
+        say("crypto check failed: desktop key pair: {err.message()}")
+        return
+    }
+    crypto_say("phone public", hex.encode(phone.public_key))
+    crypto_say("desktop public", hex.encode(desk.public_key))
+    keys := c.kx_client_session_keys(phone, desk.public_key) or err {
+        say("crypto check failed: session keys: {err.message()}")
+        return
+    }
+    crypto_say("phone rx", hex.encode(keys.rx))
+    crypto_say("phone tx", hex.encode(keys.tx))
+
+    // 2. The Mac's envelope, opened by the core with the phone's rx (k_m2p).
+    nonce := hex.decode(M2P_NONCE_HEX) or {
+        say("crypto check failed: the m2p nonce is not hex")
+        return
+    }
+    box := hex.decode(M2P_BOX_HEX) or {
+        say("crypto check failed: the m2p box is not hex")
+        return
+    }
+    m2p := domain.MobileEnvelope{
+        v: 1, machine: ENV_MACHINE, device: ENV_DEVICE, dir: "m2p", seq: i64(M2P_SEQ),
+        slot: "queue", nonce: base64.encode(nonce, url_safe: true), box: base64.encode(box, url_safe: true),
+    }
+    mut phone_ch := application.mobile_channel(ENV_MACHINE, ENV_DEVICE, true, keys.tx, keys.rx, domain.mobile_seq_new())
+    opened := application.mobile_open(c, mut phone_ch, m2p) or err {
+        say("crypto check failed: the Mac's m2p envelope did not open: {err.message()}")
+        return
+    }
+    crypto_say("opened m2p", opened)
+    if opened != M2P_MESSAGE {
+        say("crypto check failed: the Mac's m2p message reads differently")
+        return
+    }
+    mut changed_box := box
+    changed_box[changed_box.len() / 2] = changed_box[changed_box.len() / 2] ^ 1
+    mut changed := m2p
+    changed.box = base64.encode(changed_box, url_safe: true)
+    changed.seq = i64(M2P_SEQ) + 1
+    mut fresh := application.mobile_channel(ENV_MACHINE, ENV_DEVICE, true, keys.tx, keys.rx, domain.mobile_seq_new())
+    mut changed_opened := true
+    application.mobile_open(c, mut fresh, changed) or { changed_opened = false }
+    if changed_opened {
+        say("crypto check failed: a changed byte of the m2p box still opened")
+        return
+    }
+    crypto_say("refused changed box", "yes")
+    mut renumbered := m2p
+    renumbered.seq = i64(M2P_SEQ) + 1
+    mut renumbered_opened := true
+    application.mobile_open(c, mut fresh, renumbered) or { renumbered_opened = false }
+    if renumbered_opened {
+        say("crypto check failed: the m2p box opened under another seq")
+        return
+    }
+    crypto_say("refused other seq", "yes")
+    mut repeated_opened := true
+    application.mobile_open(c, mut phone_ch, m2p) or { repeated_opened = false }
+    if repeated_opened {
+        say("crypto check failed: the m2p envelope opened twice")
+        return
+    }
+    crypto_say("refused repeat", "yes")
+
+    // 3. An envelope the core seals with the phone's tx (k_p2m), for the Mac to open:
+    // seq 7, as envelope.py expects.
+    mut p2m_seq := domain.mobile_seq_new()
+    p2m_seq.sent = i64(P2M_SEQ) - 1
+    mut out_ch := application.mobile_channel(ENV_MACHINE, ENV_DEVICE, true, keys.tx, keys.rx, p2m_seq)
+    out := application.mobile_seal(c, mut out_ch, "queue", P2M_MESSAGE) or err {
+        say("crypto check failed: seal: {err.message()}")
+        return
+    }
+    out_nonce := base64.decode(out.nonce) or []
+    out_box := base64.decode(out.box) or []
+    crypto_say("sealed p2m seq", "{out.seq}")
+    crypto_say("sealed p2m nonce", hex.encode(out_nonce))
+    crypto_say("sealed p2m box", hex.encode(out_box))
+    say("crypto check done")
+}

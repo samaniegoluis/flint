@@ -1,0 +1,243 @@
+package flint_crypto
+
+// The phone's sealed messages (docs/mobile/protocol.md §3, milestone 7 of the app):
+// libsodium crypto_kx for the pairing's session keys and sodium_pad for the plaintext's
+// size; the envelope's box is `seal`/`unseal` (XChaCha20-Poly1305, its nonce first).
+// Additive: no existing method or the `Crypto` port changes. No primitive is written
+// here by hand (Principle 4): each function is one libsodium call and its length checks.
+
+import "../../domain"
+
+KX_PUBLIC_LEN: usize = 32
+KX_SECRET_LEN: usize = 32
+KX_SEED_LEN: usize = 32
+KX_SESSION_LEN: usize = 32
+
+// A crypto_kx key pair (X25519). The secret half is the caller's to wipe.
+pub type KxKeyPair struct {
+    public_key: []byte
+    secret_key: []byte
+}
+
+// One end's session keys: `rx` opens what the other end sent, `tx` seals what this
+// end sends.
+pub type KxSessionKeys struct {
+    rx: []byte
+    tx: []byte
+}
+
+// A fresh key pair from the system's RNG.
+fn (self: Sodium) kx_keypair() -> KxKeyPair {
+    mut pk := make([]byte, KX_PUBLIC_LEN)
+    mut sk := make([]byte, KX_SECRET_LEN)
+    // CFIRE-UPSTREAM: CF-006
+    cpp {
+        static_assert(crypto_kx_PUBLICKEYBYTES == 32 && crypto_kx_SECRETKEYBYTES == 32);
+        crypto_kx_keypair(cfire::c_arg(pk.data()), cfire::c_arg(sk.data()));
+    }
+    return KxKeyPair{ public_key: pk, secret_key: sk }
+}
+
+// The key pair a 32-byte seed always gives (crypto_kx_seed_keypair): fixed test
+// vectors only; a real pairing uses kx_keypair.
+fn (self: Sodium) kx_seed_keypair(seed: []byte) -> KxKeyPair! {
+    if seed.len() != KX_SEED_LEN {
+        return error("internal: kx seed must be {KX_SEED_LEN} bytes")
+    }
+    mut pk := make([]byte, KX_PUBLIC_LEN)
+    mut sk := make([]byte, KX_SECRET_LEN)
+    mut rc: i32 = 0
+    // CFIRE-UPSTREAM: CF-006
+    cpp {
+        static_assert(crypto_kx_SEEDBYTES == 32);
+        rc = crypto_kx_seed_keypair(cfire::c_arg(pk.data()), cfire::c_arg(sk.data()), cfire::c_arg(seed.data()));
+    }
+    if rc != 0 {
+        return error("internal: kx seed key pair failed")
+    }
+    return KxKeyPair{ public_key: pk, secret_key: sk }
+}
+
+// The client's session keys (the phone, protocol §3.1): rx = k_m2p, tx = k_p2m.
+// Fails on a server key libsodium refuses (a low-order point).
+fn (self: Sodium) kx_client_session_keys(client: KxKeyPair, server_public: []byte) -> KxSessionKeys! {
+    try kx_check_lengths(client, server_public)
+    mut rx := make([]byte, KX_SESSION_LEN)
+    mut tx := make([]byte, KX_SESSION_LEN)
+    mut rc: i32 = 0
+    // CFIRE-UPSTREAM: CF-006
+    cpp {
+        static_assert(crypto_kx_SESSIONKEYBYTES == 32);
+        rc = crypto_kx_client_session_keys(cfire::c_arg(rx.data()), cfire::c_arg(tx.data()),
+            cfire::c_arg(client.public_key.data()), cfire::c_arg(client.secret_key.data()),
+            cfire::c_arg(server_public.data()));
+    }
+    if rc != 0 {
+        return error("invalid: the other end's public key is not usable")
+    }
+    return KxSessionKeys{ rx: rx, tx: tx }
+}
+
+// The server's session keys (the desktop, protocol §3.1): rx = k_p2m, tx = k_m2p.
+fn (self: Sodium) kx_server_session_keys(server: KxKeyPair, client_public: []byte) -> KxSessionKeys! {
+    try kx_check_lengths(server, client_public)
+    mut rx := make([]byte, KX_SESSION_LEN)
+    mut tx := make([]byte, KX_SESSION_LEN)
+    mut rc: i32 = 0
+    // CFIRE-UPSTREAM: CF-006
+    cpp {
+        rc = crypto_kx_server_session_keys(cfire::c_arg(rx.data()), cfire::c_arg(tx.data()),
+            cfire::c_arg(server.public_key.data()), cfire::c_arg(server.secret_key.data()),
+            cfire::c_arg(client_public.data()));
+    }
+    if rc != 0 {
+        return error("invalid: the other end's public key is not usable")
+    }
+    return KxSessionKeys{ rx: rx, tx: tx }
+}
+
+fn kx_check_lengths(own: KxKeyPair, other_public: []byte) -> void! {
+    if own.public_key.len() != KX_PUBLIC_LEN || own.secret_key.len() != KX_SECRET_LEN {
+        return error("internal: kx key pair must be {KX_PUBLIC_LEN} + {KX_SECRET_LEN} bytes")
+    }
+    if other_public.len() != KX_PUBLIC_LEN {
+        return error("invalid: the other end's public key must be {KX_PUBLIC_LEN} bytes")
+    }
+    return
+}
+
+// `data` padded to a multiple of `block` bytes (sodium_pad, ISO/IEC 7816-4): always at
+// least one byte added, so a message of exactly `block` bytes takes two blocks.
+fn (self: Sodium) pad(data: []byte, block: usize) -> []byte! {
+    if block == 0 {
+        return error("internal: pad block must not be 0")
+    }
+    total := (data.len() / block + 1) * block
+    mut buf := make([]byte, total)
+    for i in 0..data.len() {
+        buf[i] = data[i]
+    }
+    mut padded_len: usize = 0
+    mut rc: i32 = 0
+    // CFIRE-UPSTREAM: CF-006
+    cpp {
+        size_t out_len = 0;
+        rc = sodium_pad(&out_len, cfire::c_arg(buf.data()), data.size(), block, buf.size());
+        padded_len = out_len;
+    }
+    if rc != 0 || padded_len != total {
+        return error("internal: padding failed")
+    }
+    return buf
+}
+
+// The message inside `padded` (sodium_unpad); fails when the padding is not there.
+fn (self: Sodium) unpad(padded: []byte, block: usize) -> []byte! {
+    if block == 0 || padded.len() == 0 || padded.len() % block != 0 {
+        return error("invalid: padded message is not a whole number of blocks")
+    }
+    mut n: usize = 0
+    mut rc: i32 = 0
+    // CFIRE-UPSTREAM: CF-006
+    cpp {
+        size_t out_len = 0;
+        rc = sodium_unpad(&out_len, cfire::c_arg(padded.data()), padded.size(), block);
+        n = out_len;
+    }
+    if rc != 0 {
+        return error("invalid: the message's padding is wrong")
+    }
+    mut out := make([]byte, n)
+    for i in 0..n {
+        out[i] = padded[i]
+    }
+    return out
+}
+
+// ---- Pairing (docs/mobile/protocol.md §2, mobile milestone 15): ports.PairCrypto ----
+
+// BLAKE2b-256 of `data` keyed with `key` (16 to 64 bytes): the offer's MAC.
+fn (self: Sodium) keyed_digest(key: []byte, data: []byte) -> []byte! {
+    if key.len() < 16 || key.len() > 64 {
+        return error("internal: a BLAKE2b key must be 16 to 64 bytes")
+    }
+    mut out := make([]byte, 32)
+    mut rc: i32 = 0
+    // CFIRE-UPSTREAM: CF-006
+    cpp {
+        rc = crypto_generichash(cfire::c_arg(out.data()), out.size(), cfire::c_arg(data.data()), data.size(),
+            cfire::c_arg(key.data()), key.size());
+    }
+    if rc != 0 {
+        return error("internal: keyed hash failed")
+    }
+    return out
+}
+
+fn (self: Sodium) box_keypair() -> domain.MobileBoxKeys {
+    kp := self.kx_keypair()
+    return domain.MobileBoxKeys{ public_key: kp.public_key, secret_key: kp.secret_key }
+}
+
+// What crypto_box_seal sealed to `keys.public_key`. Fails on anything else.
+fn (self: Sodium) box_seal_open(keys: domain.MobileBoxKeys, sealed: []byte) -> []byte! {
+    if keys.public_key.len() != KX_PUBLIC_LEN || keys.secret_key.len() != KX_SECRET_LEN {
+        return error("internal: a box key pair must be {KX_PUBLIC_LEN} + {KX_SECRET_LEN} bytes")
+    }
+    mut overhead: usize = 0
+    // CFIRE-UPSTREAM: CF-006
+    cpp {
+        static_assert(crypto_box_PUBLICKEYBYTES == 32 && crypto_box_SECRETKEYBYTES == 32);
+        overhead = crypto_box_SEALBYTES;
+    }
+    if sealed.len() <= overhead {
+        return error("invalid: a sealed box too short")
+    }
+    mut out := make([]byte, sealed.len() - overhead)
+    mut rc: i32 = 0
+    // CFIRE-UPSTREAM: CF-006
+    cpp {
+        rc = crypto_box_seal_open(cfire::c_arg(out.data()), cfire::c_arg(sealed.data()), sealed.size(),
+            cfire::c_arg(keys.public_key.data()), cfire::c_arg(keys.secret_key.data()));
+    }
+    if rc != 0 {
+        return error("invalid: the sealed box does not open with this key")
+    }
+    return out
+}
+
+// `msg` sealed to `public_key` (crypto_box_seal): the phone's side of the offer, and
+// the desktop's tests.
+fn (self: Sodium) box_seal(public_key: []byte, msg: []byte) -> []byte! {
+    if public_key.len() != KX_PUBLIC_LEN {
+        return error("internal: a box public key must be {KX_PUBLIC_LEN} bytes")
+    }
+    mut overhead: usize = 0
+    // CFIRE-UPSTREAM: CF-006
+    cpp {
+        overhead = crypto_box_SEALBYTES;
+    }
+    mut out := make([]byte, msg.len() + overhead)
+    mut rc: i32 = 0
+    // CFIRE-UPSTREAM: CF-006
+    cpp {
+        rc = crypto_box_seal(cfire::c_arg(out.data()), cfire::c_arg(msg.data()), msg.size(), cfire::c_arg(public_key.data()));
+    }
+    if rc != 0 {
+        return error("internal: sealing failed")
+    }
+    return out
+}
+
+fn (self: Sodium) box_session_keys(keys: domain.MobileBoxKeys, phone_public: []byte) -> domain.MobileSessionKeys! {
+    sk := try self.kx_server_session_keys(KxKeyPair{ public_key: keys.public_key, secret_key: keys.secret_key }, phone_public)
+    return domain.MobileSessionKeys{ rx: sk.rx, tx: sk.tx }
+}
+
+// The phone's session keys with a machine's `D` (§3.1: the phone is crypto_kx's
+// client): `rx` opens what the machine sent, `tx` seals what it is sent. Mobile
+// milestone 16.
+fn (self: Sodium) box_client_session_keys(keys: domain.MobileBoxKeys, desk_public: []byte) -> domain.MobileSessionKeys! {
+    sk := try self.kx_client_session_keys(KxKeyPair{ public_key: keys.public_key, secret_key: keys.secret_key }, desk_public)
+    return domain.MobileSessionKeys{ rx: sk.rx, tx: sk.tx }
+}

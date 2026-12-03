@@ -8,6 +8,7 @@ package main
 // check and its write stay one step (Principle 14), and the rate limits are shared.
 
 import "core:net/http"
+import "core:net/websocket"
 import "core:sync"
 import "core:time"
 import "../../domain"
@@ -27,9 +28,9 @@ KEEPALIVE_MS: i32 = 5000
 REQUESTS_PER_CONNECTION: usize = 100
 
 // The server's limits, explicit: `workers` 0 is cfire's pool (twice the cores, at least
-// 4); no WebSocket route, so none is accepted.
+// 4); a few WebSockets, the relay's (mobile milestone 11, DM-031).
 fn server_limits(max_body: i64) -> http.ServerLimits {
-    return http.ServerLimits{ header_timeout_ms: HEADER_TIMEOUT_MS, body_timeout_ms: BODY_TIMEOUT_MS, max_body_bytes: usize(max_body), workers: 0, max_pending: MAX_PENDING, keepalive_timeout_ms: KEEPALIVE_MS, max_requests_per_conn: REQUESTS_PER_CONNECTION, max_websockets: 0, max_connections: MAX_CONNECTIONS }
+    return http.ServerLimits{ header_timeout_ms: HEADER_TIMEOUT_MS, body_timeout_ms: BODY_TIMEOUT_MS, max_body_bytes: usize(max_body), workers: 0, max_pending: MAX_PENDING, keepalive_timeout_ms: KEEPALIVE_MS, max_requests_per_conn: REQUESTS_PER_CONNECTION, max_websockets: vaultserver.RELAY_WEBSOCKETS_MAX, max_connections: MAX_CONNECTIONS }
 }
 
 // The client the gate and the log know: the socket's peer, or, behind a reverse proxy
@@ -187,10 +188,30 @@ fn serve_while[C: ports.Crypto](crypto: C, cfg: vaultserver.ServerConfig, opts: 
     }
     vaults := try store.blob_vaults()
     state := make(sync.Mutex[ServerState], ServerState{ store: store, gate: domain.new_server_gate() })
+    // The relay (mobile milestone 13): its records beside the vaults, the rest in memory.
+    relay_store := try serverfs.new_file_relay_store(opts.data_dir)
+    mut hub := vaultserver.new_relay_hub()
+    try vaultserver.relay_load(relay_store, mut hub, time.now().unix_millis(), 0)
+    relay := make(sync.Mutex[RelayState], RelayState{ hub: hub, store: relay_store })
+    ping_ms := relay_ping_ms()
     trust := opts.trust_proxy
-    srv.serve_in_background(|req: http.Request| -> http.Response {
+    // The relay's WebSocket and routes beside the plain handler (relay_ws.cf); every
+    // other request reaches handle_request as before. Built here, where its captures
+    // live (CF-212).
+    mut router := make(http.Router)
+    router.use(|mut req: http.Request| -> http.Response? {
+        return relay_upgrade_refusal(crypto, cfg, trust, state, relay, req)
+    })
+    router.ws(vaultserver.RELAY_WS_PATH, |req: http.Request, mut ws: websocket.Conn| {
+        relay_session(crypto, cfg, trust, relay, ping_ms, req, mut ws)
+    })
+    router.all("*path", |req: http.Request| -> http.Response {
+        if req.path.starts_with(vaultserver.RELAY_PATH_PREFIX) {
+            return handle_relay_request(crypto, cfg, trust, state, relay, req)
+        }
         return handle_request(crypto, cfg, trust, state, req)
     })
+    srv.serve_in_background(router)
     log_line("listening on {opts.host}:{srv.port()}, data in {opts.data_dir}, {vaults.len()} vaults (at most {cfg.max_vaults})")
     body(srv.port()) or err {
         srv.stop()

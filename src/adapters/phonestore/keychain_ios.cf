@@ -1,0 +1,74 @@
+package phonestore
+
+// The `PhonePairStore` port on iOS (ports/phone_pair.cf, mobile milestone 16): one
+// Keychain item per pairing, this device only, no Face ID (protocol §1), through
+// native/flint_phone_store.hpp (CFI-009). An `_ios.cf` file: the desktop's builds and
+// `cfire test` never compile it (Principle 8). Never a pairing's data in an error.
+
+// CFIRE-UPSTREAM: CFI-009
+import cpp "flint_phone_store.hpp"
+import "core:json"
+import "../../domain"
+
+pub type KeychainPairStore struct {
+    // Unused: a struct needs a field.
+    tag: i32
+}
+
+pub fn new_keychain_pair_store() -> KeychainPairStore {
+    return KeychainPairStore{ tag: 0 }
+}
+
+fn (self: KeychainPairStore) phone_pairings() -> []domain.PhonePairing! {
+    mut rows: []str = []
+    mut rc: i32 = 0
+    mut status: i64 = 0
+    // CFIRE-UPSTREAM: CFI-009
+    cpp {
+        long st = 0;
+        std::vector<std::string> raw;
+        rc = flint_phone_store::list(raw, st);
+        status = st;
+        for (auto& r : raw) rows.push_back(r);
+    }
+    if rc != 0 {
+        return error(domain.coded(domain.ERR_IO, "the Keychain did not list the pairings ({status})"))
+    }
+    mut out: []domain.PhonePairing = []
+    for r in rows {
+        p := json.parse[domain.PhonePairing](r) or {
+            continue
+        }
+        out.push(p)
+    }
+    return out
+}
+
+fn (mut self: KeychainPairStore) phone_pairing_put(p: domain.PhonePairing) -> void! {
+    data := json.stringify(p)
+    mut rc: i32 = 0
+    mut status: i64 = 0
+    // CFIRE-UPSTREAM: CFI-009
+    cpp {
+        long st = 0;
+        rc = flint_phone_store::put(std::string(p.pairing), std::string(data), st);
+        status = st;
+    }
+    if rc != 0 {
+        return error(domain.coded(domain.ERR_IO, "the Keychain did not keep the pairing ({status})"))
+    }
+}
+
+fn (mut self: KeychainPairStore) phone_pairing_drop(pairing: str) -> void! {
+    mut rc: i32 = 0
+    mut status: i64 = 0
+    // CFIRE-UPSTREAM: CFI-009
+    cpp {
+        long st = 0;
+        rc = flint_phone_store::drop(std::string(pairing), st);
+        status = st;
+    }
+    if rc == 2 {
+        return error(domain.coded(domain.ERR_IO, "the Keychain did not drop the pairing ({status})"))
+    }
+}

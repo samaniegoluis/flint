@@ -1,0 +1,27 @@
+package ports
+
+// The relay between the phone and its paired machines (Flint mobile,
+// docs/mobile/protocol.md §4 and §7), seen from the phone. Spec 2 has one
+// implementation, an in-memory fake that plays the desktops (adapters/relay); the real
+// relay on flint-vault-server waits for main's milestone 78 (D-155). The fake speaks
+// the protocol's messages, unsealed: the envelope (§3) is checked apart (milestone 7).
+
+import "../domain"
+
+pub type Relay interface {
+    // The machines this phone is paired with, and whether each is online.
+    relay_peers() -> []domain.MobilePeer!
+    // A machine's last `hello` and `state` (§4). The state's `now` is the desktop's
+    // clock at this call, as the fake gives it: an adapter that keeps a state it received
+    // moves `now` on by the time since (the phone's offset is `phone now − state.now`).
+    relay_hello(machine: str) -> domain.MobileHello!
+    relay_state(machine: str) -> domain.MobileState!
+    // Sends an `answer` (§4) and waits for the machine's `answered`.
+    relay_answer(machine: str, answer: domain.MobileAnswer) -> domain.MobileAnswered!
+    // Pairing's last step as the desktop sees it (§2.2): this device's signing key `S`
+    // (65 bytes, X9.63) for `machine`.
+    relay_pair(machine: str, device: str, sign_key: []byte) -> void!
+    // Waits up to `timeout_ms` for a new `state` and returns the machines that sent
+    // one (none on a timeout).
+    relay_wait(timeout_ms: i64) -> []str
+}

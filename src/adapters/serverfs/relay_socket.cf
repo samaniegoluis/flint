@@ -1,0 +1,43 @@
+package serverfs
+
+// The relay's socket on flint-vault-server (mobile milestone 13): the next frame of a
+// session's WebSocket, waited for with a deadline. cfire's `websocket.Conn` closes the
+// socket when a read times out, cannot be sent on from another thread and hides a pong
+// (CF-233), so the shim answers a ping and takes a pong itself and leaves every data or
+// close frame to `recv_text`.
+
+// CFIRE-UPSTREAM: CF-233
+import cpp "flint_relay_socket.hpp"
+
+import "core:net/websocket"
+
+// What `relay_wait_frame` found.
+pub RELAY_FRAME_IDLE: i32 = 0
+// A data or close frame is next: `recv_text` reads it at once.
+pub RELAY_FRAME_DATA: i32 = 1
+pub RELAY_FRAME_PONG: i32 = 2
+pub RELAY_FRAME_PING: i32 = 3
+pub RELAY_FRAME_GONE: i32 = -1
+
+// Waits up to `ms` for the next frame; a ping is answered and a pong taken here.
+pub fn relay_wait_frame(mut ws: websocket.Conn, ms: i32) -> i32 {
+    mut r: i32 = 0
+    // CFIRE-UPSTREAM: CF-233
+    cpp {
+        r = flint_relay_socket::wait_frame(ws, ms);
+    }
+    return r
+}
+
+// Closes the socket with `code` and `reason`, then reads what the end still sends, up to
+// `linger_ms` or its own close, before the descriptor goes. cfire's `close` closes it
+// at once: with a frame of the end's unread (a pong to the last ping), the kernel
+// answers with a reset and the end loses the close frame (CF-233).
+pub fn relay_close(mut ws: websocket.Conn, code: u16, reason: str, linger_ms: i32) {
+    c := i32(code)
+    // CFIRE-UPSTREAM: CF-233
+    cpp {
+        flint_relay_socket::close_lingering(ws, c, reason, linger_ms);
+    }
+    ws.close(code, reason)
+}

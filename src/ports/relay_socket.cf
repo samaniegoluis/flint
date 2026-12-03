@@ -1,0 +1,23 @@
+package ports
+
+// One WebSocket to the relay of an open vault server (Flint mobile,
+// docs/mobile/protocol.md §7.1, mobile milestone 14), as raw text frames. The protocol
+// on top of it (the frames, acks, reconnecting) is application/relay_client.cf, the same
+// for the phone and the desktop; an adapter only holds the socket. cfire's own client
+// cannot be one yet: it sends no `Authorization` at the upgrade and hides the status of
+// a refusal (main's CF-213), and has no TLS on iOS (CFI-008).
+
+import "../domain"
+
+pub type RelaySocket interface {
+    // Opens `url` (`wss://…/v1/relay/ws`, or `ws://` to a server on the machine itself)
+    // with `Authorization: Bearer <token>` at the upgrade, waiting at most `timeout_ms`.
+    // Replaces any socket it held.
+    mut socket_open(url: str, token: str, timeout_ms: i64) -> domain.RelayOpen
+    // Sends one text frame; fails when the socket is not open.
+    mut socket_send(text: str) -> void!
+    // Waits up to `timeout_ms` for the next text frame, or the socket's end.
+    mut socket_recv(timeout_ms: i64) -> domain.RelayRecv
+    // Closes with `code` (1000 normally), if open.
+    mut socket_shut(code: i64)
+}

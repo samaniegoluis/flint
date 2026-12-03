@@ -1,0 +1,150 @@
+package main
+
+// The `relay` check mode (mobile milestone 14): the app as a paired phone on a real
+// relay, through the core's envelope and relay client over the Apple socket
+// (adapters/relaysocket, URLSessionWebSocketTask). sim.sh starts flint-vault-server on
+// the Mac's loopback, pairs a device through the routes and runs the desktop's end on
+// the Mac (scripts/mobile/link-check, FLINT_LINK_ROLE=desktop); the keys are protocol
+// §3.1's from the public test seeds, so nothing here is anyone's. From the environment:
+//
+// - FLINT_MOBILE_RELAY_BASE, _PHONE, _MACHINE, _DEVICE: the server, the device's token,
+//   the pair. Connect, the machine online, the desktop's hello opened, a reply sealed.
+// - FLINT_MOBILE_RELAY_TLS_URL: `wss://` to an echo server whose certificate sim.sh
+//   added to the simulator's trust store: the system's TLS (CFI-008) carries a frame.
+// - FLINT_MOBILE_RELAY_UNTRUSTED_URL: the same with a certificate it did not add:
+//   refused as `tls`.
+// - FLINT_MOBILE_RELAY_REMOTE (optional): a real server's `https://` base, opened with
+//   a token that is no one's: refused 401 through its proxy, and stopped.
+//
+// One `flint-mobile: relay <step>: <value>` line per step, never a token; `relay check
+// done` at the end.
+
+import "core:os"
+import "core:time"
+import "../../adapters/relaysocket"
+import "../../adapters/crypto" as flint_crypto
+import "../../application"
+import "../../domain"
+
+fn relay_say(step: str, value: str) {
+    say("relay {step}: {value}")
+}
+
+fn relay_seed(from: u8) -> []byte {
+    mut s := make([]byte, 32)
+    for i in 0..32 {
+        s[i] = from + u8(i)
+    }
+    return s
+}
+
+// Turns until `kind`, a stop, or `max_ms`; the last event.
+fn relay_until(mut cl: application.RelayClient, mut s: relaysocket.SystemRelaySocket, kind: str, max_ms: i64) -> domain.RelayEvent {
+    deadline := time.now_ms() + max_ms
+    mut ev := domain.relay_event(domain.RELAY_EVENT_IDLE)
+    for time.now_ms() < deadline {
+        ev = application.relay_turn(mut cl, mut s, time.now_ms(), 200)
+        if ev.kind == kind || ev.kind == domain.RELAY_EVENT_STOPPED {
+            return ev
+        }
+        if ev.kind == domain.RELAY_EVENT_DOWN {
+            time.sleep_ms(100)
+        }
+    }
+    return ev
+}
+
+fn relay_pair_run() -> void! {
+    base := (os.getenv("FLINT_MOBILE_RELAY_BASE") or "")
+    if base.len() == 0 {
+        relay_say("pair", "skipped: no server")
+        return
+    }
+    machine := (os.getenv("FLINT_MOBILE_RELAY_MACHINE") or "")
+    device := (os.getenv("FLINT_MOBILE_RELAY_DEVICE") or "")
+    c := try flint_crypto.new_sodium()
+    phone_kp := try c.kx_seed_keypair(relay_seed(0))
+    desk_kp := try c.kx_seed_keypair(relay_seed(32))
+    keys := try c.kx_client_session_keys(phone_kp, desk_kp.public_key)
+    mut ch := application.mobile_channel(machine, device, true, keys.tx, keys.rx, domain.mobile_seq_new())
+    mut s := relaysocket.new_system_relay_socket()
+    mut cl := try application.relay_client(base, (os.getenv("FLINT_MOBILE_RELAY_PHONE") or ""), true, "")
+    up := relay_until(mut cl, mut s, domain.RELAY_EVENT_CONNECTED, 10000)
+    relay_say("connect", "{up.kind} {up.reason}")
+    if up.kind != domain.RELAY_EVENT_CONNECTED {
+        return
+    }
+    deadline := time.now_ms() + 60000
+    mut took := false
+    for time.now_ms() < deadline && !took {
+        ev := relay_until(mut cl, mut s, domain.RELAY_EVENT_FRAME, deadline - time.now_ms())
+        if ev.kind != domain.RELAY_EVENT_FRAME {
+            relay_say("wait", "{ev.kind} {ev.reason}")
+            break
+        }
+        kind := domain.relay_frame_kind(ev.frame)
+        if kind == domain.RELAY_FRAME_MACHINE {
+            relay_say("machine online", "{ev.frame.online}")
+        } else if kind == domain.RELAY_FRAME_ENVELOPE {
+            msg := try application.relay_take(c, mut cl, mut s, mut ch, ev.frame)
+            relay_say("opened m2p {ev.frame.seq}", msg)
+            took = true
+        }
+    }
+    if !took {
+        return
+    }
+    reply := try application.mobile_seal(c, mut ch, domain.MOBILE_SLOT_QUEUE, "\{\"type\":\"state_get\",\"from\":\"ios\"\}")
+    try application.relay_send_envelope(mut cl, mut s, reply)
+    relay_say("sent p2m", "{reply.seq}")
+    // The desktop's run ends on that reply; a moment for the frame and the ack to leave.
+    time.sleep_ms(1000)
+    application.relay_stop(mut cl, mut s)
+    return
+}
+
+fn relay_tls_probe(label: str, url: str) {
+    if url.len() == 0 {
+        relay_say(label, "skipped: no url")
+        return
+    }
+    mut s := relaysocket.new_system_relay_socket()
+    r := s.socket_open(url, "no-token", 5000)
+    if !r.ok {
+        relay_say(label, "{r.reason} {r.status} {r.detail}")
+        return
+    }
+    s.socket_send("probe from {label}") or {
+        relay_say(label, "send failed")
+        s.socket_shut(1000)
+        return
+    }
+    got := s.socket_recv(5000)
+    relay_say(label, "open, echo {got.kind} {got.text}")
+    s.socket_shut(1000)
+}
+
+fn relay_remote_probe() {
+    base := (os.getenv("FLINT_MOBILE_RELAY_REMOTE") or "")
+    if base.len() == 0 {
+        relay_say("remote", "skipped: no server")
+        return
+    }
+    mut s := relaysocket.new_system_relay_socket()
+    mut cl := application.relay_client(base, "not-a-device-token", true, "") or err {
+        relay_say("remote", "refused: {err.message()}")
+        return
+    }
+    ev := relay_until(mut cl, mut s, domain.RELAY_EVENT_CONNECTED, 15000)
+    relay_say("remote", "{ev.kind} {ev.reason}")
+}
+
+fn run_relay_check() {
+    relay_pair_run() or err {
+        relay_say("pair", "failed: {err.message()}")
+    }
+    relay_tls_probe("tls trusted", (os.getenv("FLINT_MOBILE_RELAY_TLS_URL") or ""))
+    relay_tls_probe("tls untrusted", (os.getenv("FLINT_MOBILE_RELAY_UNTRUSTED_URL") or ""))
+    relay_remote_probe()
+    say("relay check done")
+}

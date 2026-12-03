@@ -1,0 +1,327 @@
+package application
+
+// Pairing a phone, the desktop's side (Flint mobile, docs/mobile/protocol.md §2, mobile
+// milestone 15): the machine's identity made once per vault, a pairing registered on the
+// vault's server and shown as a link, the phone's sealed offer opened and checked, the
+// code both ends show, and the phone kept once the person says the codes match. The
+// pairing file is sealed whole with a key the activity file holds (DM-046). Nothing
+// here opens a socket: the relay's connection is the driver's, and only while a phone
+// is paired (Principle 5 of docs/mobile/spec.md).
+
+import "core:json"
+import "core:encoding/base64"
+import "core:encoding/hex"
+import "../domain"
+import "../ports"
+
+// Where a pairing stands (`DeskPairing.state`), as the screen shows it (29b).
+pub PAIR_WAITING: str = "waiting"     // 29b1: the link is up, no answer yet
+pub PAIR_ANSWERED: str = "answered"   // 29b2: compare the codes
+pub PAIR_PAIRED: str = "paired"       // 29b3
+pub PAIR_EXPIRED: str = "expired"     // 29b4a
+pub PAIR_REFUSED: str = "refused"     // 29b4b: the offer did not come from who saw the link
+pub PAIR_MISMATCH: str = "mismatch"   // 29b4c: the person said the codes differ
+pub PAIR_CANCELLED: str = "cancelled"
+
+// A pairing in progress, held by the driver in memory only: the secret never reaches
+// the server, a file or a log, and goes when the pairing ends.
+pub type DeskPairing struct {
+    vault_id: str
+    url: str
+    token: str
+    machine: str
+    pairing: str
+    secret: []byte
+    expires: i64
+    state: str
+    // From the phone's offer, once answered.
+    device: str
+    name: str
+    box: []byte
+    sign: []byte
+    code: str
+}
+
+fn pair_b64(b: []byte) -> str {
+    return base64.encode(b, url_safe: true)
+}
+
+fn pair_unb64(s: str) -> []byte! {
+    return base64.decode(s) or {
+        return error(domain.coded(domain.ERR_INVALID, "not base64url"))
+    }
+}
+
+// The open vault's phones, or an empty book while none was ever paired.
+pub fn pair_book_load[C: ports.PairCrypto, K: ports.PairKeyStore, F: ports.PairFile](c: C, keys: K, files: F, vault_id: str) -> domain.PairBook! {
+    empty := domain.PairBook{ machine: "", box_public: "", box_secret: "", phones: [] }
+    mut key := try keys.pair_key_get()
+    defer c.wipe(mut key)
+    sealed := try files.pair_file_read(vault_id)
+    if key.len() == 0 || sealed.len() == 0 {
+        return empty
+    }
+    mut plain := c.unseal(key, sealed, domain.pair_book_ad(vault_id)) or {
+        return error(domain.coded(domain.ERR_IO, "this vault's pairing file does not open"))
+    }
+    defer c.wipe(mut plain)
+    return json.parse[domain.PairBook](str(plain)) or {
+        return error(domain.coded(domain.ERR_IO, "this vault's pairing file is damaged"))
+    }
+}
+
+pub fn pair_book_save[C: ports.PairCrypto, K: ports.PairKeyStore, F: ports.PairFile](c: C, mut keys: K, files: F, vault_id: str, book: domain.PairBook) -> void! {
+    mut key := try keys.pair_key_get()
+    if key.len() == 0 {
+        try keys.pair_key_put(c.random_bytes(32))
+        key = try keys.pair_key_get()
+    }
+    defer c.wipe(mut key)
+    mut plain := json.stringify(book).bytes()
+    defer c.wipe(mut plain)
+    sealed := try c.seal(key, plain, domain.pair_book_ad(vault_id))
+    try files.pair_file_write(vault_id, sealed)
+}
+
+fn pair_box_keys(book: domain.PairBook) -> domain.MobileBoxKeys! {
+    return domain.MobileBoxKeys{ public_key: try pair_unb64(book.box_public), secret_key: try pair_unb64(book.box_secret) }
+}
+
+// This machine's fingerprint for the open vault (`9f3a51c077e2`), or "" before its
+// first pairing.
+pub fn pair_key_id[C: ports.PairCrypto](c: C, book: domain.PairBook) -> str {
+    d := pair_unb64(book.box_public) or {
+        return ""
+    }
+    if d.len() == 0 {
+        return ""
+    }
+    digest := c.digest(domain.key_id_input(d), 32) or {
+        return ""
+    }
+    return domain.key_id_from_digest(digest)
+}
+
+// Starts a pairing on the vault's server at `url` (its token: the vault's own): makes
+// the machine's id and `D` on the first one, registers the machine, registers a new
+// pairing for ten minutes. The link to show is `pair_link`.
+pub fn desk_pair_start[C: ports.PairCrypto, K: ports.PairKeyStore, F: ports.PairFile, A: ports.RelayApi](c: C, mut keys: K, files: F, api: A, vault_id: str, url: str, token: str, now: i64) -> DeskPairing! {
+    mut book := try pair_book_load(c, keys, files, vault_id)
+    if book.machine.len() == 0 {
+        d := c.box_keypair()
+        book.machine = hex.encode(c.random_bytes(16))
+        book.box_public = pair_b64(d.public_key)
+        book.box_secret = pair_b64(d.secret_key)
+        mut secret := d.secret_key
+        c.wipe(mut secret)
+        try pair_book_save(c, mut keys, files, vault_id, book)
+    }
+    try api.relay_register(url, token, book.machine)
+    pairing := hex.encode(c.random_bytes(16))
+    expires := now + domain.MOBILE_PAIR_TTL_MS
+    try api.relay_pairing_create(url, token, book.machine, pairing, expires)
+    return DeskPairing{
+        vault_id: vault_id, url: url, token: token, machine: book.machine, pairing: pairing,
+        secret: c.random_bytes(domain.MOBILE_PAIR_SECRET_LEN), expires: expires, state: PAIR_WAITING,
+        device: "", name: "", box: [], sign: [], code: "",
+    }
+}
+
+// The `flint-pair:1:…` link (§2.1), QR and Copy alike. It holds the pairing secret: the
+// page gets it only while the pairing waits (main's Principle 6, its exception for a
+// secret shown once at creation to whoever created it; DM-047), and it is never logged.
+pub fn pair_link[C: ports.PairCrypto, K: ports.PairKeyStore, F: ports.PairFile](c: C, keys: K, files: F, p: DeskPairing) -> str! {
+    book := try pair_book_load(c, keys, files, p.vault_id)
+    payload := domain.MobilePairPayload{ u: p.url, m: p.machine, p: p.pairing, s: pair_b64(p.secret), k: book.box_public, e: p.expires }
+    return domain.MOBILE_PAIR_SCHEME + "{domain.MOBILE_PAIR_VERSION}:" + base64.encode(json.stringify(payload).bytes(), url_safe: true)
+}
+
+fn pair_refuse[A: ports.RelayApi](api: A, mut p: DeskPairing, state: str) {
+    p.state = state
+    api.relay_pairing_delete(p.url, p.token, p.pairing) or {}
+}
+
+// Asks the server once whether the phone answered (the page asks about once a second
+// while 29b1 shows). Moves `p` to `answered` with the code, to `expired`, or to
+// `refused` for an offer this pairing does not take; a server out of reach is an error
+// and the pairing stays as it was.
+pub fn desk_pair_poll[C: ports.PairCrypto, K: ports.PairKeyStore, F: ports.PairFile, A: ports.RelayApi](c: C, keys: K, files: F, api: A, mut p: DeskPairing, now: i64) -> void! {
+    if p.state != PAIR_WAITING {
+        return
+    }
+    if now >= p.expires {
+        pair_refuse(api, mut p, PAIR_EXPIRED)
+        return
+    }
+    r := try api.relay_pairing_get(p.url, p.token, p.pairing)
+    if r.status == 204 {
+        return
+    }
+    if r.status == 404 {
+        p.state = PAIR_EXPIRED
+        return
+    }
+    book := try pair_book_load(c, keys, files, p.vault_id)
+    d := try pair_box_keys(book)
+    sealed := pair_unb64(r.sealed) or {
+        pair_refuse(api, mut p, PAIR_REFUSED)
+        return
+    }
+    plain := c.box_seal_open(d, sealed) or {
+        pair_refuse(api, mut p, PAIR_REFUSED)
+        return
+    }
+    offer := json.parse[domain.MobilePairOffer](str(plain)) or {
+        pair_refuse(api, mut p, PAIR_REFUSED)
+        return
+    }
+    box := pair_unb64(offer.box) or []
+    sign := pair_unb64(offer.sign) or []
+    mac := pair_unb64(offer.mac) or []
+    if domain.pair_offer_problem(offer, p.pairing, box.len(), sign).len() > 0 || !domain.valid_relay_id(r.device) {
+        pair_refuse(api, mut p, PAIR_REFUSED)
+        return
+    }
+    expected := try c.keyed_digest(p.secret, domain.pair_offer_mac_input(d.public_key, box, sign, p.pairing, p.machine))
+    if mac.len() != expected.len() || !c.equal(mac, expected) {
+        pair_refuse(api, mut p, PAIR_REFUSED)
+        return
+    }
+    digest := try c.digest(domain.pair_code_input(d.public_key, box, sign, p.pairing), 32)
+    p.device = r.device
+    p.name = offer.name
+    p.box = box
+    p.sign = sign
+    p.code = domain.pair_code_from_digest(digest)
+    p.state = PAIR_ANSWERED
+}
+
+// The person said the codes match: the server activates the phone's token and forgets
+// the pairing, and the phone is kept, *Approve from this phone* off.
+pub fn desk_pair_confirm[C: ports.PairCrypto, K: ports.PairKeyStore, F: ports.PairFile, A: ports.RelayApi](c: C, mut keys: K, files: F, api: A, mut p: DeskPairing, now: i64) -> domain.PairedPhone! {
+    if p.state != PAIR_ANSWERED {
+        return error(domain.coded(domain.ERR_CONFLICT, "no phone has answered this pairing"))
+    }
+    try api.relay_pairing_confirm(p.url, p.token, p.pairing, p.device)
+    mut book := try pair_book_load(c, keys, files, p.vault_id)
+    phone := domain.PairedPhone{ device: p.device, name: p.name, paired_at: now, box: pair_b64(p.box), sign: pair_b64(p.sign), approve: false, seq: domain.mobile_seq_new() }
+    i := domain.pair_book_find(book, p.device)
+    if i >= 0 {
+        book.phones[usize(i)] = phone
+    } else {
+        book.phones.push(phone)
+    }
+    try pair_book_save(c, mut keys, files, p.vault_id, book)
+    p.state = PAIR_PAIRED
+    c.wipe(mut p.secret)
+    return phone
+}
+
+// The codes differ (`mismatch`), or the person closed the pairing (`cancelled`): the
+// server forgets it, and nothing was kept here.
+pub fn desk_pair_end[C: ports.PairCrypto, A: ports.RelayApi](c: C, api: A, mut p: DeskPairing, state: str) {
+    if p.state == PAIR_WAITING || p.state == PAIR_ANSWERED {
+        pair_refuse(api, mut p, state)
+    }
+    c.wipe(mut p.secret)
+}
+
+// Unpairs a phone: the server drops its token, mailbox and slot (the phone's socket
+// closes with `unpaired`), then this machine forgets it. Other phones are untouched.
+pub fn desk_unpair[C: ports.PairCrypto, K: ports.PairKeyStore, F: ports.PairFile, A: ports.RelayApi](c: C, mut keys: K, files: F, api: A, vault_id: str, url: str, token: str, device: str) -> void! {
+    mut book := try pair_book_load(c, keys, files, vault_id)
+    i := domain.pair_book_find(book, device)
+    if i < 0 {
+        return error(domain.coded(domain.ERR_NOT_FOUND, "no phone {device} is paired"))
+    }
+    try api.relay_device_delete(url, token, device)
+    mut kept: []domain.PairedPhone = []
+    for ph in book.phones {
+        if ph.device != device {
+            kept.push(ph)
+        }
+    }
+    book.phones = kept
+    try pair_book_save(c, mut keys, files, vault_id, book)
+}
+
+// Turns *Approve from this phone* on or off.
+pub fn desk_phone_approve[C: ports.PairCrypto, K: ports.PairKeyStore, F: ports.PairFile](c: C, mut keys: K, files: F, vault_id: str, device: str, on: bool) -> void! {
+    mut book := try pair_book_load(c, keys, files, vault_id)
+    i := domain.pair_book_find(book, device)
+    if i < 0 {
+        return error(domain.coded(domain.ERR_NOT_FOUND, "no phone {device} is paired"))
+    }
+    book.phones[usize(i)].approve = on
+    try pair_book_save(c, mut keys, files, vault_id, book)
+}
+
+// One end of the pair with `device`, for the relay (§3.1: the desktop is crypto_kx's
+// server).
+pub fn desk_pair_channel[C: ports.PairCrypto](c: C, book: domain.PairBook, device: str) -> MobileChannel! {
+    i := domain.pair_book_find(book, device)
+    if i < 0 {
+        return error(domain.coded(domain.ERR_NOT_FOUND, "no phone {device} is paired"))
+    }
+    ph := book.phones[usize(i)]
+    keys := try c.box_session_keys(try pair_box_keys(book), try pair_unb64(ph.box))
+    return mobile_channel(book.machine, device, false, keys.tx, keys.rx, ph.seq)
+}
+
+// `message` sealed for `device` in `slot`, its `seq` kept in the pairing file before it
+// leaves (§3.2: a restart never reuses one).
+pub fn desk_seal[C: ports.PairCrypto, E: ports.EnvelopeCrypto, K: ports.PairKeyStore, F: ports.PairFile](c: C, e: E, mut keys: K, files: F, vault_id: str, device: str, slot: str, message: str) -> domain.MobileEnvelope! {
+    mut book := try pair_book_load(c, keys, files, vault_id)
+    mut ch := try desk_pair_channel(c, book, device)
+    env := try mobile_seal(e, mut ch, slot, message)
+    book.phones[usize(domain.pair_book_find(book, device))].seq = ch.seq
+    try pair_book_save(c, mut keys, files, vault_id, book)
+    return env
+}
+
+// The machine's `hello` (§4), sent after pairing.
+pub fn desk_hello[C: ports.PairCrypto](c: C, book: domain.PairBook, name: str, os: str, os_family: str, battery: bool, flint: str, now: i64) -> str {
+    h := domain.MobileHello{ name: name, os: os, os_family: os_family, battery: battery, flint: flint, key_id: pair_key_id(c, book), now: now }
+    return json.stringify(MobileHelloMessage{ type_: "hello", name: h.name, os: h.os, os_family: h.os_family, battery: h.battery, flint: h.flint, key_id: h.key_id, now: h.now })
+}
+
+type MobileHelloMessage struct {
+    type_: str `json:"type"`
+    name: str `json:"name"`
+    os: str `json:"os"`
+    os_family: str `json:"os_family"`
+    battery: bool `json:"battery"`
+    flint: str `json:"flint"`
+    key_id: str `json:"key_id"`
+    now: i64 `json:"now"`
+}
+
+// The server a vault's phones pair through: the one it syncs with, and its token from
+// the OS keychain (the vault's own; the phone never gets it).
+pub type PhoneServer struct {
+    connected: bool
+    url: str
+    token: str
+}
+
+pub fn phone_server[L: ports.RemoteLinkStore, K: ports.Keychain](links: L, keychain: K, path: str, vault_id: str) -> PhoneServer! {
+    list := try links.links_load()
+    i := domain.find_remote_link(list, path)
+    if i < 0 {
+        return PhoneServer{ connected: false, url: "", token: "" }
+    }
+    token := try load_token(keychain, vault_id)
+    return PhoneServer{ connected: true, url: list[usize(i)].url, token: token }
+}
+
+// The host part of the server's URL, for the screen (`sync.example.dev`).
+pub fn phone_server_host(url: str) -> str {
+    mut rest := url
+    if i := rest.index_of("://") {
+        rest = str(rest[i + 3..])
+    }
+    if j := rest.index_of("/") {
+        rest = str(rest[..j])
+    }
+    return rest
+}

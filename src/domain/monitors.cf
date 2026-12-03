@@ -484,7 +484,7 @@ pub fn default_monitor_picks(locals: []LocalMonitor, main_id: str, remembered: [
     return res
 }
 
-fn str_in(xs: []str, s: str) -> bool {
+pub fn str_in(xs: []str, s: str) -> bool {
     for x in xs {
         if x == s {
             return true

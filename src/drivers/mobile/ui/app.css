@@ -1,0 +1,94 @@
+/* The app's layer over the design's stylesheets: only what turns a 390 × 844 mock-up
+   into a real screen (safe areas, scrolling, fixed dock). Colours, type and parts come
+   from flint-ios.css and direction-b.css; nothing here redefines a token. */
+
+:root {
+  /* On a device the insets come from WebKit; dev.html's frame sets --sim-* instead,
+     since a desktop browser reports 0. 54 px matches the design's status bar. */
+  --safe-top: max(env(safe-area-inset-top, 0px), var(--sim-safe-top, 0px));
+  --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--sim-safe-bottom, 0px));
+}
+
+html, body { margin: 0; height: 100%; }
+body.fx {
+  background: var(--surface-base);
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* The design's .scr is absolutely placed under a fake status bar; the app scrolls
+   under the real one instead. */
+.app {
+  position: fixed; inset: 0;
+  display: flex; flex-direction: column;
+  padding-top: var(--safe-top);
+  /* Room for the dock (60 px, 26 px over the home indicator in the design). */
+  padding-bottom: calc(var(--safe-bottom) + 96px);
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.app > * { flex-shrink: 0; }
+
+.B .mrail { overflow-x: auto; scrollbar-width: none; scroll-padding-inline: 12px; }
+.B .mrail::-webkit-scrollbar { display: none; }
+
+.B .dock {
+  position: fixed;
+  bottom: max(12px, calc(var(--safe-bottom) - 8px));
+}
+.B .dk[aria-disabled="true"] { opacity: .45; cursor: default; }
+
+.hero-swipe { touch-action: pan-y; }
+
+/* States the design has no home screen for yet (idle, vault locked, not running):
+   the hero alone, in the design's lede style. */
+.B .hero .lede { margin-top: 4px; max-width: 32ch; }
+
+/* A ticket or a result, drawn over home (main.js). Full screen like the design's .scr:
+   under the status bar, and the design's own bottom padding clears the home indicator. */
+.layer {
+  position: fixed; inset: 0; z-index: 20;
+  display: flex; flex-direction: column;
+  padding-top: var(--safe-top);
+  background: var(--surface-base);
+  overflow-y: auto; overscroll-behavior: contain;
+}
+.layer[hidden] { display: none; }
+.layer-body { flex: 1 0 auto; display: flex; flex-direction: column; }
+.layer-body > * { flex-shrink: 0; }
+/* Swiped down (B3.5): the ticket becomes a sheet over a dimmed home. */
+.layer.dragging { border-radius: 34px 34px 0 0; overflow: hidden; box-shadow: var(--shadow-sheet), inset 0 1px 0 var(--border-default); touch-action: none; }
+.layer.settle { transition: transform .25s ease; }
+.app-dim { position: fixed; }
+.app-dim[hidden] { display: none; }
+/* Root's hatch over the status bar (B4.1, B4.1c). */
+.app-hatch { position: fixed; top: 0; left: 0; right: 0; height: var(--safe-top); z-index: 25; }
+/* B3.6's toast, under the status bar. */
+.app-toast { position: fixed; top: calc(var(--safe-top) + 4px); }
+.B .hold { touch-action: none; }
+
+/* The app's version (milestone 5): one quiet line at the end of home, in the design's
+   mono and faint ink. */
+.app-version { margin: 20px 0 0; padding: 0 20px; font-size: 11px; letter-spacing: .02em; }
+
+/* Pairing (B1.1p): the design draws the link as text in its field; the app needs a real
+   input there, so it takes the design's text style and none of the browser's own. */
+.pair-input {
+  min-width: 0; height: 100%; padding: 0; border: 0; outline: 0;
+  background: transparent; color: var(--text-primary); font-size: 15px;
+  text-overflow: ellipsis;
+  -webkit-user-select: text; user-select: text;
+}
+.pair-input::placeholder { color: var(--text-tertiary); }
+/* B1.3b: the empty field, focused, takes the accent ring. */
+.pair-field:not(.bad):focus-within { box-shadow: inset 0 0 0 2px var(--accent) !important; }
+/* B1.2a's waiting ring turns. */
+.pair-spin { animation: pair-spin 0.9s linear infinite; }
+@keyframes pair-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .pair-spin { animation: none; } }
+/* B1.0, nothing paired: no dock, so the button sits over the home indicator as in the
+   design's other full screens. */
+.app.no-dock { padding-bottom: var(--safe-bottom); }

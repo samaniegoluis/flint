@@ -1,0 +1,119 @@
+package signer
+
+// The `Signer` port on iOS (ports/signer.cf): the Secure Enclave on an iPhone, the
+// dev-only software stand-in in the simulator (native/flint_signer.hpp, DM-020). An
+// `_ios.cf` file: the desktop's builds and `cfire test` never compile it (Principle 8).
+
+// CFIRE-UPSTREAM: CFI-001
+import cpp "flint_signer.hpp"
+import "core:keychain"
+import "../../ports"
+
+pub type AppleSigner struct {
+    // Unused: a struct needs a field.
+    tag: i32
+}
+
+pub fn new_apple_signer() -> AppleSigner {
+    return AppleSigner{ tag: 0 }
+}
+
+// The port's error for a shim code, with the OSStatus for the log line.
+fn signer_error(rc: i32, status: i64) -> str {
+    if rc == 1 {
+        return ports.SIGNER_NO_KEY
+    }
+    if rc == 2 {
+        return ports.SIGNER_CANCELLED
+    }
+    if rc == 3 {
+        return "{ports.SIGNER_UNAVAILABLE} ({status})"
+    }
+    return "{ports.SIGNER_FAILED} ({status})"
+}
+
+fn (self: AppleSigner) signer_kind() -> str {
+    mut k: str = ""
+    // CFIRE-UPSTREAM: CFI-001
+    cpp {
+        k = flint_signer::kind();
+    }
+    return k
+}
+
+fn (self: AppleSigner) signer_create(pairing: str) -> []byte! {
+    mut rc: i32 = 0
+    mut status: i64 = 0
+    mut pub_key: []byte = []
+    // CFIRE-UPSTREAM: CFI-001
+    cpp {
+        long st = 0;
+        rc = flint_signer::create(std::string(pairing), pub_key, st);
+        status = st;
+    }
+    if rc != 0 {
+        return error(signer_error(rc, status))
+    }
+    return pub_key
+}
+
+fn (self: AppleSigner) signer_public_key(pairing: str) -> []byte! {
+    mut rc: i32 = 0
+    mut status: i64 = 0
+    mut pub_key: []byte = []
+    // CFIRE-UPSTREAM: CFI-001
+    cpp {
+        long st = 0;
+        rc = flint_signer::public_key(std::string(pairing), pub_key, st);
+        status = st;
+    }
+    if rc == 1 {
+        return []
+    }
+    if rc != 0 {
+        return error(signer_error(rc, status))
+    }
+    return pub_key
+}
+
+fn (self: AppleSigner) signer_sign(pairing: str, message: []byte, reason: str) -> []byte! {
+    // The simulator does not enforce a key's `.userPresence` (it signs without asking),
+    // so its stand-in asks LocalAuthentication itself, with the same fallback to the
+    // passcode: the simulator's enrolled Face ID answers it, and sim.sh drives it. On an
+    // iPhone the Secure Enclave asks, inside the signature call below.
+    if self.signer_kind() == ports.SIGNER_SIMULATOR {
+        allowed := keychain.authenticate_biometric(reason, allow_passcode: true) or err {
+            return error("{ports.SIGNER_UNAVAILABLE} ({err.message()})")
+        }
+        if !allowed {
+            return error(ports.SIGNER_CANCELLED)
+        }
+    }
+    mut rc: i32 = 0
+    mut status: i64 = 0
+    mut der: []byte = []
+    // CFIRE-UPSTREAM: CFI-001
+    cpp {
+        long st = 0;
+        rc = flint_signer::sign(std::string(pairing), message, std::string(reason), der, st);
+        status = st;
+    }
+    if rc != 0 {
+        return error(signer_error(rc, status))
+    }
+    return try der_to_raw_low_s(der)
+}
+
+fn (self: AppleSigner) signer_delete(pairing: str) -> void! {
+    mut rc: i32 = 0
+    mut status: i64 = 0
+    // CFIRE-UPSTREAM: CFI-001
+    cpp {
+        long st = 0;
+        rc = flint_signer::remove(std::string(pairing), st);
+        status = st;
+    }
+    if rc != 0 {
+        return error(signer_error(rc, status))
+    }
+}

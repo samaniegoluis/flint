@@ -1,0 +1,226 @@
+package application
+
+// Flint mobile's use cases (docs/mobile/protocol.md §4–§6): the phone's side (what
+// home and a ticket show, answering behind the signing key) and the desktop's check of
+// an answer, which spec 2's fake relay runs as the desktop would. The approval's bytes
+// are the domain's (Principle 3 of docs/mobile/spec.md); the command's hash is
+// BLAKE2b-256 through the Crypto port (libsodium, main's Principle 4); the signature is
+// the Signer's and its check the ApprovalVerifier's.
+
+import "core:encoding/base64"
+import "../domain"
+import "../ports"
+
+// What `phone_answer` fails with when the owner cancels or fails Face ID (contract.js).
+PHONE_CANCELLED: str = "cancelled"
+
+// BLAKE2b-256(`"flint/mobile-command/v1" ‖ argv_bytes(argv)`) (§5.2).
+fn mobile_command_hash[C: ports.Crypto](c: C, argv: []str) -> []byte! {
+    return try c.digest(domain.command_preimage(argv), 32)
+}
+
+// ---- The phone's keys ---------------------------------------------------------------
+
+// Makes the signing key of each paired machine that has none and hands its public half
+// to the machine (pairing's last step, §2.2). Spec 2 has no pairing screen: the app
+// does this at start for the fake relay's machines. Making a key asks for no Face ID;
+// every signature does (Principle 2). Returns how many keys it made.
+pub fn phone_ensure_keys[S: ports.Signer, R: ports.Relay](s: S, r: R) -> i64! {
+    peers := try r.relay_peers()
+    mut made: i64 = 0
+    for p in peers {
+        mut key := try s.signer_public_key(p.pairing)
+        if key.len() == 0 {
+            key = try s.signer_create(p.pairing)
+            made += 1
+        }
+        try r.relay_pair(p.machine, p.device, key)
+    }
+    return made
+}
+
+// ---- What the page shows ------------------------------------------------------------
+
+// The offset from the desktop's clock to the phone's: the state's `now` was the
+// desktop's when it sent it, `now` the phone's on receipt (§4).
+fn phone_offset(st: domain.MobileState, now: i64) -> i64 {
+    return now - st.now
+}
+
+pub fn phone_machines[R: ports.Relay](r: R, now: i64) -> []domain.PhoneMachine! {
+    peers := try r.relay_peers()
+    mut out: []domain.PhoneMachine = []
+    for p in peers {
+        h := try r.relay_hello(p.machine)
+        st := try r.relay_state(p.machine)
+        out.push(domain.phone_machine(p, h, st, phone_offset(st, now)))
+    }
+    return out
+}
+
+pub fn phone_detail[R: ports.Relay](r: R, machine: str, now: i64) -> domain.PhoneDetail! {
+    st := try r.relay_state(machine)
+    return domain.phone_detail(machine, st, phone_offset(st, now), now)
+}
+
+// Every machine's pending requests, in the order the agents asked.
+pub fn phone_pending[R: ports.Relay](r: R, now: i64) -> []domain.PhoneRequest! {
+    peers := try r.relay_peers()
+    mut out: []domain.PhoneRequest = []
+    for p in peers {
+        st := try r.relay_state(p.machine)
+        for req in st.pending {
+            pr := domain.phone_request(p.machine, req, phone_offset(st, now))
+            mut at := out.len()
+            for i, o in out {
+                if pr.asked_at < o.asked_at {
+                    at = i
+                    break
+                }
+            }
+            out.insert(at, pr)
+        }
+    }
+    return out
+}
+
+// One request still waiting, and the machine it waits on; none once it is answered,
+// withdrawn or expired.
+pub type PhoneFound struct {
+    machine: str
+    pairing: str
+    device: str
+    request: domain.MobileRequest
+    offset: i64
+}
+
+pub fn phone_find[R: ports.Relay](r: R, id: str, now: i64) -> PhoneFound?! {
+    peers := try r.relay_peers()
+    for p in peers {
+        st := try r.relay_state(p.machine)
+        for req in st.pending {
+            if req.id == id {
+                return PhoneFound{ machine: p.machine, pairing: p.pairing, device: p.device, request: req, offset: phone_offset(st, now) }
+            }
+        }
+    }
+    return none
+}
+
+pub fn phone_request[R: ports.Relay](r: R, id: str, now: i64) -> domain.PhoneRequest?! {
+    found := try phone_find(r, id, now)
+    if f := found {
+        return domain.phone_request(f.machine, f.request, f.offset)
+    }
+    return none
+}
+
+// ---- Answering ----------------------------------------------------------------------
+
+// The owner's answer to request `id`. An allow is signed (§5): the bytes are built from
+// the request as the phone shows it, the command's hash computed here from its argv,
+// never taken from the desktop; the Signer asks for Face ID with `mobile_sign_reason`, in
+// the app's language `lang` ("es" or English, milestone 10).
+// Fails with PHONE_CANCELLED when the owner cancels, or with the desktop's error code
+// (`answered.error`, §4) when it refuses the answer.
+pub fn phone_answer[S: ports.Signer, C: ports.Crypto, R: ports.Relay](s: S, c: C, r: R, id: str, allow: bool, duration: str, lang: str, now: i64) -> domain.PhoneAnswerResult! {
+    found := try phone_find(r, id, now)
+    f := found or {
+        return error(domain.MOBILE_ERR_CLOSED)
+    }
+    req := f.request
+    mut ans := domain.MobileAnswer{ request: id, allow: allow, duration: "", sig: "" }
+    if allow {
+        if !domain.str_in(req.durations, duration) {
+            return error(domain.MOBILE_ERR_BAD_DURATION)
+        }
+        nonce := base64.decode(req.nonce) or {
+            return error("the request's nonce is not base64url")
+        }
+        hash := try mobile_command_hash(c, req.argv)
+        msg := try domain.approval_bytes(domain.mobile_approval(f.machine, f.device, req, duration, hash, nonce))
+        sig := s.signer_sign(f.pairing, msg, domain.mobile_sign_reason(req, duration, lang)) or err {
+            if err.message().starts_with(ports.SIGNER_CANCELLED) {
+                return error(PHONE_CANCELLED)
+            }
+            return error(err.message())
+        }
+        ans.duration = duration
+        ans.sig = base64.encode(sig, url_safe: true)
+    }
+    answered := try r.relay_answer(f.machine, ans)
+    if !answered.ok {
+        return error(answered.error)
+    }
+    mut res := domain.PhoneAnswerResult{ request: domain.phone_request(f.machine, req, f.offset), grant: none }
+    if answered.grant.id.len() > 0 {
+        res.grant = domain.phone_grant(answered.grant, f.offset)
+    }
+    return res
+}
+
+// A command that ran under a request the phone allowed: contract.js's `ran` event.
+pub type PhoneRan struct {
+    machine: str
+    request_id: str
+    line: domain.PhoneLine
+}
+
+// After `machine` sent a new state: the first line of each request in `watch` (the
+// ones this phone allowed) that has run, and `watch` without them.
+pub fn phone_ran[R: ports.Relay](r: R, machine: str, mut watch: []str, now: i64) -> []PhoneRan! {
+    st := try r.relay_state(machine)
+    offset := phone_offset(st, now)
+    mut out: []PhoneRan = []
+    for i, l in st.recent {
+        if l.request.len() == 0 || l.outcome != "allowed" || !domain.str_in(watch, l.request) {
+            continue
+        }
+        out.push(PhoneRan{ machine: machine, request_id: l.request, line: domain.phone_line(l, offset, i == 0, now) })
+        mut kept: []str = []
+        for w in watch {
+            if w != l.request {
+                kept.push(w)
+            }
+        }
+        watch = kept
+    }
+    return out
+}
+
+// ---- The desktop's check (§6) -------------------------------------------------------
+
+// The outcome of `desk_check_answer`: the error code ("" when the answer may be
+// applied), and for an allow that reached step 5 the bytes it rebuilt.
+pub type DeskCheck struct {
+    code: str
+    message: []byte
+}
+
+// §6 steps 2 to 5 for one answer, as the desktop runs them: the domain's checks, then
+// the approval's bytes rebuilt from the desktop's own approval (its argv, host, jump,
+// user, deadline and nonce) plus the answer's duration, and the signature verified
+// with this device's key. A deny skips step 5.
+pub fn desk_check_answer[C: ports.Crypto, V: ports.ApprovalVerifier](c: C, v: V, ap: domain.DeskApproval, policy: domain.DeskPolicy, device_key: []byte, ans: domain.MobileAnswer, now: i64) -> DeskCheck {
+    code := domain.desk_precheck(ap, policy, ans, now)
+    if code.len() > 0 || !ans.allow {
+        return DeskCheck{ code: code, message: [] }
+    }
+    bad := DeskCheck{ code: domain.MOBILE_ERR_BAD_SIGNATURE, message: [] }
+    sig := base64.decode(ans.sig) or {
+        return bad
+    }
+    nonce := base64.decode(ap.request.nonce) or {
+        return bad
+    }
+    hash := mobile_command_hash(c, ap.request.argv) or {
+        return bad
+    }
+    msg := domain.approval_bytes(domain.mobile_approval(ap.machine, ap.device, ap.request, ans.duration, hash, nonce)) or {
+        return bad
+    }
+    if sig.len() != 64 || device_key.len() != 65 || !v.approval_verify(device_key, msg, sig) {
+        return DeskCheck{ code: domain.MOBILE_ERR_BAD_SIGNATURE, message: msg }
+    }
+    return DeskCheck{ code: "", message: msg }
+}

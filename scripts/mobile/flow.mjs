@@ -1,0 +1,421 @@
+// The approval flow, clicked through in a headless Chromium over the DevTools protocol
+// (Node's own WebSocket and fetch, no npm). Run by scripts/mobile/flow.sh.
+//
+//   node scripts/mobile/flow.mjs <chromium> <base url of src/drivers/mobile/ui> [en|es]
+//
+// In a language (milestone 10, `?lang=`), every text it expects comes from that
+// catalog (src/drivers/mobile/ui/i18n/), and in Spanish each step also checks that no
+// English sentence of the catalog was left on screen.
+//
+// Real mouse events (Input.dispatchMouseEvent), so the page's pointer handlers run as
+// they would under a finger. Each step prints a `diag:` line with its time, so a
+// failure says where it stopped.
+
+import { spawn } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const [chromePath, base, lang = 'en'] = process.argv.slice(2);
+if (!chromePath || !base || !['en', 'es'].includes(lang)) {
+  console.error('usage: flow.mjs <chromium> <base url> [en|es]');
+  process.exit(2);
+}
+
+// The catalog's words, as the page's t() gives them (`count` picks a plural form).
+const catalogDir = new URL('../../src/drivers/mobile/ui/i18n/', import.meta.url);
+const catalog = (l) => JSON.parse(readFileSync(new URL(`${l}.json`, catalogDir), 'utf8'));
+const EN = catalog('en');
+const CAT = catalog(lang);
+function tx(key, params = {}) {
+  const form = typeof params.count === 'number' ? `${key}.${new Intl.PluralRules(lang).select(params.count)}` : null;
+  const text = (form && (CAT[form] ?? CAT[`${key}.other`])) ?? CAT[key];
+  if (text === undefined) throw new Error(`flow: no ${key} in ${lang}.json`);
+  return text.replace(/\{(\w+)\}/g, (w, n) => (n in params ? String(params[n]) : w));
+}
+const q = `lang=${lang}`;
+
+const t0 = Date.now();
+const diag = (msg) => console.log(`diag: ${String(Date.now() - t0).padStart(5)} ms  ${msg}`);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// ---------- Chromium and the protocol ----------
+
+const profile = mkdtempSync(join(tmpdir(), 'flint-flow-'));
+const chrome = spawn(chromePath, [
+  '--headless', '--disable-gpu', '--hide-scrollbars', '--no-first-run',
+  '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank',
+], { stdio: 'ignore' });
+const exited = new Promise((r) => chrome.once('exit', r));
+async function cleanup() {
+  chrome.kill();
+  await exited;
+  rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+}
+
+async function devtoolsPort() {
+  const file = join(profile, 'DevToolsActivePort');
+  for (let i = 0; i < 100; i++) {
+    if (existsSync(file)) {
+      const port = readFileSync(file, 'utf8').split('\n')[0];
+      if (port) return port;
+    }
+    await sleep(50);
+  }
+  throw new Error('Chromium did not open its DevTools port');
+}
+
+class Page {
+  static async open(port) {
+    const res = await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: 'PUT' });
+    const { webSocketDebuggerUrl } = await res.json();
+    const ws = new WebSocket(webSocketDebuggerUrl);
+    await new Promise((ok, fail) => { ws.onopen = ok; ws.onerror = fail; });
+    return new Page(ws);
+  }
+
+  constructor(ws) {
+    this.ws = ws;
+    this.seq = 0;
+    this.waiting = new Map();
+    this.errors = [];
+    ws.onmessage = (m) => {
+      const msg = JSON.parse(m.data);
+      if (msg.id && this.waiting.has(msg.id)) {
+        const { ok, fail } = this.waiting.get(msg.id);
+        this.waiting.delete(msg.id);
+        if (msg.error) fail(new Error(`${msg.error.message}`));
+        else ok(msg.result);
+      } else if (msg.method === 'Runtime.exceptionThrown') {
+        this.errors.push(msg.params.exceptionDetails.exception?.description ?? msg.params.exceptionDetails.text);
+      } else if (msg.method === 'Runtime.consoleAPICalled' && msg.params.type === 'error') {
+        this.errors.push(msg.params.args.map((a) => a.value ?? a.description).join(' '));
+      }
+    };
+  }
+
+  send(method, params = {}) {
+    const id = ++this.seq;
+    this.ws.send(JSON.stringify({ id, method, params }));
+    return new Promise((ok, fail) => this.waiting.set(id, { ok, fail }));
+  }
+
+  async eval(expr) {
+    const r = await this.send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true });
+    if (r.exceptionDetails) throw new Error(`eval: ${r.exceptionDetails.exception?.description ?? expr}`);
+    return r.result.value;
+  }
+
+  async load(url) {
+    const started = Date.now();
+    await this.send('Page.navigate', { url });
+    try {
+      await this.waitFor('document.body?.dataset.ready === "1"', 'the page to start');
+    } catch (e) {
+      // Rule 9: a start that times out says where the page was (milestone 14's run).
+      const where = await this.eval('JSON.stringify({ state: document.readyState, url: location.href, body: !!document.body, ready: document.body?.dataset.ready ?? null, scripts: document.scripts.length })').catch((x) => `eval failed: ${x.message}`);
+      console.log(`diag: the page did not start in ${Date.now() - started} ms: ${where}`);
+      throw e;
+    }
+  }
+
+  /** Waits until a page expression is truthy; returns its value. */
+  async waitFor(expr, what, timeout = 5000) {
+    const end = Date.now() + timeout;
+    for (;;) {
+      const v = await this.eval(`(() => { try { return ${expr}; } catch { return false; } })()`);
+      if (v) return v;
+      if (Date.now() > end) throw new Error(`timed out waiting for ${what}`);
+      await sleep(50);
+    }
+  }
+
+  async center(selector) {
+    const c = await this.eval(`(() => {
+      const el = document.querySelector(${JSON.stringify(selector)});
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+    })()`);
+    if (!c) throw new Error(`no element ${selector}`);
+    return c;
+  }
+
+  async mouse(type, { x, y }) {
+    await this.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
+  }
+
+  async click(selector) {
+    const at = await this.center(selector);
+    await this.mouse('mousePressed', at);
+    await this.mouse('mouseReleased', at);
+  }
+
+  /** Presses on an element, keeps pressing for ms, lets go. */
+  async press(selector, ms) {
+    const at = await this.center(selector);
+    await this.mouse('mousePressed', at);
+    await sleep(ms);
+    await this.mouse('mouseReleased', at);
+  }
+
+  /** Drags from an element straight down by dy pixels. */
+  async dragDown(selector, dy) {
+    const at = await this.center(selector);
+    await this.mouse('mousePressed', at);
+    for (let i = 1; i <= 10; i++) {
+      await this.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y + (dy * i) / 10, button: 'left', buttons: 1 });
+      await sleep(16);
+    }
+    await this.mouse('mouseReleased', { x: at.x, y: at.y + dy });
+  }
+
+  text(selector) {
+    return this.eval(`document.querySelector(${JSON.stringify(selector)})?.innerText ?? ''`);
+  }
+}
+
+// ---------- Checks ----------
+
+let failures = 0;
+function check(ok, what, detail = '') {
+  if (ok) diag(`ok   ${what}`);
+  else {
+    failures++;
+    diag(`FAIL ${what}${detail ? `  [${detail}]` : ''}`);
+  }
+}
+
+const hhmmIn = (ms) => `(() => { const d = new Date(Date.now() + ${ms}); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); })()`;
+
+async function allowOneHour(page) {
+  diag('run: Allow (1 hour) on the Mac');
+  await page.load(`${base}/index.html?theme=dark&frame&${q}`);
+  check((await page.text('.bigst')).replace(/\s+/g, ' ') === tx('home.hero.wait').replace(/\n/g, ' '), 'home starts on the Mac, waiting');
+  check(await page.eval('document.documentElement.lang') === lang, `the page says lang=${lang}`);
+  await noEnglish(page, 'home');
+
+  await page.click('[data-key="pane-req-1"]');
+  await page.waitFor('!document.getElementById("layer").hidden', 'the ticket');
+  const band = await page.text('#layer .mband');
+  check(band.includes('MacBook Pro') && band.includes(tx('ticket.position', { index: 1, total: 2 })), 'the ticket: machine band, request 1 of 2', band);
+  await noEnglish(page, 'the ticket');
+  check((await page.text('#layer .term .cmd')).trim() === '$ git pull --ff-only', 'the ticket: the exact command');
+  check((await page.text('#layer .tiles')).includes('prod-api-01'), 'the ticket: the host');
+  check((await page.text('[data-action="allow"]')).trim() === tx('ticket.allow.once'), 'Once is the default');
+
+  await page.click('[data-duration="1h"]');
+  const end = await page.eval(hhmmIn(3600_000));
+  await page.waitFor(`document.querySelector("[data-action=allow]")?.innerText.trim() === ${JSON.stringify(tx('ticket.allow.1h'))}`, 'the 1 h label');
+  check((await page.text('[data-duration="1h"] span')) === tx('ticket.sub.until', { time: end }), '1 h: "until <end>" under it', await page.text('[data-duration="1h"] span'));
+
+  await page.click('[data-action="allow"]');
+  await page.waitFor('document.querySelector("#layer .faceid")', 'the Face ID step');
+  check(true, 'Allow → Face ID (B3.3)');
+  await page.waitFor(`document.querySelector("#layer .bigst")?.innerText === ${JSON.stringify(tx('result.allowed.1h'))}`, 'allowed for 1 hour');
+  const lede = await page.text('#layer .lede');
+  check(lede === tx('result.lede.grant', { caller: 'Claude Code', host: 'prod-api-01', until: end }), `allowed: until ${end}`, lede);
+  await noEnglish(page, 'allowed');
+  await page.waitFor('document.querySelector("#layer .tl.fresh")', 'the first live line');
+  const live = await page.text('#layer .tl.fresh');
+  check(live.includes('git pull --ff-only') && live.includes(tx('tail.exit', { code: 0 })), 'the first live line arrives after the result', live);
+  check((await page.text('[data-action="next"]')).trim() === tx('result.next', { count: 1 }), 'Next request · 1 waiting');
+
+  await page.click('[data-action="back"]');
+  await page.waitFor('document.getElementById("layer").hidden', 'home');
+  // innerText follows the CSS, and section titles are upper case.
+  const home = await page.text('.app');
+  check(home.toLowerCase().includes(tx('home.grants', { count: 2 }).toLowerCase()) && home.includes('prod-api-01'), 'home: the new grant is listed');
+  check(!home.includes(tx('home.asks', { caller: 'Claude Code' })), 'home: nothing waits on the Mac any more');
+  await noEnglish(page, 'home with grants');
+}
+
+async function rootLaterAndDeny(page) {
+  diag('run: forge root, an early release, Later by swipe, then Deny');
+  await page.click('[data-machine="forge"]');
+  await page.waitFor('document.querySelector("[data-key=pane-req-2]")', 'forge\'s pending root request');
+  await page.click('[data-key="pane-req-2"]');
+  await page.waitFor('document.querySelector("#layer .hold")', 'the root ticket');
+  check((await page.text('#layer')).includes(tx('root.band', { what: tx('root.band.sudo') })), 'root ticket: the hazard band');
+  check((await page.text('#layer .mband')).includes(tx('ticket.position', { index: 1, total: 1 })), 'root ticket: request 1 of 1');
+  await noEnglish(page, 'the root ticket');
+  const opts = await page.eval('[...document.querySelectorAll("#layer [data-duration]")].map((b) => b.dataset.duration).join(" ")');
+  check(opts === 'once 2m 5m 15m', 'root: minutes only, never until locked', opts);
+  check(await page.eval('!!document.querySelector(".app-hatch")'), 'root: the hatch over the status bar');
+
+  await page.press('[data-action="hold"]', 1000);
+  await sleep(100);
+  const after = await page.eval('({ faceid: !!document.querySelector("#layer .faceid"), fill: document.querySelector("#layer .hold .fill").style.width })');
+  check(!after.faceid && parseFloat(after.fill) === 0, 'hold let go at 1 s: nothing happens, the fill empties', JSON.stringify(after));
+
+  await page.dragDown('#layer .term', 220);
+  await page.waitFor('document.getElementById("layer").hidden', 'home after the swipe');
+  const toast = await page.text('.app-toast');
+  check(toast.startsWith(tx('home.toast', { machine: 'forge', clock: '' }).split(' · ')[0]), 'swipe down = Later: the toast (B3.6)', toast);
+  check((await page.text('.app')).includes(tx('home.later_note', { machine: 'forge' })), 'Later: the note under the pane');
+  await noEnglish(page, 'after Later');
+
+  await page.click('.app-toast [data-request]');
+  await page.waitFor('document.querySelector("#layer .hold")', 'the root ticket again');
+  check(true, 'Answer on the toast reopens the ticket');
+
+  await page.click('[data-action="deny"]');
+  await page.waitFor(`document.querySelector("#layer .bigst")?.innerText === ${JSON.stringify(tx('result.denied'))}`, 'denied');
+  check(!(await page.eval('!!document.querySelector("#layer .faceid")')), 'Deny needs no Face ID');
+  const line = await page.text('#layer .tl');
+  check(line.includes('sudo -- systemctl restart nginx') && line.includes(tx('tail.denied')), 'denied: the struck line', line);
+  check((await page.text('#layer [data-action="back"]')).trim() === tx('result.back', { machine: 'forge' }), 'denied: Back to forge, nothing waiting');
+  await noEnglish(page, 'denied');
+  await page.click('[data-action="back"]');
+  await page.waitFor('document.getElementById("layer").hidden', 'home');
+  check((await page.text('.app .tail .tl')).includes(tx('tail.denied')), 'forge\'s home: the denied line on top');
+}
+
+async function rootHold(page) {
+  diag('run: the root hold (2 s) for 2 minutes');
+  await page.load(`${base}/index.html?theme=light&frame&machine=forge&${q}`);
+  await page.click('[data-key="pane-req-2"]');
+  await page.waitFor('document.querySelector("#layer .hold")', 'the root ticket');
+  await page.click('[data-duration="2m"]');
+  await page.waitFor('document.querySelector("[data-duration=\'2m\']")?.getAttribute("aria-pressed") === "true"', '2 m chosen');
+
+  const at = await page.center('[data-action="hold"]');
+  await page.mouse('mousePressed', at);
+  await sleep(1000);
+  const half = await page.eval('parseFloat(document.querySelector("#layer .hold .fill").style.width)');
+  check(half > 35 && half < 65, 'the fill follows the hold (about half at 1 s)', `${half}%`);
+  await page.waitFor('document.querySelector("#layer .faceid")', 'Face ID after the hold', 2000);
+  check(true, 'held 2 s → Face ID (B4.1b)');
+  await page.mouse('mouseReleased', at);
+  await page.waitFor(`document.querySelector("#layer .bigst")?.innerText === ${JSON.stringify(tx('result.root.2m'))}`, 'root for 2 minutes');
+  const body = await page.text('#layer');
+  check(body.includes(tx('root.band', { what: tx('root.band.minutes', { n: 2 }) })), 'root result: the band stays (B4.1c)');
+  const leftRx = new RegExp(`root · ${tx('grant.left', { clock: 'CLOCK' }).replace('CLOCK', '\\d:\\d\\d')}`);
+  check(leftRx.test(body), 'root grant counts down in m:ss', body.match(/root · [^\n]*/)?.[0]);
+  await noEnglish(page, 'root for 2 minutes');
+  await page.waitFor('document.querySelector("#layer .tl.fresh")', 'the first live line');
+  check((await page.text('#layer .tl.fresh')).includes('sudo -- systemctl restart nginx'), 'the live line shows Flint\'s sudo --');
+}
+
+// Pairing (B1.0–B1.3b, mobile milestone 16) against the fake: the first run, a wrong
+// link refused, a link pasted from the clipboard, the code, the colour, the computer's
+// confirm, Done, then a second computer from the rail's "+": an expired link, and the
+// codes said not to match on the phone.
+const one = (s) => s.replace(/\s+/g, ' ').trim();
+async function typeInto(page, selector, text) {
+  await page.eval(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); el.focus(); el.select(); })()`);
+  await page.send('Input.insertText', { text });
+}
+const disabled = (page, key) => page.eval(`document.querySelector('[data-key="${key}"]')?.getAttribute('aria-disabled') === 'true'`);
+const fakeLink = (page, kind) => page.eval(`import('./js/backend/fake.js').then((m) => m.fakeLink(${JSON.stringify(kind)}))`);
+
+async function pairing(page) {
+  diag('run: pairing, first and second computer');
+  await page.send('Browser.grantPermissions', { origin: new URL(base).origin, permissions: ['clipboardReadWrite', 'clipboardSanitizedWrite'] });
+  await page.load(`${base}/index.html?theme=dark&frame&scenario=pair&${q}`);
+  check(one(await page.text('.bigst')) === one(tx('pair.first.title')), 'nothing paired: the first run (B1.0)');
+  await noEnglish(page, 'first run');
+
+  await page.click('[data-key="pairOpen"]');
+  await page.waitFor('document.querySelector("[data-key=pairLink]")', 'the paste screen');
+  check(one(await page.text('#layer .mlabel')) === one(tx('pair.paste.step1')).toUpperCase() || one(await page.text('#layer .mlabel')) === one(tx('pair.paste.step1')), 'the paste screen says 1 of 2');
+  check(await disabled(page, 'pairContinue'), 'Continue is disabled while the field is empty');
+  await noEnglish(page, 'paste');
+
+  await typeInto(page, '[data-key="pairLink"]', 'https://sync.example.com/pair?code=4821');
+  check(!(await disabled(page, 'pairContinue')), 'Continue is enabled once something is in the field');
+  await page.click('[data-key="pairContinue"]');
+  await page.waitFor('document.querySelector("#layer [role=alert]")', 'the error line');
+  check(one(await page.text('#layer [role=alert]')) === one(tx('pair.err.not_a_link')), 'a text that is not a link is refused (B1.1e)');
+  check(await disabled(page, 'pairContinue'), 'Continue is disabled after that error');
+
+  // The link from the clipboard, as the desktop's Copy leaves it.
+  const link = await fakeLink(page, 'ok');
+  await page.eval(`navigator.clipboard.writeText(${JSON.stringify(link)})`);
+  await page.click('[data-key="pairPaste"]');
+  await page.waitFor(`document.querySelector('[data-key=pairLink]').value === ${JSON.stringify(link)}`, 'the pasted link in the field');
+  check(!(await page.eval('!!document.querySelector("#layer [role=alert]")')), 'pasting clears the error');
+  await page.click('[data-key="pairContinue"]');
+  await page.waitFor('document.querySelector("#layer [data-key=pairNoMatch]")', 'the code (B1.2a)');
+  const code = one(await page.eval('[...document.querySelectorAll("#layer [role=img] .mono")].map((e) => e.textContent).join(" ")'));
+  check(code === '4821 7730 9152', 'the code shows in three groups of four', code);
+  check(one(await page.text('#layer .mlabel')).toLowerCase() === one(tx('pair.code.via', { host: 'sync.example.com' })).toLowerCase(), 'via the link\'s server');
+  check(!(await page.eval('document.body.innerHTML.includes("c2VjcmV0")')), 'the link and its secret are gone from the page');
+  await noEnglish(page, 'code');
+
+  await page.click('[data-colour="forge"]');
+  await page.waitFor('document.querySelector("[data-colour=forge]").getAttribute("aria-checked") === "true"', 'forge\'s colour chosen');
+  check(true, 'a colour is chosen on the code screen');
+
+  await page.eval('globalThis.flintFakeDesk.confirm()');
+  await page.waitFor('document.querySelector("#layer [data-key=pairDone]")', 'Paired (B1.2)', 6000);
+  check(one(await page.text('#layer .bigst')) === one(tx('pair.paired.title')), 'the computer confirmed: Paired');
+  check(one(await page.text('#layer .mlabel')).toLowerCase() === 'macbook pro · macos 15', 'the computer\'s name once confirmed');
+  await noEnglish(page, 'paired');
+  await page.click('[data-key="pairDone"]');
+  await page.waitFor('document.getElementById("layer").hidden && document.querySelector(".mrail [data-machine=mac]")', 'home with the Mac');
+  check(await page.eval('document.querySelector(".mrail [data-machine=mac]").classList.contains("forge")'), 'home shows the Mac in the colour chosen');
+
+  // A second computer, from the rail's "+" (B1.3).
+  await page.click('[data-key="rail-add"]');
+  await page.waitFor('document.querySelector("[data-key=pairLink]")', 'the paste screen again');
+  check(one(await page.text('#layer .mlabel')).toLowerCase() === one(tx('pair.paste.step2')).toLowerCase(), 'the second pairing says 2 of 2 (B1.3b)');
+  await typeInto(page, '[data-key="pairLink"]', await fakeLink(page, 'expired'));
+  await page.click('[data-key="pairContinue"]');
+  await page.waitFor('document.querySelector("#layer [role=alert]")', 'the expired error');
+  check(one(await page.text('#layer [role=alert]')) === one(tx('pair.err.expired')), 'an expired link is refused');
+  await typeInto(page, '[data-key="pairLink"]', await fakeLink(page, 'forge'));
+  await page.click('[data-key="pairContinue"]');
+  await page.waitFor('document.querySelector("#layer [data-key=pairNoMatch]")', 'forge\'s code');
+  check(await page.eval('document.querySelector("[data-colour=mac]").getAttribute("aria-checked") === "true"'), 'the second computer gets the first colour no machine has (mac: the Mac took forge)');
+  await page.click('[data-key="pairNoMatch"]');
+  await page.waitFor('document.querySelector("#layer [data-key=pairAgain]")', 'Nothing was paired (B1.2x)');
+  check(one(await page.text('#layer .lede')) === one(tx('pair.ended.phone')), 'They don\'t match on the phone: nothing was paired');
+  await noEnglish(page, 'ended');
+  check((await page.eval('import("./js/backend/index.js").then((m) => m.backend.pairings())')).length === 1, 'only the Mac\'s pairing is kept');
+  await page.click('[data-key="pairCloseEnded"]');
+  await page.waitFor('document.getElementById("layer").hidden', 'home again');
+  check(await page.eval('document.querySelectorAll(".mrail [data-machine]").length') === 1, 'home still has one computer');
+
+  // The computer unpairs this phone while home shows its machine (§2.3): home moves to
+  // the first run, not a screen left on a machine that is gone.
+  await page.eval('globalThis.flintFakeDesk.unpair("mac")');
+  await page.waitFor('document.querySelector("[data-key=pairOpen]")', 'the first run after the unpair');
+  check(one(await page.text('.bigst')) === one(tx('pair.first.title')), 'unpaired on the computer: home is the first run again');
+}
+
+// In Spanish: no English sentence of the catalog left on screen (a word or two may be
+// the same in both, so only longer texts that differ, without parameters).
+const ENGLISH = Object.entries(EN)
+  .filter(([k, v]) => v.length >= 12 && !v.includes('{') && CAT[k] !== v)
+  .map(([, v]) => v.replace(/\n/g, ' '));
+async function noEnglish(page, where) {
+  if (lang === 'en') return;
+  const text = (await page.eval('document.body.innerText')).replace(/\s+/g, ' ');
+  const left = ENGLISH.filter((v) => text.includes(v));
+  check(!left.length, `${where}: no English left`, left.join(' | '));
+}
+
+// ---------- Run ----------
+
+try {
+  const port = await devtoolsPort();
+  const page = await Page.open(port);
+  await page.send('Runtime.enable');
+  await page.send('Page.enable');
+  await page.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+
+  await allowOneHour(page);
+  await rootLaterAndDeny(page);
+  await rootHold(page);
+  await pairing(page);
+
+  for (const e of page.errors) check(false, 'no errors in the page', e);
+  console.log(failures ? `flow (${lang}): ${failures} check(s) failed` : `flow (${lang}): all checks passed`);
+  await cleanup();
+  process.exit(failures ? 1 : 0);
+} catch (err) {
+  diag(`FAIL ${err.message}`);
+  await cleanup().catch(() => {});
+  process.exit(1);
+}

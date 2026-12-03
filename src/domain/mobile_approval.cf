@@ -1,0 +1,340 @@
+package domain
+
+// What the phone signs, and how the desktop checks it (Flint mobile,
+// docs/mobile/protocol.md §5 and §6). Principle 3 of docs/mobile/spec.md: the approval's
+// canonical encoding is defined here once, covered by tests against §5.3's worked
+// example (mobile_approval_test.cf). Pure: the command's hash (BLAKE2b-256) and the
+// signature's check go through ports (libsodium, the platform's P-256), never here.
+
+// The domain strings of §5.2: the approval's first field, and the command hash's prefix.
+MOBILE_APPROVE_DOMAIN: str = "flint/mobile-approve/v1"
+MOBILE_COMMAND_DOMAIN: str = "flint/mobile-command/v1"
+
+// The answer's errors (§4 `answered.error`), in the order §6 checks them.
+pub MOBILE_ERR_NOT_ALLOWED: str = "not_allowed"
+pub MOBILE_ERR_LOCKED: str = "locked"
+pub MOBILE_ERR_CLOSED: str = "closed"
+pub MOBILE_ERR_EXPIRED: str = "expired"
+pub MOBILE_ERR_DESK_ONLY: str = "desk_only"
+pub MOBILE_ERR_NO_PASSWORD: str = "no_password"
+pub MOBILE_ERR_PERIODS_OFF: str = "periods_off"
+// A duration the request did not offer (§6 step 4; DM-024 names it).
+pub MOBILE_ERR_BAD_DURATION: str = "bad_duration"
+pub MOBILE_ERR_BAD_SIGNATURE: str = "bad_signature"
+
+// The durations a ticket may offer (§4 Request.durations): a normal command, and root,
+// minutes only and never until locked (Principle 6 of the app's spec).
+pub MOBILE_DURATIONS: []str = ["once", "15m", "1h", "4h", "lock"]
+pub MOBILE_ROOT_DURATIONS: []str = ["once", "2m", "5m", "15m"]
+
+// One pending approval as the desktop sends it (`state.pending`, §4). Byte strings are
+// base64url without padding (§ Conventions); times are the desktop's Unix ms.
+pub type MobileRequest struct {
+    id: str `json:"id"`
+    kind: str `json:"kind"`
+    caller: str `json:"caller"`
+    argv: []str `json:"argv"`
+    host: str `json:"host"`
+    jump: str `json:"jump"`
+    user: str `json:"user"`
+    root: bool `json:"root"`
+    has_password: bool `json:"has_password"`
+    asked: i64 `json:"asked"`
+    expires: i64 `json:"expires"`
+    nonce: str `json:"nonce"`
+    durations: []str `json:"durations"`
+}
+
+// The phone's `answer` (§4). A deny carries no duration and no signature.
+pub type MobileAnswer struct {
+    request: str `json:"request"`
+    allow: bool `json:"allow"`
+    duration: str `json:"duration"`
+    sig: str `json:"sig"`
+}
+
+// Who approved a grant (§4 Grant.approved).
+pub type MobileApproved struct {
+    by: str `json:"by"`
+    device: str `json:"device"`
+    at: i64 `json:"at"`
+}
+
+// A live grant or root period (§4 Grant). `expires` 0: until the vault locks.
+pub type MobileGrant struct {
+    id: str `json:"id"`
+    caller: str `json:"caller"`
+    hosts: []str `json:"hosts"`
+    root: bool `json:"root"`
+    duration: str `json:"duration"`
+    created: i64 `json:"created"`
+    expires: i64 `json:"expires"`
+    approved: MobileApproved `json:"approved"`
+    ran: i64 `json:"ran"`
+}
+
+// The desktop's reply to an `answer` (§4). `grant.id` "" stands for null: no grant
+// (an allow once, a deny, a refusal).
+pub type MobileAnswered struct {
+    request: str `json:"request"`
+    ok: bool `json:"ok"`
+    grant: MobileGrant `json:"grant"`
+    error: str `json:"error"`
+}
+
+// One activity line (§4 Line).
+pub type MobileLine struct {
+    id: i64 `json:"id"`
+    at: i64 `json:"at"`
+    caller: str `json:"caller"`
+    host: str `json:"host"`
+    jump: str `json:"jump"`
+    command: str `json:"command"`
+    root: bool `json:"root"`
+    outcome: str `json:"outcome"`
+    running: bool `json:"running"`
+    exit: i64 `json:"exit"`
+    took: i64 `json:"took"`
+    waited: i64 `json:"waited"`
+    grant: str `json:"grant"`
+    grant_duration: str `json:"grant_duration"`
+    request: str `json:"request"`
+    event: str `json:"event"`
+}
+
+// A machine as it is now (`state`, §4).
+pub type MobileState struct {
+    now: i64 `json:"now"`
+    state: str `json:"state"`
+    lock_wait_since: i64 `json:"lock_wait_since"`
+    pending: []MobileRequest `json:"pending"`
+    desk_waits: i64 `json:"desk_waits"`
+    // *Approve from this phone* on this machine for this phone (mobile milestone 17's
+    // real check): the phone says why `desk_waits` waits, and how to answer here.
+    approve: bool `json:"approve" default:"true"`
+    grants: []MobileGrant `json:"grants"`
+    recent: []MobileLine `json:"recent"`
+}
+
+// The machine's `hello` (§4).
+pub type MobileHello struct {
+    name: str `json:"name"`
+    os: str `json:"os"`
+    os_family: str `json:"os_family"`
+    battery: bool `json:"battery"`
+    flint: str `json:"flint"`
+    key_id: str `json:"key_id"`
+    now: i64 `json:"now"`
+}
+
+// ---- §5.1 Encoding ----------------------------------------------------------------
+
+fn put_u32(mut out: []byte, n: u64) {
+    for i in 0..4 {
+        out.push(u8((n >> u64(8 * (3 - i))) & 0xff))
+    }
+}
+
+fn put_u64(mut out: []byte, n: u64) {
+    for i in 0..8 {
+        out.push(u8((n >> u64(8 * (7 - i))) & 0xff))
+    }
+}
+
+// `lp(bytes)` = `u32(len) ‖ bytes`.
+fn put_lp(mut out: []byte, b: []byte) {
+    put_u32(mut out, u64(b.len()))
+    for x in b {
+        out.push(x)
+    }
+}
+
+// `text(s)` = `lp(UTF-8 of s)`, the bytes as they are: no normalisation.
+fn put_text(mut out: []byte, s: str) {
+    put_lp(mut out, s.bytes())
+}
+
+// `argv_bytes(argv)` = `u32(count) ‖ lp(arg₁) ‖ … ‖ lp(argₙ)`: each argument whole, so
+// `["a b"]` and `["a", "b"]` never encode the same.
+fn argv_bytes(argv: []str) -> []byte {
+    mut out: []byte = []
+    put_u32(mut out, u64(argv.len()))
+    for a in argv {
+        put_text(mut out, a)
+    }
+    return out
+}
+
+// What the command's hash is taken over: `"flint/mobile-command/v1" ‖ argv_bytes(argv)`
+// (the domain string raw, not length-prefixed). Its BLAKE2b-256 is `command_hash`.
+pub fn command_preimage(argv: []str) -> []byte {
+    mut out: []byte = MOBILE_COMMAND_DOMAIN.bytes()
+    for b in argv_bytes(argv) {
+        out.push(b)
+    }
+    return out
+}
+
+// ---- §5.2 The approval --------------------------------------------------------------
+
+// The fields of one approval, the request's and the answer's together.
+type MobileApproval struct {
+    machine: str
+    device: str
+    request: str
+    kind: str
+    command_hash: []byte
+    host: str
+    jump: str
+    user: str
+    root: bool
+    duration: str
+    expires: i64
+    nonce: []byte
+}
+
+// The approval for `req` answered with `duration`, on `machine` by `device`, given the
+// command's hash. Everything is taken from the request as it was shown; the phone
+// computes `command_hash` itself from the argv it displayed (§5.2).
+pub fn mobile_approval(machine: str, device: str, req: MobileRequest, duration: str, command_hash: []byte, nonce: []byte) -> MobileApproval {
+    return MobileApproval{
+        machine: machine, device: device, request: req.id, kind: req.kind,
+        command_hash: command_hash, host: req.host, jump: req.jump, user: req.user,
+        root: req.root, duration: duration, expires: req.expires, nonce: nonce,
+    }
+}
+
+// The canonical bytes ECDSA signs (§5.2), in this order and no other.
+pub fn approval_bytes(a: MobileApproval) -> []byte! {
+    if a.command_hash.len() != 32 {
+        return error("approval: the command hash must be 32 bytes")
+    }
+    if a.nonce.len() != 32 {
+        return error("approval: the nonce must be 32 bytes")
+    }
+    if a.expires < 0 {
+        return error("approval: a negative expiry")
+    }
+    mut out: []byte = []
+    put_text(mut out, MOBILE_APPROVE_DOMAIN)
+    put_text(mut out, a.machine)
+    put_text(mut out, a.device)
+    put_text(mut out, a.request)
+    put_text(mut out, a.kind)
+    put_lp(mut out, a.command_hash)
+    put_text(mut out, a.host)
+    put_text(mut out, a.jump)
+    put_text(mut out, a.user)
+    out.push(if a.root { u8(1) } else { u8(0) })
+    put_text(mut out, a.duration)
+    put_u64(mut out, u64(a.expires))
+    put_lp(mut out, a.nonce)
+    return out
+}
+
+// ---- §6 The desktop's checks ------------------------------------------------------
+
+// One approval as the desktop keeps it for a paired phone: the request it sent, to
+// whom, and whether it is still waiting. `nonce` is the request's, as bytes.
+pub type DeskApproval struct {
+    machine: str
+    device: str
+    request: MobileRequest
+    pending: bool
+    nonce_used: bool
+}
+
+// The desktop's settings an answer is checked against (§6 steps 2 and 4).
+pub type DeskPolicy struct {
+    // *Approve from this phone* (DM-010; off by default).
+    phone_approvals: bool
+    // *Allow sudo for a while*.
+    sudo_periods: bool
+    // The vault is locked: an answer then gets `locked` and the approval stays.
+    locked: bool
+}
+
+// Steps 2 to 4 of §6, before the signature: the first error, or "" when the answer
+// may go on to the signature's check (an allow) or be applied (a deny). `now` is the
+// desktop's clock. Step 1, the envelope, is the relay's (§3); step 5 needs the
+// crypto ports (application.desk_check_answer).
+pub fn desk_precheck(ap: DeskApproval, policy: DeskPolicy, ans: MobileAnswer, now: i64) -> str {
+    if !policy.phone_approvals {
+        return MOBILE_ERR_NOT_ALLOWED
+    }
+    if policy.locked {
+        return MOBILE_ERR_LOCKED
+    }
+    if !ap.pending || ap.nonce_used || ans.request != ap.request.id {
+        return MOBILE_ERR_CLOSED
+    }
+    if now >= ap.request.expires {
+        return MOBILE_ERR_EXPIRED
+    }
+    r := ap.request
+    if r.kind != "exec" && r.kind != "sudo" && r.kind != "read" {
+        return MOBILE_ERR_DESK_ONLY
+    }
+    if !ans.allow {
+        return ""
+    }
+    if r.kind == "sudo" && !r.has_password {
+        return MOBILE_ERR_NO_PASSWORD
+    }
+    if r.root && ans.duration != "once" && str_in(MOBILE_ROOT_DURATIONS, ans.duration) && !policy.sudo_periods {
+        return MOBILE_ERR_PERIODS_OFF
+    }
+    allowed := if r.root { MOBILE_ROOT_DURATIONS } else { MOBILE_DURATIONS }
+    if !str_in(allowed, ans.duration) || !str_in(r.durations, ans.duration) {
+        return MOBILE_ERR_BAD_DURATION
+    }
+    return ""
+}
+
+// How long a duration lasts, in ms: 0 for once, -1 until locked.
+fn mobile_duration_ms(d: str) -> i64 {
+    if d == "2m" {
+        return 2 * 60000
+    }
+    if d == "5m" {
+        return 5 * 60000
+    }
+    if d == "15m" {
+        return 15 * 60000
+    }
+    if d == "1h" {
+        return 60 * 60000
+    }
+    if d == "4h" {
+        return 4 * 60 * 60000
+    }
+    if d == "lock" {
+        return -1
+    }
+    return 0
+}
+
+// The grant an allow for longer than once opens (§6 step 6), approved by the phone that
+// signed; `id` "" (no grant) for once.
+pub fn mobile_grant_for(ap: DeskApproval, duration: str, id: str, now: i64) -> MobileGrant {
+    ms := mobile_duration_ms(duration)
+    if ms == 0 {
+        return mobile_no_grant()
+    }
+    return MobileGrant{
+        id: id, caller: ap.request.caller, hosts: [ap.request.host], root: ap.request.root,
+        duration: duration, created: now, expires: if ms < 0 { i64(0) } else { now + ms },
+        approved: MobileApproved{ by: "phone", device: ap.device, at: now }, ran: 0,
+    }
+}
+
+// No grant: what `answered.grant` is for once, a deny or a refusal.
+pub fn mobile_no_grant() -> MobileGrant {
+    return MobileGrant{ id: "", caller: "", hosts: [], root: false, duration: "", created: 0, expires: 0,
+        approved: MobileApproved{ by: "", device: "", at: 0 }, ran: 0 }
+}
+
+// An `answered` that refuses with `code` and changes nothing.
+pub fn mobile_refused(request: str, code: str) -> MobileAnswered {
+    return MobileAnswered{ request: request, ok: false, grant: mobile_no_grant(), error: code }
+}

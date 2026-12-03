@@ -1,0 +1,19 @@
+package vaultserver
+
+// The relay's WebSocket on the server (mobile milestone 11, protocol §7.1): the upgrade
+// to `GET /v1/relay/ws` is admitted by the same gate and token as every vault route,
+// before the 101, so a refused client never holds a socket (`admit_relay_upgrade`,
+// relay_routes.cf). The relay itself, milestone 13: relay_hub.cf and relay_routes.cf.
+// New beside the vault routes, which it never reaches (spec 3's Principle 5).
+
+pub RELAY_WS_PATH: str = "/v1/relay/ws"
+// The largest message an end may send (protocol §7.3); a larger one closes the socket.
+pub RELAY_MESSAGE_MAX: usize = 65536
+// The WebSockets open at once (DM-031: a small number). Over it a client gets 503.
+pub RELAY_WEBSOCKETS_MAX: usize = 32
+
+// Whether a request asks to upgrade to the relay's WebSocket: the route the driver hands
+// to `admit_relay_upgrade` before any vault route. `upgrade` is the header's value.
+pub fn is_relay_upgrade(path: str, upgrade: str) -> bool {
+    return path == RELAY_WS_PATH && upgrade.trim().to_lower() == "websocket"
+}

@@ -1,0 +1,59 @@
+package domain
+
+fn offer_fixture() -> MobilePairOffer {
+    return MobilePairOffer{ v: 1, pairing: "7e3b0d9c4a5f4e21b8c6d1a0f3e2b5c4", box: "x", sign: "y", name: "Luis's iPhone", mac: "z" }
+}
+
+fn sign_key() -> []byte {
+    mut s: []byte = [u8(4)]
+    for _ in 0..64 {
+        s.push(u8(7))
+    }
+    return s
+}
+
+test "the pairing code is the digest's first 8 bytes mod 10^12, in groups of four" {
+    // 0x0000000000000001 → 1
+    assert_eq(pair_code_from_digest([u8(0), 0, 0, 0, 0, 0, 0, 1, 9, 9]), "0000 0000 0001")
+    // 2^64 - 1 = 18446744073709551615 → mod 10^12 = 073709551615
+    assert_eq(pair_code_from_digest([u8(255), 255, 255, 255, 255, 255, 255, 255]), "0737 0955 1615")
+    assert_eq(pair_code_from_digest([u8(1), 2]), "")
+}
+
+test "the key id is six bytes in hex, shown upper-case in groups of four" {
+    assert_eq(key_id_from_digest([u8(0x9f), 0x3a, 0x51, 0xc0, 0x77, 0xe2, 0x00]), "9f3a51c077e2")
+    assert_eq(key_id_display("9f3a51c077e2"), "9F3A 51C0 77E2")
+    assert_eq(key_id_from_digest([u8(1)]), "")
+}
+
+test "the MAC's input binds D, P, S, the pairing and the machine" {
+    a := pair_offer_mac_input([u8(1)], [u8(2)], [u8(3)], "p", "m")
+    assert_eq(a.len(), MOBILE_PAIR_OFFER_DOMAIN.len() + 3 * 5 + 2 * 5)
+    // Moving a byte from one key to the next changes the input (length-prefixed).
+    b := pair_offer_mac_input([u8(1), 2], [], [u8(3)], "p", "m")
+    assert(a != b)
+    assert(pair_code_input([u8(1)], [u8(2)], [u8(3)], "p") != pair_code_input([u8(1)], [u8(2)], [u8(3)], "q"))
+}
+
+test "an offer is taken only for this pairing, with well-formed keys and a plain name" {
+    assert_eq(pair_offer_problem(offer_fixture(), "7e3b0d9c4a5f4e21b8c6d1a0f3e2b5c4", 32, sign_key()), "")
+    assert_eq(pair_offer_problem(offer_fixture(), "aaaa0d9c4a5f4e21b8c6d1a0f3e2b5c4", 32, sign_key()), "another pairing")
+    mut o := offer_fixture()
+    o.v = 2
+    assert_eq(pair_offer_problem(o, o.pairing, 32, sign_key()), "version 2")
+    assert_eq(pair_offer_problem(offer_fixture(), offer_fixture().pairing, 31, sign_key()), "box key")
+    mut s := sign_key()
+    s[0] = u8(2)
+    assert_eq(pair_offer_problem(offer_fixture(), offer_fixture().pairing, 32, s), "signing key")
+    assert_eq(pair_offer_problem(offer_fixture(), offer_fixture().pairing, 32, [u8(4)]), "signing key")
+    o = offer_fixture()
+    o.name = "a\nb"
+    assert_eq(pair_offer_problem(o, o.pairing, 32, sign_key()), "name")
+    o.name = ""
+    assert_eq(pair_offer_problem(o, o.pairing, 32, sign_key()), "name")
+}
+
+test "a device id is shortened to its first eight digits" {
+    assert_eq(device_short("a7c2f91e00112233"), "a7c2·f91e")
+    assert_eq(device_short("abc"), "abc")
+}

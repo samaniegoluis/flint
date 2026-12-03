@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flint iOS · B Signal · B5.2 Query — light</title>
+<link rel="stylesheet" href="../../assets/css/fonts.css">
+<link rel="stylesheet" href="../../assets/css/flint-ios.css">
+<link rel="stylesheet" href="../../assets/css/direction-b.css">
+</head>
+<body class="fx B screen" data-theme="light">
+<!-- B5.2 · Query — tap the line to build a filter -->
+<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true">
+<symbol id="calendar" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="16" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></symbol>
+<symbol id="wifi" viewBox="0 0 24 24"><path d="M2 9a15 15 0 0 1 20 0M5.5 12.5a10 10 0 0 1 13 0M9 16a5 5 0 0 1 6 0M12 19.5h.01"/></symbol>
+<symbol id="x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+</svg>
+<div class="phone">
+<div class="sb"><span>10:48</span><span class="sbr"><i class="sig"></i><svg class="i i-s" style="stroke-width: 2.4" aria-hidden="true"><use href="#wifi"></use></svg><i class="bat"></i></span></div><div class="island"></div>
+<div class="scr" style="gap: 14px">
+<div class="navb"><button class="rb" aria-label="Close"><svg class="i i-s" aria-hidden="true"><use href="#x"></use></svg></button><span style="font-size: 17px; font-weight: 650">Filter MacBook Pro</span><button class="btn btn-ghost sm" style="padding: 0 4px">Clear</button></div>
+<div class="qbar" style="box-shadow: inset 0 0 0 1.5px var(--accent)"><span class="q acc">19–26 Nov</span><span class="q acc"><span class="k">host:</span>prod-api-01,db1</span><span class="q acc"><span class="k">caller:</span>claude</span><span class="q acc"><span class="k">outcome:</span>failed</span></div>
+<span class="sect">When</span>
+<div class="seghd"><button aria-pressed="false">Today</button><button aria-pressed="false">Yesterday</button><button aria-pressed="false">7 days</button><button aria-pressed="true">Range</button></div>
+<div class="row" style="margin: 0 16px; gap: 8px"><span class="tile grow" style="flex-direction: row; align-items: center"><svg class="i i-s faint" aria-hidden="true"><use href="#calendar"></use></svg><span class="mono" style="font-size: 15px; font-weight: 600">Thu 19 Nov</span></span><span class="faint">→</span><span class="tile grow" style="flex-direction: row; align-items: center"><svg class="i i-s faint" aria-hidden="true"><use href="#calendar"></use></svg><span class="mono" style="font-size: 15px; font-weight: 600">Thu 26 Nov</span></span></div>
+<span class="sect">host:</span>
+<div class="row" style="margin: 0 16px; gap: 6px; flex-wrap: wrap"><span class="q acc">prod-api-01</span><span class="q acc">db1</span><span class="q">CodeBox</span><span class="q">nas</span><span class="q">bastion</span></div>
+<span class="sect">caller:</span>
+<div class="row" style="margin: 0 16px; gap: 6px; flex-wrap: wrap"><span class="q acc">Claude Code</span><span class="q">Codex</span><span class="q">herdr</span><span class="q">ci-deploy</span></div>
+<span class="sect">outcome:</span>
+<div class="row" style="margin: 0 16px; gap: 6px; flex-wrap: wrap"><span class="q"><span class="ok-t">✓</span> allowed</span><span class="q"><span class="faint">✗</span> denied</span><span class="q"><span class="warn-t">◷</span> expired</span><span class="q acc"><span class="danger-t">✗</span> failed · exit≠0</span></div>
+<div style="margin: auto 16px 40px"><button class="btn btn-primary" style="width: 100%; height: 58px; border-radius: 29px">Show 6 events</button></div>
+</div>
+<div class="homebar"></div>
+</div>
+</body>
+</html>

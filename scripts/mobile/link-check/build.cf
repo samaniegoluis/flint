@@ -1,0 +1,19 @@
+package build
+
+import "core:build"
+
+// The relay's client on the Mac (mobile milestone 14): the core's envelope and relay
+// client over the Apple socket (adapters/relaysocket) and the Mac's libsodium, against a
+// flint-vault-server on loopback; scripts/mobile/link-e2e.sh builds and runs it. A
+// workspace of its own, so the root build.cf, its executables and `cfire test` never
+// see it. It imports ext:webui only so cfire builds it as Objective-C++ with ARC, as it
+// builds the app and the desktop's GUI.
+LinkCheck := build.Executable("link-check", {
+    Entry:     "main.cf",
+    Subsystem: "console",
+    OutDir:    "../../../build/mobile",
+    MacosMin:  "13.3",
+    Includes:  ["../../../src/adapters/relaysocket/native"],
+    Frameworks: ["Foundation"],
+    PkgConfig: ["libsodium"],
+})

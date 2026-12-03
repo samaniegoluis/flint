@@ -87,7 +87,13 @@ rm -rf "$cache/keep/repeat" && mkdir -p "$cache/keep/repeat"
 PATH="$PATH:/usr/sbin" FLINT_E2E_STACK=1 FLINT_REPEAT_KEEP="$cache/keep/repeat" scripts/repeat.sh $FLINT_LINUX_REPEAT
 elif want gui; then
 echo "== desktop app end-to-end under Xvfb"
-PATH="$PATH:/usr/sbin" scripts/gui-e2e.sh | tee /tmp/gui-e2e.log
+# The phone run (mobile milestone 15) keeps the vault server's token in the keychain, so
+# it alone runs on a keyring; every other run is as before.
+if [[ ",${FLINT_E2E_ONLY:-}," == ",phone," ]]; then
+  with_keyring "PATH=\$PATH:/usr/sbin scripts/gui-e2e.sh" | tee /tmp/gui-e2e.log
+else
+  PATH="$PATH:/usr/sbin" scripts/gui-e2e.sh | tee /tmp/gui-e2e.log
+fi
 grep -q "^gui-e2e: pass" /tmp/gui-e2e.log
 fi
 # The CLI as a client of the running app, the app under Xvfb (scripts/serve-e2e.sh).
@@ -110,6 +116,10 @@ if want server; then
 echo "== vault server end-to-end"
 FLINT_SERVER_BIN=./build/flint-vault-server scripts/server-e2e.sh | tee /tmp/server-e2e.log
 grep -q "^server-e2e: [0-9]* passed, 0 failed" /tmp/server-e2e.log
+# The desktop's relay socket on Linux, libcurl's WebSocket (Flint mobile, milestone 15).
+echo "== the relay's socket (libcurl) against the server"
+FLINT_SERVER_BIN=./build/flint-vault-server scripts/mobile/curl-ws-e2e.sh | tee /tmp/curl-ws-e2e.log
+grep -q "^curlws: 0 failed" /tmp/curl-ws-e2e.log
 fi
 # The remote vault from the CLI and the app's sync loop (milestone 43): the server on
 # loopback, two config folders as two machines, tokens in gnome-keyring, the app

@@ -1,0 +1,193 @@
+// The contract between the page and the core: the calls the views may make and the
+// shapes they get back. No logic. Spec 1 implements it with a fake (fake.js); spec 2
+// with the ext:webui RPC bindings under the same names (rpc.js), and the views do not
+// change. Checked in milestone 4 against docs/mobile/protocol.md: each field names the
+// message it comes from (§ numbers are that page's), or says it is the phone's own
+// (local) or the page's (derived). The core turns the desktop's times into the phone's
+// clock with the offset of protocol §4 (`state.now`).
+//
+// Besides the shapes, two helpers both sides share: the durations a ticket offers and
+// how a command is written out. Every call is async and returns plain JSON, as an RPC
+// would. Times are Unix ms from the phone's clock (now()).
+
+/**
+ * @typedef {'wait'|'work'|'idle'|'lock'|'off'} MachineState
+ *   `state.state` (§8): an agent waits for you, an agent is working, idle, the vault is
+ *   locked. 'off' is never sent: the core derives it from the relay's `last_seen`.
+ *
+ * @typedef {object} Machine
+ * @property {string} id        the machine id of the pairing (§2.1)
+ * @property {string} name      `hello.name`
+ * @property {string} os        `hello.os`, e.g. "macOS 15", "Fedora 41"
+ * @property {'laptop'|'server'|'window'} kind   picks the icon: from `hello.os_family`
+ *   and `hello.battery` (window for Windows, laptop with a battery, server without)
+ * @property {'mac'|'forge'|'win'|'tp'} colour   local: chosen on the phone at pairing
+ * @property {MachineState} state
+ * @property {number} [lastSeen]       the relay's `last_seen`, when state is 'off'
+ * @property {number} [lockWaitSince]  `state.lock_wait_since`, when state is 'lock'
+ *   and a CLI waits for the vault to open (B4.4)
+ * @property {number} [deskWaits]      `state.desk_waits`: approvals only the computer
+ *   can answer (DM-011)
+ * @property {boolean} [approve]       `state.approve`: *Approve from this phone* is on
+ *   there; off, home says where to turn it on (mobile milestone 17)
+ *
+ * @typedef {'exec'|'sudo'|'read'} RequestKind   the kinds that reach the phone (DM-011)
+ *
+ * @typedef {object} Request   An agent waits for an answer: a `state.pending` entry (§4).
+ * @property {string} id
+ * @property {string} machine   Machine.id
+ * @property {RequestKind} kind
+ * @property {string} caller    the agent, e.g. "Claude Code"
+ * @property {string[]} argv    the exact command, as it will run (without Flint's sudo);
+ *   for 'read', one element: the flint command as the computer shows it
+ * @property {string} host      the vault host alias it runs on ("" for 'read')
+ * @property {string} [jump]    the jump host, if any
+ * @property {string} user      the remote user it logs in as
+ * @property {boolean} root     runs as root ('sudo'): Flint adds `sudo --` (shown, never hidden)
+ * @property {boolean} [hasPassword]  'sudo' only: Flint has the host's sudo password;
+ *   false means the phone cannot allow it (DM-011)
+ * @property {Array<Duration|RootDuration>} [durations]  what may be offered now
+ *   (root periods only while *Allow sudo for a while* is on); the core's word, the page
+ *   shows DURATIONS filtered by it
+ * @property {number} askedAt
+ * @property {number} expiresAt at this time Flint denies it on the computer
+ *
+ * @typedef {'once'|'15m'|'1h'|'4h'|'lock'} Duration       a normal command; 'lock' = until locked
+ * @typedef {'once'|'2m'|'5m'|'15m'} RootDuration          root: minutes only, never 'lock'
+ *
+ * @typedef {object} Answer   The page's choice; the core signs an allow (§5) behind Face ID.
+ * @property {boolean} allow
+ * @property {Duration|RootDuration} [duration]   required when allow
+ *
+ * @typedef {object} Grant   What an allow for longer than once leaves open: a
+ *   `state.grants` entry, or `answered.grant` (§4).
+ * @property {string} id
+ * @property {string} caller
+ * @property {string[]} hosts
+ * @property {boolean} root
+ * @property {Duration|RootDuration} [duration]
+ * @property {boolean} [untilLocked]   `expires` 0: it ends when the vault locks
+ * @property {number} [startedAt]      `created`
+ * @property {number} [endsAt]         `expires`
+ * @property {{by: 'phone'|'desk', device?: string, at: number}} [approved]   B6.1
+ * @property {number} [ran]            commands run under it (B6.1)
+ *
+ * @typedef {'allowed'|'denied'|'expired'} Outcome
+ *
+ * @typedef {object} ActivityLine   One activity line: a `state.recent` or `log_page` entry.
+ * @property {number} at
+ * @property {string} command    as it ran, Flint's `sudo -- ` included
+ * @property {string} host
+ * @property {string} [caller]
+ * @property {string} [jump]
+ * @property {boolean} [root]
+ * @property {Outcome} [outcome]
+ * @property {boolean} ok        derived: allowed, ended, exit 0
+ * @property {number} [exit]     when it failed
+ * @property {boolean} [denied]  derived: never ran (outcome denied, or expired at 0:00)
+ * @property {number} [took]     ms it ran
+ * @property {number} [waited]   ms it waited for an answer
+ * @property {string} [grantDuration]  the duration of the grant that allowed it
+ * @property {boolean} [fresh]   derived: the newest line, still highlighted
+ * @property {string} [requestId] the request it answered, if any
+ *
+ * @typedef {object} MachineDetail   The machine's last `state`.
+ * @property {Request[]} pending
+ * @property {Grant[]} grants
+ * @property {ActivityLine[]} recent   newest first
+ *
+ * @typedef {object} AnswerResult   From `answered` (§4). A refused answer rejects the
+ *   call with one of its codes: closed, expired, desk_only, no_password, periods_off,
+ *   bad_duration, not_allowed, bad_signature, locked; Face ID refused rejects with
+ *   'cancelled'.
+ * @property {Request} request   as it was answered
+ * @property {Grant|null} grant  the grant it opened; null for once and for a deny
+ *
+ * @typedef {{type: 'ran', machine: string, requestId: string, line: ActivityLine}
+ *         | {type: 'changed'}} BackendEvent
+ *   'ran': the first `state.recent` line whose request is the one just allowed.
+ *   'changed': any other new `state` or `hello`; the page reloads what it shows.
+ *
+ * Pairing (B1.0–B1.3b, protocol §2, mobile milestone 16). The pasted link holds the
+ * pairing's secret: the page hands it to pairBegin() and to no other call, and never
+ * logs or notes it.
+ *
+ * @typedef {object} PairStart   What the offer left (B1.2a).
+ * @property {string} pairing   the pairing id, for the calls below
+ * @property {string} code      the 12 digits both ends show, in three groups of four
+ *   (`4821 7730 9152`, as the core writes it)
+ * @property {string} host      the server's host, "via <host>" until the name is known
+ * @property {'mac'|'forge'|'win'|'tp'} colour   the first colour no machine has
+ * @property {number} expires   the pairing ends at this time unless the computer confirms
+ *
+ * @typedef {'pending'|'active'|'ended'} PairPoll   the computer has not confirmed yet;
+ *   it confirmed (the pairing is kept); it said the codes differ, or the pairing ran out
+ *   (nothing is kept). A refused begin or poll rejects with one of the codes: not_a_link,
+ *   newer, expired, insecure, used, unreachable, busy, failed; `unreachable` and `busy`
+ *   carry the server's host after a space ("unreachable sync.example.com").
+ *
+ * @typedef {object} Pairing   One pairing on this phone, never its keys or its token.
+ * @property {string} pairing
+ * @property {string} machine
+ * @property {'pending'|'active'} state
+ * @property {string} colour
+ * @property {string} host
+ * @property {string} code      while pending, else ""
+ * @property {number} expires   while pending
+ * @property {number} paired_at
+ * @property {string} name      the machine's `hello.name`, "" until the first hello
+ * @property {string} os        `hello.os`
+ */
+
+/** The calls, by name: rpc.js must provide each one. */
+export const CALLS = Object.freeze([
+  'machines',  // () → Machine[]
+  'machine',   // (id) → MachineDetail
+  'pending',   // () → Request[], every machine's, in the order the agents asked
+  'request',   // (id) → Request | null (null once answered or expired)
+  'answer',    // (id, Answer) → AnswerResult
+  'onEvent',   // (fn: (BackendEvent) → void) → unsubscribe
+  'now',       // () → number, sync
+  'version',   // () → string | null: the app's version, from the core (null in the browser)
+  'language',  // () → string | null: the device's language tag, from the core (null in the browser)
+  'ready',     // (language) → void: the page has drawn home in that language (the app logs it, sim.sh waits for it)
+  'pairBegin', // (link) → PairStart: the link checked, the offer sent
+  'pairPoll',  // (pairing) → PairPoll: asks the server once whether the computer confirmed
+  'pairCancel', // (pairing) → void: *They don't match*, or closed while pending; nothing kept
+  'pairColour', // (pairing, colour) → void
+  'pairings',  // () → Pairing[]
+]);
+
+/** Durations a ticket offers, in order; `label` is the catalog key of the words the
+ * design uses (i18n/, milestone 10). */
+export const DURATIONS = Object.freeze({
+  normal: [
+    { id: 'once', label: 'duration.once', ms: 0 },
+    { id: '15m', label: 'duration.15m', ms: 15 * 60_000 },
+    { id: '1h', label: 'duration.1h', ms: 60 * 60_000 },
+    { id: '4h', label: 'duration.4h', ms: 4 * 60 * 60_000 },
+    { id: 'lock', label: 'duration.lock', ms: null },
+  ],
+  root: [
+    { id: 'once', label: 'duration.once', ms: 0 },
+    { id: '2m', label: 'duration.2m', ms: 2 * 60_000 },
+    { id: '5m', label: 'duration.5m', ms: 5 * 60_000 },
+    { id: '15m', label: 'duration.root_15m', ms: 15 * 60_000 },
+  ],
+});
+
+/** The duration entry for a request kind, or undefined if that kind does not offer it. */
+export function duration(root, id) {
+  return DURATIONS[root ? 'root' : 'normal'].find((d) => d.id === id);
+}
+
+/**
+ * The command as Flint shows it. A plain `exec` runs its words joined on the remote
+ * shell, so it is that line as it runs (mobile milestone 17: quoting it would look
+ * safer than what runs), and a read's one word is the CLI command as the window shows
+ * it; `exec --sudo` quotes each argument only when it must be, as Flint runs it.
+ */
+export function commandText(argv, kind) {
+  if (kind === 'exec' || kind === 'read') return argv.join(' ');
+  return argv.map((a) => (/^[\w@%+=:,./-]+$/.test(a) ? a : `'${a.replaceAll("'", `'\\''`)}'`)).join(' ');
+}

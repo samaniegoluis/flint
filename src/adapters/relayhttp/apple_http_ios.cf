@@ -1,0 +1,93 @@
+package relayhttp
+
+// The `PhoneRelayApi` port on iOS (ports/phone_pair.cf, mobile milestone 16): the relay's
+// routes the phone calls, over an NSURLSession data task (native/flint_apple_http.hpp,
+// CFI-008: the system's TLS). An `_ios.cf` file: the desktop never compiles it
+// (Principle 8). Only the server a pairing named is called (Principle 7); never a token
+// in an error.
+
+// CFIRE-UPSTREAM: CFI-008
+import cpp "flint_apple_http.hpp"
+import "core:json"
+import "../../domain"
+
+// Every call's deadline (main's Principle 8).
+RELAY_HTTP_TIMEOUT_MS: i64 = 15000
+
+pub type AppleRelayApi struct {
+    // Unused: a struct needs a field.
+    tag: i32
+}
+
+pub fn new_apple_relay_api() -> AppleRelayApi {
+    return AppleRelayApi{ tag: 0 }
+}
+
+type HttpReply struct {
+    status: i64
+    body: str
+}
+
+type OfferRequest struct {
+    sealed: str `json:"sealed"`
+}
+
+type OfferAnswer struct {
+    device: str `json:"device"`
+    token:  str `json:"token"`
+}
+
+type DeviceAnswer struct {
+    state: str `json:"state"`
+}
+
+fn base_of(base: str) -> str {
+    mut b := base
+    for b.ends_with("/") {
+        b = b[0..b.len() - 1]
+    }
+    return b
+}
+
+fn call(method: str, url: str, token: str, body: str) -> HttpReply! {
+    mut rc: i32 = 0
+    mut status: i64 = 0
+    mut reply := ""
+    mut detail := ""
+    // CFIRE-UPSTREAM: CFI-008
+    cpp {
+        rc = flint_apple_http::request(std::string(method), std::string(url), std::string(token), std::string(body), RELAY_HTTP_TIMEOUT_MS, status, reply, detail);
+    }
+    if rc != 0 {
+        return error(domain.coded(domain.ERR_NETWORK, "cannot reach the relay: {detail}"))
+    }
+    return HttpReply{ status: status, body: reply }
+}
+
+fn (self: AppleRelayApi) phone_offer(base: str, pairing: str, sealed: str) -> domain.PhoneOfferReply! {
+    if !domain.pair_server_allowed(base) || !domain.valid_relay_id(pairing) {
+        return error(domain.coded(domain.ERR_INVALID, "not a relay to pair through"))
+    }
+    r := try call("POST", base_of(base) + "/v1/relay/pairings/" + pairing + "/offer", "", json.stringify(OfferRequest{ sealed: sealed }))
+    if r.status != 201 {
+        return domain.PhoneOfferReply{ status: r.status, device: "", token: "" }
+    }
+    a := json.parse[OfferAnswer](r.body) or {
+        return domain.PhoneOfferReply{ status: 502, device: "", token: "" }
+    }
+    return domain.PhoneOfferReply{ status: r.status, device: a.device, token: a.token }
+}
+
+fn (self: AppleRelayApi) phone_device(base: str, token: str) -> domain.PhoneDeviceReply! {
+    if !domain.pair_server_allowed(base) {
+        return error(domain.coded(domain.ERR_INVALID, "not a relay to pair through"))
+    }
+    r := try call("GET", base_of(base) + "/v1/relay/device", token, "")
+    if r.status != 200 {
+        return domain.PhoneDeviceReply{ status: r.status, state: "" }
+    }
+    a := json.parse[DeviceAnswer](r.body) or {
+        return domain.PhoneDeviceReply{ status: 502, state: "" }
+    }
+    return domain.PhoneDeviceReply{ status: r.status, state: a.state }
+}
