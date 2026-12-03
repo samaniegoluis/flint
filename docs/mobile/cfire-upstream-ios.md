@@ -248,3 +248,23 @@ The same as `docs/cfire-upstream.md` (kinds, statuses, **At** lines with **[ran]
 - **Ideal:** `cfire build --version <x.y.z> --build-number <n>` (or an environment
   variable `build.cf` can read), `DTCompiler` written with the other `DT*` keys, and
   arrays and dictionaries in `InfoPlist`.
+
+### CFI-011 · bug · `confirmed`: an iOS device build signs in the profile's wildcard keychain group, so the app reads the whole team's keychain
+- **Seen (main's milestone 98) [ran, `v0.13.3`, iOS 27 on the owner's iPhone]:** the
+  TestFlight app (`engineer.samaniego.flint.mobile`), installed beside the development
+  app (`….mobile.dev`), listed the development app's pairings as its own. A development
+  or App Store profile grants `keychain-access-groups` = `<team>.*`, and cfire, given
+  `--provisioning-profile` and no `--entitlements`, signs the profile's entitlements in
+  as they are; a keychain query with no access group then matches the items of every
+  group that wildcard covers, so two apps of one team see each other's items. Xcode
+  signs an app with `$(AppIdentifierPrefix)<bundle id>` only.
+- **Repro:** `cfire build --target ios --sign … --provisioning-profile <a profile with
+  <team>.*>`, then `codesign -d --entitlements - <app>`: `keychain-access-groups` is
+  `<team>.*` and `com.apple.token`. Two such apps of one team, the same keychain
+  service: each reads the other's items.
+- **Workaround:** `scripts/mobile/testflight.sh` and `device.sh` take the profile's
+  entitlements and narrow `keychain-access-groups` to the app's own
+  `application-identifier` (testflight.sh signs again with them, device.sh passes them as
+  `--entitlements`); testflight.sh refuses an app still signed with a wildcard.
+- **Ideal:** cfire narrows a profile's wildcard keychain group to the app's own when it
+  takes its entitlements, as Xcode does (and keeps an explicit `--entitlements` as given).

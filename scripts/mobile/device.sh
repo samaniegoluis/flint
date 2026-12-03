@@ -74,7 +74,18 @@ devices | grep -F -- "$udid" | grep -q $'\tconnected\t' \
 "$root/scripts/mobile/deps-ios.sh" | grep -v '(built)$' || true
 rm -rf "$root/build/mobile/FlintMobile.app"
 
-run=(cfire run --ios-device --sign "$FLINT_SIGN_IDENTITY" --provisioning-profile "$FLINT_PROVISIONING_PROFILE")
+# CFIRE-UPSTREAM: CFI-011
+# The profile's entitlements with the keychain narrowed to this app's own group: as the
+# profile has it (<team>.*), cfire would sign in the whole team's keychain, and this
+# build would read the TestFlight app's pairings. Written under build/ (gitignored): it
+# names the team.
+ent="$out/entitlements.plist"
+security cms -D -i "$FLINT_PROVISIONING_PROFILE" 2>/dev/null | plutil -extract Entitlements xml1 -o "$ent" - \
+  || fail "FLINT_PROVISIONING_PROFILE is not a provisioning profile"
+app_id="$(plutil -extract application-identifier raw "$ent")"
+plutil -replace keychain-access-groups -json "[\"$app_id\"]" "$ent"
+
+run=(cfire run --ios-device --sign "$FLINT_SIGN_IDENTITY" --provisioning-profile "$FLINT_PROVISIONING_PROFILE" --entitlements "$ent")
 run+=(--bundle-id "${FLINT_BUNDLE_ID:-engineer.samaniego.flint.mobile.dev}")
 [[ -n "$FLINT_DEVICE" ]] && run+=(--device "$FLINT_DEVICE")
 [[ -n "$check" ]] && run+=(-- "--check=$check")
@@ -86,7 +97,7 @@ echo "device: building, signing and launching on the iPhone (Ctrl-C ends it)"
 [[ "$check" == flow ]] && echo "device: on the phone, MacBook Pro's request → 1 h → Allow → Face ID; Ctrl-C once 'flow ran' shows"
 # cxx.sh: cfire's quoted iOS sysroot (CFI-002) and libsodium's flags from pkgconfig/ios,
 # the iPhone's archive (CFI-004). No FLINT_MOBILE_ENTITLEMENTS: a device build's
-# entitlements come from the provisioning profile.
+# entitlements come from the provisioning profile, narrowed above (CFI-011).
 status=0
 # Ctrl-C ends the app's console, not this script: the checks below still run. A trap
 # with a body (not '') leaves the children's SIGINT as it is.

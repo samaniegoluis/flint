@@ -460,3 +460,6 @@ scripts/mobile/testflight.sh --dry-run     # the same without the upload (and, w
   temporary file and is removed at exit. App Store Connect processes a build in 5-30
   minutes; the internal group gets every build on its own.
 - Export compliance: `ITSAppUsesNonExemptEncryption` is `false` in `build.cf` (D-187).
+- Each app is signed with its own keychain group only (CFI-011), so the TestFlight app and
+  a development build on the same iPhone keep their pairings apart; testflight.sh and
+  device.sh narrow the profile's `<team>.*`.

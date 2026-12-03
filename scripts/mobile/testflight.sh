@@ -80,6 +80,11 @@ app_id="$(plutil -extract application-identifier raw "$work/entitlements.plist")
   || fail "the profile does not allow TestFlight (beta-reports-active): it must be an App Store profile"
 plutil -extract ProvisionedDevices raw "$work/profile.plist" >/dev/null 2>&1 \
   && fail "the profile names devices (an ad hoc one): it must be an App Store profile"
+# CFIRE-UPSTREAM: CFI-011
+# The profile grants the team's wildcard keychain group (<team>.*), which cfire signs in
+# as it is: the app then reads every keychain group of the team, the development app's
+# pairings included. Xcode signs an app with its own group only; so does this.
+plutil -replace keychain-access-groups -json "[\"$app_id\"]" "$work/entitlements.plist"
 
 # The version people see is the last release's (X.Y.Z, all Apple takes); the build
 # number grows with every commit on main, so each upload's is new.
@@ -122,8 +127,9 @@ xcrun assetutil --info "$app/Assets.car" 2>/dev/null | grep -q '"PixelWidth" : 1
 codesign --force --sign "$FLINT_RELEASE_SIGN_IDENTITY" --entitlements "$work/entitlements.plist" \
   --generate-entitlement-der "$app" 2>"$work/sign.log" || { cat "$work/sign.log" >&2; fail "codesign failed"; }
 codesign --verify --strict --deep "$app" 2>"$work/sign.log" || { cat "$work/sign.log" >&2; fail "the signature does not verify"; }
-codesign -d --entitlements - --xml "$app" 2>/dev/null | grep -q beta-reports-active \
-  || fail "the signed app does not carry the profile's entitlements"
+codesign -d --entitlements - --xml "$app" 2>/dev/null > "$work/signed.plist"
+grep -q beta-reports-active "$work/signed.plist" || fail "the signed app does not carry the profile's entitlements"
+grep -q '\.\*<' "$work/signed.plist" && fail "the signed app still has a wildcard keychain group"
 
 mkdir -p "$out"
 ipa="$out/Flint-$short-$build.ipa"
