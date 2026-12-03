@@ -3,25 +3,30 @@
 # the App Store, check it with Apple and upload it. App Store Connect then processes it and
 # hands it to the internal testers.
 #
-#   sec with APPLE_NOTARY_KEY_ID APPLE_NOTARY_ISSUER_ID APPLE_NOTARY_KEY_P8 -- \
+#   sec with APPLE_DISTRIBUTION_P12_BASE64 APPLE_DISTRIBUTION_P12_PASSWORD \
+#            APPLE_APPSTORE_PROFILE_BASE64 \
+#            APPLE_NOTARY_KEY_ID APPLE_NOTARY_ISSUER_ID APPLE_NOTARY_KEY_P8 -- \
 #     scripts/mobile/testflight.sh             # build, sign, validate, upload
-#   scripts/mobile/testflight.sh --dry-run     # build, sign and package only: no key needed;
-#                                              # with the key set, Apple validates it too
+#   … scripts/mobile/testflight.sh --dry-run   # the same names: build, sign, validate, no
+#                                              # upload; without the three APPLE_NOTARY_*,
+#                                              # no check with Apple either
 #
 # The .ipa is build/mobile/testflight/Flint-<version>-<build>.ipa.
 #
-# Signing details never enter the repo (DM-004, Principle 26): they are read from
-# ~/.config/flint-mobile/release.env ($FLINT_RELEASE_ENV to read another), a file of shell
-# assignments:
+# Signing details never enter the repo (DM-004, Principle 26). Everything comes from the
+# environment only (Infisical /flint on the owner's Mac, D-187), as the Developer ID does
+# for the desktop:
 #
-#   FLINT_RELEASE_SIGN_IDENTITY="Apple Distribution: …"   # `security find-identity -p codesigning -v`
-#   FLINT_RELEASE_PROFILE="/path/to/….mobileprovision"   # an App Store profile for
-#                                                         # engineer.samaniego.flint.mobile
+#   APPLE_DISTRIBUTION_P12_BASE64, APPLE_DISTRIBUTION_P12_PASSWORD
+#       the Apple Distribution certificate and its key, a .p12 in base64: imported into a
+#       temporary keychain (scripts/macos/keychain.sh create distribution), removed on exit
+#   APPLE_APPSTORE_PROFILE_BASE64
+#       the App Store profile for engineer.samaniego.flint.mobile, base64
+#   APPLE_NOTARY_KEY_ID, APPLE_NOTARY_ISSUER_ID, APPLE_NOTARY_KEY_P8
+#       an App Store Connect API key with the Developer role or above (the notarization
+#       key serves); its .p8 goes to a private temporary file for altool
 #
-# The upload uses an App Store Connect API key with the Developer role or above, from the
-# environment only (Infisical /flint on the owner's Mac: the notarization key serves): its
-# id, its issuer and its .p8 as text. The .p8 goes to a private temporary file for altool
-# and is removed on exit. Nothing from release.env or the key is printed.
+# Nothing of them is printed.
 #
 # CFIRE-UPSTREAM: CFI-010
 # cfire writes the Info.plist with a fixed version and build number (build.cf takes
@@ -32,7 +37,6 @@ set -euo pipefail
 
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 out="$root/build/mobile/testflight"
-env_file="${FLINT_RELEASE_ENV:-$HOME/.config/flint-mobile/release.env}"
 release_id="engineer.samaniego.flint.mobile"
 dry=0
 while [[ $# -gt 0 ]]; do
@@ -50,12 +54,9 @@ if [[ $dry -eq 0 && -n "$(git -C "$root" status --porcelain)" ]]; then
   fail "the tree has uncommitted changes: commit them first (or --dry-run)"
 fi
 
-[[ -f "$env_file" ]] || fail "no $env_file: write it first (see the top of this script); signing details stay outside the repo (DM-004)"
-FLINT_RELEASE_SIGN_IDENTITY="" FLINT_RELEASE_PROFILE=""
-# shellcheck source=/dev/null
-source "$env_file"
-[[ -n "$FLINT_RELEASE_SIGN_IDENTITY" ]] || fail "FLINT_RELEASE_SIGN_IDENTITY is not set in $env_file"
-[[ -f "$FLINT_RELEASE_PROFILE" ]] || fail "FLINT_RELEASE_PROFILE in $env_file is not a file"
+for v in APPLE_DISTRIBUTION_P12_BASE64 APPLE_DISTRIBUTION_P12_PASSWORD APPLE_APPSTORE_PROFILE_BASE64; do
+  [[ -n "${!v:-}" ]] || fail "$v is not set: run this under sec with (see the top of this script)"
+done
 
 have_key=1
 for v in APPLE_NOTARY_KEY_ID APPLE_NOTARY_ISSUER_ID APPLE_NOTARY_KEY_P8; do
@@ -65,12 +66,26 @@ done
 
 work="$(mktemp -d "${TMPDIR:-/tmp}/flint-testflight.XXXXXX")"
 chmod 700 "$work"
-trap 'rm -rf "$work"' EXIT
+keychain=""
+cleanup() {
+  [[ -z "$keychain" ]] || "$root/scripts/macos/keychain.sh" delete "$keychain" 2>/dev/null || true
+  rm -rf "$work"
+}
+trap cleanup EXIT
+
+profile="$work/appstore.mobileprovision"
+(umask 077; printf '%s' "$APPLE_APPSTORE_PROFILE_BASE64" | base64 -D > "$profile") \
+  || fail "APPLE_APPSTORE_PROFILE_BASE64 is not base64"
+keychain="$("$root/scripts/macos/keychain.sh" create distribution 2>/dev/null | sed -n 's/^FLINT_MACOS_KEYCHAIN=//p')"
+[[ -n "$keychain" ]] || fail "the Apple Distribution .p12 did not import (APPLE_DISTRIBUTION_P12_*)"
+# The identity by its hash, in the temporary keychain: never a copy in the login keychain.
+identity="$(security find-identity -v -p codesigning "$keychain" | sed -n 's/^ *[0-9]*) \([0-9A-F]\{40\}\) "Apple Distribution.*/\1/p' | head -1)"
+[[ -n "$identity" ]] || fail "no Apple Distribution identity in the temporary keychain"
 
 # The profile must be an App Store one for the release id: a development profile would
 # upload nothing TestFlight can install.
-security cms -D -i "$FLINT_RELEASE_PROFILE" > "$work/profile.plist" 2>/dev/null \
-  || fail "FLINT_RELEASE_PROFILE is not a provisioning profile"
+security cms -D -i "$profile" > "$work/profile.plist" 2>/dev/null \
+  || fail "APPLE_APPSTORE_PROFILE_BASE64 is not a provisioning profile"
 plutil -extract Entitlements xml1 -o "$work/entitlements.plist" "$work/profile.plist"
 app_id="$(plutil -extract application-identifier raw "$work/entitlements.plist")"
 [[ "$app_id" == *".$release_id" ]] || fail "the profile is not for $release_id"
@@ -102,7 +117,7 @@ rm -rf "$app"
 # (CFI-004), as device.sh. No --bundle-id: build.cf's is the release id (DM-029).
 (cd "$root/src/drivers/mobile" && CFIRE_CXX="$root/scripts/mobile/cxx.sh" \
   FLINT_MOBILE_PKGS=libsodium PKG_CONFIG_PATH="" PKG_CONFIG_LIBDIR="$root/src/adapters/pkgconfig/ios" \
-  cfire build --target ios --sign "$FLINT_RELEASE_SIGN_IDENTITY" --provisioning-profile "$FLINT_RELEASE_PROFILE") \
+  cfire build --target ios --sign "$identity" --provisioning-profile "$profile") \
   > "$work/build.log" 2>&1 || { grep -v -e PREFER-ENUM -e 'warning:' "$work/build.log" >&2; fail "cfire build failed"; }
 [[ -d "$app" ]] || fail "cfire build made no $app"
 
@@ -124,7 +139,7 @@ xcrun assetutil --info "$app/Assets.car" 2>/dev/null | grep -q '"PixelWidth" : 1
 
 # Signed again over the edited Info.plist, with the profile's entitlements, as Xcode's
 # export does: the executable is the bundle's only code.
-codesign --force --sign "$FLINT_RELEASE_SIGN_IDENTITY" --entitlements "$work/entitlements.plist" \
+codesign --force --keychain "$keychain" --sign "$identity" --entitlements "$work/entitlements.plist" \
   --generate-entitlement-der "$app" 2>"$work/sign.log" || { cat "$work/sign.log" >&2; fail "codesign failed"; }
 codesign --verify --strict --deep "$app" 2>"$work/sign.log" || { cat "$work/sign.log" >&2; fail "the signature does not verify"; }
 codesign -d --entitlements - --xml "$app" 2>/dev/null > "$work/signed.plist"

@@ -440,15 +440,17 @@ home screen it is still *Flint*) and from there to the internal testers through 
 TestFlight app:
 
 ```sh
-sec with APPLE_NOTARY_KEY_ID APPLE_NOTARY_ISSUER_ID APPLE_NOTARY_KEY_P8 -- \
+sec with APPLE_DISTRIBUTION_P12_BASE64 APPLE_DISTRIBUTION_P12_PASSWORD APPLE_APPSTORE_PROFILE_BASE64 \
+         APPLE_NOTARY_KEY_ID APPLE_NOTARY_ISSUER_ID APPLE_NOTARY_KEY_P8 -- \
   scripts/mobile/testflight.sh             # build, sign for the App Store, validate, upload
-scripts/mobile/testflight.sh --dry-run     # the same without the upload (and, with no key, without Apple's check)
+# … testflight.sh --dry-run                # the same without the upload (without the three APPLE_NOTARY_*, without Apple's check)
 ```
 
-- It reads the release signing from `~/.config/flint-mobile/release.env` (DM-004, the
-  script's header lists the names): an Apple Distribution identity in the login keychain
-  and an App Store profile for the release id, both made in the developer portal. It
-  refuses a development or ad hoc profile, and a tree with uncommitted changes.
+- Every signing detail comes from the environment (Infisical `/flint` on the owner's Mac,
+  DM-004, D-187): the Apple Distribution certificate as a `.p12`, imported into a
+  temporary keychain (`scripts/macos/keychain.sh create distribution`) and removed at
+  exit, and the App Store profile for the release id; both made in the developer portal.
+  It refuses a development or ad hoc profile, and a tree with uncommitted changes.
 - The version is the last release's (`0.43.0`, Apple takes `X.Y.Z` only) and the build
   number `scripts/version.sh --build-number`, the count of commits on `HEAD`, so every
   upload from a newer commit of `main` has a new one.
