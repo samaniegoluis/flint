@@ -213,8 +213,8 @@ export const api = {
   terminalClipboard: (payload: string) => call<{ outcome: string; bytes: number }>('terminal_clipboard', { name: payload }),
   sessionInput: (session: string, data: string) => call('session_input', { session, data }),
   sessionResize: (session: string, cols: number, rows: number) => call('session_resize', { session, cols, rows }),
-  sessionAnswer: (session: string, prompt: string, ok: boolean, value: string) =>
-    call('session_answer', { session, prompt, ok, value }),
+  sessionAnswer: (session: string, prompt: string, ok: boolean, value: string, save = false) =>
+    call('session_answer', { session, prompt, ok, value, save }),
   sessionClose: (session: string) => call('session_close', { session }),
   /** Milestone 55: watch a terminal tab's server resources; samples come as `stats:sample`. */
   statsWatch: (session: string, watch: string) => call('stats_watch', { session, watch }),

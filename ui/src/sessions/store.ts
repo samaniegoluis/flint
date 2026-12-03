@@ -764,12 +764,13 @@ class SessionStore {
     this.set({ active: tabId });
   }
 
-  answer(paneId: string, ok: boolean, value: string) {
+  /** `save`: Save to vault ticked on a password or passphrase prompt (milestone 94). */
+  answer(paneId: string, ok: boolean, value: string, save = false) {
     const t = this.pane(paneId);
     if (!t?.prompt) return;
     const prompt = t.prompt.prompt;
     this.patch(paneId, { prompt: null, status: 'connecting' });
-    api.sessionAnswer(t.session, prompt, ok, value).catch(() => {});
+    api.sessionAnswer(t.session, prompt, ok, value, ok && save).catch(() => {});
     this.resumeHeld();
   }
 

@@ -507,10 +507,40 @@ export interface SessionStateEvent {
 export interface SessionPromptEvent {
   session: string;
   prompt: string;
-  kind: 'password' | 'host_key' | 'host_key_changed';
+  kind: 'password' | 'passphrase' | 'host_key' | 'host_key_changed';
   user: string;
   alias: string;
   host_key: HostKeyPayload;
+  /** Milestone 94: a key's passphrase prompt (design 10b). Names only. */
+  key?: KeyPassphraseQuestion;
+  /** Where the password prompt's Save to vault keeps it (10a): '' offers none. */
+  save_to?: SaveTo | '';
+  save_name?: string;
+}
+
+export interface KeyPassphraseQuestion {
+  alias: string;
+  key: string;
+  key_type: string;
+  fingerprint: string;
+  /** The passphrase typed last was wrong. */
+  retry: boolean;
+  can_save: boolean;
+}
+
+/** The host's own password, its linked credential's, or a new credential linked to it. */
+export type SaveTo = 'host' | 'credential' | 'new_credential';
+
+/** What Save to vault wrote, or why it failed (`code` '' when it worked). No secret. */
+export interface SessionSavedEvent {
+  session: string;
+  alias: string;
+  what: 'passphrase' | SaveTo;
+  name: string;
+  code: string;
+  message: string;
+  id?: string;
+  params?: string[];
 }
 
 // The end of a host test (host_test): `code` is '' when the connection works.

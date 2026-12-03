@@ -15,6 +15,7 @@ import { plainText } from '../ui/plainText';
 import { fmtDate, t } from '../i18n';
 import { tr } from '../i18n/react';
 import { coreText } from '../i18n/core';
+import { saveHint } from './saved';
 
 function hostLine(h: HostView | undefined, alias: string): string {
   if (!h) return alias;
@@ -86,6 +87,7 @@ export function SessionCard({ tab, active, split, onEditHost }: {
   // connecting card's Cancel, which is gone by then, and ↵ and esc did nothing.
   const own = (card: React.ReactNode) => <div ref={ref} style={{ display: 'contents' }}>{card}</div>;
   if (tab.status === 'prompt' && tab.prompt?.kind === 'password') return own(<PasswordPrompt tab={tab} />);
+  if (tab.status === 'prompt' && tab.prompt?.kind === 'passphrase') return own(<PassphrasePrompt tab={tab} />);
   if (tab.status === 'prompt' && tab.prompt?.kind === 'host_key') return own(<HostKeyPrompt tab={tab} />);
   if (tab.status === 'ended' && tab.end?.code === 'host_key' && tab.changedKey) return own(<HostKeyChanged tab={tab} />);
   if (tab.status === 'ended' && tab.end?.code === 'auth') {
@@ -170,10 +172,14 @@ function Retrying({ tab, split }: { tab: Pane; split: boolean }) {
 function PasswordPrompt({ tab }: { tab: Pane }) {
   const [pw, setPw] = useState('');
   const [show, setShow] = useState(false);
+  // Milestone 94 (design 10a): unticked unless the person ticks it, so a typed
+  // password reaches the vault only by their choice.
+  const [save, setSave] = useState(false);
   const p = tab.prompt!;
+  const hint = saveHint(p.save_to, p.save_name ?? '');
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    sessions.answer(tab.id, true, pw);
+    sessions.answer(tab.id, true, pw, save && !!hint);
     setPw('');
   };
   return (
@@ -187,7 +193,10 @@ function PasswordPrompt({ tab }: { tab: Pane }) {
           <input {...plainText} type={show ? 'text' : 'password'} className={show ? '' : 'pw'} aria-label={t('session_cards.password')} value={pw} onChange={(e) => setPw(e.target.value)} data-autofocus autoFocus autoComplete="off" />
           <button type="button" className="icon-btn" aria-label={show ? t('session_cards.hide_password') : t('session_cards.show_password')} onClick={() => setShow(!show)}><Icon name="eye" size="sm" /></button>
         </div>
-        <span className="hint">{t('session_cards.used_for_this_connection_only')}</span>
+        {hint ? (
+          <label className="check"><input type="checkbox" checked={save} onChange={(e) => setSave(e.target.checked)} />
+            <span className="col" style={{ gap: 2 }}><span>{t('session_cards.save_to_vault')}</span><span className="hint">{hint}</span></span></label>
+        ) : <span className="hint">{t('session_cards.used_for_this_connection_only')}</span>}
         <div className="row" style={{ justifyContent: 'flex-end', gap: 'var(--sp-2)' }}>
           <button type="button" className="btn btn-ghost" onClick={() => sessions.answer(tab.id, false, '')}>{t('common.cancel')}<Key>esc</Key></button>
           <button type="submit" className="btn btn-primary" disabled={!pw}>{t('common.connect')}<span className="kbd-in">↵</span></button>
@@ -195,6 +204,47 @@ function PasswordPrompt({ tab }: { tab: Pane }) {
       </form>
     </div>
   );
+}
+
+// Milestone 94 (design 10b): a key whose passphrase the vault does not hold.
+function PassphrasePrompt({ tab }: { tab: Pane }) {
+  const [pp, setPp] = useState('');
+  const [show, setShow] = useState(false);
+  const [save, setSave] = useState(false);
+  const k = tab.prompt!.key!;
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    sessions.answer(tab.id, true, pp, save && k.can_save);
+    setPp('');
+  };
+  return (
+    <div className="pane-dim">
+      <form className="card prompt" role="dialog" aria-label={t('session_cards.passphrase_for_key', { key: k.key })} onSubmit={submit}
+        onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); sessions.answer(tab.id, false, ''); } }}>
+        <div className="prompt-h"><span className="prompt-ic info"><Icon name="key" /></span>
+          <div className="col grow" style={{ gap: 4 }}><h2 className="prompt-t">{tr('session_cards.passphrase_for_key_span', { span: <span className="mono">{k.key}</span> })}</h2>
+            <p className="muted mono" style={{ fontSize: 'var(--fs-xs)' }}>{keyTypeLabel(k.key_type)} · {k.fingerprint}</p></div></div>
+        <div className="input lg">
+          <input {...plainText} type={show ? 'text' : 'password'} className={show ? '' : 'pw'} aria-label={t('session_cards.key_passphrase')} value={pp} onChange={(e) => setPp(e.target.value)} data-autofocus autoFocus autoComplete="off" />
+          <button type="button" className="icon-btn" aria-label={show ? t('session_cards.hide_passphrase') : t('session_cards.show_passphrase')} onClick={() => setShow(!show)}><Icon name="eye" size="sm" /></button>
+        </div>
+        {k.retry && <span className="hint err row" role="alert" style={{ gap: 6 }}><Icon name="alert" size="xs" />{t('session_cards.wrong_passphrase_try_again')}</span>}
+        {k.can_save && (
+          <label className="check"><input type="checkbox" checked={save} onChange={(e) => setSave(e.target.checked)} />
+            <span className="col" style={{ gap: 2 }}><span>{t('session_cards.store_passphrase_in_vault')}</span><span className="hint">{t('session_cards.otherwise_flint_asks_each_connect')}</span></span></label>
+        )}
+        <div className="row" style={{ justifyContent: 'flex-end', gap: 'var(--sp-2)' }}>
+          <button type="button" className="btn btn-ghost" onClick={() => sessions.answer(tab.id, false, '')}>{t('common.cancel')}<Key>esc</Key></button>
+          <button type="submit" className="btn btn-primary" disabled={!pp}>{t('session_cards.unlock_key')}<span className="kbd-in">↵</span></button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+/** "ssh-ed25519" as the design writes it, ED25519. */
+function keyTypeLabel(type: string): string {
+  return type.replace(/^ssh-/, '').replace(/^ecdsa-sha2-/, 'ECDSA ').toUpperCase();
 }
 
 function HostKeyPrompt({ tab }: { tab: Pane }) {

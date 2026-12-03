@@ -189,7 +189,7 @@ function AddKeyDrawer({ onClose }: { onClose: () => void }) {
           <div className="field"><label className="flabel" htmlFor="kp">{t('keys_page.passphrase')}{' '}<span className="faint" style={{ fontWeight: 'var(--fw-regular)' }}>· {encrypted ? t('keys_page.this_key_is_encrypted') : t('keys_page.only_if_the_key_is')}</span></label>
             <div className="input"><input {...plainText} id="kp" type={show ? 'text' : 'password'} className={show ? '' : 'pw'} value={pass} onChange={(e) => setPass(e.target.value)} autoComplete="off" />
               <button type="button" className="icon-btn" aria-label={show ? t('keys_page.hide_passphrase') : t('keys_page.show_passphrase')} onClick={() => setShow(!show)}><Icon name="eye" size="sm" /></button></div>
-            <span className="hint">{t('keys_page.stored_in_the_vault_sealed')}</span></div>
+            <span className="hint">{encrypted && !pass ? t('keys_page.leave_empty_asked_at_connect') : t('keys_page.stored_in_the_vault_sealed')}</span></div>
           {error && <span className="hint err row" role="alert" style={{ gap: 6 }}><Icon name="alert" size="xs" />{error}</span>}
         </div>
         <div className="modal-f"><span className="grow" />

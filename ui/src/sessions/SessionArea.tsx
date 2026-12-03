@@ -24,6 +24,9 @@ import { listenTyped, TypeMenuButton } from './RdpTypeMenu';
 import { useWorkspaces } from '../workspaces/store';
 import { t } from '../i18n';
 import { tr } from '../i18n/react';
+import { on } from '../api/backend';
+import type { SessionSavedEvent } from '../api/types';
+import { savedNotice } from './saved';
 
 // Stays mounted while another view (Keys, Credentials, Settings) is shown, with
 // `shown` false: unmounting it disposed every xterm.js terminal and its scrollback.
@@ -46,10 +49,17 @@ export function SessionArea({ shown, fontSize, onPalette, onEditHost, onManageTu
   onManageTunnels: (alias: string) => void;
   onConnect: (alias: string, newTab: boolean) => void;
 }) {
-  const { os, catalog, notify } = useApp();
+  const { os, catalog, notify, refreshCatalog } = useApp();
   const { tabs, panes, active } = useSessions();
   // A Type's outcome (milestone 58, design 25c3), whichever tab it went to.
   useEffect(() => listenTyped((text, kind) => { notify(text, kind); }), [notify]);
+  // Save to vault's outcome (milestone 94): what went where, and the catalog again
+  // so the key or the credential shows it.
+  useEffect(() => on<SessionSavedEvent>('session:saved', (ev) => {
+    const n = savedNotice(ev);
+    notify(n.text, n.kind);
+    if (!ev.code) refreshCatalog().catch(() => {});
+  }), [notify, refreshCatalog]);
   const tablist = useRef<HTMLDivElement>(null);
   const [menu, setMenu] = useState(false);
   // Choose panes (the broadcast bar, milestone 73): the header toggles stand out.
