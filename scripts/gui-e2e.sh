@@ -94,8 +94,9 @@ rfwd_pid=""
 feed_pid=""
 relay_pid=""
 phone_pid=""
+drop_pid=""
 cleanup() {
-  for p in "$fwd_pid" "$rdp2_pid" "$rfwd_pid" "$feed_pid" "$relay_pid" "$phone_pid"; do
+  for p in "$fwd_pid" "$rdp2_pid" "$rfwd_pid" "$feed_pid" "$relay_pid" "$phone_pid" "$drop_pid"; do
     if [[ -n "$p" ]]; then kill "$p" 2>/dev/null; wait "$p" 2>/dev/null || true; fi
   done
   rm -rf "$tmp"
@@ -152,6 +153,76 @@ PY
 # A free port for the tunnels step (milestone 23).
 tport="$(python3 -I -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')"
 python3 -I "$tmp/fwd.py" "$port3" "$FLINT_TEST_SSH_PORT" "$FLINT_TEST_SSH_PORT2" & fwd_pid=$!
+# Milestone 92: a forwarder the page can cut, for the automatic reconnect. It reaches
+# sshd 1; its control port (HTTP, for the page's fetch) takes /drop (close every open
+# connection and stop listening: the session is lost and a try is refused), /up (listen
+# again), /swap (later connections reach sshd 2: another host key) and /count (the
+# connections accepted so far).
+cat > "$tmp/drop.py" <<'PY'
+import http.server, socket, sys, threading
+listen, first, later, ctl = int(sys.argv[1]), int(sys.argv[2]), int(sys.argv[3]), int(sys.argv[4])
+lock = threading.Lock()
+state = {"target": first, "count": 0, "srv": None, "live": []}
+def pipe(a, b):
+    try:
+        while True:
+            d = a.recv(65536)
+            if not d: break
+            b.sendall(d)
+    except OSError: pass
+    for s in (a, b):
+        try: s.shutdown(socket.SHUT_RDWR)
+        except OSError: pass
+def accept(srv):
+    while True:
+        try: c, _ = srv.accept()
+        except OSError: return
+        with lock:
+            state["count"] += 1
+            target = state["target"]
+        try: u = socket.create_connection(("127.0.0.1", target))
+        except OSError:
+            c.close(); continue
+        with lock: state["live"] += [c, u]
+        threading.Thread(target=pipe, args=(c, u), daemon=True).start()
+        threading.Thread(target=pipe, args=(u, c), daemon=True).start()
+def up():
+    srv = socket.socket(); srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    srv.bind(("127.0.0.1", listen)); srv.listen(8)
+    state["srv"] = srv
+    threading.Thread(target=accept, args=(srv,), daemon=True).start()
+def drop():
+    with lock:
+        srv, live = state["srv"], state["live"]
+        state["srv"], state["live"] = None, []
+    if srv:
+        try: srv.close()
+        except OSError: pass
+    for s in live:
+        try: s.shutdown(socket.SHUT_RDWR)
+        except OSError: pass
+        try: s.close()
+        except OSError: pass
+class Ctl(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        cmd = self.path.strip("/")
+        if cmd == "drop": drop()
+        elif cmd == "up":
+            if state["srv"] is None: up()
+        elif cmd == "swap": state["target"] = later
+        out = str(state["count"]).encode()
+        self.send_response(200)
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Content-Length", str(len(out)))
+        self.end_headers()
+        self.wfile.write(out)
+    def log_message(self, *a): pass
+up()
+http.server.ThreadingHTTPServer(("127.0.0.1", ctl), Ctl).serve_forever()
+PY
+dport="$(python3 -I -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')"
+dctl="$(python3 -I -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')"
+python3 -I "$tmp/drop.py" "$dport" "$FLINT_TEST_SSH_PORT" "$FLINT_TEST_SSH_PORT2" "$dctl" & drop_pid=$!
 # The rdp run: a second sample server with its own certificate, and a forwarder whose
 # first two connections (the certificate prompt, then the trusted connect) reach the
 # first server and every later one the second: one address, a changed certificate.
@@ -170,12 +241,13 @@ sleep 0.5
 
 # Writes the page script for one run: $1 vault file, $2 the run's name, $3 output.
 make_script() {
-  E2E_VERSION="$("$root/scripts/version.sh")" E2E_VAULT="$1" E2E_PORT3="$port3" E2E_TPORT="$tport" E2E_RPORT="$rport" E2E_RPORT_FWD="$rport_fwd" E2E_RUN="$2" python3 -I - "$root/scripts/gui-e2e.js" "$3" <<'PY'
+  E2E_VERSION="$("$root/scripts/version.sh")" E2E_VAULT="$1" E2E_PORT3="$port3" E2E_DPORT="$dport" E2E_DCTL="$dctl" E2E_TPORT="$tport" E2E_RPORT="$rport" E2E_RPORT_FWD="$rport_fwd" E2E_RUN="$2" python3 -I - "$root/scripts/gui-e2e.js" "$3" <<'PY'
 import os, sys
 src = open(sys.argv[1], encoding="utf-8").read()
 key = open(os.environ["FLINT_TEST_SSH_KEY"]).read().replace("\\", "\\\\").replace("`", "\\`")
 values = {"VAULT": os.environ["E2E_VAULT"], "PORT": os.environ["FLINT_TEST_SSH_PORT"],
           "PORT2": os.environ["FLINT_TEST_SSH_PORT2"], "PORT3": os.environ["E2E_PORT3"], "TPORT": os.environ["E2E_TPORT"],
+          "DPORT": os.environ["E2E_DPORT"], "DCTL": os.environ["E2E_DCTL"],
           "RPORT": os.environ["E2E_RPORT"], "RPORT_FWD": os.environ["E2E_RPORT_FWD"],
           "CPORT": os.environ.get("FLINT_RDP_CLIP_PORT", "0"), "CCTL": os.environ.get("FLINT_RDP_CLIP_CONTROL", "0"),
           "VERSION": os.environ["E2E_VERSION"], "USER": os.environ["USER"], "KEY": key,

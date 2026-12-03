@@ -6,6 +6,10 @@
   const PORT = '@@PORT@@';
   const PORT2 = '@@PORT2@@';
   const PORT3 = '@@PORT3@@';
+  // Milestone 92: a forwarder to sshd 1 the page cuts over its control port (/drop,
+  // /up, /swap to sshd 2, /count), for the automatic reconnect.
+  const DPORT = '@@DPORT@@';
+  const DCTL = '@@DCTL@@';
   // A free port on 127.0.0.1 for the tunnels step (milestone 23).
   const TPORT = '@@TPORT@@';
   // FreeRDP's sample server (milestone 30), and a forwarder whose first two
@@ -2374,6 +2378,71 @@
         await click('.tab.on .tx');
         await waitFor(() => qa('.tab').length === tabsBefore, 'the layout tab closed');
         delete window.__flintE2E.rpcLog;
+        await click('.tab', 'local');
+        await waitFor(() => toolbarIs('ready'), 'back on the local tab');
+      }
+
+      // Milestone 92 (design 11c): a lost session reconnects on its own; Stop ends the
+      // retries; a changed host key stops them and asks, as a person's reconnect does.
+      await setStep('a lost connection reconnects on its own');
+      {
+        const dctl = async (cmd) => Number(await (await fetch(`http://127.0.0.1:${DCTL}/${cmd}`, { cache: 'no-store', signal: AbortSignal.timeout(10000) })).text());
+        const retryStatus = () => q('[data-retrying] [data-retry-status]', activePane())?.textContent ?? '';
+        const flakyTab = () => byText('.tab', 'flaky');
+        await newSshHost('.side-head .icon-btn[aria-label^="New host"]');
+        await fill('#ha', 'flaky');
+        await fill('#hh', '127.0.0.1');
+        await fill('#hp', DPORT);
+        await click('.seg button', 'Key');
+        await pick('SSH key', 'e2e-key');
+        await fill('#hu', USER);
+        await click('.modal button[type="submit"]', 'Add host');
+        await waitFor(() => byText('.tree .ti', 'flaky'), 'flaky in the tree');
+        byText('.tree .ti', 'flaky').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+        await waitFor(() => hasText('before connecting'), 'the first host key prompt for flaky');
+        await click('button[type="submit"]', 'Trust and connect');
+        await waitFor(() => toolbarIs('ready'), 'flaky, first contact', 30000);
+        await runInTerminal('echo before-$((40+2))', 'before-42');
+
+        // Lost: the card counts down to the first try, the tab says so.
+        await dctl('drop');
+        await waitFor(() => retryStatus().includes('attempt 1 of 5'), 'the countdown to the first try', 30000);
+        await check(/Retrying automatically in [1-5] s/.test(retryStatus()), `the card counts down (${retryStatus()})`);
+        await check(hasText('Connection lost') && !!q('[data-stop-retry]', activePane()) && !!q('[data-retry-now]', activePane()), 'the card offers Stop retrying and Reconnect now (11c)');
+        await check(flakyTab()?.textContent.includes('reconnecting'), `the tab says reconnecting (${flakyTab()?.textContent})`);
+        // The first try finds nobody listening: the second waits longer.
+        await waitFor(() => retryStatus().includes('attempt 2 of 5'), 'the second try after a refused one', 15000);
+        await check(/in (9|10) s/.test(retryStatus()), `the second try waits about 10 s (${retryStatus()})`);
+        await dctl('up');
+        await waitFor(() => toolbarIs('ready'), 'the pane reconnected on its own', 20000);
+        await check(termText().includes('Reconnected on its own'), 'the terminal says it reconnected on its own');
+        await check(!flakyTab()?.textContent.includes('reconnecting'), 'the tab no longer says reconnecting');
+        await runInTerminal('echo after-$((40+3))', 'after-43');
+
+        // Stop retrying: no try is made, and the card keeps Reconnect.
+        await dctl('drop');
+        await waitFor(() => retryStatus().includes('attempt 1 of 5'), 'the countdown again', 30000);
+        await click('[data-stop-retry]', undefined, activePane());
+        await waitFor(() => !q('[data-retrying]', activePane()) && byText('.pane-dim .btn-primary', 'Reconnect', activePane()), 'the card with Reconnect after Stop');
+        await dctl('up');
+        const tries = await dctl('count');
+        await sleep(6500);
+        await check((await dctl('count')) === tries, 'Stop retrying makes no try');
+        await click('.pane-dim .btn-primary', 'Reconnect', activePane());
+        await waitFor(() => toolbarIs('ready'), 'a person\'s reconnect after Stop', 30000);
+
+        // A try that meets another host key stops the retries and asks.
+        await dctl('swap');
+        await dctl('drop');
+        await waitFor(() => retryStatus().includes('attempt 1 of 5'), 'the countdown before the changed key', 30000);
+        await dctl('up');
+        await waitFor(() => hasText('has changed'), 'a try meets the changed key card', 20000);
+        await check(!q('[data-retrying]', activePane()), 'a changed host key stops the retries');
+        const after = await dctl('count');
+        await sleep(6500);
+        await check((await dctl('count')) === after && hasText('has changed'), 'no try follows a changed host key');
+        await click('.pane-dim button', 'Close session', activePane());
+        await waitFor(() => !flakyTab(), 'the flaky tab closed');
         await click('.tab', 'local');
         await waitFor(() => toolbarIs('ready'), 'back on the local tab');
       }
