@@ -148,7 +148,13 @@ test "the GUI prompter blocks until the page answers or cancels" {
     assert_eq(nosave.value, "rdp-pw")
     assert(!nosave.save)
     p.secret_saved("web", "passphrase", "box", "")
-    assert(app.last_emitted_payload("session:saved").contains("\"name\":\"box\""))
+    saved := app.last_emitted_payload("session:saved")
+    assert(saved.contains("\"name\":\"box\""))
+    // A save that worked carries no code; one that failed carries its own.
+    assert(saved.contains("\"code\":\"\""), saved)
+    p.secret_saved("web", "passphrase", "box", domain.coded(domain.ERR_IO, "disk full"))
+    failed := app.last_emitted_payload("session:saved")
+    assert(failed.contains("\"code\":\"io\"") && failed.contains("disk full"), failed)
     // An answer for a prompt that is not waiting is refused.
     mut stale := ""
     gui_session_answer("p1", "password-0", true, "x", false) or err { stale = "{err.message()}" }

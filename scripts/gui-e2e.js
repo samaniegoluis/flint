@@ -25,6 +25,9 @@
   const CCTL = '@@CCTL@@';
   const USER = '@@USER@@';
   const KEY = `@@KEY@@`;
+  // Milestone 94: the test key encrypted with LPASS (gui-e2e.sh), stored without it.
+  const LKEY = `@@LKEY@@`;
+  const LPASS = '@@LPASS@@';
   // gui-e2e.sh runs the app once per run, each on a fresh vault and config folder:
   // every run creates the vault and connects to `local`, then does only its own steps.
   // A failure names its run, and one run can be repeated alone (scripts/repeat.sh).
@@ -2486,6 +2489,94 @@
       await click('button[type="submit"]', 'Trust and connect');
       await waitFor(() => toolbarIs('ready'), 'moved, new key', 30000);
       await check(true, 'replacing the key forgets the old one and asks again');
+
+      // Milestone 94 (designs 10a, 10b): a key whose passphrase the vault does not
+      // hold asks for it, wiped after use; Save to vault keeps it, and then nothing asks.
+      await setStep('a key whose passphrase is not stored');
+      {
+        const passCard = () => q('.pane-dim [role="dialog"][aria-label="Passphrase for key lkey"]', activePane());
+        const hasPass = async () => (await window.backend.catalog({})).keys.find((k) => k.name === 'lkey')?.has_passphrase;
+        await click('.rail-btn', 'Keys');
+        await click('.page-h .btn-primary', 'Add key');
+        await fill('#pk', LKEY);
+        await fill('#kn', 'lkey');
+        await waitFor(() => hasText('Leave it empty and Flint asks for it at each connect'), "the drawer says an empty passphrase is asked at connect");
+        await click('.drawer button[type="submit"]', 'Add key');
+        await waitFor(() => byText('.table td', 'lkey'), 'the lkey row');
+        await check(!(await hasPass()) && !text().includes('PRIVATE KEY'), 'an encrypted key is added with no passphrase, and nothing secret is shown back');
+        await click('.rail-btn', 'Hosts');
+        await newSshHost('.side-head .icon-btn[aria-label^="New host"]');
+        await fill('#ha', 'locked');
+        await fill('#hh', '127.0.0.1');
+        await fill('#hp', PORT);
+        await click('.seg button', 'Key');
+        await pick('SSH key', 'lkey');
+        await fill('#hu', USER);
+        await click('.modal button[type="submit"]', 'Add host');
+        await waitFor(() => byText('.tree .ti', 'locked'), 'locked in the tree');
+        window.__flintE2E.rpcLog = [];
+        byText('.tree .ti', 'locked').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+        await waitFor(() => passCard() || hasText('before connecting'), 'the passphrase prompt (or the host key first)', 30000);
+        if (!passCard()) await click('button[type="submit"]', 'Trust and connect');
+        await waitFor(passCard, 'the passphrase prompt (10b)', 30000);
+        await check(passCard().textContent.includes('SHA256:') && passCard().textContent.includes('ED25519'), 'the prompt names the key, its type and its fingerprint');
+        await check(!q('[role="alert"]', passCard()), 'a first ask says nothing is wrong');
+        await fill('.pane-dim input[aria-label="Key passphrase"]', 'not-the-passphrase');
+        await click('.pane-dim button[type="submit"]', 'Unlock key');
+        await waitFor(() => passCard() && q('[role="alert"]', passCard()), 'asked again after a wrong passphrase', 30000);
+        await check(q('[role="alert"]', passCard()).textContent.includes('did not unlock the key'), 'a wrong passphrase asks again and says so');
+        await fill('.pane-dim input[aria-label="Key passphrase"]', LPASS);
+        await click('.pane-dim button[type="submit"]', 'Unlock key');
+        await waitFor(() => toolbarIs('ready'), 'the session with the typed passphrase', 30000);
+        await runInTerminal('echo pass-ok-$((40+2))', 'pass-ok-42');
+        await check(!(await hasPass()), 'unticked, the passphrase is not kept');
+        await check(window.__flintE2E.rpcLog.filter((m) => m === 'session_answer').length === 2, 'each try is one answer');
+        await type('exit');
+        await enter();
+        await waitFor(() => hasText('Session ended'), 'locked ended');
+        await click('.pane-dim .btn-primary', 'Reconnect');
+        await waitFor(passCard, 'asked again on the next connect (nothing kept)', 30000);
+        await fill('.pane-dim input[aria-label="Key passphrase"]', LPASS);
+        await click('.pane-dim label.check input');
+        await click('.pane-dim button[type="submit"]', 'Unlock key');
+        await waitFor(() => toolbarIs('ready'), 'the session with Store passphrase ticked', 30000);
+        const savedToast = () => window.__flintE2E.toasts.list().some((t) => t.text === 'The passphrase of key lkey is saved in the vault');
+        await waitFor(() => savedToast() || window.__flintE2E.toasts.list().some((t) => t.text.startsWith('Could not save')), 'the save\'s toast', 10000);
+        if (!savedToast()) await log('diag: toasts ' + JSON.stringify(window.__flintE2E.toasts.list().map((t) => t.text)));
+        await check(savedToast(), 'the toast says the passphrase is saved');
+        await check(await hasPass(), 'Store passphrase in the vault keeps it');
+        await type('exit');
+        await enter();
+        await waitFor(() => hasText('Session ended'), 'locked ended again');
+        window.__flintE2E.rpcLog = [];
+        await click('.pane-dim .btn-primary', 'Reconnect');
+        await waitFor(() => toolbarIs('ready') || passCard(), 'the connect after the save', 30000);
+        await check(toolbarIs('ready') && !window.__flintE2E.rpcLog.includes('session_answer'), 'with the passphrase stored, the connect asks nothing');
+        await check(!document.body.innerText.includes(LPASS), 'the passphrase is never shown in the page');
+
+        // The password prompt's Save to vault (10a): a user the server refuses, so
+        // the prompt appears; what a save would do is said before anyone ticks it.
+        await newSshHost('.side-head .icon-btn[aria-label^="New host"]');
+        await fill('#ha', 'nopw');
+        await fill('#hh', '127.0.0.1');
+        await fill('#hp', PORT);
+        await fill('#hu', 'e2e-nobody');
+        await click('.modal button[type="submit"]', 'Add host');
+        await waitFor(() => byText('.tree .ti', 'nopw'), 'nopw in the tree');
+        byText('.tree .ti', 'nopw').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+        const pwCard = () => q('.pane-dim [role="dialog"][aria-label="Password for e2e-nobody@nopw"]', activePane());
+        await waitFor(pwCard, 'the password prompt (10a)', 30000);
+        const box = q('label.check input', pwCard());
+        await check(box && !box.checked, 'the password prompt offers Save to vault, unticked');
+        await check(pwCard().textContent.includes('Creates the credential “e2e-nobody-nopw” and links it.'), 'it says which credential a save creates');
+        await click('.pane-dim button', 'Cancel');
+        await waitFor(() => !pwCard(), 'the password prompt closed');
+        await check(!(await window.backend.catalog({})).credentials.some((c) => c.name === 'e2e-nobody-nopw'), 'a cancelled prompt saves nothing');
+        q('.tab.on .tx')?.click();
+        await waitFor(() => !byText('.tab', 'nopw'), 'the nopw tab closed');
+        await click('.tab', 'locked');
+        await waitFor(() => toolbarIs('ready'), 'back on the locked tab');
+      }
 
       // Milestone 68: a live terminal tab through a switch to Spanish and back: the
       // session keeps running, the chrome around it changes language, no English left.

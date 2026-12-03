@@ -239,18 +239,26 @@ if [[ "$run_rdp" == 1 ]]; then
 fi
 sleep 0.5
 
+# Milestone 94: the test key encrypted with a passphrase, for the terminal run's
+# passphrase prompt (the vault stores it without one).
+E2E_LPASS="e2e-locked-pass-94"
+cp "$FLINT_TEST_SSH_KEY" "$tmp/id_locked"; chmod 600 "$tmp/id_locked"
+ssh-keygen -q -p -P "" -N "$E2E_LPASS" -f "$tmp/id_locked" >/dev/null
+
 # Writes the page script for one run: $1 vault file, $2 the run's name, $3 output.
 make_script() {
-  E2E_VERSION="$("$root/scripts/version.sh")" E2E_VAULT="$1" E2E_PORT3="$port3" E2E_DPORT="$dport" E2E_DCTL="$dctl" E2E_TPORT="$tport" E2E_RPORT="$rport" E2E_RPORT_FWD="$rport_fwd" E2E_RUN="$2" python3 -I - "$root/scripts/gui-e2e.js" "$3" <<'PY'
+  E2E_LKEY="$tmp/id_locked" E2E_LPASS="$E2E_LPASS" E2E_VERSION="$("$root/scripts/version.sh")" E2E_VAULT="$1" E2E_PORT3="$port3" E2E_DPORT="$dport" E2E_DCTL="$dctl" E2E_TPORT="$tport" E2E_RPORT="$rport" E2E_RPORT_FWD="$rport_fwd" E2E_RUN="$2" python3 -I - "$root/scripts/gui-e2e.js" "$3" <<'PY'
 import os, sys
 src = open(sys.argv[1], encoding="utf-8").read()
 key = open(os.environ["FLINT_TEST_SSH_KEY"]).read().replace("\\", "\\\\").replace("`", "\\`")
+lkey = open(os.environ["E2E_LKEY"]).read().replace("\\", "\\\\").replace("`", "\\`")
 values = {"VAULT": os.environ["E2E_VAULT"], "PORT": os.environ["FLINT_TEST_SSH_PORT"],
           "PORT2": os.environ["FLINT_TEST_SSH_PORT2"], "PORT3": os.environ["E2E_PORT3"], "TPORT": os.environ["E2E_TPORT"],
           "DPORT": os.environ["E2E_DPORT"], "DCTL": os.environ["E2E_DCTL"],
           "RPORT": os.environ["E2E_RPORT"], "RPORT_FWD": os.environ["E2E_RPORT_FWD"],
           "CPORT": os.environ.get("FLINT_RDP_CLIP_PORT", "0"), "CCTL": os.environ.get("FLINT_RDP_CLIP_CONTROL", "0"),
           "VERSION": os.environ["E2E_VERSION"], "USER": os.environ["USER"], "KEY": key,
+          "LKEY": lkey, "LPASS": os.environ["E2E_LPASS"],
           "RUN": os.environ["E2E_RUN"], "PHASE": os.environ.get("E2E_PHASE", ""), "HOLD": os.environ.get("FLINT_E2E_WINDOW_HOLD_MS", "0"), "COVER": os.environ.get("FLINT_E2E_WEBGL_COVER", "0"), "NATIVEFS": os.environ.get("FLINT_E2E_NATIVE_FS", "0"),
           "RELAY_URL": os.environ.get("E2E_RELAY_URL", ""), "RELAY_TOKEN": os.environ.get("E2E_RELAY_TOKEN", ""), "PHONECTL": os.environ.get("E2E_PHONECTL", "0")}
 # The benchmark's real host, only into its own run's script (milestone 34).
@@ -868,6 +876,16 @@ for f in "$tmp"/*.flint; do
   done
 done
 echo "gui-e2e: the vault files hold no clear-text host data"
+# Principle 6 (milestone 94): the passphrase typed at the prompt is in no run's log,
+# the app's stderr and the page's lines included.
+for f in "$tmp"/*.log*; do
+  [[ -f "$f" ]] || continue
+  if grep -aqF -- "$E2E_LPASS" "$f"; then
+    echo "gui-e2e: $(basename "$f") contains the typed passphrase" >&2
+    exit 1
+  fi
+done
+echo "gui-e2e: no log holds the typed passphrase"
 # Principle 5: FreeRDP logs server addresses, so the app keeps its log off (D-072).
 if [[ -f "$tmp/rdp.log" ]] && grep -q "com.freerdp" "$tmp/rdp.log"; then
   echo "gui-e2e: the rdp run's log has FreeRDP lines (addresses in a log)" >&2

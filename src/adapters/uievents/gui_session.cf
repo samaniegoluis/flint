@@ -367,7 +367,8 @@ fn (self: GuiPrompter) prompt_passphrase(q: domain.KeyPassphraseQuestion) -> dom
 }
 
 fn (self: GuiPrompter) secret_saved(alias: str, what: str, name: str, failure: str) {
-    m := event_message(domain.error_code_of(failure), domain.error_text_of(failure))
+    // "" is a save that worked: no code (error_code_of would call it internal).
+    m := event_message(if failure.len() == 0 { "" } else { domain.error_code_of(failure) }, domain.error_text_of(failure))
     mut app := self.app
     app.emit("session:saved", SessionSaved{ session: self.session, alias: alias, what: what, name: name, code: m.code, message: m.message, id: m.id, params: m.params })
 }
