@@ -2,17 +2,20 @@ package application
 
 import "../domain"
 
+// A wall-clock time in milliseconds (2025-12-02): recent hosts keep no time before 2020.
+T0: i64 = 1764700000000
+
 test "recent hosts: kept as host ids, newest first, back as aliases" {
     crypto := FakeCrypto{ derive_calls: 0 }
     mut store := new_fake_store()
     s := ssh_fixture(crypto, mut store)
     mut ui := no_ui()
-    _ = try touch_recent_host(mut ui, store, s.id, "web", 1000)
-    _ = try touch_recent_host(mut ui, store, s.id, "bastion", 2000)
-    v := try touch_recent_host(mut ui, store, s.id, "web", 3000)
+    _ = try touch_recent_host(mut ui, store, s.id, "web", T0 + 1000)
+    _ = try touch_recent_host(mut ui, store, s.id, "bastion", T0 + 2000)
+    v := try touch_recent_host(mut ui, store, s.id, "web", T0 + 3000)
     assert_eq(v.hosts.len(), usize(2))
     assert_eq(v.hosts[0].alias, "web")
-    assert_eq(v.hosts[0].at, i64(3000))
+    assert_eq(v.hosts[0].at, T0 + 3000)
     assert_eq(v.hosts[1].alias, "bastion")
     // The file holds ids only: no alias of the vault (Principle 5).
     kept := ui.saved.vaults[0]
@@ -22,11 +25,13 @@ test "recent hosts: kept as host ids, newest first, back as aliases" {
         assert(domain.is_hex_id(r.host))
     }
     // An unknown alias changes nothing; another vault reads none.
-    assert_eq((try touch_recent_host(mut ui, store, s.id, "nope", 4000)).hosts.len(), usize(2))
+    assert_eq((try touch_recent_host(mut ui, store, s.id, "nope", T0 + 4000)).hosts.len(), usize(2))
     assert_eq((try recent_hosts(ui, store, "fedcba9876543210fedcba9876543210")).hosts.len(), usize(0))
     assert_eq((try recent_hosts(ui, store, "")).hosts.len(), usize(0))
+    // A monotonic clock's reading (milliseconds since boot) is no time of a connection.
+    assert_eq((try touch_recent_host(mut ui, store, s.id, "bastion", 123456789)).hosts[0].alias, "web")
     mut msg := ""
-    touch_recent_host(mut ui, store, "../x", "web", 1) or err { msg = "{err.message()}" }
+    touch_recent_host(mut ui, store, "../x", "web", T0) or err { msg = "{err.message()}" }
     assert(msg.len() > 0)
 }
 
@@ -35,13 +40,13 @@ test "recent hosts: a removed host is left out, then dropped from the file" {
     mut store := new_fake_store()
     s := ssh_fixture(crypto, mut store)
     mut ui := no_ui()
-    _ = try touch_recent_host(mut ui, store, s.id, "bastion", 1000)
-    _ = try touch_recent_host(mut ui, store, s.id, "web", 2000)
+    _ = try touch_recent_host(mut ui, store, s.id, "bastion", T0 + 1000)
+    _ = try touch_recent_host(mut ui, store, s.id, "web", T0 + 2000)
     try store.host_drop(host_id_of(store, "bastion"))
     v := try recent_hosts(ui, store, s.id)
     assert_eq(v.hosts.len(), usize(1))
     assert_eq(v.hosts[0].alias, "web")
-    _ = try touch_recent_host(mut ui, store, s.id, "web", 3000)
+    _ = try touch_recent_host(mut ui, store, s.id, "web", T0 + 3000)
     assert_eq(ui.saved.vaults[0].recent.len(), usize(1))
 }
 
@@ -50,7 +55,7 @@ test "recent hosts: the other writers of ui-state.json keep them" {
     mut store := new_fake_store()
     s := ssh_fixture(crypto, mut store)
     mut ui := no_ui()
-    _ = try touch_recent_host(mut ui, store, s.id, "web", 1000)
+    _ = try touch_recent_host(mut ui, store, s.id, "web", T0 + 1000)
     _ = try save_ui_state(mut ui, s.id, UiStateView{ sidebar_open: true, sidebar_width: 264, files_width: 340, fullscreen_note_seen: false, monitors: [], monitors_note_seen: false, collapsed: [] })
     assert_eq(ui.saved.vaults[0].recent.len(), usize(1))
     mut settings := domain.default_settings()

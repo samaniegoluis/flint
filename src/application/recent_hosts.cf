@@ -58,7 +58,7 @@ pub fn touch_recent_host[U: ports.UiStateStore, S: ports.VaultStore](mut ui: U, 
     }
     cat := try load_catalog(store)
     idx := host_index_by_alias(cat.hosts, alias)
-    if idx < 0 || at <= 0 {
+    if idx < 0 || at < domain.UI_STATE_RECENT_MIN_AT {
         return try recent_hosts(ui, store, vault)
     }
     current := load_ui_state(ui)

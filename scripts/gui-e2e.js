@@ -454,7 +454,8 @@
           const list = await waitFor(() => q('[data-start-hosts="recent"]'), 'the recent hosts on No open sessions');
           const shownHosts = qa('[data-start-host]', list).map((b) => b.dataset.startHost);
           await check(shownHosts.join(',') === 'local,second', `No open sessions lists local then second (${shownHosts.join(',')})`);
-          await check(list.textContent.includes('Recent hosts') && /ago|just now/.test(list.textContent), 'each with when it was connected');
+          // Minutes ago at most: a wall-clock time, not a monotonic one (found at the owner's check).
+          await check(list.textContent.includes('Recent hosts') && /just now|\d+ min ago/.test(list.textContent) && !/days ago/.test(list.textContent), `each with when it was connected, minutes ago (${list.textContent.replace(/\s+/g, ' ').slice(0, 160)})`);
           q('[data-start-host="second"]').click();
           await waitFor(() => q('.tab.on')?.textContent.includes('second') && toolbarIs('ready'), 'a recent host connects from the page', 30000);
           await waitForAsync(async () => ((await window.backend.recent_hosts_get({})).hosts[0]?.alias === 'second' ? true : null), 'second first in the recent hosts');

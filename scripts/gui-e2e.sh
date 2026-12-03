@@ -568,8 +568,10 @@ if len(tabs) != 2 or not all(p == "" or re.fullmatch(r"[0-9a-f]{32}", p) for p i
 print("e2e: ui-state.json keeps the two tabs by host id only, no host name, no broadcast")
 # Milestone 93: the recent hosts are host ids and times only, two of them.
 recent = [r for v in json.loads(raw)["vaults"] for r in v.get("recent", [])]
-if len(recent) != 2 or not all(re.fullmatch(r"[0-9a-f]{32}", r["host"]) and r["at"] > 0 for r in recent):
-    print(f"e2e: fail: ui-state.json's recent hosts are not two host ids with times: {recent}"); sys.exit(1)
+import time
+now = time.time() * 1000
+if len(recent) != 2 or not all(re.fullmatch(r"[0-9a-f]{32}", r["host"]) and abs(now - r["at"]) < 3600 * 1000 for r in recent):
+    print(f"e2e: fail: ui-state.json's recent hosts are not two host ids with wall-clock times of the last hour: {recent}"); sys.exit(1)
 print("e2e: ui-state.json keeps the two recent hosts by host id and time only")
 PY
     elif [[ "$i" == 3 ]]; then
