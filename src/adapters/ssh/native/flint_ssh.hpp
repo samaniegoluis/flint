@@ -127,6 +127,12 @@ inline bool openssh_public_half(const std::string& text, std::string& cipher, st
         return -1;
     };
     std::string bin;
+    // The decoded file may hold a private key in clear (a plain key that libssh could
+    // not read): wiped on every return, as CText wipes its copy.
+    struct Wipe {
+        std::string& s;
+        ~Wipe() { volatile char* p = s.data(); for (std::size_t i = 0; i < s.size(); ++i) p[i] = 0; }
+    } wipe_bin{bin};
     int acc = 0, bits = 0;
     for (std::size_t i = b + begin.size(); i < e; ++i) {
         unsigned char c = static_cast<unsigned char>(text[i]);
