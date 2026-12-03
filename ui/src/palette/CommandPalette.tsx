@@ -78,6 +78,8 @@ const PALETTE_ACTIONS: { action: Action; icon: IconName }[] = [
   { action: 'fullscreen', icon: 'expand' },
   { action: 'fullscreenAll', icon: 'monitors' },
   { action: 'viewHosts', icon: 'hosts' },
+  // Milestone 93: *Open Files on <host>* with a terminal focused (design 09).
+  { action: 'viewFiles', icon: 'files' },
   { action: 'viewTunnels', icon: 'tunnel' },
   { action: 'viewKeys', icon: 'key' },
   { action: 'viewCredentials', icon: 'cred' },
