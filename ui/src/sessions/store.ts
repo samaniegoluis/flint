@@ -11,6 +11,7 @@
 import { useSyncExternalStore } from 'react';
 
 import { monitors } from './monitors';
+import { recentHosts } from './recent';
 import { api, on } from '../api/backend';
 import { InputQueue } from '../lib/inputQueue';
 import { defaultTracks, layoutAfterClose, layoutForSplit, layoutPlaces, MAX_PANES, type Layout, type SplitDir } from '../lib/layout';
@@ -215,7 +216,7 @@ class SessionStore {
       const t = this.pane(paneId ?? null);
       if (!t || t.session !== ev.session) return;
       if (ev.state === 'connecting') this.patch(t.id, { status: 'connecting', end: null, prompt: null });
-      else if (ev.state === 'ready') this.patch(t.id, { status: 'ready', prompt: null, connectedAt: Date.now() });
+      else if (ev.state === 'ready') { this.patch(t.id, { status: 'ready', prompt: null, connectedAt: Date.now() }); recentHosts.touch(t.alias); }
       else {
         this.leaveBroadcast(t.id, true);
         this.patch(t.id, { status: 'ended', prompt: null, end: { code: ev.code, message: ev.message, exit_code: ev.exit_code, id: ev.id, params: ev.params } });
@@ -249,6 +250,7 @@ class SessionStore {
       this.patch(t.id, { status: 'ready', prompt: null, connectedAt: Date.now(), desktop: { width: ev.width, height: ev.height, port: ev.frame_port, token: ev.frame_token, engine: ev.graphics, rttMs: ev.rtt_ms } });
       // Milestone 38: a reconnect comes back on one monitor; a spanning tab spans again.
       monitors.desktopReady(t.id, { port: ev.frame_port, token: ev.frame_token });
+      recentHosts.touch(t.alias);
     });
     on<RdpGraphicsEvent>('rdp:graphics', (ev) => {
       const paneId = this.bySession.get(ev.tab);
@@ -319,7 +321,6 @@ class SessionStore {
     const t = this.pane(paneId);
     // An empty pane opens no session until a host is picked (spec v19's contract).
     if (!t || !t.alias) return;
-    this.remember(t.alias);
     if (t.kind === 'rdp') { this.connectDesktop(paneId); return; }
     // A reconnect leaves the broadcast; it is not added back (28b3).
     this.leaveBroadcast(paneId, true);
@@ -342,14 +343,6 @@ class SessionStore {
   private emptyPane(tabId: string, from: Pane | undefined): Pane {
     const p = this.newPane(tabId, '', from?.noCommand ?? false);
     return { ...p, status: 'empty', suggest: from && from.status !== 'empty' ? from.alias : from?.suggest ?? '', from: from && from.status !== 'empty' ? from.id : from?.from ?? '' };
-  }
-
-  // Hosts connected in this run, the newest first: an empty pane's "Recent" (milestone
-  // 72). Kept in memory only, never written anywhere.
-  private recent: string[] = [];
-  recentHosts(): string[] { return this.recent; }
-  private remember(alias: string) {
-    this.recent = [alias, ...this.recent.filter((a) => a !== alias)].slice(0, 12);
   }
 
   /** Opens `alias` in a new tab; returns the new pane's id. An RDP host's tab is a remote desktop. */

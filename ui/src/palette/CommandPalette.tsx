@@ -9,7 +9,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { useApp, vaultInitial, vaultMarkClass, shortPath } from '../state/app';
 import { folderDisplay, highlight, hostFields, search, type SearchMatch } from '../lib/search';
-import { actionTitle, actionWords, chordLabel, type Action } from '../lib/keymap';
+import { actionFor, actionTitle, actionWords, chordLabel, type Action } from '../lib/keymap';
 import { colorStyle } from '../lib/colors';
 import { HostTypeIcon, Icon, type IconName } from '../ui/Icon';
 import { Key } from '../ui/Kbd';
@@ -24,6 +24,8 @@ import { updatePaletteHint } from '../lib/update';
 import { plainText } from '../ui/plainText';
 import { t, textInEveryLanguage } from '../i18n';
 import { tr } from '../i18n/react';
+import { useRecentHosts } from '../sessions/recent';
+import { contextTitle, recencyBonus } from './context';
 
 type Group = 'all' | 'hosts' | 'actions' | 'vaults';
 
@@ -132,9 +134,11 @@ function HostWhere({ h, m }: { h: { label: string; hostname: string; tags: strin
   );
 }
 
-export function CommandPalette({ hostsOnly, newSession = false, pickToEdit = false, onClose, onConnect, onConnectWithTunnels, onManageTunnels, onSplit, onEdit, onAction }: {
+export function CommandPalette({ hostsOnly, newSession = false, pickToEdit = false, selectedGroup = '', onClose, onConnect, onConnectWithTunnels, onManageTunnels, onSplit, onEdit, onAction }: {
   hostsOnly: boolean;
   newSession?: boolean;
+  /** The group of the host selected in the sidebar, for *New host in <group>* (design 09). */
+  selectedGroup?: string;
   /** Picks a host to add a tunnel to (the Tunnels view's empty state): ↵ opens its editor. */
   pickToEdit?: boolean;
   /** Opens a tab on the host and starts every one of its tunnels. */
@@ -165,6 +169,11 @@ export function CommandPalette({ hostsOnly, newSession = false, pickToEdit = fal
   const broadcastOn = (activeTab?.broadcast.length ?? 0) > 0;
   const upPanes = activeTab ? panes.filter((p) => p.tab === activeTab.id && p.kind === 'ssh' && p.status === 'ready').length : 0;
   const paneNo = activeTab ? activeTab.panes.indexOf(activeTab.focus) + 1 : 0;
+  // Milestone 93: what the contextual actions name (design 09), and the recent hosts.
+  const focusPane = panes.find((p) => p.id === activeTab?.focus);
+  const focusAlias = focusPane && focusPane.status !== 'empty' ? focusPane.alias : '';
+  const recentList = useRecentHosts().hosts;
+  const recent = useMemo(() => recentList.map((h) => h.alias), [recentList]);
   const [q, setQ] = useState('');
   const [group, setGroup] = useState<Group>(hostsOnly ? 'hosts' : 'all');
   const [hot, setHot] = useState(0);
@@ -179,11 +188,12 @@ export function CommandPalette({ hostsOnly, newSession = false, pickToEdit = fal
       // Every word whole in the alias, label, hostname, a tag or the folder (milestone 62).
       const m = search(q, hostFields(h));
       if (!m) continue;
+      const fresh = recencyBonus(h.alias, recent, !!q.trim());
       const aliasAt = m.positions.alias ?? [];
       const tabIdx = tabs.findIndex((t) => panes.some((p) => p.tab === t.id && p.alias === h.alias && p.status !== 'ended'));
       const c = colorStyle(h.color);
       out.push({
-        group: 'hosts', key: 'h:' + h.alias, score: m.score + 2000,
+        group: 'hosts', key: 'h:' + h.alias, score: m.score + 2000 + fresh,
         render: () => (
           <>
             <span className={'hmark ' + c.className} style={c.style} />
@@ -202,7 +212,7 @@ export function CommandPalette({ hostsOnly, newSession = false, pickToEdit = fal
       // only while searching, so an empty palette does not list every host twice.
       if (h.command && q) {
         out.push({
-          group: 'hosts', key: 'hn:' + h.alias, score: m.score + 1999,
+          group: 'hosts', key: 'hn:' + h.alias, score: m.score + 1999 + fresh,
           render: () => (
             <>
               <span className={'hmark ' + c.className} style={c.style} />
@@ -297,11 +307,14 @@ export function CommandPalette({ hostsOnly, newSession = false, pickToEdit = fal
         if ((a.action === 'broadcastAll' && broadcastOn) || (a.action === 'stopBroadcast' && !broadcastOn)) continue;
         // Milestone 74: Save as and Update need a tab; Update, one that stands for a workspace.
         if ((a.action === 'saveWorkspace' && !activeTab) || (a.action === 'updateWorkspace' && !activeTab?.workspace)) continue;
-        const title = actionTitle(a.action);
+        // Milestone 93 (design 09): named after what it acts on, and first with nothing typed.
+        const named = contextTitle(a.action, actionTitle(a.action), { group: selectedGroup, pane: focusAlias, ssh: !rdpTab });
+        if (!named) continue;
+        const title = named.title;
         const m = search(q, [{ name: 'title', text: title, primary: true }, { name: 'words', text: actionWords(a.action) }]);
         if (!m) continue;
         out.push({
-          group: 'actions', key: 'a:' + a.action, score: m.score + 1000,
+          group: 'actions', key: 'a:' + a.action, score: m.score + 1000 + (named.contextual && !q.trim() ? 1 : 0),
           render: () => (<><Icon name={a.icon} size="sm" /><span className="grow"><Hl text={title} positions={m.positions.title ?? []} /></span>{a.action === 'newSshHost' && <HostTypeIcon type="ssh" size="md" />}{a.action === 'newRdpHost' && <HostTypeIcon type="rdp" size="md" />}{a.action === 'checkUpdates' && update.status && <span className="hint" data-palette-update>{updatePaletteHint(update.status, update.now)}</span>}{a.action === 'whatsNew' && update.status?.current && <span className="hint">{update.status.current}</span>}{a.action === 'aboutFlint' && update.status?.current && <span className="hint">v{update.status.current}</span>}{chordLabel(a.action, os) && <span className="kbd">{chordLabel(a.action, os)}</span>}</>),
           run: () => onAction(a.action),
           disabled: rdpTab && SSH_ONLY_ACTIONS.includes(a.action) ? t('command_palette.ssh_hosts_only') : a.action === 'broadcastAll' && upPanes < 2 ? t('command_palette.broadcast_needs_two') : !rdpTab && (a.action === 'fullscreen' || a.action === 'fullscreenAll') ? t('command_palette.rdp_tabs_only') : a.action === 'fullscreenAll' && monitorsReason ? monitorsReason : undefined,
@@ -349,7 +362,7 @@ export function CommandPalette({ hostsOnly, newSession = false, pickToEdit = fal
       }
     }
     return out;
-  }, [catalog.hosts, tabs, panes, tun.list, canSplit, rdpTab, broadcastOn, upPanes, monitorsReason, paneNo, activeTab, q, hostsOnly, newSession, pickToEdit, os, recents, vault, onConnect, onConnectWithTunnels, onManageTunnels, onSplit, onEdit, onAction, switchTo, fail, sync, update, settings, saveSettings]);
+  }, [catalog.hosts, recent, selectedGroup, focusAlias, tabs, panes, tun.list, canSplit, rdpTab, broadcastOn, upPanes, monitorsReason, paneNo, activeTab, q, hostsOnly, newSession, pickToEdit, os, recents, vault, onConnect, onConnectWithTunnels, onManageTunnels, onSplit, onEdit, onAction, switchTo, fail, sync, update, settings, saveSettings]);
 
   const counts = { hosts: 0, actions: 0, vaults: 0 };
   for (const it of items) counts[it.group === 'tunnels' ? 'actions' : it.group]++;
@@ -367,6 +380,8 @@ export function CommandPalette({ hostsOnly, newSession = false, pickToEdit = fal
     if (e.key === 'ArrowDown') { e.preventDefault(); setHot(Math.min(shown.length - 1, hot + 1)); scrollHot(hot + 1); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); setHot(Math.max(0, hot - 1)); scrollHot(hot - 1); }
     else if (e.key === 'Enter' && current) { e.preventDefault(); if (current.disabled) return; finish(() => current.run(mod && e.shiftKey ? 'pane' : mod ? 'tab' : 'open')); }
+    // ⌘P (Ctrl+P) keeps to the hosts, as the footer says (design 09).
+    else if (!hostsOnly && group !== 'hosts' && actionFor(e, os) === 'gotoHost') { e.preventDefault(); setGroup('hosts'); setHot(0); }
     else if (e.key === 'Tab' && !hostsOnly) {
       e.preventDefault();
       const groups: Group[] = ['all', 'hosts', 'actions', 'vaults'];
@@ -428,6 +443,7 @@ export function CommandPalette({ hostsOnly, newSession = false, pickToEdit = fal
             {canSplit && current.host && <span className="row" style={{ gap: 6 }}><Key>{os === 'mac' ? '⇧⌘↵' : 'Ctrl+Shift+↵'}</Key>{t('command_palette.open_in_a_new_pane')}</span>}
             <span className="row" style={{ gap: 6 }}><Key>{os === 'mac' ? '⌘I' : 'Ctrl+I'}</Key>{t('command_palette.edit_host')}</span>
           </>}
+          {!hostsOnly && group !== 'hosts' && <span className="row" style={{ gap: 6 }} data-palette-hosts-only><Key>{chordLabel('gotoHost', os)}</Key>{t('command_palette.hosts_only')}</span>}
         </div>
       </div>
     </Modal>

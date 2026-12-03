@@ -4,7 +4,7 @@
 
 import type {
   AccessAnswer, AccessState, ActivityEntry, AppInfo, CliLinkStatus, RdpStats, RdpTypeInfo, RetentionDays, Catalog, CredPatch, CredView, GroupView, HostPatch, HostView, KeyView,
-  CopyResult, DesktopSpan, OpenTabsView, RemoteLinkView, RemoteProbe, RemoteStatus, SyncOutcome, FileEntry, MonitorPick, MonitorsView, PasswordStrength, RdpPointer, TunnelSave, TunnelView, WorkspaceSave, WorkspaceView, KnownHostView, RecentView, Settings, AlertStatus, UiStateView, TokensState, TouchIdState, UnlockRequest, VaultInfo, VaultStatus, WindowState, WhatsNew, PhoneStatus, PhonePairView,
+  CopyResult, DesktopSpan, OpenTabsView, RecentHostsView, RemoteLinkView, RemoteProbe, RemoteStatus, SyncOutcome, FileEntry, MonitorPick, MonitorsView, PasswordStrength, RdpPointer, TunnelSave, TunnelView, WorkspaceSave, WorkspaceView, KnownHostView, RecentView, Settings, AlertStatus, UiStateView, TokensState, TouchIdState, UnlockRequest, VaultInfo, VaultStatus, WindowState, WhatsNew, PhoneStatus, PhonePairView,
 } from './types';
 
 type Rpc = (params?: unknown) => Promise<unknown>;
@@ -100,6 +100,9 @@ export const api = {
   /** Milestone 75: the open vault's tabs kept for this start, and keeping them (for `vault`'s path only). */
   openTabsGet: () => call<OpenTabsView>('open_tabs_get'),
   openTabsSet: (vault: string, v: OpenTabsView) => call<OpenTabsView>('open_tabs_set', { vault, ...v }),
+  /** Milestone 93: the open vault's recent hosts, and one connected now (for `vault`'s path only). */
+  recentHostsGet: () => call<RecentHostsView>('recent_hosts_get'),
+  recentHostsTouch: (vault: string, alias: string) => call<RecentHostsView>('recent_hosts_touch', { vault, alias }),
 
   recents: () => call<RecentView[]>('vault_recents'),
   /** `allow` also grants the CLI caller that asked for this unlock (milestone 12).

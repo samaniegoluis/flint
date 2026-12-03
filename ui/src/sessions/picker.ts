@@ -1,16 +1,17 @@
 // What an empty pane's host picker lists (milestone 72, design 28a*): with nothing
-// typed, the host the pane was split from first ("same as pane N"), then the hosts
-// connected in this run, newest first, then the rest by name; while typing, the
-// palette's matching (lib/search.ts) over every SSH host. A remote desktop is never
-// listed: it lives alone in its own tab (spec v8, D-151), so the picker only says where
-// it opens when what is typed matches nothing else.
+// typed, the host the pane was split from first ("same as pane N"), then the recent
+// hosts kept on this machine (milestone 93, sessions/recent.ts), newest first, then
+// the rest by name; while typing, the palette's matching (lib/search.ts) over every
+// SSH host. A remote desktop is never listed: it lives alone in its own tab (spec v8,
+// D-151), so the picker only says where it opens when what is typed matches nothing
+// else.
 
 import { hostFields, search, type SearchMatch } from '../lib/search';
 import type { HostView } from '../api/types';
 
 export interface PickerRow {
   host: HostView;
-  /** `same`: the pane's suggested host; `recent`: connected in this run; `host`: the rest. */
+  /** `same`: the pane's suggested host; `recent`: connected lately on this machine; `host`: the rest. */
   kind: 'same' | 'recent' | 'host';
   /** The match while typing, for highlighting; null with nothing typed. */
   match: SearchMatch | null;

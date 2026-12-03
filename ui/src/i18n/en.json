@@ -2281,5 +2281,12 @@
   "settings_page.tabs": "Tabs",
   "settings_page.tabs_what_opens_at_start": "What Flint opens at start.",
   "settings_page.reopen_tabs_at_start": "Reopen tabs at start",
-  "settings_page.reopen_tabs_hint": "The tabs open when Flint quit come back in their layouts and connect, once the vault is unlocked. This computer keeps only host ids and layouts; off, it keeps nothing."
+  "settings_page.reopen_tabs_hint": "The tabs open when Flint quit come back in their layouts and connect, once the vault is unlocked. This computer keeps only host ids and layouts; off, it keeps nothing.",
+  "session_area.recent_hosts": "Recent hosts",
+  "session_area.connect_or_new_tab": "↵ connect · {mod}↵ new tab",
+  "session_area.where_when": "{where} · {when}",
+  "command_palette.new_host_in": "New host in {group}",
+  "command_palette.reconnect_alias": "Reconnect {alias}",
+  "command_palette.open_files_on": "Open Files on {alias}",
+  "command_palette.hosts_only": "hosts only"
 }

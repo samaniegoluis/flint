@@ -2281,5 +2281,12 @@
   "settings_page.tabs": "Pestañas",
   "settings_page.tabs_what_opens_at_start": "Lo que Flint abre al iniciar.",
   "settings_page.reopen_tabs_at_start": "Reabrir las pestañas al iniciar",
-  "settings_page.reopen_tabs_hint": "Las pestañas abiertas al salir de Flint vuelven con su disposición y se conectan, una vez desbloqueada la bóveda. Este equipo guarda solo ids de host y disposiciones; desactivado, no guarda nada."
+  "settings_page.reopen_tabs_hint": "Las pestañas abiertas al salir de Flint vuelven con su disposición y se conectan, una vez desbloqueada la bóveda. Este equipo guarda solo ids de host y disposiciones; desactivado, no guarda nada.",
+  "session_area.recent_hosts": "Hosts recientes",
+  "session_area.connect_or_new_tab": "↵ conectar · {mod}↵ pestaña nueva",
+  "session_area.where_when": "{where} · {when}",
+  "command_palette.new_host_in": "Nuevo host en {group}",
+  "command_palette.reconnect_alias": "Reconectar {alias}",
+  "command_palette.open_files_on": "Abrir Archivos en {alias}",
+  "command_palette.hosts_only": "solo hosts"
 }

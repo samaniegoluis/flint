@@ -105,13 +105,6 @@ describe('tabs of panes', () => {
     expect(sessions.pane(c)!.status).toBe('connecting');
   });
 
-  it('remembers the hosts connected in this run, newest first', () => {
-    sessions.open('web');
-    sessions.open('db');
-    sessions.open('web');
-    expect(sessions.recentHosts().slice(0, 2)).toEqual(['web', 'db']);
-  });
-
   it('closes one pane and hangs up only its session', () => {
     const a = sessions.open('web');
     const b = sessions.split('down', 'web')!;

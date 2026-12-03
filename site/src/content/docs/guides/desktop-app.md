@@ -137,6 +137,9 @@ the corner.
   list. Its tabs carry the same mark.
 - **Collapse all** and **Expand all** sit beside **New group** at the top of the tree, and
   in the command palette.
+- The selected host follows its changes: renamed, it stays selected under its new alias;
+  deleted (here, from the CLI or by a sync), the selection moves to the active tab's host,
+  or to none, so <kbd>⌘I</kbd> never opens a host that is gone.
 
 ## Hosts, keys and credentials
 
@@ -215,6 +218,18 @@ A session opens in its own tab. While it connects, the tab shows a card over the
 terminal; other tabs keep working. When a background tab needs you, a toast names it and
 its shortcut.
 
+### Recent hosts
+
+With no tab open, the window shows **No open sessions**: the palette's search, then the
+**Recent hosts**, the ones you connected last on this computer, newest first, each with
+its folder and when (*Production / api · 2 h ago*). <kbd>↑</kbd> <kbd>↓</kbd> move between
+them, <kbd>↵</kbd> connects and <kbd>⌘↵</kbd> opens it in a new tab. A host counts once
+its session is up, so one that never answered does not lead the list. Each vault has its
+own list, kept across restarts ([Layout on this machine](#layout-on-this-machine)), and a
+deleted host leaves it. Until you have connected to any host, the page lists the first
+hosts by alias. The same list comes first in an [empty pane's picker](#split-panes) and in
+the [command palette](#the-command-palette).
+
 ### A host Flint has not seen before
 
 Flint shows the server's address, key type and SHA-256 fingerprint. Compare it with one
@@ -281,8 +296,8 @@ leaves the others alone.
   <kbd>Ctrl+Alt+Shift+D</kbd>. The session toolbar's **Split** button has the same
   actions, the layouts and **Close pane**.
 - An empty pane asks for its host: a search field with the focused pane's host first and
-  already chosen (**same as pane 1**), then the hosts you connected to since Flint
-  started, then the rest. <kbd>↵</kbd> connects the chosen one, so <kbd>⌘D</kbd> then
+  already chosen (**same as pane 1**), then your [recent hosts](#recent-hosts), then the
+  rest. <kbd>↵</kbd> connects the chosen one, so <kbd>⌘D</kbd> then
   <kbd>↵</kbd> opens the same host again; type to find another, as in the command
   palette. <kbd>Esc</kbd> or <kbd>⌘W</kbd> closes the empty pane. Until you pick a host
   it opens no connection. An empty pane without the focus shows **Connect to a host**.
@@ -442,6 +457,13 @@ palettes <kbd>⌘↵</kbd> opens a host in a new tab. With a tab open, <kbd>⇧�
 the host in a new pane of that tab ([Split panes](#split-panes)), and while you search the
 best matches are also offered as **Open <host> in a new pane**. <kbd>⌘I</kbd> edits the
 host, and <kbd>Tab</kbd> moves between result groups.
+
+With nothing typed, the hosts you connected last come first. The actions start with the
+ones about what you are doing: **New host in <group>** (the group of the host selected in
+the sidebar, where <kbd>⌘N</kbd> puts the new host), **Reconnect <host>** (the focused
+pane) and **Open Files on <host>** (the focused terminal). With no such context they read
+**New host…** and **Files view**, and Reconnect is not offered. In <kbd>⌘K</kbd>,
+<kbd>⌘P</kbd> keeps the results to hosts, as the footer says.
 
 ### How the search matches
 
@@ -677,8 +699,9 @@ own layout. It also lists the RDP hosts whose server takes only the graphics pip
 *Automatic* goes straight to it ([Remote desktop](/guides/remote-desktop/#graphics)), and
 each vault's open tabs for [the next start](#tabs-come-back-at-start): their kind, layout,
 divider positions and the host id in each pane, the monitors a desktop across monitors
-last used, and [the window's size](#the-windows-size): whether it filled the screen, and
-its size and place as numbers. The file holds only ids: a vault is named by its id (kept inside it), and a group or a host
+last used, [the window's size](#the-windows-size): whether it filled the screen, and
+its size and place as numbers, and each vault's [recent hosts](#recent-hosts): a host id
+and when, for the last ten. The file holds only ids: a vault is named by its id (kept inside it), and a group or a host
 by its random id, so it never contains a vault, group or host name or an address. A vault that is moved
 or renamed keeps its layout, and so does a renamed group. If the file is damaged, Flint
 starts from the default layout and the first launch's window size.

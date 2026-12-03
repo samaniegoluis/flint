@@ -1000,6 +1000,16 @@ export interface OpenTabView {
   places: string[];
 }
 
+/** Milestone 93: a host connected from this machine, and when (ms since the epoch). */
+export interface RecentHostView {
+  alias: string;
+  at: number;
+}
+
+export interface RecentHostsView {
+  hosts: RecentHostView[];
+}
+
 export interface OpenTabsView {
   tabs: OpenTabView[];
   /** The active tab's index, -1 for none. */

@@ -12,7 +12,8 @@ import "../../adapters/vault"
 import "../../application"
 
 // The host connected, with the vault path it was connected in: a touch that arrives
-// after the page moved to another vault, or while the vault is locked, is dropped.
+// after the page moved to another vault is dropped, and one while the vault is locked
+// is refused (a session that comes up behind the lock screen is not counted).
 type RecentTouchReq struct {
     vault: str `json:"vault"`
     alias: str `json:"alias"`
@@ -25,8 +26,9 @@ fn rpc_recent_hosts_get(ui: config.JsonUiStateStore, store: vault.LockedVaultSto
 
 fn rpc_recent_hosts_touch(params: str, mut ui: config.JsonUiStateStore, store: vault.LockedVaultStore, st: GuiState) -> str! {
     req := try parse_req[RecentTouchReq](params)
+    try st.require_unlocked()
     held := st.vault_session()
-    if !st.unlocked() || req.vault != held.path {
+    if req.vault != held.path {
         return json.stringify(application.RecentHostsView{ hosts: [] })
     }
     return json.stringify(try application.touch_recent_host(mut ui, store, held.id, req.alias, time.now_ms()))

@@ -3,11 +3,10 @@
 // Files view follow the focused pane. With no tab open it shows the "No open
 // sessions" start page.
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useApp } from '../state/app';
 import { chordLabel } from '../lib/keymap';
-import { colorStyle } from '../lib/colors';
-import { HostTypeIcon, Icon, Logo } from '../ui/Icon';
+import { HostTypeIcon, Icon } from '../ui/Icon';
 import { Kbd } from '../ui/Kbd';
 import { MAX_PANES } from '../lib/layout';
 import { sessions, statusLabel, useSessions } from './store';
@@ -20,6 +19,7 @@ import { fullScreen, useFullScreen } from './fullscreen';
 import { FullScreenSplit } from './MonitorsUi';
 import { FullScreenBar } from './FullScreenBar';
 import { TabMenu } from './TabMenu';
+import { NoSessions } from './NoSessions';
 import { listenTyped, TypeMenuButton } from './RdpTypeMenu';
 import { useWorkspaces } from '../workspaces/store';
 import { t } from '../i18n';
@@ -69,46 +69,8 @@ export function SessionArea({ shown, fontSize, onPalette, onEditHost, onManageTu
 
   // Milestone 74 (28c1): a tab that stands for a workspace is titled by it.
   const wsList = useWorkspaces().list;
-  const firstHosts = useMemo(() => [...catalog.hosts].sort((a, b) => a.alias.localeCompare(b.alias)).slice(0, 6), [catalog.hosts]);
 
-  if (tabs.length === 0) {
-    return (
-      <section className="main" aria-label={t('session_area.no_open_sessions')} hidden={!shown} style={{ alignItems: 'center', justifyContent: 'center', background: 'var(--surface-base)' }}>
-        <div className="col" style={{ width: 520, gap: 'var(--sp-5)' }}>
-          <div className="col" style={{ alignItems: 'center', gap: 'var(--sp-3)', textAlign: 'center' }}>
-            <Logo size={64} />
-            <h2 style={{ fontSize: 'var(--fs-xl)', fontWeight: 'var(--fw-semibold)' }}>{t('session_area.no_open_sessions')}</h2>
-            <p className="muted" style={{ fontSize: 'var(--fs-sm)' }}>{t('session_area.pick_a_host_from_the')}</p>
-          </div>
-          <button className="row" aria-label={t('session_area.open_command_palette_chordlabel', { chordLabel: chordLabel('palette', os) })} onClick={() => onPalette(false)}
-            style={{ height: 48, padding: '0 var(--sp-3) 0 var(--sp-4)', gap: 'var(--sp-3)', border: '1px solid var(--accent-border)', borderRadius: 'var(--radius-md)', background: 'var(--surface-sunken)', color: 'var(--text-tertiary)', fontSize: 'var(--fs-lg)' }}>
-            <Icon name="search" /><span className="grow">{t('session_area.search_hosts_actions_vaults')}</span><Kbd action="palette" />
-          </button>
-          {firstHosts.length > 0 && (
-            <div className="col" style={{ gap: 2 }}>
-              <div className="menu-label"><span className="label">{t('session_area.hosts')}</span><span className="hint">{t('session_area.click_to_connect')}</span></div>
-              {firstHosts.map((h) => {
-                const c = colorStyle(h.color);
-                return (
-                  <button key={h.alias} className="mi" style={{ minHeight: 38 }} onClick={() => onConnect(h.alias, false)}>
-                    <span className={'hmark ' + c.className} style={c.style} />
-                    <HostTypeIcon type={h.type} size="md" />
-                    <span className="mono" style={{ width: 150 }}>{h.alias}</span>
-                    <span className="grow faint trunc" style={{ fontSize: 'var(--fs-xs)' }}>{h.group ? h.group.split('/').join(' / ') : h.hostname}</span>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-          <div className="row faint" style={{ justifyContent: 'center', gap: 'var(--sp-5)', fontSize: 'var(--fs-xs)' }}>
-            <span className="row" style={{ gap: 6 }}><Kbd action="gotoHost" />{t('session_area.go_to_host')}</span>
-            <span className="row" style={{ gap: 6 }}><Kbd action="newHost" />{t('session_area.new_host')}</span>
-            <span className="row" style={{ gap: 6 }}><Kbd action="switchVault" />{t('session_area.switch_vault')}</span>
-          </div>
-        </div>
-      </section>
-    );
-  }
+  if (tabs.length === 0) return <NoSessions shown={shown} onPalette={onPalette} onConnect={onConnect} />;
 
   const onTabKey = (e: React.KeyboardEvent) => {
     const i = tabs.findIndex((t) => t.id === active);

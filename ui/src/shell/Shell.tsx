@@ -39,6 +39,8 @@ import { ApprovalDialog, useAccessState } from '../access/ApprovalDialog';
 import { TunnelsView } from '../tunnels/TunnelsView';
 import { tunnels, upOn, useTunnels } from '../tunnels/store';
 import { workspaces } from '../workspaces/store';
+import { recentHosts } from '../sessions/recent';
+import { followSelection } from '../lib/selection';
 import { restorer } from '../sessions/restore';
 import { WorkspaceRail } from '../workspaces/WorkspaceRail';
 import { NewWorkspaceDialog, SaveWorkspaceDialog } from '../workspaces/WorkspaceDialogs';
@@ -62,6 +64,16 @@ export function Shell() {
   const [narrow, setNarrow] = useState(window.innerWidth < NARROW);
   const [collapsed, setCollapsed] = useState(window.innerWidth < NARROW);
   const [selected, setSelected] = useState<string | null>(null);
+  // Milestone 93: the selection follows the catalog (a rename, a delete), falling back
+  // to the active tab's host.
+  const hostsBefore = useRef<string[]>([]);
+  useEffect(() => {
+    const after = catalog.hosts.map((h) => h.alias);
+    const focus = sessions.focused();
+    const activeAlias = focus && focus.status !== 'empty' ? focus.alias : '';
+    setSelected((sel) => followSelection(sel, hostsBefore.current, after, activeAlias));
+    hostsBefore.current = after;
+  }, [catalog.hosts]);
   const [palette, setPalette] = useState<{ hostsOnly: boolean; newSession?: boolean; editHost?: boolean } | null>(null);
   const [switcher, setSwitcher] = useState(false);
   const [manage, setManage] = useState(false);
@@ -108,6 +120,9 @@ export function Shell() {
   // removed changes what a place opens (milestone 74).
   useEffect(() => { workspaces.clear(); }, [vault?.path]);
   useEffect(() => { if (phase === 'main') workspaces.refresh().catch(() => {}); }, [phase, catalog]);
+  // Milestone 93: the open vault's recent hosts, read again with the catalog (a rename).
+  useEffect(() => { recentHosts.clear(); }, [vault?.path]);
+  useEffect(() => { if (phase === 'main' && vault?.path) void recentHosts.enter(vault.path); }, [phase, catalog, vault?.path]);
   // Milestone 75 (D-178): the open vault's tabs come back at its first unlock in this run
   // and are kept from then on, while it is open and unlocked.
   const reopenTabs = useRef(settings.reopen_tabs);
@@ -591,7 +606,7 @@ export function Shell() {
       </footer>
 
       {palette && (
-        <CommandPalette hostsOnly={palette.hostsOnly} newSession={!!palette.newSession} pickToEdit={!!palette.editHost} onClose={() => setPalette(null)} onConnect={connect}
+        <CommandPalette hostsOnly={palette.hostsOnly} selectedGroup={catalog.hosts.find((h) => h.alias === selected)?.group ?? ''} newSession={!!palette.newSession} pickToEdit={!!palette.editHost} onClose={() => setPalette(null)} onConnect={connect}
           onConnectWithTunnels={(alias) => { withTunnels.current = true; connect(alias, true); }}
           onManageTunnels={(alias) => setEditor({ alias, group: '', tunnels: true })}
           onSplit={(alias, noCommand) => split('right', alias, noCommand)}

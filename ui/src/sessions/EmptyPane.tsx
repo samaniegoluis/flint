@@ -13,6 +13,7 @@ import { Icon } from '../ui/Icon';
 import { plainText } from '../ui/plainText';
 import { sessions, type Pane } from './store';
 import { pickerRows } from './picker';
+import { useRecentHosts } from './recent';
 import { t } from '../i18n';
 import { tr } from '../i18n/react';
 
@@ -54,7 +55,9 @@ export function EmptyPane({ pane, focused, live, fromNo }: {
   // The search field takes the keys whenever this pane does.
   useEffect(() => { if (focused && live) input.current?.focus({ preventScroll: true }); }, [focused, live]);
 
-  const list = useMemo(() => pickerRows(catalog.hosts, pane.suggest, sessions.recentHosts(), q, small ? 3 : 5), [catalog.hosts, pane.suggest, q, small]);
+  // Milestone 93: the recent hosts kept on this machine, so they survive a restart.
+  const recent = useRecentHosts().hosts;
+  const list = useMemo(() => pickerRows(catalog.hosts, pane.suggest, recent.map((h) => h.alias), q, small ? 3 : 5), [catalog.hosts, pane.suggest, recent, q, small]);
   const cur = Math.min(hot, Math.max(0, list.rows.length - 1));
   const choose = (alias: string) => sessions.fill(pane.id, alias);
 

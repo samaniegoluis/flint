@@ -75,7 +75,8 @@ as on an SSH tab. See [Remote desktop](/guides/remote-desktop/#keyboard-and-mous
 | Host tree | ↑ ↓ move · ← → collapse or expand · ↵ connect · ⌘↵ new tab · ⌘I edit · ⌫ delete |
 | Files list | ↑ ↓ move · ↵ open a folder, rename a file · ⌘↑ up one folder · ⇧⌘G (or `/`, `~`) type a path · ⌘↓ download · ⌘⌫ delete · context-menu key for the menu |
 | Files with two servers | ⌘→ copy to the second pane's server · ⌘← (in the second pane) copy back to the first · esc hide the second pane |
-| Command palette | ↑ ↓ move · ↵ open · ⌘↵ new tab · ⇧⌘↵ new pane · ⌘I edit host · Tab next group · esc close |
+| Command palette | ↑ ↓ move · ↵ open · ⌘↵ new tab · ⇧⌘↵ new pane · ⌘I edit host · Tab next group · ⌘P hosts only · esc close |
+| No open sessions' recent hosts | ↑ ↓ move · ↵ connect · ⌘↵ new tab |
 | Empty pane's host picker | type to search · ↑ ↓ move · ↵ connect · esc close the pane |
 | Divider between panes | ← → or ↑ ↓ resize · double-click to even out |
 | Prompts over a session | ↵ the primary action · esc cancel. A changed host key has no ↵ action |
