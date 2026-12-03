@@ -636,7 +636,11 @@ is `docs/mobile/protocol.md`; `DM-NNN` are `docs/mobile/decisions.md`.
   same screens arranged for a large screen (the rail as a sidebar, home and the ticket
   side by side), in `app.css` by size plus a view that composes the existing ones; the
   core and the RPC do not change. Until then the app is iPhone only and runs on an iPad
-  as an iPhone app (DM-017). Needs the design chat for the arrangement.
+  as an iPhone app (DM-017). Needs the design chat for the arrangement. Seen on the
+  owner's iPad (milestone 98, 2026-12-03): TestFlight installs the iPhone build there,
+  and it shows as the small iPhone-sized window; App Store Connect offers an iPhone-only
+  app on iPads with Apple silicon too. The fix is this layout plus `IosDeviceFamily`
+  `["iphone", "ipad"]` in build.cf (and the iPad icon sizes, which cfire already makes).
 - **Forward secrecy for the relay:** the session keys are static per pairing
   (`protocol.md` §3.1); a ratchet or periodic re-keying if that ever matters.
 - **`shots.sh` takes a blank screenshot now and then** (milestone 4: 9 of 46 app shots in
