@@ -46,7 +46,7 @@ const E2E = ['cli', 'serve', 'server', 'sync'];
 // The sections of cli-e2e and sync-e2e (milestone 89): `e2e:cli:<section>` runs that one
 // (FLINT_CLI_E2E_ONLY; the script adds what it needs), `e2e:cli` the whole run.
 const E2E_ONLY = { cli: 'FLINT_CLI_E2E_ONLY', sync: 'FLINT_SYNC_E2E_ONLY' };
-const SSH_SECTIONS = ['ssh', 'ssh-auth', 'ssh-test', 'ssh-names', 'ssh-command', 'sudo', 'ssh-changed-key', 'ssh-tty', 'ssh-password'];
+const SSH_SECTIONS = ['ssh', 'ssh-auth', 'ssh-test', 'ssh-names', 'ssh-command', 'sudo', 'ssh-changed-key', 'ssh-tty', 'ssh-passphrase', 'ssh-password'];
 const cliSections = (...names) => names.map((n) => `e2e:cli:${n}`);
 const SYNC_APP = ['e2e:sync:app-loop', 'e2e:sync:app-connects'];
 

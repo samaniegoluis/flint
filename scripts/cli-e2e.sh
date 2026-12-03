@@ -31,14 +31,14 @@ section_needs() {
     hosts|lock|merge) echo vault ;;
     keys|vaults) echo hosts ;;
     rename) echo vaults ;;
-    ssh-auth|ssh-names|ssh-command|ssh-changed-key|ssh-tty|ssh-password|files|tokens|tunnels) echo ssh ;;
+    ssh-auth|ssh-names|ssh-command|ssh-changed-key|ssh-tty|ssh-passphrase|ssh-password|files|tokens|tunnels) echo ssh ;;
     ssh-test) echo ssh-auth ;;
     sudo) echo ssh-command ;;
     files-relay|rdp) echo files ;;
     rdp-audio) echo rdp ;;
   esac
 }
-CLI_SECTIONS="guide vault hosts keys lock vaults rename passwd merge keychain-off no-import ssh ssh-auth ssh-test ssh-names ssh-command sudo ssh-changed-key ssh-tty ssh-password files files-relay tokens tunnels rdp rdp-audio update-apply json leaks"
+CLI_SECTIONS="guide vault hosts keys lock vaults rename passwd merge keychain-off no-import ssh ssh-auth ssh-test ssh-names ssh-command sudo ssh-changed-key ssh-tty ssh-passphrase ssh-password files files-relay tokens tunnels rdp rdp-audio update-apply json leaks"
 # The names are checked before the build and the sshds; __list__ prints them.
 if [[ "${FLINT_CLI_E2E_ONLY:-}" == __list__ ]]; then sections_init cli-e2e "$CLI_SECTIONS" __list__; fi
 (sections_init cli-e2e "$CLI_SECTIONS" "${FLINT_CLI_E2E_ONLY:-}" leaks >/dev/null) || exit 2
@@ -198,7 +198,15 @@ fi # hosts
 if section keys "keys and credentials"; then
 ssh-keygen -q -t ed25519 -N "$PASSPHRASE" -C e2e -f "$tmp/id_e2e"
 key_body="$(sed -n 2p "$tmp/id_e2e")"
-expect 7 "an encrypted key without its passphrase is refused" "$MI" -- key add laptop --file "$tmp/id_e2e" "${M[@]}"
+# Milestone 94: an encrypted OpenSSH key is stored without its passphrase, which is
+# then asked for at connect; a PEM one still needs it (its public half is encrypted).
+expect 0 "an encrypted key without its passphrase is stored" "$MI" -- --json key add laptop-bare --file "$tmp/id_e2e" "${M[@]}"
+check "it says its passphrase is asked at connect" '[[ "$err" == *"asked for at each connect"* ]]'
+check "it has no passphrase stored" '[[ "$(echo "$out" | json_get "d[\"has_passphrase\"]")" == "False" ]]'
+check "its fingerprint matches ssh-keygen, read without the passphrase" '[[ "$(ssh-keygen -l -E sha256 -f "$tmp/id_e2e.pub")" == *"$(echo "$out" | json_get "d[\"fingerprint\"]")"* ]]'
+expect 0 "the bare key is removed" "$MI" -- key rm laptop-bare "${M[@]}"
+ssh-keygen -q -t rsa -b 2048 -m PEM -N "$PASSPHRASE" -C e2e-pem -f "$tmp/id_pem"
+expect 7 "an encrypted PEM key without its passphrase is refused" "$MI" -- key add pem --file "$tmp/id_pem" "${M[@]}"
 expect 0 "key add from a file with the passphrase on stdin" "$MI$PASSPHRASE"$'\n' -- --json key add laptop --file "$tmp/id_e2e" --passphrase-stdin "${M[@]}"
 check "key fingerprint matches ssh-keygen" '[[ "$(ssh-keygen -l -E sha256 -f "$tmp/id_e2e.pub")" == *"$(echo "$out" | json_get "d[\"fingerprint\"]")"* ]]'
 ssh-keygen -q -t ed25519 -N "" -C e2e2 -f "$tmp/id_plain"
@@ -597,6 +605,68 @@ check "connect exits with the remote shell status" '[[ "$(echo "$pty_out" | json
 expect 0 "the confirmed key was recorded" "$SMI" -- --json known-host list "${SM[@]}"
 check "localhost is now a known host" '[[ "$out" == *"[localhost]:$P"* ]]'
 fi # ssh-tty
+
+if section ssh-passphrase "ssh: a key whose passphrase is not stored (milestone 94)"; then
+# The test key encrypted with a passphrase, stored without it; no agent, so only the
+# typed passphrase can log in.
+cp "$FLINT_TEST_SSH_KEY" "$tmp/id_locked"; chmod 600 "$tmp/id_locked"
+ssh-keygen -q -p -P "" -N "$PASSPHRASE" -f "$tmp/id_locked" >/dev/null
+expect 0 "key add of the encrypted test key, no passphrase" "$SMI" -- key add lkey --file "$tmp/id_locked" "${SM[@]}"
+expect 0 "host add locked" "$SMI" -- host add locked --hostname 127.0.0.1 --port "$P" --user "$USER" --key lkey "${SM[@]}"
+SSH_AUTH_SOCK= expect 12 "with no terminal, an exec fails with auth" "$SMI" -- --json exec locked --accept-new-host-key "${SM[@]}" -- true
+check "the error names its id and the key" '[[ "$(echo "$err" | json_get "d[\"error\"][\"id\"]")" == "ssh.key_passphrase_needed" && "$(echo "$err" | json_get "d[\"error\"][\"params\"][0]")" == "lkey" ]]'
+cat > "$tmp/connect_pass.py" <<'PY'
+import json, os, sys, time
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from ptyhost import spawn
+flint, master, passphrase, args = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4:]
+os.environ["SSH_AUTH_SOCK"] = ""
+p = spawn([flint] + args, rows=24, cols=80)
+buf = b""
+def pump(until, secs=20):
+    global buf
+    end = time.time() + secs
+    while time.time() < end:
+        d = p.read(0.1)
+        if d is None:
+            return False
+        buf += d
+        if until and until in buf[-4096:]:
+            return True
+        if not d and p.poll() is not None:
+            return False
+    return False
+# The master password if asked, a wrong passphrase, then the right one; then the shell.
+asked = 0
+answered_master = ready = False
+deadline = time.time() + 40
+while time.time() < deadline and not ready:
+    pump(None, 0.5)
+    n = buf.count(b"Enter passphrase for key 'lkey'")
+    if b"Master password" in buf and not answered_master:
+        answered_master = True
+        p.write(master.encode() + b"\n")
+    elif n > asked:
+        asked = n
+        p.write((b"not-it" if asked == 1 else passphrase.encode()) + b"\n")
+    elif asked >= 2:
+        p.write(b"echo READY$((40+2))\n")
+        ready = pump(b"READY42", 2)
+p.write(b"exit 5\n")
+pump(None, 10)
+code = p.wait()
+out = buf.decode(errors="replace")
+print(json.dumps({"asked": asked, "retry": "Wrong passphrase" in out, "ready": ready, "code": code, "out": out}))
+PY
+checks=$((checks + 1))
+pass_out="$(python3 -I "$tmp/connect_pass.py" "$flint" "$MASTER" "$PASSPHRASE" --vault "$sv" connect locked 2>&1)"
+echo "$pass_out" >> "$all_out"
+if echo "$pass_out" | is_json; then echo "ok    connect with a typed passphrase ran on a pty"; else failures=$((failures + 1)); echo "FAIL  connect with a typed passphrase: $pass_out"; fi
+check "connect asked for the passphrase twice (a wrong one first)" '[[ "$(echo "$pass_out" | json_get "d[\"asked\"]")" == "2" && "$(echo "$pass_out" | json_get "d[\"retry\"]")" == "True" ]]'
+check "the typed passphrase logged in" '[[ "$(echo "$pass_out" | json_get "d[\"ready\"]")" == "True" && "$(echo "$pass_out" | json_get "d[\"code\"]")" == "5" ]]'
+expect 0 "the CLI kept no passphrase" "$SMI" -- --json key show lkey "${SM[@]}"
+check "lkey still has no passphrase" '[[ "$(echo "$out" | json_get "d[\"has_passphrase\"]")" == "False" ]]'
+fi # ssh-passphrase
 
 if section ssh-password ""; then
 if [[ -n "${FLINT_TEST_PW_PORT:-}" ]]; then
