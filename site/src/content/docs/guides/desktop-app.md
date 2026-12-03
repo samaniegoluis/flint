@@ -256,6 +256,33 @@ exit status, a failed login, a lost connection) with **Reconnect** (<kbd>⌘R</k
 keeps the scrollback. **Duplicate** (<kbd>⌥⌘D</kbd>, <kbd>Ctrl+Alt+D</kbd> on Linux)
 opens another session to the same host in a new tab.
 
+### A lost connection reconnects on its own
+
+When a terminal session that was up is lost (the network dropped, the server restarted,
+the Mac woke from sleep), the pane tries again by itself. The card says **Connection
+lost**, why and when, and counts down: **Retrying automatically in 5 s · attempt 1 of 5**.
+Each try waits longer than the one before, 5, 10, 20, 40 and then 60 seconds; after the
+fifth, the card stays with **Reconnect** and says how many times Flint tried. The tab
+says **reconnecting** meanwhile, and once a try gets through the terminal gets a dim line,
+**Reconnected on its own at …**, and the session goes on below its old scrollback.
+
+- **Reconnect now** (<kbd>⌘R</kbd>, <kbd>Ctrl+Shift+R</kbd> on Linux and Windows) tries at
+  once; if it fails too, the countdown goes on.
+- **Stop retrying** (<kbd>esc</kbd>) ends the countdown and leaves the card with
+  **Reconnect**. **Cancel** on a try that is still connecting does the same.
+- A try never asks you anything. A host whose password is not saved stops at the first
+  try with the failed login card; a host whose key changed stops with the changed key
+  card, and nothing is trusted until you say so.
+- Nothing is tried while the vault or the window is locked, or while any pane is asking
+  for a password or a host key: the countdown waits and the try runs once neither is so.
+- Only a lost connection retries. Typing `exit`, closing the tab, a failed login, a
+  changed key and a first connection that never got through do not. A pane opened
+  without its initial command reconnects without it, and a pane that was in a broadcast
+  is not added back. Remote desktop tabs keep their own reconnect.
+
+**Settings → Terminal → Reconnect on its own** (on) turns it off; a countdown already
+running stops.
+
 ### Tabs come back at start
 
 When Flint starts again (after you quit it, or after an update's **Relaunch**), the tabs
@@ -610,8 +637,10 @@ Settings belong to this machine, not to the vault, and save as you change them.
   font installed on this machine, or the bundled JetBrains Mono), size, line height,
   cursor, the **largest file to paste** (10, 20, 50 or 100 MB; see
   [The terminal](#the-terminal)), **Dim what does not have focus** (on; see
-  [Split panes](#what-does-not-take-the-keys-is-dimmed)), and **Show server resources**
-  (on) with **Colour values by load** (on; see [Server resources](#server-resources)).
+  [Split panes](#what-does-not-take-the-keys-is-dimmed)), **Reconnect on its own** (on; see
+  [A lost connection reconnects on its own](#a-lost-connection-reconnects-on-its-own)), and
+  **Show server resources** (on) with **Colour values by load** (on; see
+  [Server resources](#server-resources)).
 - **Remote desktop**: the **Graphics** a new remote desktop tab uses, **Automatic**,
   **Pipeline** or **Compatible**, which each tab's toolbar can switch while connected (see
   [Graphics](/guides/remote-desktop/#graphics)), and on macOS what

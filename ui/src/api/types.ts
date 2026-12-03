@@ -235,6 +235,8 @@ export interface Settings {
   server_stats_colour: boolean;
   /** Milestone 72 (D-150): dim the split panes without the focus, and every pane while the window has none. */
   dim_unfocused: boolean;
+  /** Milestone 92 (design 11c): a lost terminal session retries on its own, with backoff. */
+  auto_reconnect: boolean;
   /** Milestone 75 (D-178): the tabs open at the last quit come back at a vault's first unlock. */
   reopen_tabs: boolean;
   /** Milestone 56 (26d1): new grants notify each command they allow. */

@@ -290,6 +290,15 @@ function TerminalSettings() {
           </span>
         </label>
       </Row>
+      <Row title={t('settings_page.reconnect_on_its_own')} desc={t('settings_page.reconnect_desc')}>
+        <label className="row" style={{ gap: 'var(--sp-3)', alignItems: 'flex-start', cursor: 'pointer' }}>
+          <button type="button" className="toggle" role="switch" aria-checked={s.auto_reconnect} aria-label={t('settings_page.reconnect_on_its_own')} data-setting="auto_reconnect" onClick={() => set({ auto_reconnect: !s.auto_reconnect })} />
+          <span className="col" style={{ gap: 3 }}>
+            <span>{t('settings_page.reconnect_on_its_own')}</span>
+            <span className="hint" style={{ lineHeight: 1.45, maxWidth: 440 }}>{t('settings_page.reconnect_hint')}</span>
+          </span>
+        </label>
+      </Row>
       <Row title={t('settings_page.server_resources')} desc={t('settings_page.cpu_memory_network_disk_and')}>
         <label className="row" style={{ gap: 'var(--sp-3)', alignItems: 'flex-start', cursor: 'pointer' }}>
           <button type="button" className="toggle" role="switch" aria-checked={s.server_stats} aria-label={t('settings_page.show_server_resources')} data-setting="server_stats" onClick={() => set({ server_stats: !s.server_stats })} />

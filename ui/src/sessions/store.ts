@@ -12,12 +12,13 @@ import { useSyncExternalStore } from 'react';
 
 import { monitors } from './monitors';
 import { recentHosts } from './recent';
+import { firstRetry, nextRetry, RETRY_ATTEMPTS, retries, type Retry } from './reconnect';
 import { api, on } from '../api/backend';
 import { InputQueue } from '../lib/inputQueue';
 import { defaultTracks, layoutAfterClose, layoutForSplit, layoutPlaces, MAX_PANES, type Layout, type SplitDir } from '../lib/layout';
 import { tracksFit, type TabShape } from '../lib/tabShape';
 import type { DesktopReadyEvent, HostKeyPayload, HostType, RdpGraphicsEvent, RdpStateEvent, SessionPromptEvent, SessionStateEvent } from '../api/types';
-import { t } from '../i18n';
+import { fmtDate, t } from '../i18n';
 
 /** The core's RDP_AUTO_LAN_RTT_MS (domain/rdp.cf): a round trip this short is a local network. */
 const RDP_AUTO_LAN_RTT_MS = 5;
@@ -98,6 +99,17 @@ export interface Pane {
    * names that host here; '' otherwise.
    */
   missing: string;
+  /**
+   * Milestone 92 (design 11c): the automatic reconnect waiting or running for this pane,
+   * null when there is none.
+   */
+  retry: Retry | null;
+  /** The pane's current session is an automatic try (part of `retry`). */
+  automatic: boolean;
+  /** The pane's current session came up: only such a session's loss starts the retries. */
+  wasReady: boolean;
+  /** The retries ran out (RETRY_ATTEMPTS) without a session: the card says so; 0 otherwise. */
+  retriesSpent: number;
 }
 
 /** A tab: one to four panes in a layout. */
@@ -139,6 +151,12 @@ function b64ToBytes(b64: string): Uint8Array {
   return out;
 }
 
+/** Milestone 92: the dim line a pane's terminal gets when a try brings it back. */
+function reconnectedLine(now: number): string {
+  const time = fmtDate(now, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  return `\r\n\x1b[2m${t('sessions.reconnected_on_its_own', { time })}\x1b[0m\r\n`;
+}
+
 /** How long a pane's size must hold before the shell is told (see resize). */
 const RESIZE_SETTLE_MS = 120;
 /**
@@ -159,6 +177,12 @@ class SessionStore {
   /** An RDP pane's area in CSS pixels, from its view. */
   private areas = new Map<string, { width: number; height: number }>();
   private bySession = new Map<string, string>();
+  /** Milestone 92: each pane's pending automatic reconnect. */
+  private retryTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  /** Settings → Terminal → Reconnect on its own. */
+  private autoReconnect = true;
+  /** Flint is locked (the vault, or the window): a countdown that ends waits. */
+  private held = false;
   private started = false;
   private inputs = new InputQueue((session, data) => api.sessionInput(session, data));
 
@@ -216,13 +240,18 @@ class SessionStore {
       const t = this.pane(paneId ?? null);
       if (!t || t.session !== ev.session) return;
       if (ev.state === 'connecting') this.patch(t.id, { status: 'connecting', end: null, prompt: null });
-      else if (ev.state === 'ready') { this.patch(t.id, { status: 'ready', prompt: null, connectedAt: Date.now() }); recentHosts.touch(t.alias); }
-      else {
+      else if (ev.state === 'ready') {
+        // Milestone 92: a try that came up says so in the terminal.
+        if (t.automatic && t.retry) this.writeLocal(t.id, reconnectedLine(Date.now()));
+        this.patch(t.id, { status: 'ready', prompt: null, connectedAt: Date.now(), wasReady: true, retry: null, automatic: false, retriesSpent: 0 });
+        recentHosts.touch(t.alias);
+      } else {
         this.leaveBroadcast(t.id, true);
-        this.patch(t.id, { status: 'ended', prompt: null, end: { code: ev.code, message: ev.message, exit_code: ev.exit_code, id: ev.id, params: ev.params } });
         this.bySession.delete(ev.session);
         this.inputs.drop(ev.session);
+        this.ended(t.id, { code: ev.code, message: ev.message, exit_code: ev.exit_code, id: ev.id, params: ev.params });
       }
+      this.resumeHeld();
     });
     on<SessionPromptEvent>('session:prompt', (ev) => {
       const paneId = this.bySession.get(ev.session);
@@ -317,7 +346,7 @@ class SessionStore {
     });
   }
 
-  private connect(paneId: string) {
+  private connect(paneId: string, unattended = false) {
     const t = this.pane(paneId);
     // An empty pane opens no session until a host is picked (spec v19's contract).
     if (!t || !t.alias) return;
@@ -326,17 +355,115 @@ class SessionStore {
     this.leaveBroadcast(paneId, true);
     const session = mint('s');
     this.bySession.set(session, paneId);
-    this.patch(paneId, { session, status: 'connecting', prompt: null, changedKey: null, end: null, cwd: '' });
+    this.patch(paneId, { session, status: 'connecting', prompt: null, changedKey: null, end: null, cwd: '', wasReady: false });
     const size = this.sizes.get(paneId) ?? { cols: 100, rows: 30 };
-    api.sessionOpen(session, t.alias, size.cols, size.rows, t.noCommand).catch((err) => {
+    api.sessionOpen(session, t.alias, size.cols, size.rows, t.noCommand, false, unattended).catch((err) => {
       this.bySession.delete(session);
       const e = err as { code?: string; message?: string };
-      this.patch(paneId, { status: 'ended', end: { code: e.code ?? 'internal', message: e.message ?? String(err), exit_code: -1 } });
+      this.ended(paneId, { code: e.code ?? 'internal', message: e.message ?? String(err), exit_code: -1 });
     });
   }
 
+  // A pane's session ended: a lost one starts (or a try continues) the automatic
+  // reconnect (milestone 92); anything else stops it.
+  private ended(paneId: string, end: SessionEnd) {
+    const t = this.pane(paneId);
+    if (!t) return;
+    const now = Date.now();
+    let retry: Retry | null = null;
+    let spent = 0;
+    if (retries({ kind: t.kind, enabled: this.autoReconnect, wasReady: t.wasReady, automatic: t.automatic, code: end.code })) {
+      retry = t.wasReady || !t.retry ? firstRetry(now) : nextRetry(t.retry, now);
+      if (!retry) spent = RETRY_ATTEMPTS;
+    }
+    this.patch(paneId, { status: 'ended', prompt: null, end, retry, automatic: false, wasReady: false, retriesSpent: spent });
+    if (retry) this.schedule(paneId, retry);
+    else this.unschedule(paneId);
+  }
+
+  private schedule(paneId: string, r: Retry) {
+    this.unschedule(paneId);
+    this.retryTimers.set(paneId, setTimeout(() => this.fire(paneId), Math.max(0, r.at - Date.now())));
+  }
+
+  private unschedule(paneId: string) {
+    const timer = this.retryTimers.get(paneId);
+    if (timer !== undefined) clearTimeout(timer);
+    this.retryTimers.delete(paneId);
+  }
+
+  // A countdown reached zero: the try runs now, unless Flint is locked or a prompt is
+  // open, where it waits for resumeHeld.
+  private fire(paneId: string) {
+    this.retryTimers.delete(paneId);
+    const t = this.pane(paneId);
+    if (!t?.retry || t.status !== 'ended') return;
+    if (this.blocked()) { this.patch(paneId, { retry: { ...t.retry, held: true } }); return; }
+    this.attempt(paneId, true);
+  }
+
+  private blocked(): boolean {
+    return this.held || this.snap.panes.some((p) => p.status === 'prompt');
+  }
+
+  // Runs the pending try: `unattended` when it fires by itself, so it asks nothing; a
+  // person's Reconnect now may be asked for a password.
+  private attempt(paneId: string, unattended: boolean) {
+    const t = this.pane(paneId);
+    if (!t?.retry) return;
+    this.unschedule(paneId);
+    this.patch(paneId, { retry: { ...t.retry, at: 0, held: false }, automatic: true });
+    this.writeLocal(paneId, '\r\n');
+    this.connect(paneId, unattended);
+  }
+
+  // Held tries run once Flint is unlocked and no prompt is open.
+  private resumeHeld() {
+    if (this.blocked()) return;
+    for (const p of this.snap.panes) if (p.retry?.held && p.status === 'ended') this.attempt(p.id, true);
+  }
+
+  /** Reconnect now (design 11c): the pending try runs at once, and the retries go on if it fails. */
+  retryNow(paneId: string) {
+    const t = this.pane(paneId);
+    if (!t?.retry || t.status !== 'ended') return;
+    this.attempt(paneId, false);
+  }
+
+  /** Stop retrying (design 11c): the pane keeps its card with Reconnect. */
+  stopRetry(paneId: string) {
+    this.unschedule(paneId);
+    const t = this.pane(paneId);
+    if (!t?.retry) return;
+    this.patch(paneId, { retry: null, automatic: false });
+    // A try still connecting is hung up; its end then starts nothing.
+    if (t.status !== 'ended' && t.session) this.endSession(t);
+  }
+
+  /** Settings → Terminal → Reconnect on its own; turned off, every pending try stops. */
+  setAutoReconnect(on: boolean) {
+    this.autoReconnect = on;
+    if (!on) for (const p of this.snap.panes) if (p.retry && p.status === 'ended') this.stopRetry(p.id);
+  }
+
+  /** Flint was locked or unlocked (the vault or the window): a countdown waits meanwhile. */
+  setHeld(held: boolean) {
+    this.held = held;
+    this.resumeHeld();
+  }
+
+  // Text of Flint's own in a pane's terminal (not the server's).
+  private writeLocal(paneId: string, text: string) {
+    const bytes = new TextEncoder().encode(text);
+    const w = this.writers.get(paneId);
+    if (w) { w(bytes); return; }
+    const q = this.pending.get(paneId) ?? [];
+    q.push(bytes);
+    this.pending.set(paneId, q);
+  }
+
   private newPane(tabId: string, alias: string, noCommand: boolean, kind: HostType = 'ssh'): Pane {
-    return { id: mint('p'), kind, desktop: null, tab: tabId, alias, session: '', status: 'connecting', prompt: null, changedKey: null, end: null, connectedAt: 0, endedAt: 0, noCommand, cwd: '', graphics: '', graphicsSwitching: false, graphicsNote: '', suggest: '', from: '', leftBroadcast: false, missing: '' };
+    return { id: mint('p'), kind, desktop: null, tab: tabId, alias, session: '', status: 'connecting', prompt: null, changedKey: null, end: null, connectedAt: 0, endedAt: 0, noCommand, cwd: '', graphics: '', graphicsSwitching: false, graphicsNote: '', suggest: '', from: '', leftBroadcast: false, missing: '', retry: null, automatic: false, wasReady: false, retriesSpent: 0 };
   }
 
   // A place waiting for a host (milestone 72): no session until `fill`.
@@ -495,8 +622,13 @@ class SessionStore {
   reconnect(paneId: string) {
     const t = this.pane(paneId);
     if (!t || t.status === 'empty') return;
+    // ⌘R on a pane counting down is Reconnect now: the retries go on if it fails.
+    if (t.retry && t.status === 'ended') { this.retryNow(paneId); return; }
     if (t.status !== 'ended' && t.session) this.endSession(t);
     if (t.session) this.bySession.delete(t.session);
+    // A person's reconnect ends any automatic one (milestone 92).
+    this.unschedule(paneId);
+    if (t.retry || t.automatic || t.retriesSpent) this.patch(paneId, { retry: null, automatic: false, retriesSpent: 0 });
     if (t.kind === 'ssh') this.writers.get(paneId)?.(new TextEncoder().encode('\r\n'));
     this.connect(paneId);
   }
@@ -507,6 +639,7 @@ class SessionStore {
   }
 
   private hangUp(t: Pane) {
+    this.unschedule(t.id);
     if (t.session && t.status !== 'ended') this.endSession(t);
     this.bySession.delete(t.session);
     this.pending.delete(t.id);
@@ -618,6 +751,8 @@ class SessionStore {
 
   // The vault closed: the backend already ended every session.
   closeAll() {
+    for (const timer of this.retryTimers.values()) clearTimeout(timer);
+    this.retryTimers.clear();
     this.bySession.clear();
     this.pending.clear();
     this.sizes.clear();
@@ -635,6 +770,7 @@ class SessionStore {
     const prompt = t.prompt.prompt;
     this.patch(paneId, { prompt: null, status: 'connecting' });
     api.sessionAnswer(t.session, prompt, ok, value).catch(() => {});
+    this.resumeHeld();
   }
 
   /** The shell said where it is (OSC 7). */
@@ -764,6 +900,7 @@ export function statusLabel(pane: Pane): { dot: string; meta: string; metaClass:
   }
   if (pane.status === 'connecting') return { dot: 'st-wait', meta: t('sessions.status.connecting'), metaClass: 'faint' };
   if (pane.kind === 'rdp') return rdpStatusLabel(pane);
+  if (pane.retry) return { dot: 'st-wait', meta: t('sessions.status.reconnecting'), metaClass: 'faint' };
   if (pane.end?.code === 'host_key' && pane.changedKey) return { dot: 'st-fail', meta: t('sessions.status.host_key_changed'), metaClass: 'danger-t' };
   if (pane.end?.code) return { dot: 'st-fail', meta: pane.end.code === 'auth' ? t('sessions.status.auth_failed') : t('sessions.status.disconnected'), metaClass: 'danger-t' };
   return { dot: 'st-off', meta: t('sessions.status.closed'), metaClass: 'faint' };

@@ -18,7 +18,7 @@ speaks the Kitty keyboard protocol.
 | New session (pick a host; always a new tab) | ⌘T | Ctrl+Shift+T |
 | Close the focused pane (the last one closes the tab) | ⌘W | Ctrl+Shift+W |
 | Go to tab 1–9 | ⌘1 … ⌘9 | Ctrl+Shift+1 … 9 |
-| Reconnect | ⌘R | Ctrl+Shift+R |
+| Reconnect (on a pane counting down, Reconnect now) | ⌘R | Ctrl+Shift+R |
 | Full screen (an RDP tab) | ⌃⌘F | Ctrl+Alt+Enter |
 | Duplicate session (a new tab on the same host) | ⌥⌘D | Ctrl+Alt+D |
 | Split right · split down (an empty pane that asks for its host) | ⌘D · ⇧⌘D | Ctrl+Shift+D · Ctrl+Alt+Shift+D |

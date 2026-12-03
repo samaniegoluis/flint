@@ -203,8 +203,8 @@ export const api = {
   secretCopy: (kind: 'host' | 'credential', name: string) => call('secret_copy', { kind, name }),
 
   /** `noCommand` skips the host's initial command, like `flint connect --no-command`. */
-  sessionOpen: (session: string, alias: string, cols: number, rows: number, noCommand = false, filesOnly = false) =>
-    call('session_open', { session, alias, cols, rows, accept_new_host_key: false, no_command: noCommand, files_only: filesOnly }),
+  sessionOpen: (session: string, alias: string, cols: number, rows: number, noCommand = false, filesOnly = false, unattended = false) =>
+    call('session_open', { session, alias, cols, rows, accept_new_host_key: false, no_command: noCommand, files_only: filesOnly, unattended }),
   /** An OSC 52 payload ("c;base64") a remote program wrote; the core copies it. */
   /** The field menu's Paste (milestone 64): the clipboard's text, or `secret` while it holds a password Flint copied. */
   fieldClipboardRead: () => call<{ text: string; secret: boolean }>('field_clipboard_read', {}),

@@ -10,8 +10,9 @@ import { useApp } from '../state/app';
 import { Icon } from '../ui/Icon';
 import { Kbd, Key } from '../ui/Kbd';
 import { sessions, type Pane } from './store';
+import { RETRY_ATTEMPTS, secondsLeft } from './reconnect';
 import { plainText } from '../ui/plainText';
-import { t } from '../i18n';
+import { fmtDate, t } from '../i18n';
 import { tr } from '../i18n/react';
 import { coreText } from '../i18n/core';
 
@@ -62,16 +63,18 @@ export function SessionCard({ tab, active, split, onEditHost }: {
   if (tab.status === 'connecting') {
     return (
       <div className="pane-dim" ref={ref}>
-        <div className="card prompt" role="status" aria-live="polite" onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); sessions.close(tab.id); } }}>
+        <div className="card prompt" role="status" aria-live="polite" onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); if (tab.retry) sessions.stopRetry(tab.id); else sessions.close(tab.id); } }}>
           <div className="row" style={{ gap: 'var(--sp-4)' }}>
             <span className="spinner" aria-hidden="true" />
             <div className="col" style={{ gap: 2, minWidth: 0 }}>
               <span className="prompt-t">{tr('session_cards.connecting_to_span', { span: <span className="mono">{tab.alias}</span> })}</span>
               <span className="muted mono trunc" style={{ fontSize: 'var(--fs-xs)' }}>{hostLine(host, tab.alias)}</span>
+              {tab.retry && <span className="hint" data-retry-status>{t('session_cards.retrying_attempt', { attempt: tab.retry.attempt, total: RETRY_ATTEMPTS })}</span>}
             </div>
           </div>
           <div className="row" style={{ gap: 'var(--sp-2)' }}>
-            <button className="btn btn-secondary btn-sm" data-autofocus onClick={() => sessions.close(tab.id)}>{t('common.cancel')}<Key>esc</Key></button>
+            {/* An automatic try's Cancel stops the retries and keeps the pane (milestone 92). */}
+            <button className="btn btn-secondary btn-sm" data-autofocus onClick={() => (tab.retry ? sessions.stopRetry(tab.id) : sessions.close(tab.id))}>{t('common.cancel')}<Key>esc</Key></button>
             <span className="hint">{t('session_cards.each_hop_times_out_after')}</span>
           </div>
         </div>
@@ -102,6 +105,7 @@ export function SessionCard({ tab, active, split, onEditHost }: {
       </div>
     );
   }
+  if (tab.status === 'ended' && tab.end && tab.retry) return own(<Retrying tab={tab} split={split} />);
   if (tab.status === 'ended' && tab.end) {
     const lost = tab.connectedAt > 0;
     return (
@@ -110,6 +114,7 @@ export function SessionCard({ tab, active, split, onEditHost }: {
           <div className="prompt-h"><span className="prompt-ic danger"><Icon name={tab.end.code === 'host_key' ? 'shield' : 'wifi-off'} /></span>
             <div className="col grow" style={{ gap: 4 }}><h2 className="prompt-t">{lost ? t('session_cards.connection_lost') : t('session_cards.could_not_connect_to_alias', { alias: tab.alias })}</h2>
               <span className="mono muted" style={{ fontSize: 'var(--fs-xs)' }}>{coreText(tab.end)}</span>
+              {tab.retriesSpent > 0 && <span className="hint" data-retries-spent>{t('session_cards.retries_ran_out', { count: tab.retriesSpent })}</span>}
               {tab.leftBroadcast && <span className="hint" data-left-broadcast>{t('session_cards.left_broadcast')}</span>}</div></div>
           <div className="row" style={{ gap: 'var(--sp-2)' }}>
             <button className="btn btn-ghost" onClick={() => sessions.close(tab.id)}>{split ? t('session_cards.close_pane') : t('session_cards.close_tab')}<Kbd action="closeTab" /></button>
@@ -121,6 +126,43 @@ export function SessionCard({ tab, active, split, onEditHost }: {
     );
   }
   return null;
+}
+
+// Milestone 92 (design 11c): a lost session counting down to its next automatic try.
+// ↵ is Reconnect now, esc stops retrying (the card with Reconnect stays).
+function Retrying({ tab, split }: { tab: Pane; split: boolean }) {
+  const r = tab.retry!;
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 250);
+    return () => clearInterval(id);
+  }, []);
+  const at = fmtDate(r.lostAt, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  const status = r.held
+      ? t('session_cards.retry_waits', { attempt: r.attempt, total: RETRY_ATTEMPTS })
+      : t('session_cards.retrying_in', { seconds: secondsLeft(r, now), attempt: r.attempt, total: RETRY_ATTEMPTS });
+  return (
+    <div className="pane-dim">
+      <div className="card prompt" role="alert" aria-label={t('session_cards.connection_lost')} data-retrying={r.attempt} style={{ width: 480 }} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); sessions.retryNow(tab.id); } if (e.key === 'Escape') { e.preventDefault(); sessions.stopRetry(tab.id); } }}>
+        <div className="prompt-h"><span className="prompt-ic danger"><Icon name="wifi-off" /></span>
+          <div className="col grow" style={{ gap: 4 }}>
+            <div className="row" style={{ gap: 'var(--sp-2)', alignItems: 'baseline' }}>
+              <h2 className="prompt-t">{t('session_cards.connection_lost')}</h2>
+              <span className="grow" />
+              <span className="mono faint" style={{ fontSize: 'var(--fs-xs)' }}>{at}</span>
+            </div>
+            <span className="mono muted" style={{ fontSize: 'var(--fs-xs)' }}>{coreText(tab.end!)}</span>
+            <span className="hint" data-retry-status aria-live="polite">{status}</span>
+            {tab.leftBroadcast && <span className="hint" data-left-broadcast>{t('session_cards.left_broadcast')}</span>}</div></div>
+        <div className="row" style={{ gap: 'var(--sp-2)' }}>
+          <button className="btn btn-ghost" onClick={() => sessions.close(tab.id)}>{split ? t('session_cards.close_pane') : t('session_cards.close_tab')}<Kbd action="closeTab" /></button>
+          <span className="grow" />
+          <button className="btn btn-ghost" data-stop-retry onClick={() => sessions.stopRetry(tab.id)}>{t('session_cards.stop_retrying')}</button>
+          <button className="btn btn-primary" data-autofocus data-retry-now onClick={() => sessions.retryNow(tab.id)}>{t('session_cards.reconnect_now')}<Kbd action="reconnect" inline /></button>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 function PasswordPrompt({ tab }: { tab: Pane }) {

@@ -223,6 +223,9 @@ export function Shell() {
     return () => { delete root.dataset.inactive; delete root.dataset.dim; };
   }, [focused, settings.dim_unfocused]);
 
+  // Milestone 92: Settings → Terminal → Reconnect on its own; off stops every pending try.
+  useEffect(() => sessions.setAutoReconnect(settings.auto_reconnect !== false), [settings.auto_reconnect]);
+
   // Immersive: the design's .app[data-fullscreen] hides every piece of Flint's chrome.
   useEffect(() => {
     const root = document.querySelector<HTMLElement>('.app');

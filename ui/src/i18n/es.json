@@ -2288,5 +2288,17 @@
   "command_palette.new_host_in": "Nuevo host en {group}",
   "command_palette.reconnect_alias": "Reconectar {alias}",
   "command_palette.open_files_on": "Abrir Archivos en {alias}",
-  "command_palette.hosts_only": "solo hosts"
+  "command_palette.hosts_only": "solo hosts",
+  "session_cards.retrying_in": "Reintento automático en {seconds} s · intento {attempt} de {total}",
+  "session_cards.retry_waits": "El intento {attempt} de {total} espera a que Flint esté desbloqueado y nada esté preguntando",
+  "session_cards.retrying_attempt": "Reconectando automáticamente · intento {attempt} de {total}",
+  "session_cards.stop_retrying": "Dejar de reintentar",
+  "session_cards.reconnect_now": "Reconectar ahora",
+  "session_cards.retries_ran_out.one": "Flint lo intentó {count} vez y se detuvo.",
+  "session_cards.retries_ran_out.other": "Flint lo intentó {count} veces y se detuvo.",
+  "sessions.status.reconnecting": "reconectando",
+  "sessions.reconnected_on_its_own": "Reconectado automáticamente a las {time}",
+  "settings_page.reconnect_on_its_own": "Reconectar automáticamente",
+  "settings_page.reconnect_desc": "Cuando una conexión se pierde, no cuando se cierra.",
+  "settings_page.reconnect_hint": "Una sesión de terminal perdida vuelve a intentarlo tras 5, 10, 20, 40 y 60 segundos, y luego se detiene. Nunca pide una contraseña ni confía en una clave de host cambiada por su cuenta."
 }

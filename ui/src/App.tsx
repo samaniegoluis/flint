@@ -23,6 +23,8 @@ function Main() {
   const host = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (host.current) host.current.inert = locked;
+    // Milestone 92: an automatic reconnect waits while Flint is locked.
+    sessions.setHeld(locked);
   }, [locked]);
   return (
     <>
