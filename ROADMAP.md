@@ -599,6 +599,7 @@ The app's backlog, moved here from `docs/mobile/roadmap.md` when the app joined 
 milestone 98. Screen ids (B1.1, B5.4…) are the design's (`docs/mobile/design/`); `protocol.md`
 is `docs/mobile/protocol.md`; `DM-NNN` are `docs/mobile/decisions.md`.
 
+- **Request access to the beta from *Settings → Phone*** (owner, 2026-12-02, at milestone 97): while the app is only on TestFlight, the screen says so and offers *Request access*, which opens a page where a person asks to join and the owner is told. TestFlight's own **public link** (external testers, after Apple's beta review) may be that page; if not, a small form or an email link. Settled when 98's TestFlight is in place; the screen's copy in both languages.
 - **Home and heartbeat** per machine: agent working, waiting for you, idle, vault locked,
   Flint not running (B2.1, B2.2, B8.1).
 - **The log**, read from the desktop's activity database on demand (B5.1–B5.5).
