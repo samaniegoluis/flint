@@ -4,6 +4,66 @@ What changed in each version of Flint, newest first. Versions follow
 [SemVer](https://semver.org): a release with a new feature bumps the minor version, one
 with only fixes the patch. Written by `scripts/release.sh` from the commit history.
 
+## 0.43.0 — 2026-12-03
+
+Flint for iPhone joins Flint. The desktop gains **Settings → Phone**: pair an iPhone through your vault server, compare a 12-digit code, and choose per phone whether it may approve what an agent asks for. An Allow from the phone needs Face ID and is signed in the iPhone's Secure Enclave; Flint checks the signature against what it asked before anything runs. `flint-vault-server` now carries the relay the phone and the desktop talk through (always on, sealed messages only; `relay devices` and `relay remove`). The iPhone app itself comes through TestFlight next. On Linux the relay needs a libcurl with WebSockets, which Ubuntu 24.04's lacks.
+
+### Added
+
+- **mobile:** The app's page in a browser, with the home screen
+- **mobile:** The approval flow, clickable against a fake backend
+- **mobile:** The app in the iOS simulator
+- **mobile:** The Signer port and the signature's raw r ‖ s encoding
+- **mobile:** The key that signs behind Face ID
+- **mobile:** Crypto_kx and sodium_pad in the crypto adapter
+- **mobile:** Libsodium on iOS, checked against the Mac
+- **mobile:** The page's gestures under real touches in the simulator
+- **mobile:** The approval's canonical bytes, the desktop's checks and a fake relay in the core
+- **mobile:** The app runs the approval flow on the core against the fake relay
+- **mobile:** The page in English and Spanish, from a catalog
+- **mobile:** The device's language in the core, and Face ID's words in Spanish
+- **mobile:** Bundle ids by form, engineer.samaniego.flint.mobile(.dev) (DM-029)
+- **server:** The relay's WebSocket at GET /v1/relay/ws, echoing (mobile spike)
+- **mobile:** The ws check, cfire's WebSocket client from iOS
+- **mobile:** Sim.sh --check flow-cancel, Allow again after Face ID's Cancel
+- **relay:** The relay's records on disk and the socket's wait shim (mobile milestone 13)
+- **relay:** The relay on flint-vault-server: routes, mailboxes, presence, pings, caps (mobile milestone 13)
+- **relay:** The server's relay commands, a lingering close, and the scripted relay run (mobile milestone 13)
+- **mobile:** The envelope and the relay client in the core (mobile milestone 14)
+- **mobile:** The relay socket over URLSessionWebSocketTask, checked on the Mac (mobile milestone 14)
+- **mobile:** The app's relay check and the crypto check on the core (mobile milestone 14)
+- **mobile:** Pairing's payload, offer, MAC, code and key id in the core (mobile milestone 15)
+- **mobile:** The desktop's pairing use cases, its pairing file and the relay's routes (mobile milestone 15)
+- **mobile:** Settings → Phone, the relay on the desktop, and its socket on Linux and Windows (mobile milestone 15)
+- **mobile:** GET /v1/relay/device, where a phone's pairing stands, pending or active (mobile milestone 16)
+- **mobile:** Pairing on the phone in the core: the link read, the offer sealed and MACed, the code, the wait for the confirm (mobile milestone 16)
+- **mobile:** The app pairs on the real relay: Keychain pairings, the relay's routes over NSURLSession, sim.sh --check pair with a scripted desktop (mobile milestone 16)
+- **mobile:** The pairing screens on the page: first run, paste, the code, paired, ended, a second computer, in English and Spanish (mobile milestone 16)
+- **mobile:** The desktop's P-256 check of a phone's approval, on OpenSSL (CF-242)
+- **mobile:** The desktop's side of a phone's approval in the core
+- **mobile:** The desktop sends approvals to a paired phone and takes its answers
+- **mobile:** The phone's answer reaches the computer over the relay
+- **mobile:** Home says why a request waits at the computer and where to turn approving on (DM-059)
+- **mobile:** The app's icon, Flint's logo full bleed (mobile milestone 18)
+
+### Fixed
+
+- **mobile:** Only iOS's Face ID prompt shows inside the app
+- **mobile:** The touch notes wait for the safe area's top inset
+- **mobile:** Device.sh says when the iPhone is not reachable
+- **mobile:** Device.sh opens the iPhone's tunnel before cfire looks for it
+- **mobile:** Server-image.sh takes cfire's pin from the Linux check's Dockerfile
+- **mobile:** The Apple socket's header is flint_apple_ws.hpp; flow.sh says where a page that did not start was (mobile milestone 14)
+- **mobile:** Pair-phone.py writes no __pycache__ beside the scripts it loads (mobile milestone 15)
+- **mobile:** Envelope.py finds MSYS2's libsodium; the phone run's socket check no longer ends gui-e2e.sh on no match (mobile milestone 15)
+- **mobile:** Hello's battery from IOKit's power sources on macOS, loaded at run time (mobile milestone 15)
+- **mobile:** The pairing code read by its digits, as the core groups it; Flint's accent as a fifth machine colour (mobile milestone 16)
+- **mobile:** Home follows a machine the computer unpaired, to the next one or the first run (mobile milestone 16)
+- **mobile:** The phone's clock offset at receipt, and a host's user from its credential
+- **mobile:** A ticket offers only the durations the desktop sent; the root ticket's direct
+- **mobile:** The desktop's state message carries approve; roadmap: locked is not closed
+
+
 ## 0.42.0 — 2026-12-01
 
 Many hosts in one tab, finished: save a tab's hosts and layout as a workspace that syncs with your vault, get your tabs back after a restart, and a window that opens at a size that fits your screen. On a Mac, Touch ID now unlocks after a lock too, and Flint comes as a disk image.
