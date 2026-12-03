@@ -247,6 +247,8 @@ On each machine ([Sync a vault across machines](/guides/remote-vault/)):
 - `remotes.json` holds the vault's path and id, the server's URL, a version and a hash
   of the encrypted file: nothing from inside the vault.
 
+The same server carries the relay for a paired iPhone: see [A paired iPhone](#a-paired-iphone).
+
 ## Updates
 
 The desktop app checks for a new version at launch and every hour (it can be turned
@@ -313,6 +315,40 @@ The topic is random (libsodium, 120 bits), per machine and kept in its settings,
 the vault. Whoever knows it can read those two texts or send alerts to your phone, and
 nothing more. Each publish has a deadline (10 s to connect, 15 s in all), is never
 retried, and its failure never changes the request it was about.
+
+## A paired iPhone
+
+A phone paired in **Settings → Phone** ([Approve from your iPhone](/guides/phone/)) can
+answer what an agent asks for. What it can and cannot do:
+
+- **Off until you turn it on.** Each phone's *Approve from this phone* is off when it
+  pairs. With no phone paired, Flint opens no connection to the relay and sends nothing.
+- **Pairing proves both ends.** The link carries a one-time secret, works once for 10
+  minutes and reaches the page only while the pairing waits; no log names it. The phone's
+  offer is sealed to this computer's key and authenticated with that secret, and both
+  screens show a 12-digit code from both keys that you compare before anything is kept.
+  The pairing is kept in a file of its own, encrypted under a key held in the activity
+  file, so it is as protected as the activity log.
+- **The phone holds nothing secret.** It gets a request's details (program, command,
+  host, jump host, user, root, times), sealed end to end (X25519 session keys,
+  XChaCha20-Poly1305, padded to 512-byte blocks) and kept in memory; never the vault, a
+  password, a key or a command's output.
+- **An Allow is signed by the phone and checked by the computer.** The phone signs the
+  request id, a hash of the command, the host, root or not, the duration, an expiry and a
+  nonce, in one canonical encoding, with a P-256 key made in the iPhone's **Secure
+  Enclave**: it never leaves the phone, and every signature needs Face ID. The computer
+  verifies the signature against what it asked (with OpenSSL: libsodium has no P-256,
+  the one exception to *libsodium only*) and refuses a changed command, host or duration,
+  a replay, or an answer past its expiry. A verified Allow stands for the presence check
+  at the desk; a root period from the phone keeps every rule of a root period
+  (*Allow sudo for a while* on, one program, one host, at most 15 minutes, a notice for
+  each command).
+- **The server only relays.** Besides the vault API it keeps machine and phone ids, each
+  phone token's BLAKE2b hash and times on disk, and sealed messages in memory only,
+  capped and dropped after 30 minutes. It never logs a token or a message's body, and
+  cannot read, approve or forge an answer.
+- **Unpairing** removes the phone on the server, which closes its connection, and then on
+  the computer.
 
 ## Next
 

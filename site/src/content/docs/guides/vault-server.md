@@ -112,8 +112,9 @@ vault.example.com {
 }
 ```
 
-With **Nginx Proxy Manager**, add a proxy host for `http://<server>:8787`, request a
-certificate, and under *Advanced* set `client_max_body_size 32m;`. Nginx reads each
+With **Nginx Proxy Manager**, add a proxy host for `http://<server>:8787`, turn on
+**Websockets Support** (for [the relay](#the-relay-for-phones)), request a certificate,
+and under *Advanced* set `client_max_body_size 32m;`. Nginx reads each
 upload whole before it passes it on, which also keeps a slow client away from the server.
 
 The server serves **several requests at once**: it waits on every connection in one
@@ -323,6 +324,39 @@ password it had then:
 docker cp <container>:/data/vaults/00112233445566778899aabbccddeeff/versions/41.blob ./vault-v41.flint
 ```
 
+## The relay for phones
+
+The server also carries the relay a paired iPhone and Flint talk through
+([Approve from your iPhone](/guides/phone/)). It is **always on** and needs no setting:
+until a computer pairs a phone, nothing is written and no `relay/` folder exists.
+
+- **What it keeps:** in `<data>/relay/`, one record per machine and per paired phone
+  (ids, a phone's token as its BLAKE2b hash, when it paired). Messages wait **in memory
+  only**, sealed end to end: the server cannot read or answer them, and a restart drops
+  them (the computer sends its state again when it reconnects).
+- **The connection:** `GET /v1/relay/ws` upgrades to a **WebSocket**, so a reverse proxy
+  in front must pass the upgrade: Caddy does by default; Nginx Proxy Manager needs
+  **Websockets Support** on the proxy host; plain Nginx needs `proxy_http_version 1.1`
+  and the `Upgrade` and `Connection` headers. The computer connects with the vault's
+  token, a phone with a token of its own made when it paired. The server pings every
+  25 seconds and drops an end that stops answering.
+- **Caps:** a message 64 KB; each mailbox 256 messages and 1 MB, nothing older than 30
+  minutes; 16 pairings waiting, each at most 10 minutes; 32 machines and 32 phones; one
+  connection per end and 32 in all; 5 pairing offers per client in 10 minutes.
+- **The log** has one line per relay request, one when a connection opens and one when
+  it closes, and never a token, an offer or a message's body.
+
+To see and remove paired phones:
+
+```sh
+flint-vault-server relay devices            # each phone: its id, the machine, when it paired
+flint-vault-server relay remove <device>    # unpair one (an id or a unique prefix); asks first, --yes skips
+```
+
+`relay devices --json` gives the same as JSON. A removed phone is told it was unpaired and
+its connection closes within a few seconds; it pairs again from the computer to come back.
+With Docker: `docker exec <container> flint-vault-server relay devices` (`docker exec -it` for `relay remove`, which asks).
+
 ## The protocol
 
 For the curious, and for anyone writing a client. Every request carries
@@ -337,6 +371,9 @@ For the curious, and for anyone writing a client. Every request carries
 | `PUT /v1/vaults/<id>` with `If-Match: "<version>"` | `200` with the next version, or `409` with the newest `ETag` when another machine uploaded first |
 | `PUT /v1/vaults/<id>/label` with `{"label":"Work"}` | `200`; an empty label clears it, one over 64 characters or with a control character is `400` |
 | `GET`/`PUT /v1/vault` | The single vault of Flint 0.11 and earlier: served while the server keeps at most one, `410` once it keeps several |
+
+The relay's routes (`/v1/relay/…`) and its WebSocket are described in the repository, in
+`docs/mobile/protocol.md`.
 
 A `PUT` whose `X-Flint-Vault-Id` is not the id in its path is refused with `400`, one
 without a precondition with `428`, one with no body and no `Content-Length` with `411`, a new vault past
