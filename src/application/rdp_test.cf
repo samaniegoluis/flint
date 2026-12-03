@@ -203,7 +203,7 @@ fn no_ui() -> FakeUiStateStore {
 }
 
 fn trusting() -> FakePrompter {
-    return FakePrompter{ available: true, confirm: true, password: "typed" }
+    return fake_prompter(true, true, "typed")
 }
 
 fn rdp_fake(crypto: FakeCrypto, mut store: FakeStore, s: VaultSession, password: str) -> void! {
@@ -333,7 +333,7 @@ test "an RDP certificate not trusted, or with nobody to ask, does not connect" {
     try rdp_fake(crypto, mut store, s, "s3cret")
     mut rd := new_fake_desktop("ab:cd", "s3cret")
     mut msg := ""
-    open_remote_desktop(crypto, mut store, s, mut rd, FakePrompter{ available: true, confirm: false, password: "" }, mut ui0, rdp_req("win")) or err { msg = "{err.message()}" }
+    open_remote_desktop(crypto, mut store, s, mut rd, fake_prompter(true, false, ""), mut ui0, rdp_req("win")) or err { msg = "{err.message()}" }
     assert_eq(msg, "host_key: the certificate of 'win' was not trusted")
     assert_eq((try store.known_hosts_all()).len(), 0)
     msg = ""

@@ -433,8 +433,12 @@ fn answer_relayed_prompt(prompter: process.TtyPrompter, payload: str) -> flint_i
         return flint_ipc.RelayAnswer{ ok: yes, value: "" }
     }
     if q.kind == "password" {
-        typed := prompter.prompt_password(q.user, q.alias) or ""
-        return flint_ipc.RelayAnswer{ ok: typed.len() > 0, value: typed }
+        typed := prompter.prompt_password(domain.PasswordQuestion{ user: q.user, alias: q.alias, save_to: "", save_name: "" }) or domain.no_typed_secret()
+        return flint_ipc.RelayAnswer{ ok: typed.value.len() > 0, value: typed.value }
+    }
+    if q.kind == "passphrase" {
+        typed := prompter.prompt_passphrase(domain.KeyPassphraseQuestion{ alias: q.alias, key: q.key, key_type: q.key_type, fingerprint: q.fingerprint, retry: q.retry, can_save: false }) or domain.no_typed_secret()
+        return flint_ipc.RelayAnswer{ ok: typed.value.len() > 0, value: typed.value }
     }
     return flint_ipc.RelayAnswer{ ok: false, value: "" }
 }

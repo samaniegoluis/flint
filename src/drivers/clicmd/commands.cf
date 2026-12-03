@@ -598,11 +598,16 @@ fn cmd_key(p: ParsedArgs, sec: SecretInput, as_json: bool, c: flint_crypto.Sodiu
             passphrase = try prompt_secret("key passphrase")
         }
         s := try open_target(p, sec, c, mut store, src, recents)
-        k := try application.add_key(c, mut store, inspector, s, p.positional(2), content, passphrase)
+        added := try application.add_key_checked(c, mut store, inspector, s, p.positional(2), content, passphrase)
+        k := added.view
         if as_json {
             say(json.stringify(k))
         } else {
             say("Added key '{k.name}' ({k.key_type} {k.fingerprint}).")
+        }
+        // Milestone 94: an encrypted key stored with no passphrase.
+        if added.asks_passphrase {
+            process.write_stderr("flint: key '{k.name}' is encrypted and its passphrase is not stored: it is asked for at each connect\n")
         }
         return
     }

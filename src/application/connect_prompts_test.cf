@@ -1,0 +1,243 @@
+package application
+
+// Milestone 94: the passphrase prompt (design 10b) and *Save to vault* (10a).
+
+import "../domain"
+
+ENC_KEY: str = "PRIVATE OPENSSH-ENCRYPTED box"
+
+// The ssh fixture plus key `box` (encrypted, its passphrase "pp" not stored) and host
+// `locked` (user "me", key box).
+fn locked_fixture(crypto: FakeCrypto, mut store: FakeStore) -> VaultSession {
+    s := ssh_fixture(crypto, mut store)
+    inspector := FakeInspector{ strict: false }
+    _ = add_key(crypto, mut store, inspector, s, "box", ENC_KEY, "") or KeyView{ name: "", key_type: "", public_key: "", fingerprint: "", has_passphrase: false }
+    mut p := host_patch_user("locked", "locked.example.org", "me")
+    p.key = "box"
+    p.set_key = true
+    _ = add_host(crypto, mut store, s, p) or empty_host_view()
+    return s
+}
+
+fn locked_link() -> FakeLink {
+    mut link := new_fake_link()
+    link.good_key = ENC_KEY
+    link.key_pass = "pp"
+    return link
+}
+
+fn asking(passphrases: []str, save: bool) -> FakePrompter {
+    mut p := fake_prompter(true, true, "")
+    p.passphrases = passphrases
+    p.save = save
+    return p
+}
+
+fn stored_passphrase(crypto: FakeCrypto, s: VaultSession, store: FakeStore, name: str) -> str! {
+    k := try require_key(try store.keys_all(), name)
+    return try open_secret(crypto, s, "ssh_keys", k.id, "passphrase", k.passphrase)
+}
+
+test "an encrypted key is added with no passphrase and says so" {
+    crypto := FakeCrypto{ derive_calls: 0 }
+    mut store := new_fake_store()
+    s := locked_fixture(crypto, mut store)
+    v := try show_key(store, "box")
+    assert(!v.has_passphrase)
+    assert_eq(try stored_passphrase(crypto, s, store, "box"), "")
+}
+
+test "a key whose passphrase is not stored asks for it, logs in, and keeps nothing" {
+    crypto := FakeCrypto{ derive_calls: 0 }
+    mut store := new_fake_store()
+    s := locked_fixture(crypto, mut store)
+    mut link := locked_link()
+    prompter := asking(["pp"], false)
+    _ = try open_link(crypto, mut store, s, mut link, prompter, "locked", accept_opts())
+    assert_eq(prompter.asked.passphrases.len(), 1)
+    q := prompter.asked.passphrases[0]
+    assert_eq(q.alias, "locked")
+    assert_eq(q.key, "box")
+    assert_eq(q.fingerprint, "SHA256:fake")
+    assert(!q.retry)
+    assert(q.can_save)
+    assert_eq(link.calls[link.calls.len() - 1], "key {ENC_KEY}/pp")
+    assert_eq(try stored_passphrase(crypto, s, store, "box"), "")
+    assert_eq(prompter.asked.saved.len(), 0)
+}
+
+test "a wrong passphrase asks again, three tries at most, then the next method" {
+    crypto := FakeCrypto{ derive_calls: 0 }
+    mut store := new_fake_store()
+    s := locked_fixture(crypto, mut store)
+    mut link := locked_link()
+    prompter := asking(["no", "pp"], false)
+    _ = try open_link(crypto, mut store, s, mut link, prompter, "locked", accept_opts())
+    assert_eq(prompter.asked.passphrases.len(), 2)
+    assert(prompter.asked.passphrases[1].retry)
+
+    mut link2 := locked_link()
+    wrong := asking(["a", "b", "c", "d"], false)
+    mut r := ""
+    open_link(crypto, mut store, s, mut link2, wrong, "locked", accept_opts()) or err { r = "{err.message()}" }
+    assert_eq(wrong.asked.passphrases.len(), 3)
+    assert_eq(err_code(r), "auth")
+    assert(r.contains("wrong passphrase"), r)
+    assert(!r.contains("pp") && !r.contains("PRIVATE"), "no secret in the error")
+    assert_eq(link2.calls[link2.calls.len() - 1], "agent")
+}
+
+test "cancelling the passphrase moves on to the next method" {
+    crypto := FakeCrypto{ derive_calls: 0 }
+    mut store := new_fake_store()
+    s := locked_fixture(crypto, mut store)
+    mut link := locked_link()
+    link.agent_ok = true
+    prompter := asking([], false)
+    _ = try open_link(crypto, mut store, s, mut link, prompter, "locked", accept_opts())
+    assert_eq(prompter.asked.passphrases.len(), 1)
+    assert_eq(link.calls[link.calls.len() - 1], "agent")
+}
+
+test "Save to vault keeps the passphrase, and the next connect asks nothing" {
+    crypto := FakeCrypto{ derive_calls: 0 }
+    mut store := new_fake_store()
+    s := locked_fixture(crypto, mut store)
+    mut link := locked_link()
+    prompter := asking(["pp"], true)
+    _ = try open_link(crypto, mut store, s, mut link, prompter, "locked", accept_opts())
+    assert_eq(try stored_passphrase(crypto, s, store, "box"), "pp")
+    assert((try show_key(store, "box")).has_passphrase)
+    assert_eq(prompter.asked.saved.len(), 1)
+    assert_eq(prompter.asked.saved[0], "locked passphrase box ")
+
+    mut link2 := locked_link()
+    again := asking([], false)
+    _ = try open_link(crypto, mut store, s, mut link2, again, "locked", accept_opts())
+    assert_eq(again.asked.passphrases.len(), 0)
+}
+
+test "a passphrase ticked to save but wrong is never kept" {
+    crypto := FakeCrypto{ derive_calls: 0 }
+    mut store := new_fake_store()
+    s := locked_fixture(crypto, mut store)
+    mut link := locked_link()
+    link.agent_ok = true
+    prompter := asking(["x", "y", "z"], true)
+    _ = try open_link(crypto, mut store, s, mut link, prompter, "locked", accept_opts())
+    assert_eq(try stored_passphrase(crypto, s, store, "box"), "")
+    assert_eq(prompter.asked.saved.len(), 0)
+}
+
+test "with nobody to ask, an encrypted key's connect fails with auth and names the key" {
+    crypto := FakeCrypto{ derive_calls: 0 }
+    mut store := new_fake_store()
+    s := locked_fixture(crypto, mut store)
+    mut link := locked_link()
+    mut r := ""
+    open_link(crypto, mut store, s, mut link, no_prompter(), "locked", accept_opts()) or err { r = "{err.message()}" }
+    assert_eq(err_code(r), "auth")
+    assert_eq(domain.core_message_of(r).id, domain.MSG_SSH_KEY_PASSPHRASE_NEEDED)
+    assert(r.contains("'box'"), r)
+    assert(link.hung_up)
+}
+
+test "a host test asks no passphrase either" {
+    crypto := FakeCrypto{ derive_calls: 0 }
+    mut store := new_fake_store()
+    s := locked_fixture(crypto, mut store)
+    mut link := locked_link()
+    prompter := asking(["pp"], true)
+    mut clock := FakeClock{ now_ms: 0, step_ms: 7 }
+    mut r := ""
+    test_host(crypto, mut store, s, mut link, prompter, mut clock, "locked", accept_opts()) or err { r = "{err.message()}" }
+    assert_eq(prompter.asked.passphrases.len(), 0)
+    assert_eq(domain.core_message_of(r).id, domain.MSG_SSH_KEY_PASSPHRASE_NEEDED)
+}
+
+// ---- The password prompt's Save to vault -----------------------------------------
+
+test "a typed password is kept only when ticked: a new credential linked to the host" {
+    crypto := FakeCrypto{ derive_calls: 0 }
+    mut store := new_fake_store()
+    s := ssh_fixture(crypto, mut store)
+    _ = try add_host(crypto, mut store, s, host_patch_user("lone", "lone.example.org", "me"))
+    mut link := new_fake_link()
+    link.good_password = "typed"
+    plain := fake_prompter(true, true, "typed")
+    _ = try open_link(crypto, mut store, s, mut link, plain, "lone", accept_opts())
+    q := plain.asked.passwords[0]
+    assert_eq(q.save_to, domain.SAVE_TO_NEW_CREDENTIAL)
+    assert_eq(q.save_name, "me-lone")
+    assert_eq((try show_host(store, "lone")).credential, "")
+    assert_eq((try list_creds(store)).len(), 1)
+
+    mut link2 := new_fake_link()
+    link2.good_password = "typed"
+    mut keep := fake_prompter(true, true, "typed")
+    keep.save = true
+    _ = try open_link(crypto, mut store, s, mut link2, keep, "lone", accept_opts())
+    assert_eq(keep.asked.saved[0], "lone new_credential me-lone ")
+    h := try show_host(store, "lone")
+    assert_eq(h.credential, "me-lone")
+    c := try show_cred(store, "me-lone")
+    assert_eq(c.user, "me")
+    assert(c.has_password)
+
+    // The next connect logs in with it, asking nothing.
+    mut link3 := new_fake_link()
+    link3.good_password = "typed"
+    after := fake_prompter(true, true, "")
+    _ = try open_link(crypto, mut store, s, mut link3, after, "lone", accept_opts())
+    assert_eq(after.asked.passwords.len(), 0)
+}
+
+test "a typed password replaces the host's own, or updates its credential's" {
+    crypto := FakeCrypto{ derive_calls: 0 }
+    mut store := new_fake_store()
+    s := ssh_fixture(crypto, mut store)
+    // bastion has its own password ("host-pw"), now wrong.
+    mut link := new_fake_link()
+    link.good_password = "new-host-pw"
+    mut keep := fake_prompter(true, true, "new-host-pw")
+    keep.save = true
+    _ = try open_link(crypto, mut store, s, mut link, keep, "bastion", accept_opts())
+    assert_eq(keep.asked.passwords[0].save_to, domain.SAVE_TO_HOST)
+    assert_eq(keep.asked.saved[0], "bastion host  ")
+    cat := try load_catalog(store)
+    b := try require_host(cat.hosts, "bastion")
+    assert_eq(try open_secret(crypto, s, "hosts", b.id, "password", b.password), "new-host-pw")
+
+    // A host whose credential holds no password that works: the credential's changes.
+    mut p := host_patch_user("app", "app.example.org", "deploy")
+    p.credential = "ops"
+    p.set_credential = true
+    _ = try add_host(crypto, mut store, s, p)
+    mut link2 := new_fake_link()
+    link2.good_password = "new-cred-pw"
+    mut keep2 := fake_prompter(true, true, "new-cred-pw")
+    keep2.save = true
+    _ = try open_link(crypto, mut store, s, mut link2, keep2, "app", accept_opts())
+    assert_eq(keep2.asked.passwords[0].save_to, domain.SAVE_TO_CREDENTIAL)
+    assert_eq(keep2.asked.passwords[0].save_name, "ops")
+    cat2 := try load_catalog(store)
+    c := try require_cred(cat2.creds, "ops")
+    assert_eq(try open_secret(crypto, s, "credentials", c.id, "password", c.password), "new-cred-pw")
+}
+
+test "a typed password the server refuses is never kept" {
+    crypto := FakeCrypto{ derive_calls: 0 }
+    mut store := new_fake_store()
+    s := ssh_fixture(crypto, mut store)
+    _ = try add_host(crypto, mut store, s, host_patch_user("lone", "lone.example.org", "me"))
+    mut link := new_fake_link()
+    link.good_password = "right"
+    mut keep := fake_prompter(true, true, "wrong")
+    keep.save = true
+    mut r := ""
+    open_link(crypto, mut store, s, mut link, keep, "lone", accept_opts()) or err { r = "{err.message()}" }
+    assert_eq(err_code(r), "auth")
+    assert_eq(keep.asked.saved.len(), 0)
+    assert_eq((try list_creds(store)).len(), 1)
+    assert(!r.contains("wrong"), "no secret in the error")
+}

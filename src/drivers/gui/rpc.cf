@@ -202,6 +202,8 @@ type SessionAnswerReq struct {
     prompt:  str  `json:"prompt"`
     ok:      bool `json:"ok"`
     value:   str  `json:"value"`
+    // Milestone 94: *Save to vault* ticked on a password or passphrase prompt.
+    save:    bool `json:"save" default:"false"`
 }
 
 type SessionReq struct {
@@ -978,7 +980,7 @@ fn rpc_session_resize(params: str) -> str! {
 fn rpc_session_answer(params: str, st: GuiState) -> str! {
     try st.require_open_window()
     req := try parse_req[SessionAnswerReq](params)
-    try uievents.gui_session_answer(req.session, req.prompt, req.ok, req.value)
+    try uievents.gui_session_answer(req.session, req.prompt, req.ok, req.value, req.save)
     return ok_json()
 }
 

@@ -102,11 +102,11 @@ pub fn gui_session_resize(session_id: str, cols: i32, rows: i32) -> void! {
 }
 
 // Answers the prompt `prompt_id` of a session. `ok` false cancels it.
-pub fn gui_session_answer(session_id: str, prompt_id: str, ok: bool, value: str) -> void! {
+pub fn gui_session_answer(session_id: str, prompt_id: str, ok: bool, value: str, save: bool) -> void! {
     mut rc: i32 = 0
     // CFIRE-UPSTREAM: CF-026
     cpp {
-        rc = flint_gui::answer_prompt(session_id, prompt_id, ok, value);
+        rc = flint_gui::answer_prompt(session_id, prompt_id, ok, value, save);
     }
     if rc != 0 {
         return error(mailbox_error(rc, session_id))
@@ -155,6 +155,25 @@ type SessionPrompt struct {
     user:     str             `json:"user"`
     alias:    str             `json:"alias"`
     host_key: HostKeyPayload  `json:"host_key"`
+    // Milestone 94: a key's passphrase prompt (design 10b), and where the password
+    // prompt's *Save to vault* would keep it (10a). Names only, never a secret.
+    key: domain.KeyPassphraseQuestion `json:"key"`
+    save_to: str `json:"save_to"`
+    save_name: str `json:"save_name"`
+}
+
+// What *Save to vault* wrote, or why it failed (milestone 94): `what` is
+// "passphrase", or where a password went (`domain.SAVE_TO_*`); `name` the key's or
+// credential's. No secret.
+type SessionSaved struct {
+    session: str `json:"session"`
+    alias:   str `json:"alias"`
+    what:    str `json:"what"`
+    name:    str `json:"name"`
+    code:    str `json:"code"`
+    message: str `json:"message"`
+    id:      str   `json:"id"`
+    params:  []str `json:"params"`
 }
 
 // The core's message for an event's `code` and `message`: an empty id when there is no
@@ -244,6 +263,11 @@ fn (mut self: GuiTerminal) term_take_resize() -> bool {
 type PromptAnswer struct {
     value: str
     cancelled: bool
+    save: bool
+}
+
+fn empty_key_question() -> domain.KeyPassphraseQuestion {
+    return domain.KeyPassphraseQuestion{ alias: "", key: "", key_type: "", fingerprint: "", retry: false, can_save: false }
 }
 
 type GuiPrompter struct {
@@ -271,6 +295,11 @@ fn (self: GuiPrompter) prompt_available() -> bool {
 // Emits a prompt and blocks this worker until the page answers it. Returns the
 // answer; "" with `cancelled` set when the person cancelled.
 fn (self: GuiPrompter) ask(kind: str, user: str, alias: str, q: domain.HostKeyQuestion) -> PromptAnswer! {
+    return try self.ask_with(SessionPrompt{ session: self.session, prompt: "", kind: kind, user: user, alias: alias, host_key: host_key_payload(q), key: empty_key_question(), save_to: "", save_name: "" })
+}
+
+fn (self: GuiPrompter) ask_with(question: SessionPrompt) -> PromptAnswer! {
+    kind := question.kind
     if !self.attended {
         return error(domain.coded(domain.ERR_AUTH, "an automatic reconnect asks nothing"))
     }
@@ -290,12 +319,16 @@ fn (self: GuiPrompter) ask(kind: str, user: str, alias: str, q: domain.HostKeyQu
         return error(domain.coded(domain.ERR_IO, "the session was closed"))
     }
     mut app := self.app
-    app.emit("session:prompt", SessionPrompt{ session: sid, prompt: prompt_id, kind: kind, user: user, alias: alias, host_key: host_key_payload(q) })
+    mut sent := question
+    sent.session = sid
+    sent.prompt = prompt_id
+    app.emit("session:prompt", sent)
     mut got := ""
+    mut save := false
     wait := self.timeout_ms
     // CFIRE-UPSTREAM: CF-026
     cpp {
-        rc = flint_gui::await_answer(sid, wait, got);
+        rc = flint_gui::await_answer(sid, wait, got, save);
     }
     if rc == 2 {
         return error(domain.coded(domain.ERR_IO, "the session was closed"))
@@ -303,7 +336,7 @@ fn (self: GuiPrompter) ask(kind: str, user: str, alias: str, q: domain.HostKeyQu
     if rc == 4 {
         return error(domain.coded(domain.ERR_TIMEOUT, "nobody answered the prompt"))
     }
-    return PromptAnswer{ value: got, cancelled: rc == 1 }
+    return PromptAnswer{ value: got, cancelled: rc == 1, save: save }
 }
 
 fn (self: GuiPrompter) prompt_host_key(q: domain.HostKeyQuestion) -> bool! {
@@ -313,15 +346,30 @@ fn (self: GuiPrompter) prompt_host_key(q: domain.HostKeyQuestion) -> bool! {
 
 fn (self: GuiPrompter) host_key_changed(q: domain.HostKeyQuestion) {
     mut app := self.app
-    app.emit("session:prompt", SessionPrompt{ session: self.session, prompt: "", kind: "host_key_changed", user: "", alias: q.alias, host_key: host_key_payload(q) })
+    app.emit("session:prompt", SessionPrompt{ session: self.session, prompt: "", kind: "host_key_changed", user: "", alias: q.alias, host_key: host_key_payload(q), key: empty_key_question(), save_to: "", save_name: "" })
 }
 
-fn (self: GuiPrompter) prompt_password(user: str, alias: str) -> str! {
-    a := try self.ask("password", user, alias, empty_host_key_question())
+fn (self: GuiPrompter) prompt_password(q: domain.PasswordQuestion) -> domain.TypedSecret! {
+    a := try self.ask_with(SessionPrompt{ session: self.session, prompt: "", kind: "password", user: q.user, alias: q.alias, host_key: host_key_payload(empty_host_key_question()), key: empty_key_question(), save_to: q.save_to, save_name: q.save_name })
     if a.cancelled {
-        return ""
+        return domain.no_typed_secret()
     }
-    return a.value
+    return domain.TypedSecret{ value: a.value, save: a.save && q.save_to.len() > 0 }
+}
+
+// Milestone 94: a key's passphrase (design 10b).
+fn (self: GuiPrompter) prompt_passphrase(q: domain.KeyPassphraseQuestion) -> domain.TypedSecret! {
+    a := try self.ask_with(SessionPrompt{ session: self.session, prompt: "", kind: "passphrase", user: "", alias: q.alias, host_key: host_key_payload(empty_host_key_question()), key: q, save_to: "", save_name: "" })
+    if a.cancelled {
+        return domain.no_typed_secret()
+    }
+    return domain.TypedSecret{ value: a.value, save: a.save && q.can_save }
+}
+
+fn (self: GuiPrompter) secret_saved(alias: str, what: str, name: str, failure: str) {
+    m := event_message(domain.error_code_of(failure), domain.error_text_of(failure))
+    mut app := self.app
+    app.emit("session:saved", SessionSaved{ session: self.session, alias: alias, what: what, name: name, code: m.code, message: m.message, id: m.id, params: m.params })
 }
 
 // ---- DesktopSink port (milestone 30) -----------------------------------------------

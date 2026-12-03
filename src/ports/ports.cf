@@ -281,12 +281,18 @@ pub type SshTransport interface {
 // `prompt_available` is false when nobody can answer; the prompts then fail.
 // `prompt_host_key` asks whether to trust a new server key; `host_key_changed` only
 // tells the person about a changed key, which the core refuses either way (D-019).
-// `prompt_password` returns "" when the person cancels.
+// `prompt_password` and `prompt_passphrase` (milestone 94) return an empty value
+// when the person cancels, and `save` only when they ticked *Save to vault* where
+// the question offered it (`save_to`, `can_save`); a prompter that cannot offer it
+// (a terminal) never sets it. `secret_saved` tells the person what a save wrote,
+// or why it failed (`failure` "" when it worked); the connection goes on either way.
 pub type Prompter interface {
     prompt_available() -> bool
     prompt_host_key(q: domain.HostKeyQuestion) -> bool!
     host_key_changed(q: domain.HostKeyQuestion)
-    prompt_password(user: str, alias: str) -> str!
+    prompt_password(q: domain.PasswordQuestion) -> domain.TypedSecret!
+    prompt_passphrase(q: domain.KeyPassphraseQuestion) -> domain.TypedSecret!
+    secret_saved(alias: str, what: str, name: str, failure: str)
 }
 
 // The local terminal of an interactive session (adapters/process): raw mode,

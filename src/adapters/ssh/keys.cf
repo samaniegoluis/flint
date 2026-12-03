@@ -2,6 +2,8 @@ package ssh
 
 // The `KeyInspector` port over libssh: validates a private key given by content and
 // reads its public half. The private key and passphrase never appear in an error.
+// An encrypted OpenSSH key given with no passphrase is read from the public half
+// its format keeps in clear (milestone 94); its passphrase is then asked at connect.
 
 import "../../domain"
 
@@ -24,6 +26,7 @@ fn (self: LibsshKeyInspector) inspect_private_key(private_key: str, passphrase: 
     mut key_type := ""
     mut public_key := ""
     mut fingerprint := ""
+    mut encrypted := false
     // CFIRE-UPSTREAM: CF-005
     cpp {
         ssh_key key = nullptr;
@@ -37,6 +40,18 @@ fn (self: LibsshKeyInspector) inspect_private_key(private_key: str, passphrase: 
             const char* t = ssh_key_type_to_char(ssh_key_type(key));
             if (t) key_type = t;
             rc = ssh_pki_export_privkey_to_pubkey(key, &pub);
+        } else if (rc != -3 && pass_text.empty()) {
+            std::string cipher, type_name, blob_b64;
+            std::string text(key_text.c_str());
+            if (flint_ssh::openssh_public_half(text, cipher, type_name, blob_b64) && cipher != "none") {
+                rc = ssh_pki_import_pubkey_base64(blob_b64.c_str(), ssh_key_type_from_name(type_name.c_str()), &pub);
+                if (rc == SSH_OK) {
+                    const char* t = ssh_key_type_to_char(ssh_key_type(pub));
+                    if (t) key_type = t;
+                    encrypted = true;
+                }
+            }
+            for (auto& ch : text) ch = 0;
         }
         if (rc == SSH_OK) {
             char* b64 = nullptr;
@@ -64,9 +79,9 @@ fn (self: LibsshKeyInspector) inspect_private_key(private_key: str, passphrase: 
     }
     if rc != 0 || fingerprint.len() == 0 {
         if passphrase.len() == 0 {
-            return error(domain.coded(domain.ERR_INVALID, "the private key could not be read: it is not an SSH private key, or it is encrypted and needs its passphrase"))
+            return error(domain.coded(domain.ERR_INVALID, "the private key could not be read: it is not an SSH private key, or it is an encrypted PEM key, which needs its passphrase"))
         }
         return error(domain.coded(domain.ERR_INVALID, "the private key could not be read: wrong passphrase or not an SSH private key"))
     }
-    return domain.KeyInfo{ key_type: key_type, public_key: public_key, fingerprint: fingerprint }
+    return domain.KeyInfo{ key_type: key_type, public_key: public_key, fingerprint: fingerprint, encrypted: encrypted }
 }

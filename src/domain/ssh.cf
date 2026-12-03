@@ -37,6 +37,45 @@ pub HOST_KEY_CHANGED: str = "changed"
 
 // A server key the person is asked about (a new key) or told about (a changed key,
 // which is always refused, D-019). `known_*` are empty for a new key.
+// Milestone 94: what a key's passphrase prompt shows (design 10b). Names only,
+// never a secret. `retry` says the passphrase typed last was wrong; `can_save`
+// offers *Save to vault*.
+pub type KeyPassphraseQuestion struct {
+    alias:       str  `json:"alias"`
+    key:         str  `json:"key"`
+    key_type:    str  `json:"key_type"`
+    fingerprint: str  `json:"fingerprint"`
+    retry:       bool `json:"retry"`
+    can_save:    bool `json:"can_save"`
+}
+
+// Where *Save to vault* on the password prompt keeps the password (design 10a):
+// the host's own password it replaces, the linked credential it updates, or a new
+// credential it creates and links. "" when the prompt offers no save (RDP).
+pub SAVE_TO_HOST: str = "host"
+pub SAVE_TO_CREDENTIAL: str = "credential"
+pub SAVE_TO_NEW_CREDENTIAL: str = "new_credential"
+
+// What the password prompt shows: who logs in where, and what a save would do.
+// `save_name` is the credential's name for the two credential cases.
+pub type PasswordQuestion struct {
+    user:      str `json:"user"`
+    alias:     str `json:"alias"`
+    save_to:   str `json:"save_to"`
+    save_name: str `json:"save_name"`
+}
+
+// A secret the person typed at a prompt, and whether they ticked *Save to vault*.
+// The value is wiped by whoever takes it once used (D-085).
+pub type TypedSecret struct {
+    value: str
+    save:  bool
+}
+
+pub fn no_typed_secret() -> TypedSecret {
+    return TypedSecret{ value: "", save: false }
+}
+
 pub type HostKeyQuestion struct {
     alias:             str `json:"alias"`
     addr:              str `json:"addr"`

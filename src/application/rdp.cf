@@ -69,7 +69,8 @@ fn rdp_target[C: ports.Crypto, S: ports.VaultStore, P: ports.Prompter](crypto: C
         if !ask || !prompter.prompt_available() {
             return error(domain.core_msg(domain.MSG_RDP_NO_SAVED_PASSWORD, [h.alias]))
         }
-        password = try prompter.prompt_password(user, h.alias)
+        // RDP offers no *Save to vault* (milestone 94 is the SSH login's).
+        password = (try prompter.prompt_password(domain.PasswordQuestion{ user: user, alias: h.alias, save_to: "", save_name: "" })).value
         if password.len() == 0 {
             return error(domain.core_msg(domain.MSG_RDP_NO_PASSWORD_GIVEN, [h.alias]))
         }

@@ -48,9 +48,22 @@ fn require_cred(creds: []domain.Credential, name: str) -> domain.Credential! {
 
 // ---- Keys ----------------------------------------------------------------------
 
+// A key just added, and whether it is encrypted with no passphrase stored, so its
+// passphrase is asked at connect (milestone 94). The vault does not record that, so
+// only `key add` can tell.
+pub type AddedKey struct {
+    view: KeyView
+    asks_passphrase: bool
+}
+
 // Stores a private key by content. It is parsed first, so a bad key or a wrong
-// passphrase is refused before anything is written.
+// passphrase is refused before anything is written. An encrypted OpenSSH key may
+// come with no passphrase (milestone 94): it is asked for at connect.
 pub fn add_key[C: ports.Crypto, S: ports.VaultStore, I: ports.KeyInspector](crypto: C, mut store: S, inspector: I, session: VaultSession, name: str, private_key: str, passphrase: str) -> KeyView! {
+    return (try add_key_checked(crypto, mut store, inspector, session, name, private_key, passphrase)).view
+}
+
+pub fn add_key_checked[C: ports.Crypto, S: ports.VaultStore, I: ports.KeyInspector](crypto: C, mut store: S, inspector: I, session: VaultSession, name: str, private_key: str, passphrase: str) -> AddedKey! {
     try domain.check_name("key name", name)
     keys := try store.keys_all()
     if key_index_by_name(keys, name) >= 0 {
@@ -67,6 +80,15 @@ pub fn add_key[C: ports.Crypto, S: ports.VaultStore, I: ports.KeyInspector](cryp
         private_key: try seal_secret(crypto, session, "ssh_keys", id, "private_key", private_key),
         passphrase: try seal_secret(crypto, session, "ssh_keys", id, "passphrase", passphrase),
     }
+    try store.key_put(k)
+    return AddedKey{ view: key_view(k), asks_passphrase: info.encrypted }
+}
+
+// Keeps a key's passphrase in the vault (milestone 94: *Save to vault* on the
+// passphrase prompt, once libssh has read the key with it).
+pub fn set_key_passphrase[C: ports.Crypto, S: ports.VaultStore](crypto: C, mut store: S, session: VaultSession, name: str, passphrase: str) -> KeyView! {
+    mut k := try require_key(try store.keys_all(), name)
+    k.passphrase = try seal_secret(crypto, session, "ssh_keys", k.id, "passphrase", passphrase)
     try store.key_put(k)
     return key_view(k)
 }

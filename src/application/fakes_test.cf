@@ -763,10 +763,15 @@ fn (self: FakeInspector) inspect_private_key(private_key: str, passphrase: str) 
     if !private_key.starts_with("PRIVATE ") {
         return error(domain.coded(domain.ERR_INVALID, "the private key could not be read"))
     }
+    // An "OPENSSH-ENCRYPTED" key reads with no passphrase, as the real inspector
+    // reads an OpenSSH key's public half (milestone 94).
+    if private_key.contains("OPENSSH-ENCRYPTED") && passphrase.len() == 0 {
+        return domain.KeyInfo{ key_type: "ssh-ed25519", public_key: "ssh-ed25519 AAAAfake", fingerprint: "SHA256:fake", encrypted: true }
+    }
     if private_key.contains("ENCRYPTED") && passphrase != "pp" {
         return error(domain.coded(domain.ERR_INVALID, "wrong passphrase"))
     }
-    return domain.KeyInfo{ key_type: "ssh-ed25519", public_key: "ssh-ed25519 AAAAfake", fingerprint: "SHA256:fake" }
+    return domain.KeyInfo{ key_type: "ssh-ed25519", public_key: "ssh-ed25519 AAAAfake", fingerprint: "SHA256:fake", encrypted: false }
 }
 
 // ---- Fixture -------------------------------------------------------------------
@@ -797,10 +802,13 @@ type FakeLink struct {
     fail_keepalive: bool
     // The sudo prompt of the last `link_exec_open`; "@PROMPT@" in a chunk becomes it.
     prompt: str
+    // Milestone 94: the good key is encrypted with this passphrase ("" a plain key);
+    // any other passphrase leaves it unreadable, as libssh does.
+    key_pass: str
 }
 
 fn new_fake_link() -> FakeLink {
-    return FakeLink{ good_key: "", good_password: "", agent_ok: false, server_fp: "SHA256:server", calls: [], chunks: [], read_pos: 0, written: "", resized: "", hung_up: false, fail_dial: false, dial_algos: [], keepalives: 0, fail_keepalive: false, prompt: "" }
+    return FakeLink{ good_key: "", good_password: "", agent_ok: false, server_fp: "SHA256:server", calls: [], chunks: [], read_pos: 0, written: "", resized: "", hung_up: false, fail_dial: false, dial_algos: [], keepalives: 0, fail_keepalive: false, prompt: "", key_pass: "" }
 }
 
 fn (mut self: FakeLink) link_dial(hostname: str, port: i64, user: str, _timeout_secs: i64, host_key_algos: str) -> void! {
@@ -817,6 +825,9 @@ fn (self: FakeLink) link_server_key() -> domain.ServerKey! {
 
 fn (mut self: FakeLink) link_auth_key(private_key: str, passphrase: str) -> void! {
     self.calls.push("key " + private_key + "/" + passphrase)
+    if self.key_pass.len() > 0 && private_key == self.good_key && passphrase != self.key_pass {
+        return error(domain.core_msg(domain.MSG_SSH_KEY_UNREADABLE, []))
+    }
     if self.good_key.len() == 0 || private_key != self.good_key {
         return error(domain.coded(domain.ERR_AUTH, "public-key authentication was rejected"))
     }
@@ -914,11 +925,27 @@ fn done_chunk(code: i64) -> domain.ExecChunk {
     return domain.ExecChunk{ stdout: "", stderr: "", done: true, exit_code: code, signal: "" }
 }
 
+// What a FakePrompter was asked and told (milestone 94).
+type FakeAsked struct {
+    passwords: []domain.PasswordQuestion
+    passphrases: []domain.KeyPassphraseQuestion
+    saved: []str
+}
+
 // Answers prompts from fixed values. `available` false behaves like no terminal.
+// `passphrases` answers the passphrase prompts in turn ("" cancels, and so does
+// running out); `save` ticks *Save to vault* on every answer.
 type FakePrompter struct {
     available: bool
     confirm: bool
     password: str
+    passphrases: []str
+    save: bool
+    asked: shared[FakeAsked]
+}
+
+fn fake_prompter(available: bool, confirm: bool, password: str) -> FakePrompter {
+    return FakePrompter{ available: available, confirm: confirm, password: password, passphrases: [], save: false, asked: make(shared[FakeAsked], FakeAsked{ passwords: [], passphrases: [], saved: [] }) }
 }
 
 fn (self: FakePrompter) prompt_available() -> bool {
@@ -935,15 +962,32 @@ fn (self: FakePrompter) prompt_host_key(_q: domain.HostKeyQuestion) -> bool! {
 fn (self: FakePrompter) host_key_changed(_q: domain.HostKeyQuestion) {
 }
 
-fn (self: FakePrompter) prompt_password(_user: str, _alias: str) -> str! {
+fn (self: FakePrompter) prompt_password(q: domain.PasswordQuestion) -> domain.TypedSecret! {
     if !self.available {
         return error(domain.coded(domain.ERR_USAGE, "no terminal"))
     }
-    return self.password
+    self.asked.passwords.push(q)
+    return domain.TypedSecret{ value: self.password, save: self.save && q.save_to.len() > 0 }
+}
+
+fn (self: FakePrompter) prompt_passphrase(q: domain.KeyPassphraseQuestion) -> domain.TypedSecret! {
+    if !self.available {
+        return error(domain.coded(domain.ERR_USAGE, "no terminal"))
+    }
+    self.asked.passphrases.push(q)
+    n := self.asked.passphrases.len()
+    if n > self.passphrases.len() {
+        return domain.no_typed_secret()
+    }
+    return domain.TypedSecret{ value: self.passphrases[n - 1], save: self.save && q.can_save }
+}
+
+fn (self: FakePrompter) secret_saved(alias: str, what: str, name: str, failure: str) {
+    self.asked.saved.push("{alias} {what} {name} {failure}")
 }
 
 fn no_prompter() -> FakePrompter {
-    return FakePrompter{ available: false, confirm: false, password: "" }
+    return fake_prompter(false, false, "")
 }
 
 // Replays `inputs` one per poll, then reports local EOF when `eof_at_end`.

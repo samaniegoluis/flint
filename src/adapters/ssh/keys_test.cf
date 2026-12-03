@@ -44,8 +44,16 @@ test "inspects plain and passphrase-protected keys and rejects bad input" {
     assert(plain_pub.starts_with(info.public_key), "public key must match ssh-keygen's")
     assert(expected_fp.contains(info.fingerprint), "fingerprint must match ssh-keygen -l")
 
-    ki.inspect_private_key(locked, "") or { refused += 1 }
-    assert_eq(refused, 1)
+    // Milestone 94: an encrypted OpenSSH key reads with no passphrase, from the
+    // public half the format keeps in clear; the same key and fingerprint.
+    locked_pub := try fs.read_text(locked_path + ".pub")
+    locked_fp := (try os.command("ssh-keygen", ["-l", "-E", "sha256", "-f", locked_path + ".pub"])).stdout
+    bare := try ki.inspect_private_key(locked, "")
+    assert(bare.encrypted)
+    assert_eq(bare.key_type, "ssh-ed25519")
+    assert(locked_pub.starts_with(bare.public_key), "public key must match ssh-keygen's")
+    assert(locked_fp.contains(bare.fingerprint), "fingerprint must match ssh-keygen -l")
+    assert(!info.encrypted)
     mut wrong := ""
     ki.inspect_private_key(locked, "nope") or err { wrong = "{err.message()}" }
     assert(wrong.len() > 0)
@@ -54,6 +62,18 @@ test "inspects plain and passphrase-protected keys and rejects bad input" {
     assert(!msg.contains("PRIVATE KEY"))
     unlocked := try ki.inspect_private_key(locked, "s3cret-pass")
     assert_eq(unlocked.key_type, "ssh-ed25519")
+    assert(!unlocked.encrypted)
+    assert_eq(unlocked.fingerprint, bare.fingerprint)
+
+    // A PEM key encrypts its public half too: still refused without its passphrase.
+    pem_path := dir + "/pem"
+    pem_gen := try os.command("ssh-keygen", ["-q", "-t", "rsa", "-b", "2048", "-m", "PEM", "-N", "s3cret-pass", "-C", "flint-test", "-f", pem_path])
+    assert_eq(pem_gen.exit_code, 0)
+    pem := try fs.read_text(pem_path)
+    ki.inspect_private_key(pem, "") or { refused += 1 }
+    assert_eq(refused, 1)
+    pem_ok := try ki.inspect_private_key(pem, "s3cret-pass")
+    assert_eq(pem_ok.key_type, "ssh-rsa")
 
     mut pub_only := ""
     ki.inspect_private_key(plain_pub, "") or err { pub_only = "{err.message()}" }

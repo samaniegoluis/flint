@@ -3,7 +3,7 @@ package application
 import "../domain"
 
 fn yes_prompter() -> FakePrompter {
-    return FakePrompter{ available: true, confirm: true, password: "" }
+    return fake_prompter(true, true, "")
 }
 
 // A vault with key `k1` ("PRIVATE one"), credential `ops` (user "deploy", key k1,
@@ -163,7 +163,7 @@ test "the agent is tried last and a terminal password prompt follows" {
 
     mut typed_link := new_fake_link()
     typed_link.good_password = "typed"
-    prompter := FakePrompter{ available: true, confirm: true, password: "typed" }
+    prompter := fake_prompter(true, true, "typed")
     _ = try open_link(crypto, mut store, s, mut typed_link, prompter, "lone", accept_opts())
     assert_eq(typed_link.calls[typed_link.calls.len() - 1], "password typed")
 }
@@ -219,7 +219,7 @@ test "an unknown host key needs a terminal or --accept-new-host-key" {
     assert_eq(err_code(r), "host_key")
     assert_eq((try store.known_hosts_all()).len(), 0)
 
-    refuse := FakePrompter{ available: true, confirm: false, password: "" }
+    refuse := fake_prompter(true, false, "")
     mut link2 := new_fake_link()
     link2.good_password = "host-pw"
     got_code = "ok"
@@ -462,7 +462,7 @@ test "host test reports a failed method without asking for a password" {
     s := ssh_fixture(crypto, mut store)
     _ = try add_host(crypto, mut store, s, host_patch_user("lone", "lone.example.org", "me"))
     mut link := new_fake_link()
-    asks := FakePrompter{ available: true, confirm: true, password: "typed" }
+    asks := fake_prompter(true, true, "typed")
     link.good_password = "typed"
     mut clock := FakeClock{ now_ms: 0, step_ms: 1 }
     mut r := ""

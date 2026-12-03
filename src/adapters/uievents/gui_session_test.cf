@@ -70,7 +70,7 @@ fn answer_when_asked(mut app: webui.App, session: str, ok: bool, value: str) {
                 if id.len() > 0 {
                     // An earlier prompt's payload is refused; keep waiting.
                     mut answered := true
-                    gui_session_answer(session, id, ok, value) or {
+                    gui_session_answer(session, id, ok, value, ok) or {
                         answered = false
                     }
                     if answered {
@@ -97,9 +97,10 @@ test "the GUI prompter blocks until the page answers or cancels" {
             mut a := app
             answer_when_asked(mut a, "p1", true, "s3cret")
         }
-        typed = p.prompt_password("luis", "web") or "failed"
+        typed = (p.prompt_password(domain.PasswordQuestion{ user: "luis", alias: "web", save_to: domain.SAVE_TO_NEW_CREDENTIAL, save_name: "luis-web" }) or domain.no_typed_secret()).value
     }
     assert_eq(typed, "s3cret")
+    assert(app.last_emitted_payload("session:prompt").contains("\"save_name\":\"luis-web\""))
     // The emitted prompt names the user and host but carries no secret.
     assert(app.last_emitted_payload("session:prompt").contains("\"user\":\"luis\""))
     assert(!app.last_emitted_payload("session:prompt").contains("s3cret"))
@@ -117,12 +118,40 @@ test "the GUI prompter blocks until the page answers or cancels" {
             mut a := app
             answer_when_asked(mut a, "p1", false, "")
         }
-        cancelled = p.prompt_password("luis", "web") or "failed"
+        cancelled = (p.prompt_password(domain.PasswordQuestion{ user: "luis", alias: "web", save_to: "", save_name: "" }) or domain.TypedSecret{ value: "failed", save: false }).value
     }
     assert_eq(cancelled, "")
+    // Milestone 94: the passphrase prompt names the key, and a ticked save comes
+    // back with the value; an RDP-like question with nowhere to save never saves.
+    mut pass := domain.no_typed_secret()
+    async.scope(workers: 1) |scope| {
+        scope.spawn || {
+            mut a := app
+            answer_when_asked(mut a, "p1", true, "pp-typed")
+        }
+        pass = p.prompt_passphrase(domain.KeyPassphraseQuestion{ alias: "web", key: "box", key_type: "ssh-ed25519", fingerprint: "SHA256:k", retry: false, can_save: true }) or domain.no_typed_secret()
+    }
+    assert_eq(pass.value, "pp-typed")
+    assert(pass.save)
+    sent := app.last_emitted_payload("session:prompt")
+    assert(sent.contains("\"kind\":\"passphrase\""))
+    assert(sent.contains("\"key\":\"box\""))
+    assert(!sent.contains("pp-typed"))
+    mut nosave := domain.no_typed_secret()
+    async.scope(workers: 1) |scope| {
+        scope.spawn || {
+            mut a := app
+            answer_when_asked(mut a, "p1", true, "rdp-pw")
+        }
+        nosave = p.prompt_password(domain.PasswordQuestion{ user: "luis", alias: "win", save_to: "", save_name: "" }) or domain.no_typed_secret()
+    }
+    assert_eq(nosave.value, "rdp-pw")
+    assert(!nosave.save)
+    p.secret_saved("web", "passphrase", "box", "")
+    assert(app.last_emitted_payload("session:saved").contains("\"name\":\"box\""))
     // An answer for a prompt that is not waiting is refused.
     mut stale := ""
-    gui_session_answer("p1", "password-0", true, "x") or err { stale = "{err.message()}" }
+    gui_session_answer("p1", "password-0", true, "x", false) or err { stale = "{err.message()}" }
     assert(stale.len() > 0)
     gui_session_drop("p1")
 }
@@ -140,7 +169,7 @@ test "a prompt fails at once when its session is closed" {
             _ = gui_session_close("c1")
         }
         mut r := ""
-        p.prompt_password("luis", "web") or err { r = "{err.message()}" }
+        p.prompt_password(domain.PasswordQuestion{ user: "luis", alias: "web", save_to: "", save_name: "" }) or err { r = "{err.message()}" }
         failed = r.len() > 0
     }
     assert(failed)

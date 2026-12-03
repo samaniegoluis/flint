@@ -51,6 +51,11 @@ pub type RelayPrompt struct {
     user:     str             `json:"user"`
     alias:    str             `json:"alias"`
     question: domain.HostKeyQuestion `json:"question"`
+    // Milestone 94: a key's passphrase ("passphrase" kind); "" from an older Flint.
+    key:         str  `json:"key" default:""`
+    key_type:    str  `json:"key_type" default:""`
+    fingerprint: str  `json:"fingerprint" default:""`
+    retry:       bool `json:"retry" default:"false"`
 }
 
 pub type RelayAnswer struct {
@@ -258,19 +263,32 @@ fn (self: SocketPrompter) ask(p: RelayPrompt) -> RelayAnswer! {
 }
 
 fn (self: SocketPrompter) prompt_host_key(q: domain.HostKeyQuestion) -> bool! {
-    a := try self.ask(RelayPrompt{ kind: "host_key", user: "", alias: q.alias, question: q })
+    a := try self.ask(RelayPrompt{ kind: "host_key", user: "", alias: q.alias, question: q, key: "", key_type: "", fingerprint: "", retry: false })
     return a.ok
 }
 
 fn (self: SocketPrompter) host_key_changed(_q: domain.HostKeyQuestion) {
 }
 
-fn (self: SocketPrompter) prompt_password(user: str, alias: str) -> str! {
-    a := try self.ask(RelayPrompt{ kind: "password", user: user, alias: alias, question: empty_question() })
+// The CLI never saves a typed secret (milestone 94: *Save to vault* is the app's),
+// so an answer relayed from a terminal never sets `save`.
+fn (self: SocketPrompter) prompt_password(q: domain.PasswordQuestion) -> domain.TypedSecret! {
+    a := try self.ask(RelayPrompt{ kind: "password", user: q.user, alias: q.alias, question: empty_question(), key: "", key_type: "", fingerprint: "", retry: false })
     if !a.ok {
-        return ""
+        return domain.no_typed_secret()
     }
-    return a.value
+    return domain.TypedSecret{ value: a.value, save: false }
+}
+
+fn (self: SocketPrompter) prompt_passphrase(q: domain.KeyPassphraseQuestion) -> domain.TypedSecret! {
+    a := try self.ask(RelayPrompt{ kind: "passphrase", user: "", alias: q.alias, question: empty_question(), key: q.key, key_type: q.key_type, fingerprint: q.fingerprint, retry: q.retry })
+    if !a.ok {
+        return domain.no_typed_secret()
+    }
+    return domain.TypedSecret{ value: a.value, save: false }
+}
+
+fn (self: SocketPrompter) secret_saved(_alias: str, _what: str, _name: str, _failure: str) {
 }
 
 fn empty_question() -> domain.HostKeyQuestion {

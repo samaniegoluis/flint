@@ -174,51 +174,170 @@ fn verify_host_key[S: ports.VaultStore, P: ports.Prompter](mut store: S, prompte
 
 // ---- Authentication --------------------------------------------------------------
 
-fn try_auth_step[C: ports.Crypto, T: ports.SshTransport](crypto: C, session: VaultSession, cat: domain.Catalog, mut link: T, s: domain.AuthStep) -> void! {
-    if s.kind == "key" {
-        idx := key_index_by_id(cat.keys, s.ref_id)
-        if idx < 0 {
-            return error(domain.coded(domain.ERR_NOT_FOUND, "a linked key no longer exists"))
-        }
-        k := cat.keys[usize(idx)]
-        // Each opened secret is wiped once the transport has it (milestone 36, D-085).
-        private_key := try open_secret(crypto, session, "ssh_keys", k.id, "private_key", k.private_key)
-        defer crypto.wipe_text(private_key)
-        passphrase := try open_secret(crypto, session, "ssh_keys", k.id, "passphrase", k.passphrase)
-        defer crypto.wipe_text(passphrase)
-        try link.link_auth_key(private_key, passphrase)
-        return
+// What a hop's login leaves for *Save to vault* (milestone 94): a passphrase or a
+// password the person typed, ticked to keep and accepted by the server. `kind` ""
+// is nothing to save. `value` is wiped by `save_typed_secret` once written.
+type PendingSave struct {
+    kind: str
+    ref_id: str
+    value: str
+}
+
+fn nothing_to_save() -> PendingSave {
+    return PendingSave{ kind: "", ref_id: "", value: "" }
+}
+
+// How a key step ended. `outcome` "ok" (logged in), "rejected" (try the next step),
+// "needs_passphrase" (encrypted, no passphrase stored and nobody to ask). `save`
+// carries a typed passphrase to keep.
+type KeyAuth struct {
+    outcome: str
+    note: str
+    save: PendingSave
+}
+
+// The tries a person gets at a key's passphrase, as ssh(1) gives.
+pub KEY_PASSPHRASE_TRIES: i64 = 3
+
+fn is_unreadable_key(msg: str) -> bool {
+    return domain.core_message_of(msg).id == domain.MSG_SSH_KEY_UNREADABLE
+}
+
+// A key step. A key the vault holds no passphrase for that libssh cannot read is
+// encrypted: its passphrase is asked for (design 10b), up to three times, and wiped
+// after each try; kept only when the person ticks *Save to vault* and it worked.
+fn try_key_step[C: ports.Crypto, T: ports.SshTransport, P: ports.Prompter](crypto: C, session: VaultSession, cat: domain.Catalog, mut link: T, prompter: P, h: domain.Host, s: domain.AuthStep, ask: bool) -> KeyAuth! {
+    idx := key_index_by_id(cat.keys, s.ref_id)
+    if idx < 0 {
+        return error(domain.coded(domain.ERR_NOT_FOUND, "a linked key no longer exists"))
     }
-    if s.kind == "password" {
-        mut table := "hosts"
-        mut sealed: []byte = []
-        if s.source == "host" {
-            idx := host_index_by_id(cat.hosts, s.ref_id)
-            if idx >= 0 {
-                sealed = cat.hosts[usize(idx)].password
-            }
-        } else {
-            table = "credentials"
-            idx := cred_index_by_id(cat.creds, s.ref_id)
-            if idx >= 0 {
-                sealed = cat.creds[usize(idx)].password
-            }
-        }
-        password := try open_secret(crypto, session, table, s.ref_id, "password", sealed)
-        defer crypto.wipe_text(password)
-        try link.link_auth_password(password)
-        return
+    k := cat.keys[usize(idx)]
+    // Each opened secret is wiped once the transport has it (milestone 36, D-085).
+    private_key := try open_secret(crypto, session, "ssh_keys", k.id, "private_key", k.private_key)
+    defer crypto.wipe_text(private_key)
+    passphrase := try open_secret(crypto, session, "ssh_keys", k.id, "passphrase", k.passphrase)
+    defer crypto.wipe_text(passphrase)
+    mut first := ""
+    link.link_auth_key(private_key, passphrase) or err {
+        first = "{err.message()}"
     }
-    try link.link_auth_agent()
+    if first.len() == 0 {
+        return KeyAuth{ outcome: "ok", note: "", save: nothing_to_save() }
+    }
+    if k.passphrase.len() > 0 || !is_unreadable_key(first) {
+        return error(first)
+    }
+    if !ask || !prompter.prompt_available() {
+        return KeyAuth{ outcome: "needs_passphrase", note: "", save: nothing_to_save() }
+    }
+    mut tries: i64 = 0
+    for tries < KEY_PASSPHRASE_TRIES {
+        typed := try prompter.prompt_passphrase(domain.KeyPassphraseQuestion{ alias: h.alias, key: k.name, key_type: k.key_type, fingerprint: k.fingerprint, retry: tries > 0, can_save: true })
+        if typed.value.len() == 0 {
+            return KeyAuth{ outcome: "rejected", note: " (passphrase not typed)", save: nothing_to_save() }
+        }
+        tries += 1
+        mut failure := ""
+        link.link_auth_key(private_key, typed.value) or err {
+            failure = "{err.message()}"
+        }
+        if failure.len() == 0 {
+            if typed.save {
+                return KeyAuth{ outcome: "ok", note: "", save: PendingSave{ kind: "passphrase", ref_id: k.id, value: typed.value } }
+            }
+            crypto.wipe_text(typed.value)
+            return KeyAuth{ outcome: "ok", note: "", save: nothing_to_save() }
+        }
+        crypto.wipe_text(typed.value)
+        if !is_unreadable_key(failure) {
+            if domain.error_code_of(failure) == domain.ERR_AUTH {
+                return KeyAuth{ outcome: "rejected", note: "", save: nothing_to_save() }
+            }
+            return error(failure)
+        }
+    }
+    return KeyAuth{ outcome: "rejected", note: " (wrong passphrase)", save: nothing_to_save() }
+}
+
+fn try_password_step[C: ports.Crypto, T: ports.SshTransport](crypto: C, session: VaultSession, cat: domain.Catalog, mut link: T, s: domain.AuthStep) -> void! {
+    mut table := "hosts"
+    mut sealed: []byte = []
+    if s.source == "host" {
+        idx := host_index_by_id(cat.hosts, s.ref_id)
+        if idx >= 0 {
+            sealed = cat.hosts[usize(idx)].password
+        }
+    } else {
+        table = "credentials"
+        idx := cred_index_by_id(cat.creds, s.ref_id)
+        if idx >= 0 {
+            sealed = cat.creds[usize(idx)].password
+        }
+    }
+    password := try open_secret(crypto, session, table, s.ref_id, "password", sealed)
+    defer crypto.wipe_text(password)
+    try link.link_auth_password(password)
+}
+
+// Where *Save to vault* would keep a password typed for `h` (design 10a): the
+// host's own password when it has one (the one just rejected), else its linked
+// credential's, else a new credential named for the login, linked to the host.
+fn password_question(cat: domain.Catalog, h: domain.Host, user: str) -> domain.PasswordQuestion {
+    if h.password.len() > 0 {
+        return domain.PasswordQuestion{ user: user, alias: h.alias, save_to: domain.SAVE_TO_HOST, save_name: "" }
+    }
+    if h.credential_id.len() > 0 {
+        idx := cred_index_by_id(cat.creds, h.credential_id)
+        if idx >= 0 {
+            return domain.PasswordQuestion{ user: user, alias: h.alias, save_to: domain.SAVE_TO_CREDENTIAL, save_name: cat.creds[usize(idx)].name }
+        }
+    }
+    mut names: []str = []
+    for c in cat.creds {
+        names.push(c.name)
+    }
+    return domain.PasswordQuestion{ user: user, alias: h.alias, save_to: domain.SAVE_TO_NEW_CREDENTIAL, save_name: domain.typed_credential_name(user, h.alias, names) }
 }
 
 // Tries each auth step until one is accepted. A rejected step moves on; a network
-// failure stops at once. When every step fails and there is a terminal, the
-// password is asked for once.
-fn authenticate_hop[C: ports.Crypto, T: ports.SshTransport, P: ports.Prompter](crypto: C, session: VaultSession, cat: domain.Catalog, mut link: T, prompter: P, h: domain.Host, user: str, ask_password: bool) -> void! {
+// failure stops at once. When every step fails and there is someone to ask, the
+// password is asked for once. Returns what the person ticked to keep.
+fn authenticate_hop[C: ports.Crypto, T: ports.SshTransport, P: ports.Prompter](crypto: C, session: VaultSession, cat: domain.Catalog, mut link: T, prompter: P, h: domain.Host, user: str, ask_password: bool) -> PendingSave! {
     mut tried: []str = []
+    mut locked_key := ""
     for s in auth_steps(cat, h) {
-        try_auth_step(crypto, session, cat, mut link, s) or err {
+        if s.kind == "key" {
+            ka := try_key_step(crypto, session, cat, mut link, prompter, h, s, ask_password) or err {
+                msg := "{err.message()}"
+                if domain.error_code_of(msg) != domain.ERR_AUTH {
+                    return error(msg)
+                }
+                tried.push(step_label(cat, s))
+                continue
+            }
+            if ka.outcome == "ok" {
+                return ka.save
+            }
+            if ka.outcome == "needs_passphrase" {
+                locked_key = key_name_of(cat.keys, s.ref_id)
+                tried.push(step_label(cat, s) + " (passphrase not stored)")
+            } else {
+                tried.push(step_label(cat, s) + ka.note)
+            }
+            continue
+        }
+        if s.kind == "password" {
+            try_password_step(crypto, session, cat, mut link, s) or err {
+                msg := "{err.message()}"
+                if domain.error_code_of(msg) != domain.ERR_AUTH {
+                    return error(msg)
+                }
+                tried.push(step_label(cat, s))
+                continue
+            }
+            return nothing_to_save()
+        }
+        link.link_auth_agent() or err {
             msg := "{err.message()}"
             if domain.error_code_of(msg) != domain.ERR_AUTH {
                 return error(msg)
@@ -226,27 +345,101 @@ fn authenticate_hop[C: ports.Crypto, T: ports.SshTransport, P: ports.Prompter](c
             tried.push(step_label(cat, s))
             continue
         }
-        return
+        return nothing_to_save()
     }
     if ask_password && prompter.prompt_available() {
-        typed := try prompter.prompt_password(user, h.alias)
-        defer crypto.wipe_text(typed)
-        if typed.len() > 0 {
-            mut accepted := true
-            link.link_auth_password(typed) or err {
-                accepted = false
-                msg := "{err.message()}"
-                if domain.error_code_of(msg) != domain.ERR_AUTH {
-                    return error(msg)
-                }
-                tried.push("typed password")
+        typed := try prompter.prompt_password(password_question(cat, h, user))
+        if typed.value.len() > 0 {
+            mut failure := ""
+            link.link_auth_password(typed.value) or err {
+                failure = "{err.message()}"
             }
-            if accepted {
-                return
+            if failure.len() == 0 {
+                if typed.save {
+                    return PendingSave{ kind: "password", ref_id: h.id, value: typed.value }
+                }
+                crypto.wipe_text(typed.value)
+                return nothing_to_save()
+            }
+            crypto.wipe_text(typed.value)
+            if domain.error_code_of(failure) != domain.ERR_AUTH {
+                return error(failure)
+            }
+            tried.push("typed password")
+        }
+    }
+    if locked_key.len() > 0 {
+        return error(domain.core_msg(domain.MSG_SSH_KEY_PASSPHRASE_NEEDED, [locked_key]))
+    }
+    return error(domain.core_msg(domain.MSG_SSH_NO_AUTH_ACCEPTED, [user, h.alias, join_labels(tried)]))
+}
+
+// Writes what the person ticked *Save to vault* for, through the use cases that
+// edit keys, hosts and credentials, then wipes the typed value. A failed write
+// does not fail the login: the prompter tells the person.
+fn save_typed_secret[C: ports.Crypto, S: ports.VaultStore, P: ports.Prompter](crypto: C, mut store: S, session: VaultSession, prompter: P, h: domain.Host, user: str, pending: PendingSave) {
+    if pending.kind.len() == 0 {
+        return
+    }
+    defer crypto.wipe_text(pending.value)
+    mut what := ""
+    mut name := ""
+    mut failure := ""
+    if pending.kind == "passphrase" {
+        what = "passphrase"
+        cat := load_catalog(store) or err {
+            prompter.secret_saved(h.alias, what, name, "{err.message()}")
+            return
+        }
+        name = key_name_of(cat.keys, pending.ref_id)
+        set_key_passphrase(crypto, mut store, session, name, pending.value) or err {
+            failure = "{err.message()}"
+        }
+        prompter.secret_saved(h.alias, what, name, failure)
+        return
+    }
+    cat := load_catalog(store) or err {
+        prompter.secret_saved(h.alias, "password", "", "{err.message()}")
+        return
+    }
+    q := password_question(cat, h, user)
+    what = q.save_to
+    name = q.save_name
+    if q.save_to == domain.SAVE_TO_HOST {
+        mut p := empty_host_patch()
+        p.password = pending.value
+        p.set_password = true
+        edit_host(crypto, mut store, session, h.alias, p) or err {
+            failure = "{err.message()}"
+        }
+    } else if q.save_to == domain.SAVE_TO_CREDENTIAL {
+        mut p := empty_cred_patch()
+        p.password = pending.value
+        p.set_password = true
+        edit_cred(crypto, mut store, session, q.save_name, p) or err {
+            failure = "{err.message()}"
+        }
+    } else {
+        mut p := empty_cred_patch()
+        p.name = q.save_name
+        p.set_name = true
+        p.user = user
+        p.set_user = true
+        p.password = pending.value
+        p.set_password = true
+        add_cred(crypto, mut store, session, p) or err {
+            failure = "{err.message()}"
+        }
+        if failure.len() == 0 {
+            mut hp := empty_host_patch()
+            hp.credential = q.save_name
+            hp.set_credential = true
+            edit_host(crypto, mut store, session, h.alias, hp) or err {
+                failure = "{err.message()}"
             }
         }
     }
-    return error(domain.core_msg(domain.MSG_SSH_NO_AUTH_ACCEPTED, [user, h.alias, join_labels(tried)]))
+    prompter.secret_saved(h.alias, what, name, failure)
 }
 
 // ---- Connecting ------------------------------------------------------------------
@@ -287,7 +480,8 @@ fn open_hop[C: ports.Crypto, S: ports.VaultStore, T: ports.SshTransport, P: port
     try link.link_dial(hop.hostname, hop.port, user, opts.timeout_secs, algos)
     key := try link.link_server_key()
     _ = try verify_host_key(mut store, prompter, hop, key, opts)
-    try authenticate_hop(crypto, session, cat, mut link, prompter, hop, user, opts.ask_password)
+    pending := try authenticate_hop(crypto, session, cat, mut link, prompter, hop, user, opts.ask_password)
+    save_typed_secret(crypto, mut store, session, prompter, hop, user, pending)
 }
 
 // Runs an interactive shell (or `command` on the PTY, "" for the login shell) until

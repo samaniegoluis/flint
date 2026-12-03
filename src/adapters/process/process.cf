@@ -236,11 +236,27 @@ fn (self: TtyPrompter) prompt_host_key(q: domain.HostKeyQuestion) -> bool! {
 fn (self: TtyPrompter) host_key_changed(_q: domain.HostKeyQuestion) {
 }
 
-fn (self: TtyPrompter) prompt_password(user: str, alias: str) -> str! {
+// A terminal never saves what is typed (milestone 94: *Save to vault* is the app's).
+fn (self: TtyPrompter) prompt_password(q: domain.PasswordQuestion) -> domain.TypedSecret! {
     if !self.enabled {
         return error(domain.coded(domain.ERR_USAGE, "no terminal to prompt on"))
     }
-    return try read_secret_line("{user}@{alias}'s password: ")
+    return domain.TypedSecret{ value: try read_secret_line("{q.user}@{q.alias}'s password: "), save: false }
+}
+
+// As ssh(1) asks, with the key's name and fingerprint (milestone 94).
+fn (self: TtyPrompter) prompt_passphrase(q: domain.KeyPassphraseQuestion) -> domain.TypedSecret! {
+    if !self.enabled {
+        return error(domain.coded(domain.ERR_USAGE, "no terminal to prompt on"))
+    }
+    mut lead := ""
+    if q.retry {
+        lead = "Wrong passphrase, try again.\n"
+    }
+    return domain.TypedSecret{ value: try read_secret_line("{lead}Enter passphrase for key '{q.key}' ({q.key_type} {q.fingerprint}): "), save: false }
+}
+
+fn (self: TtyPrompter) secret_saved(_alias: str, _what: str, _name: str, _failure: str) {
 }
 
 // The `Terminal` port on stdin/stdout.

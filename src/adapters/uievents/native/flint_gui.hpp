@@ -36,6 +36,7 @@ struct Mailbox {
     bool closed = false;    // the tab was closed: input ends, prompts cancel
     bool has_answer = false;
     bool answer_ok = false; // false: the person cancelled the prompt
+    bool answer_save = false; // milestone 94: *Save to vault* ticked
     std::string answer;     // a typed secret; wiped once taken
     std::string prompt_id;  // the prompt waiting for an answer, "" when none
 };
@@ -190,12 +191,13 @@ inline int arm_prompt(const std::string& id, const std::string& prompt_id) {
     box->prompt_id = prompt_id;
     box->has_answer = false;
     box->answer_ok = false;
+    box->answer_save = false;
     wipe(box->answer);
     return 0;
 }
 
 // 0 ok, 1 no such session, 2 closed, 3 no such prompt.
-inline int answer_prompt(const std::string& id, const std::string& prompt_id, bool ok, const std::string& value) {
+inline int answer_prompt(const std::string& id, const std::string& prompt_id, bool ok, const std::string& value, bool save) {
     auto box = find(id);
     if (!box) return 1;
     {
@@ -204,6 +206,7 @@ inline int answer_prompt(const std::string& id, const std::string& prompt_id, bo
         if (box->prompt_id.empty() || box->prompt_id != prompt_id) return 3;
         box->has_answer = true;
         box->answer_ok = ok;
+        box->answer_save = save;
         box->answer = value;
     }
     box->cv.notify_all();
@@ -211,9 +214,11 @@ inline int answer_prompt(const std::string& id, const std::string& prompt_id, bo
 }
 
 // Waits for the armed prompt's answer. 0 answered, 1 cancelled, 2 closed, 4 timed
-// out. The secret moves into `out` and is wiped from the mailbox.
-inline int await_answer(const std::string& id, int timeout_ms, std::string& out) {
+// out. The secret moves into `out` and is wiped from the mailbox; `save` says
+// whether the person ticked *Save to vault* (milestone 94).
+inline int await_answer(const std::string& id, int timeout_ms, std::string& out, bool& save) {
     out.clear();
+    save = false;
     auto box = find(id);
     if (!box) return 2;
     std::unique_lock<std::mutex> lock(box->mtx);
@@ -228,6 +233,7 @@ inline int await_answer(const std::string& id, int timeout_ms, std::string& out)
         return 1;
     }
     out = box->answer;
+    save = box->answer_save;
     wipe(box->answer);
     return 0;
 }

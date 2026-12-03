@@ -125,6 +125,9 @@ pub type KeyInfo struct {
     key_type: str
     public_key: str
     fingerprint: str
+    // Milestone 94: an OpenSSH key read without its passphrase, from the public half
+    // its format keeps in clear. Its passphrase is asked for at connect.
+    encrypted: bool
 }
 
 // A vault this machine has opened. Kept in a local config file, outside the vault.
@@ -158,6 +161,45 @@ pub fn check_name(kind: str, value: str) -> void! {
             return error(coded(ERR_INVALID, "{kind} '{value}' may use only letters, digits, '.', '_' and '-'"))
         }
     }
+}
+
+// The name *Save to vault* gives the credential it creates from a typed password
+// (milestone 94, design 10a): `<user>-<alias>`, every byte a name may not hold made
+// '-', cut to fit, and `-2`, `-3`… after it while the name is taken (any case).
+pub fn typed_credential_name(user: str, alias: str, taken: []str) -> str {
+    mut base := ""
+    for b in (user + "-" + alias).bytes() {
+        if is_name_byte(u8(b)) {
+            base = base + byte_to_str(u8(b))
+        } else {
+            base = base + "-"
+        }
+    }
+    for base.starts_with("-") || base.starts_with(".") {
+        base = base[1..]
+    }
+    if base.len() == 0 {
+        base = "login"
+    }
+    if base.len() > 60 {
+        base = base[0..60]
+    }
+    mut name := base
+    mut n := 2
+    for name_taken(taken, name) {
+        name = "{base}-{n}"
+        n += 1
+    }
+    return name
+}
+
+fn name_taken(taken: []str, name: str) -> bool {
+    for t in taken {
+        if lower_ascii_name(t) == lower_ascii_name(name) {
+            return true
+        }
+    }
+    return false
 }
 
 // One segment of a group path: 1-64 characters, no '/', no surrounding spaces.

@@ -106,6 +106,89 @@ inline int auth_password(ssh_session s, const std::string& password) {
     return DENIED;
 }
 
+// The public half of an OpenSSH private key (`openssh-key-v1`), read without its
+// passphrase: the format keeps the public key blob in clear before the encrypted
+// part (milestone 94). Sets `cipher` ("none" for a plain key) and `blob_b64`, the
+// blob as base64 for ssh_pki_import_pubkey_base64, and `type`, its key type name.
+// Returns false for anything else (a PEM key, which encrypts its public half too).
+inline bool openssh_public_half(const std::string& text, std::string& cipher, std::string& type, std::string& blob_b64) {
+    static const std::string begin = "-----BEGIN OPENSSH PRIVATE KEY-----";
+    static const std::string end = "-----END OPENSSH PRIVATE KEY-----";
+    auto b = text.find(begin);
+    if (b == std::string::npos) return false;
+    auto e = text.find(end, b);
+    if (e == std::string::npos) return false;
+    auto val = [](unsigned char c) -> int {
+        if (c >= 'A' && c <= 'Z') return c - 'A';
+        if (c >= 'a' && c <= 'z') return c - 'a' + 26;
+        if (c >= '0' && c <= '9') return c - '0' + 52;
+        if (c == '+') return 62;
+        if (c == '/') return 63;
+        return -1;
+    };
+    std::string bin;
+    int acc = 0, bits = 0;
+    for (std::size_t i = b + begin.size(); i < e; ++i) {
+        unsigned char c = static_cast<unsigned char>(text[i]);
+        if (c == '=') break;
+        int v = val(c);
+        if (v < 0) continue;  // line breaks and spaces
+        acc = (acc << 6) | v;
+        bits += 6;
+        if (bits >= 8) {
+            bits -= 8;
+            bin.push_back(static_cast<char>((acc >> bits) & 0xff));
+        }
+    }
+    static const char magic[] = "openssh-key-v1";
+    if (bin.size() < sizeof magic || bin.compare(0, sizeof magic, magic, sizeof magic) != 0) return false;
+    // An SSH wire string: a big-endian u32 length, then that many bytes.
+    auto u32_at = [](const std::string& buf, std::size_t& pos, std::uint32_t& n) -> bool {
+        if (buf.size() - pos < 4) return false;
+        n = (std::uint32_t(static_cast<unsigned char>(buf[pos])) << 24) |
+            (std::uint32_t(static_cast<unsigned char>(buf[pos + 1])) << 16) |
+            (std::uint32_t(static_cast<unsigned char>(buf[pos + 2])) << 8) |
+            std::uint32_t(static_cast<unsigned char>(buf[pos + 3]));
+        pos += 4;
+        return true;
+    };
+    auto take = [&](const std::string& buf, std::size_t& pos, std::string& out) -> bool {
+        std::uint32_t n = 0;
+        if (!u32_at(buf, pos, n) || buf.size() - pos < n) return false;
+        out.assign(buf, pos, n);
+        pos += n;
+        return true;
+    };
+    std::size_t pos = sizeof magic;
+    std::string kdf, kdf_opts, blob;
+    std::uint32_t nkeys = 0;
+    if (!take(bin, pos, cipher) || !take(bin, pos, kdf) || !take(bin, pos, kdf_opts)) return false;
+    if (!u32_at(bin, pos, nkeys) || nkeys != 1 || !take(bin, pos, blob)) return false;
+    std::size_t bpos = 0;
+    if (!take(blob, bpos, type) || type.empty()) return false;
+    static const char* digits = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    blob_b64.clear();
+    std::size_t i = 0;
+    for (; i + 2 < blob.size(); i += 3) {
+        std::uint32_t v = (std::uint32_t(static_cast<unsigned char>(blob[i])) << 16) |
+                          (std::uint32_t(static_cast<unsigned char>(blob[i + 1])) << 8) |
+                          std::uint32_t(static_cast<unsigned char>(blob[i + 2]));
+        blob_b64.push_back(digits[(v >> 18) & 63]);
+        blob_b64.push_back(digits[(v >> 12) & 63]);
+        blob_b64.push_back(digits[(v >> 6) & 63]);
+        blob_b64.push_back(digits[v & 63]);
+    }
+    if (i < blob.size()) {
+        std::uint32_t v = std::uint32_t(static_cast<unsigned char>(blob[i])) << 16;
+        if (i + 1 < blob.size()) v |= std::uint32_t(static_cast<unsigned char>(blob[i + 1])) << 8;
+        blob_b64.push_back(digits[(v >> 18) & 63]);
+        blob_b64.push_back(digits[(v >> 12) & 63]);
+        blob_b64.push_back(i + 1 < blob.size() ? digits[(v >> 6) & 63] : '=');
+        blob_b64.push_back('=');
+    }
+    return true;
+}
+
 inline int auth_key(ssh_session s, const std::string& private_key, const std::string& passphrase, bool& unreadable) {
     unreadable = false;
     int methods = auth_methods(s);
