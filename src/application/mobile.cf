@@ -3,7 +3,7 @@ package application
 // Flint mobile's use cases (docs/mobile/protocol.md §4–§6): the phone's side (what
 // home and a ticket show, answering behind the signing key) and the desktop's check of
 // an answer, which spec 2's fake relay runs as the desktop would. The approval's bytes
-// are the domain's (Principle 3 of docs/mobile/spec.md); the command's hash is
+// are the domain's (Principle 25 of docs/spec.md); the command's hash is
 // BLAKE2b-256 through the Crypto port (libsodium, main's Principle 4); the signature is
 // the Signer's and its check the ApprovalVerifier's.
 

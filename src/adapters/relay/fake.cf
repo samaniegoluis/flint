@@ -1,7 +1,7 @@
 package relay
 
 // The `Relay` port's in-memory fake (Flint mobile, spec 2): it plays the paired desktops
-// the app talks to until the real relay exists (docs/mobile/spec.md milestone 9). Its
+// the app talks to until the real relay exists (docs/mobile/spec-2.md milestone 9). Its
 // machines and requests are spec 1's flow scenario (ui/js/backend/fake.js), with the
 // Mac's request carrying protocol §5.3's machine, device, request, command and nonce,
 // so the bytes the app signs can be checked against the worked example.

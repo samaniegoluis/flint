@@ -193,7 +193,8 @@ Contracts (v19's, plus):
 ## Principles
 
 Checkable rules. Every milestone is checked against them before it is closed. Rules marked
-**(owner review)** stop `lean-build` for the owner whenever a diff touches them. v19's, unchanged.
+**(owner review)** stop `lean-build` for the owner whenever a diff touches them. v19's, with the
+app's joined at milestone 97 (4, 12 and 13 extended, 23-29 added; D-185).
 
 1. The domain and application layers import no adapter and no I/O module (`ext:webui`,
    `ext:db/sqlite`, sockets, HTTP, keychain, files).
@@ -202,7 +203,9 @@ Checkable rules. Every milestone is checked against them before it is closed. Ru
 3. Native C++ appears only inside `adapters/`, and each block carries
    `// CFIRE-UPSTREAM: CF-NNN` with a matching entry in `docs/cfire-upstream.md`.
 4. **(owner review)** No hand-rolled cryptography. Key derivation, AEAD, hashing of tokens,
-   signatures and random secrets go through libsodium only.
+   signatures and random secrets go through libsodium only. **One exception (DM-005,
+   D-185):** the desktop verifies a phone's P-256 signature with OpenSSL
+   (`adapters/p256`), and the phone signs in the Secure Enclave; nothing else.
 5. **(owner review)** The vault file on disk is encrypted in full. No hostname, user or label
    from inside a vault is ever written in clear text, including in logs. (The recent-vaults
    list keeps each vault's file path and name in clear, D-021.) The vault schema and file
@@ -232,12 +235,19 @@ Checkable rules. Every milestone is checked against them before it is closed. Ru
     while* is on, for one caller anchor on one host, at most 15 minutes, with presence
     confirmed once and every command it allows shown in a notice. No grant, token or
     exec grant ever implies root, and no root period covers a group or the whole vault.
+    **A paired phone (DM-010, D-185):** an Allow signed with Face ID on a phone that has
+    *Approve from this phone* on (per machine, off by default) stands for the presence
+    check, once the desktop has verified the signature against what it asked; a root
+    period from the phone keeps every rule above.
 13. **(owner review)** The sync server never receives a key, a master password or anything
     decrypted: its API carries only the encrypted vault file, a version, the vault id, the
     bearer token and an optional label the person chose, which the server keeps in clear
     and never logs (D-103). It never logs a blob or a token, compares the token in constant
     time through libsodium, refuses to start with a weak one, and caps request size and
-    rate.
+    rate. **The relay (DM-008, D-185)** adds only sealed envelopes, machine, device and
+    pairing ids, each device token's hash and times: machine and device records on disk,
+    queues in memory only, capped and dropped after 30 minutes; never a token or an
+    envelope's body in a log.
 14. A sync never loses a change: the client never overwrites its local copy with a
     downloaded one, and never uploads over a version it has not merged. Plain `http://` is
     refused for any server other than `localhost`.
@@ -278,6 +288,32 @@ Checkable rules. Every milestone is checked against them before it is closed. Ru
 22. **(owner review)** Input reaches a pane other than the focused one only while broadcast
     is on for that tab, shown on every receiving pane and in the tab's bar. No workspace,
     restore, start or setting turns broadcast on, and it is never saved.
+
+**The iOS app** (`src/drivers/mobile/`, adopted at milestone 97, D-184, D-185): its spec
+3's Principles 1-3 and 6-8, 4 reworded, 5 dropped as a spike's rule.
+
+23. **(owner review)** The phone never holds the master password, the vault key or anything
+    decrypted from a vault, read as *nothing secret* (DM-009): a request's metadata (caller,
+    command, host alias, jump host, user, root, times, outcomes) reaches it sealed and held
+    in memory; never a password, a key, the vault or a command's output.
+24. **(owner review)** The phone's signing key's private part never leaves the phone: never
+    exported, logged, sent or shown, and every use needs Face ID.
+25. **(owner review)** What the phone signs binds the request id, a hash of the command, the
+    host, root or not, the duration, an expiry and a nonce, in one canonical encoding
+    defined once and covered by tests.
+26. No Apple ID, team id, certificate name, device UDID, private key or app provisioning
+    profile in code, docs or commits: the app's signing details live outside the repo
+    (DM-004). The desktop's Developer ID profile, `packaging/macos/flint.provisionprofile`
+    (D-171), is the one exception: embedded in every released `Flint.app`, it is public
+    by construction.
+27. The app's page reuses the design's tokens, fonts and icons from `docs/mobile/design/`,
+    never a redrawn or second copy, and follows its rules: grant durations, root's hold and
+    minutes only, *until locked* with no countdown, notifications with no content.
+28. The app connects only to the relay of the server a pairing named, and loads nothing
+    else from the network: fonts, icons and the page are in the bundle (DM-035).
+29. iOS-only code lives in `_ios.cf` files or in the app's own project
+    (`src/drivers/mobile/build.cf`): the desktop's `cfire build`, `cfire test` and
+    `scripts/test.sh` neither change nor link anything for iOS (DM-015).
 
 ## Milestones
 

@@ -1,7 +1,7 @@
 package domain
 
 // What the phone signs, and how the desktop checks it (Flint mobile,
-// docs/mobile/protocol.md §5 and §6). Principle 3 of docs/mobile/spec.md: the approval's
+// docs/mobile/protocol.md §5 and §6). Principle 25 of docs/spec.md: the approval's
 // canonical encoding is defined here once, covered by tests against §5.3's worked
 // example (mobile_approval_test.cf). Pure: the command's hash (BLAKE2b-256) and the
 // signature's check go through ports (libsodium, the platform's P-256), never here.

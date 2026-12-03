@@ -1,6 +1,6 @@
 package domain
 
-// Principle 3 of docs/mobile/spec.md: the approval's encoding, checked byte for byte
+// Principle 25 of docs/spec.md: the approval's encoding, checked byte for byte
 // against docs/mobile/protocol.md §5.3's worked example. BLAKE2b is libsodium's, so the
 // command hash itself is checked in adapters/crypto (mobile_hash_test.cf); here it is
 // §5.3's value.

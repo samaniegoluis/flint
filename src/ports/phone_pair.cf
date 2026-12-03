@@ -3,7 +3,7 @@ package ports
 // Pairing, the phone's side (Flint mobile, docs/mobile/protocol.md §2, mobile milestone
 // 16): the crypto it needs, the relay's routes it calls, and where it keeps each
 // pairing. New ports beside the desktop's (`PairCrypto`, `RelayApi`, `PairFile`), which
-// stay as they are (Principle 5 of docs/mobile/spec.md).
+// stay as they are (Principle 5 of docs/mobile/spec-3.md).
 
 import "../domain"
 

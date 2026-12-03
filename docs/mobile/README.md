@@ -1,68 +1,44 @@
-# Flint mobile — the `mobile` branch
+# Flint mobile, the iOS app
 
-A spike of a small iOS companion for Flint: approve what an agent asks Flint for with
-Face ID, audit the activity log, see each machine's state. Plus the changes to the open
-vault server and the desktop it will need. It may never ship; if it is dropped, the branch
-is deleted.
+A small iOS companion for Flint: approve what an agent asks Flint for with Face ID, from
+the phone, paired with a desktop through the open vault server's relay. Built as a spike
+on a local branch (specs 1-3, milestones 1-18) and adopted into `main` at Flint's
+milestone 97 (D-184, DM-061).
 
-What the app does and its security model: `../flint-cloud/docs/mobile-approver.md`
-(outside this repo). The working agreement this file condenses:
-`../flint-cloud/docs/mobile-branch.md`.
+What the app does and its security model: [`protocol.md`](protocol.md) and the site's
+security model. The agent's router for it: [`.claude/rules/mobile.md`](../../.claude/rules/mobile.md).
 
-## Rules of the branch
+## The app's rules on main
 
-- **Local only.** Branch `mobile`, worktree `../flint-mobile`, never pushed until the owner
-  decides the app lives. Nothing is committed to `main` from here, but a cfire gap in
-  shared code: a docs-only entry in main's `docs/cfire-upstream.md` (DM-033).
-- **Main's state files are never edited here:** `docs/spec.md`, `docs/build-log.md`,
-  `docs/decisions.md`, `docs/cfire-upstream.md`, `ROADMAP.md`, `CLAUDE.md`, `CHANGELOG.md`.
-  The branch keeps its own, below.
-- **A sibling project (DM-015):** its own spec, roadmap, decisions and findings, here; the
-  Lean flow treats `mobile` as its `main`. The agent's router for it:
-  [`.claude/rules/mobile.md`](../../.claude/rules/mobile.md).
-- **A branch per spec and per milestone:** `mobile-spec-N`, `mobile-mNN`, from `mobile`,
-  merged back with `--no-ff` (not `mobile/…`: git cannot hold both), then deleted with
-  `git branch -d`: the merge commit keeps its history, and `-d` refuses one not merged.
-- **Staying in step with `main`:** when the owner says "integrate main", with no
-  `mobile-*` branch open, `git merge main` (never rebase), resolve conflicts, build,
-  report. The full `scripts/test.sh` runs only when the merged tree differs from `main`'s
-  outside the branch's own paths (`git diff main HEAD -- . ':!docs/mobile'
-  ':!src/drivers/mobile' ':!scripts/mobile'`); otherwise main already ran it. The
-  branch's own checks always run. A fix `main` needs is made on `main` and arrives with
-  the next merge; never written twice.
-- **Which checks a milestone runs** (owner, 2026-11-26): the app's own always
-  (`sim.sh`, `flow.sh`, `shots.sh`, `node --check`), plus a root `cfire build` to show it
-  still builds the desktop's targets only (Principle 8). A file only the app uses inside a
-  shared package (`domain/mobile_*.cf`, `application/mobile*.cf`, the ports and adapters
-  only the app calls: `relay`, `signer`, `approval_verifier`) needs `cfire test` of its
-  packages and that root `cfire build`, nothing more: the desktop does not call it, and
-  the build shows the package still compiles for it (owner, 2026-11-27). The full
-  `scripts/test.sh` only when the diff touches a file the desktop, the CLI or the server
-  uses (a shared file not only the app's, the server, the desktop); `main` runs every
-  check anyway when the app reaches it. No full run at a spec's end just because it ended.
-- **Keys, a file, the socket or a shim are no longer a reason for the whole set**
-  (DM-048, superseding spec 3's *Checks* row): the suites touched, the run that covers
-  the change, and on each system only what compiles differently there.
-- **Additive changes only** (spec 3's Principle 5, owner review, DM-035) to the server (`src/drivers/vault-server/` and what it uses)
-  and to the desktop: new routes, files, settings. Nothing existing reshaped.
-- **No Apple account in the repo:** no team id, Apple ID or certificate name in code,
-  docs or commits. A device build reads them from `~/.config/flint-mobile/signing.env`,
-  outside the repo (DM-004).
-- **Nothing is published from the branch:** no `site/` pages, no releases (DM-001). The
-  one artifact that leaves the Mac is the relay's server image, under its own
-  `mobile-<version>` tag on GHCR for Dokploy (DM-032).
-- Main's `CLAUDE.md` and Principles still apply to code here; [`spec.md`](spec.md) adds
-  the branch's own.
+- **One Lean flow.** The app's milestones are main's: in `docs/spec.md`, built with
+  `lean-build` from `main` like any other change, logged in `docs/build-log.md`. Its ideas
+  live in `ROADMAP.md` (*Flint mobile*), its new decisions in `docs/decisions.md`. The
+  files below marked *history* are kept as they were at the adoption.
+- **Main's Principles hold for the app's code, the app's own among them** (23-29 in
+  `docs/spec.md`, from spec 3's 1-3 and 6-8; 4 reworded for the app's signing).
+- **No Apple account in the repo** (DM-004, Principle 26): no Apple ID, team id,
+  certificate name, device UDID, private key or app provisioning profile in code, docs or
+  commits. A device build reads them from `~/.config/flint-mobile/signing.env`, outside
+  the repo. The desktop's Developer ID profile (`packaging/macos/flint.provisionprofile`,
+  D-171) is the one exception: `sign.sh` embeds it in every released `Flint.app`, so it is
+  public by construction.
+- **iOS-only code stays out of the desktop's build** (Principle 29): `_ios.cf` files, or
+  the app's own `build.cf` in `src/drivers/mobile/`.
+- **Which checks run:** `scripts/checks-for-diff.sh` maps the app's paths to its checks
+  (`sim.sh` and its `--check` modes, `flow.sh`, `i18n-check.mjs`, `relay-e2e.sh`,
+  `link-e2e.sh`, `curl-ws-e2e.sh`, `cfire test` of the shared packages it touches);
+  `docs/checks.md` lists them. They run on the Mac: the simulator needs Xcode.
+- **The relay ships in the server's image** (`scripts/server-image.sh`, the release's
+  tag), like the rest of `flint-vault-server`.
 
 ## Files of its own
 
 | File | Holds | Numbering |
 |---|---|---|
-| [`spec.md`](spec.md) | The current spec (spec 3, Pairing and the relay) and its milestones; earlier: [`spec-1.md`](spec-1.md) (Foundations), [`spec-2.md`](spec-2.md) (the app on cfire 0.12.7) | M1, M2… across specs |
-| [`roadmap.md`](roadmap.md) | Everything beyond the current spec | — |
+| [`spec-1.md`](spec-1.md), [`spec-2.md`](spec-2.md), [`spec-3.md`](spec-3.md) | *History:* the app's specs before the adoption (Foundations; the app on cfire 0.12.7; Pairing and the relay) | M1–M18 across specs |
 | [`protocol.md`](protocol.md) | The protocol between phone, server and desktop: pairing, sealed messages, the signed bytes and their worked example, the relay routes, the heartbeat | — |
-| [`build-log.md`](build-log.md) | One line per finished milestone; the next one to build is the first in `spec.md` not listed here | — |
-| [`decisions.md`](decisions.md) | The branch's decisions | `DM-001`… |
+| [`build-log.md`](build-log.md) | *History:* one line per milestone 1–18; later ones are in `docs/build-log.md` | — |
+| [`decisions.md`](decisions.md) | *History:* the app's decisions before the adoption; new ones go into `docs/decisions.md` | `DM-001`–`DM-061` |
 | [`cfire-upstream-ios.md`](cfire-upstream-ios.md) | cfire gaps found on iOS, same conventions as `docs/cfire-upstream.md` | `CFI-001`…, shims tagged `// CFIRE-UPSTREAM: CFI-NNN` |
 | [`design/`](design/) | The Signal design (direction B), from the Claude Design chat. **The source of truth:** new screens from the chat land here as-is; the older copy in `../flint-cloud/design/ios-approver/` is left behind. The app's reference: its tokens, fonts and icons are reused, never redrawn (DM-007: a style guide, its data corrected) | — |
 
@@ -96,7 +72,7 @@ What the app does and its security model: `../flint-cloud/docs/mobile-approver.m
 | `src/adapters/phonestore/`, `src/adapters/relayhttp/` | iOS only (`_ios.cf`): the pairings in the Keychain, this device only (CFI-009), and the relay's routes the phone calls over `NSURLSession` (CFI-008) |
 | `src/drivers/mobile/links.cf`, `check_pair.cf` | The phone on the real relay, one socket per pairing on one thread (milestone 16), and `sim.sh --check pair` |
 | `src/drivers/mobile/icon/` | The app's icon (milestone 18, DM-060): `flint-ios-icon.svg`, the desktop's icon full bleed, and the opaque PNG `build.cf`'s `Icon` names, rendered by `scripts/mobile/make-icon.sh` |
-| `scripts/mobile/` | The branch's scripts; `repros/`, cfire repros in the shape of `tools/cfire-repros/`; `link-check/`, a workspace of its own: the relay's client on the Mac (milestone 14); `pair-phone.py`, a scripted phone, and `curl-ws/`, the libcurl socket's harness (milestone 15); `pair-desk.py`, a scripted desktop (milestone 16) |
+| `scripts/mobile/` | The app's scripts; `repros/`, cfire repros in the shape of `tools/cfire-repros/`; `link-check/`, a workspace of its own: the relay's client on the Mac (milestone 14); `pair-phone.py`, a scripted phone, and `curl-ws/`, the libcurl socket's harness (milestone 15); `pair-desk.py`, a scripted desktop (milestone 16) |
 
 ## How to run
 

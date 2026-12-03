@@ -153,7 +153,7 @@ pub type PairedPhone struct {
     box:       str  `json:"box"`
     sign:      str  `json:"sign"`
     // *Approve from this phone*: off until the person turns it on (Principle 5 of
-    // docs/mobile/spec.md; milestone 17 sends approvals only to a phone with it on).
+    // docs/mobile/spec-3.md; milestone 17 sends approvals only to a phone with it on).
     approve:   bool `json:"approve"`
     seq:       MobileSeq `json:"seq"`
 }

@@ -4,7 +4,7 @@ package main
 // with this vault through the server it syncs with, the paired phones, *Approve from
 // this phone* (off), unpairing. And the relay's connection, one loop on its own thread
 // that holds the socket only while the vault is unlocked, connected to a server and has
-// at least one phone (Principle 5 of docs/mobile/spec.md): with none, nothing opens.
+// at least one phone (Principle 5 of docs/mobile/spec-3.md): with none, nothing opens.
 // Every handler only parses, calls application/mobile_pair.cf and formats (Principle 2).
 
 import "ext:webui"

@@ -1,7 +1,7 @@
 # Flint mobile — spec 3: Pairing and the relay
 
 Spec 3 of the app (a sibling project in Flint's repository, DM-015). It covers this spec
-only; everything beyond it lives in [`roadmap.md`](roadmap.md). Earlier:
+only; everything beyond it lives in [`ROADMAP.md`](../../ROADMAP.md) §11. Earlier:
 [`spec-1.md`](spec-1.md) (Foundations, milestones 1–4), [`spec-2.md`](spec-2.md) (the app
 on cfire 0.12.7, milestones 5–10).
 
@@ -43,7 +43,7 @@ also shows that the app can grow on Flint without reshaping anything Flint alrea
   fixed or explained, with a check that taps the system's Cancel.
 - The server image of the branch on Dokploy for the real checks (DM-032).
 
-**Out (spec 3), in [`roadmap.md`](roadmap.md):** the fallback polling routes, push and
+**Out (spec 3), in [`ROADMAP.md`](../../ROADMAP.md) §11:** the fallback polling routes, push and
 APNs, the log, active grants and Stop, the full heartbeat and home states, the phone's
 Settings and unpair from the phone, ntfy, a refused answer's own screen, scanning the QR
 with the camera, the activity file's new fields (a migration), the iPad, choosing the

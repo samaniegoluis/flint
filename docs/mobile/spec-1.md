@@ -2,7 +2,7 @@
 
 Spec 1 of the `mobile` branch. Its milestones need no cfire build: the branch's files,
 the app's page in a browser, the approval flow clickable against fake data, and the
-protocol on paper. Spec 2 (the app itself on cfire 0.12.7, [`roadmap.md`](roadmap.md))
+protocol on paper. Spec 2 (the app itself on cfire 0.12.7, [`ROADMAP.md`](../../ROADMAP.md) §11)
 starts once `main` has migrated and been merged here (DM-002).
 
 What the app is: `../flint-cloud/docs/mobile-approver.md`. The branch's rules:
@@ -29,7 +29,7 @@ the chosen design, step by step, with something to see at each step.
   signing key's shape.
 
 **Out (spec 1):** any cfire code, the iOS build, libsodium on iOS, the Secure Enclave,
-any change to the server or the desktop. All in [`roadmap.md`](roadmap.md).
+any change to the server or the desktop. All in [`ROADMAP.md`](../../ROADMAP.md) §11.
 
 ## Stack
 

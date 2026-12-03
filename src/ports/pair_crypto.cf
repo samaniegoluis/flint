@@ -4,7 +4,7 @@ package ports
 // milestone 15): random ids and secrets, BLAKE2b plain and keyed, the machine's X25519
 // box key `D`, opening the phone's offer sealed to it, and the pair's session keys
 // (§3.1). A port of its own beside `Crypto` and `EnvelopeCrypto`, which stay as they are
-// (Principle 5 of docs/mobile/spec.md); adapters/crypto's `Sodium` is one, libsodium
+// (Principle 5 of docs/mobile/spec-3.md); adapters/crypto's `Sodium` is one, libsodium
 // only (main's Principle 4).
 
 import "../domain"

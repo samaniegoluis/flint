@@ -2,7 +2,7 @@ package ports
 
 // The phone's signing key (Flint mobile, docs/mobile/protocol.md §9, DM-005, DM-012).
 // One P-256 key per pairing id. Its private part never leaves the hardware that holds
-// it (Principle 2 of docs/mobile/spec.md): the port has no call that returns it, and
+// it (Principle 24 of docs/spec.md): the port has no call that returns it, and
 // every `signer_sign` asks for the owner's authentication (Face ID, Touch ID or the
 // passcode) before the key is used. Only the app implements it (adapters/signer, iOS).
 

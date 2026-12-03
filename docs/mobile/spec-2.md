@@ -1,7 +1,7 @@
 # Flint mobile — spec 2: The app, on cfire 0.12.7
 
 Spec 2 of the app (a sibling project in Flint's repository, DM-015). It covers this spec
-only; everything beyond it lives in [`roadmap.md`](roadmap.md). Spec 1 (Foundations,
+only; everything beyond it lives in [`ROADMAP.md`](../../ROADMAP.md) §11. Spec 1 (Foundations,
 milestones 1–4): [`spec-1.md`](spec-1.md).
 
 What the app is: `../flint-cloud/docs/mobile-approver.md`. The project's rules:
@@ -28,7 +28,7 @@ here, where dropping the app costs nothing outside `docs/mobile/` and `src/drive
   (protocol §5) computed by the core, signed by the key, the answer checked.
 - The app in English and Spanish, by the device's language (DM-019).
 
-**Out (spec 2), in [`roadmap.md`](roadmap.md):** the real relay and any change to
+**Out (spec 2), in [`ROADMAP.md`](../../ROADMAP.md) §11:** the real relay and any change to
 `flint-vault-server` (it waits for main's milestone 78, D-155), pairing, the desktop's
 side, push and APNs, the log, active grants and Stop, settings, unlocking from the phone.
 

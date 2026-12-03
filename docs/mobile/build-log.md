@@ -1,7 +1,7 @@
 # Flint mobile — build log
 
 One line per finished milestone of the branch, in the format of `docs/build-log.md`. The
-next milestone to build is the first one in [`spec.md`](spec.md) not listed here.
+app's milestones 1–18, before it joined `main`; later ones are in `docs/build-log.md`.
 
 | Date | Milestone | Model | Duration | Owner stops | Commits | Notes |
 |---|---|---|---|---|---|---|

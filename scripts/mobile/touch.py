@@ -23,7 +23,7 @@ The run, B3.5 and B4.1 under a finger:
      about gestures. Answering Face ID and root allowed for 2 minutes are the flow
      check's (below), once per run: the first Face ID prompt after a cold boot can take
      iOS more than its own 5 s to bring up (coreauthd: "UI activation timed out"), and
-     the touch check runs in two themes (rule 9, 2026-11-27; docs/mobile/roadmap.md)
+     the touch check runs in two themes (rule 9, 2026-11-27; ROADMAP.md §11)
 
     touch.py <udid> <app log> <out dir> <theme> flow|flow-tamper
 

@@ -32,6 +32,7 @@ is `docs/build-log.md` plus `git log`.
 | [`docs/cfire-upstream.md`](docs/cfire-upstream.md) | Gaps in cfire, handed to its author |
 | [`docs/windows-port-guide.md`](docs/windows-port-guide.md) | Building, checking and packaging on Windows (stock cfire, MSYS2 CLANG64) |
 | [`docs/design-prompt.md`](docs/design-prompt.md) | Brief used to generate the UI in Claude Design |
+| [`docs/mobile/README.md`](docs/mobile/README.md) | Flint mobile, the iOS app (since milestone 97): its rules, paths, how to run it and its history |
 
 ## Rules
 

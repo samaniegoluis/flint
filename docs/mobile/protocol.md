@@ -174,7 +174,7 @@ The **machine's key fingerprint** shown later (B5.4, B8.4: `9F3A 51C0 77E2`) is 
 
 The keys are static for the pairing: there is no forward secrecy. A stolen `P` or `D`
 would open messages recorded before; they carry metadata, never a secret, and re-pairing
-makes new keys. A ratchet is in [`roadmap.md`](roadmap.md), not here.
+makes new keys. A ratchet is in [`ROADMAP.md`](../../ROADMAP.md) §11, not here.
 
 ### 3.2 The envelope
 

@@ -706,7 +706,7 @@ for r in "${runs[@]}"; do
     if grep -qF "$relay_token" "$tmp/relay.log" "$tmp/phone.log" "$tmp/$r.log"; then
       echo "e2e: fail: a log holds the server's token" >&2; st=1
     fi
-    # Principle 5 of docs/mobile/spec.md: no relay socket from the desktop before a phone
+    # Principle 5 of docs/mobile/spec-3.md: no relay socket from the desktop before a phone
     # was paired, and it closes once none is.
     first_ws="$(grep -n 'relay/ws 101 relay desktop' "$tmp/relay.log" | head -1 | cut -d: -f1 || true)"
     first_confirm="$(grep -n '/confirm 200' "$tmp/relay.log" | head -1 | cut -d: -f1 || true)"

@@ -2,7 +2,7 @@ package application
 
 // The relay's client, the same for a phone and a desktop (Flint mobile,
 // docs/mobile/protocol.md §7.1, mobile milestone 14): one socket to the relay of the
-// server a pairing named (Principle 7 of docs/mobile/spec.md), opened with this end's
+// server a pairing named (Principle 28 of docs/spec.md), opened with this end's
 // token, tried again after a drop with a growing wait, stopped for good when trying
 // again cannot help (a refused token, `unpaired`, another socket of the same end). The
 // caller turns it: each `relay_turn` does one thing (open, or wait for a frame) and says

@@ -3,7 +3,7 @@ package ports
 // What sealing an envelope needs (Flint mobile, docs/mobile/protocol.md §3.2, mobile
 // milestone 14): the AEAD of `Crypto` and libsodium's padding. A port of its own, so
 // `Crypto` and its implementations stay as they are (Principle 5 of
-// docs/mobile/spec.md); adapters/crypto's `Sodium` already has all four.
+// docs/mobile/spec-3.md); adapters/crypto's `Sodium` already has all four.
 
 pub type EnvelopeCrypto interface {
     // XChaCha20-Poly1305: nonce ‖ ciphertext ‖ tag, `aad` bound to it.

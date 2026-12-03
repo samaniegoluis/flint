@@ -6,7 +6,7 @@ package application
 // code both ends show, and the phone kept once the person says the codes match. The
 // pairing file is sealed whole with a key the activity file holds (DM-046). Nothing
 // here opens a socket: the relay's connection is the driver's, and only while a phone
-// is paired (Principle 5 of docs/mobile/spec.md).
+// is paired (Principle 5 of docs/mobile/spec-3.md).
 
 import "core:json"
 import "core:encoding/base64"
