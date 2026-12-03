@@ -285,7 +285,7 @@ No output ever holds a secret: hosts report `has_password`, keys `has_passphrase
 | 9 | `keychain` | The OS keychain refused (`vault lock`, `vault forget`, `vault connect`). Tell the person. |
 | 10 | `io` | The vault or a config file could not be read or written. |
 | 11 | `host_key` | A server key is unknown and could not be confirmed, or it changed. Stop and ask the person to check it; never pass `--accept-new-host-key` on your own. |
-| 12 | `auth` | The server accepted no login method in the vault. Tell the person. |
+| 12 | `auth` | The server accepted no login method in the vault, or a key's passphrase is not stored (`ssh.key_passphrase_needed`). Tell the person: connecting once in Flint with Store passphrase in the vault ticked fixes the second. |
 | 13 | `network` | The host could not be reached, or the connection dropped: VPN, address, firewall. |
 | 14 | `timeout` | The command ran past `--exec-timeout`, or a server did not answer in time. |
 | 15 | `denied` | The person said no, or the grant or token does not cover this command. Never retry without asking. |

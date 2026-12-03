@@ -83,7 +83,11 @@ dialled.
 
 The **auth methods** are tried in this order, and the first one the server accepts wins:
 
-1. The host's key (`--key`)
+1. The host's key (`--key`). An encrypted key whose passphrase the vault does not hold
+   asks for it ([keys](/guides/keys/#a-key-without-its-passphrase)), up to three tries.
+   With nobody to ask (`flint exec` from a script or an agent, `host test`) it is
+   skipped, and if nothing else logs in the error names the key: `key 'laptop' is
+   encrypted and the vault does not hold its passphrase…` (exit code 12, `auth`).
 2. The host's password (`--password`)
 3. The credential's key
 4. The credential's password
@@ -92,7 +96,8 @@ The **auth methods** are tried in this order, and the first one the server accep
 The host's own settings come first because they are the more specific ones. Passwords
 are sent with password authentication, or with keyboard-interactive authentication when
 the server only offers that. When every method fails and Flint runs in a terminal, it
-asks for the password once. The error then lists what was tried, by name:
+asks for the password once. The CLI never saves what you type there; the desktop app's
+prompt can (**Save to vault**). The error then lists what was tried, by name:
 
 ```text
 flint: deploy@web-01: no auth method was accepted (tried: key 'deploy', SSH agent)

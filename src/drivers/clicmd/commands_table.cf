@@ -132,7 +132,7 @@ fn exit_code_docs() -> []ExitCodeDoc {
         exit_code_doc(domain.ERR_KEYCHAIN, "The OS keychain refused (`vault lock`, `vault forget`, `vault connect`). Tell the person."),
         exit_code_doc(domain.ERR_IO, "The vault or a config file could not be read or written."),
         exit_code_doc(domain.ERR_HOST_KEY, "A server key is unknown and could not be confirmed, or it changed. Stop and ask the person to check it; never pass `--accept-new-host-key` on your own."),
-        exit_code_doc(domain.ERR_AUTH, "The server accepted no login method in the vault. Tell the person."),
+        exit_code_doc(domain.ERR_AUTH, "The server accepted no login method in the vault, or a key's passphrase is not stored (`ssh.key_passphrase_needed`). Tell the person: connecting once in Flint with Store passphrase in the vault ticked fixes the second."),
         exit_code_doc(domain.ERR_NETWORK, "The host could not be reached, or the connection dropped: VPN, address, firewall."),
         exit_code_doc(domain.ERR_TIMEOUT, "The command ran past `--exec-timeout`, or a server did not answer in time."),
         exit_code_doc(domain.ERR_DENIED, "The person said no, or the grant or token does not cover this command. Never retry without asking."),

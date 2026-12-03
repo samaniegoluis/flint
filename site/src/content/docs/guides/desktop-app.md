@@ -246,8 +246,27 @@ host's alias, then **Replace key and connect**: Flint forgets the old key (as
 
 ### A password prompt
 
-When no saved method is accepted, Flint asks for the password once. It is used for that
-connection only; save it in the host editor to skip the prompt next time.
+When no saved method is accepted, Flint asks for the password once. Unless you tick
+**Save to vault**, the password is used for that connection only and wiped afterwards.
+Ticked, the password is saved once the server accepts it, and the line under the box
+says where:
+
+- the host's own password, when the host has one (the one that was just refused);
+- otherwise the password of the host's credential (every host that uses it gets it);
+- otherwise a new credential named `<user>-<alias>` (for example `luis-prod-api-02`),
+  linked to the host.
+
+A toast confirms what was saved. A password the server refuses is never saved. An RDP
+host's password prompt has no **Save to vault**; save it in the host editor.
+
+### A key's passphrase
+
+A key stored [without its passphrase](/guides/keys/#a-key-without-its-passphrase) asks
+for it when it is used: the card names the key, its type and fingerprint. A wrong
+passphrase asks again, up to three times. **Store passphrase in the vault** keeps it
+(encrypted) once it has opened the key; otherwise Flint asks at each connect. An
+automatic reconnect never asks, so a key that needs its passphrase stops the retries on
+the Reconnect card.
 
 ### When a session ends
 

@@ -99,7 +99,7 @@ a password, and exits 0 or with the SSH error codes (11 to 14). With `--json` it
 
 | Command | What it does |
 |---|---|
-| `key add <name> (--file <path> \| --key-stdin)` | Store a private key; add `--passphrase` or `--passphrase-stdin` if it has one |
+| `key add <name> (--file <path> \| --key-stdin)` | Store a private key; add `--passphrase` or `--passphrase-stdin` if it has one, or leave it out to be asked at each connect (an OpenSSH key) |
 | `key list` | Every key with type and fingerprint |
 | `key show <name>` | One key, with its public key |
 | `key rename <name> <new-name>` | Rename a key |
