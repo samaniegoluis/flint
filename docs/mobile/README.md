@@ -315,7 +315,7 @@ registers, nothing is written and no `relay/` folder exists.
 ```sh
 scripts/mobile/relay-e2e.sh                    # the real binary, driven by relay-run.py; FLINT_SERVER_IMAGE=… for the image
 (cd scripts/mobile/repros/router-ws && cfire test .)   # the shape: Router.ws + Router.all keeps every plain reply
-scripts/mobile/server-image.sh [--push]        # the branch's image, tagged mobile-<version> only (DM-032)
+scripts/server-image.sh                        # the server's image, relay included: FLINT_SERVER_IMAGE=… for relay-e2e.sh
 FLINT_RELAY_TOKEN=… scripts/mobile/ws-client.py ws://127.0.0.1:8787/v1/relay/ws status
 scripts/mobile/sim.sh --check ws               # cfire's client in the app: ws://, wss://, the relay
 ```
@@ -330,10 +330,9 @@ scripts/mobile/sim.sh --check ws               # cfire's client in the app: ws:/
   the upgrade, which cfire's client cannot (CF-213 in main's `docs/cfire-upstream.md`).
   The token comes from `$FLINT_RELAY_TOKEN`, never the command line; `relay-run.py`
   loads it.
-- `server-image.sh` builds main's `packaging/vault-server/Dockerfile` and tags it
-  `ghcr.io/…/flint-vault-server:mobile-<version>`, never `latest` or a release tag;
-  `--push` (linux/amd64 and arm64) refuses uncommitted code and needs the owner's
-  `docker login ghcr.io`. Dokploy points at that tag during spec 3 (DM-032).
+- The relay ships in the server's own image, `scripts/server-image.sh` (the release's
+  version and `latest`), since milestone 97; spec 3's `mobile-<version>` tags (DM-032)
+  and their script are gone.
 - `sim.sh --check ws` runs `check_ws.cf` against three servers on the Mac's loopback: an
   echo server with no token (`ws-echo-server.py`), the same under TLS with a throwaway
   self-signed certificate, and `flint-vault-server`. Found on cfire 0.12.7, unchanged at 0.13.3 (DM-039): `ws://`

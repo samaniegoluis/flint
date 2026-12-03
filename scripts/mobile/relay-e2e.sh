@@ -6,7 +6,7 @@
 # an expired pairing, unpairing, a silent end dropped), the server's `relay` commands,
 # and curl for the vault routes beside it. Builds the server first unless
 # FLINT_SERVER_BIN names one. With FLINT_SERVER_IMAGE, the same checks run against that
-# Docker image (scripts/mobile/server-image.sh builds it).
+# Docker image (scripts/server-image.sh builds it).
 #
 #   scripts/mobile/relay-e2e.sh
 set -euo pipefail
