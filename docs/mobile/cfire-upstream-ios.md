@@ -221,3 +221,30 @@ The same as `docs/cfire-upstream.md` (kinds, statuses, **At** lines with **[ran]
   a third dropped).
 - **Ideal:** `keychain.set(service, account, secret, accessible: .after_first_unlock_this_device,
   synchronizable: false)` and `keychain.accounts(service) -> []str`.
+
+### CFI-010 · missing · `confirmed`: an App Store build's Info.plist has a fixed version, no `DTCompiler` and no `UIRequiredDeviceCapabilities`
+- **Seen (main's milestone 98) [ran, `v0.13.3`, Xcode 27.2, iPhoneOS SDK 27.2]:**
+  `cfire build --target ios --sign … --provisioning-profile …` writes every `DT*` key App
+  Store validation reads (`DTPlatformName`, `DTPlatformVersion`, `DTPlatformBuild`,
+  `DTSDKName`, `DTSDKBuild`, `DTXcode`, `DTXcodeBuild`), `MinimumOSVersion`,
+  `UIDeviceFamily`, an `Assets.car` with the 1024-pixel marketing icon and a
+  `PrivacyInfo.xcprivacy`; `--ipa` packs it. Three things are missing for an upload:
+  1. **The version and build number are fixed per checkout.** `build.cf`'s `Version` and
+     `BuildNumber` take literals only and no flag sets them (`cfire build --help`), so
+     every build is `1.0` (`1`) unless `build.cf` is edited; App Store Connect refuses a
+     second upload with the same build number.
+  2. **No `DTCompiler`**, which Xcode writes (`com.apple.compilers.llvm.clang.1_0`).
+  3. **No `UIRequiredDeviceCapabilities`:** `InfoPlist` takes strings and booleans only
+     (`src/build/manifest.hpp`, `info_plist_bool_keys`), so `["arm64"]` cannot be given.
+- **Repro:** build the app as above, then `plutil -p build/mobile/FlintMobile.app/Info.plist`:
+  `CFBundleShortVersionString` `1.0`, `CFBundleVersion` `1`, neither `DTCompiler` nor
+  `UIRequiredDeviceCapabilities`. `git show v0.13.3:src/build/apple_bundle.hpp`,
+  `generate_ios_info_plist` (`effective_build = plan.build_number.empty() ? "1" : …`) and
+  `emit_plist_extras` (a `<string>` or a bool, nothing else).
+- **Workaround:** `scripts/mobile/testflight.sh` sets the three with `plutil` after the
+  build (the version from `scripts/version.sh`, the build number from its
+  `--build-number`), signs the app again with the profile's entitlements and packs the
+  `.ipa` itself. `xcrun altool --validate-app` accepts it.
+- **Ideal:** `cfire build --version <x.y.z> --build-number <n>` (or an environment
+  variable `build.cf` can read), `DTCompiler` written with the other `DT*` keys, and
+  arrays and dictionaries in `InfoPlist`.

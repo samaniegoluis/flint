@@ -433,3 +433,30 @@ python3 -I scripts/mobile/envelope.py pair   # §2's MAC, code and key id for th
   checks the desktop's socket opened only after a phone was paired and closed after the
   last unpair, and no log holds the server's token. The token is kept in the OS keychain
   under the run's own service (`Flint e2e phone`), removed at the end.
+
+**The app on TestFlight** (main's milestone 98, D-187). The release build,
+`engineer.samaniego.flint.mobile`, goes to App Store Connect (the app *Flint SSH*; on the
+home screen it is still *Flint*) and from there to the internal testers through the
+TestFlight app:
+
+```sh
+sec with APPLE_NOTARY_KEY_ID APPLE_NOTARY_ISSUER_ID APPLE_NOTARY_KEY_P8 -- \
+  scripts/mobile/testflight.sh             # build, sign for the App Store, validate, upload
+scripts/mobile/testflight.sh --dry-run     # the same without the upload (and, with no key, without Apple's check)
+```
+
+- It reads the release signing from `~/.config/flint-mobile/release.env` (DM-004, the
+  script's header lists the names): an Apple Distribution identity in the login keychain
+  and an App Store profile for the release id, both made in the developer portal. It
+  refuses a development or ad hoc profile, and a tree with uncommitted changes.
+- The version is the last release's (`0.43.0`, Apple takes `X.Y.Z` only) and the build
+  number `scripts/version.sh --build-number`, the count of commits on `HEAD`, so every
+  upload from a newer commit of `main` has a new one.
+- cfire writes the Info.plist with a fixed version and no `DTCompiler` or
+  `UIRequiredDeviceCapabilities` (CFI-010): the script sets them, signs again with the
+  profile's entitlements and packs the `.ipa` (`build/mobile/testflight/`).
+- The upload is `xcrun altool` with an App Store Connect API key of the Developer role
+  (the notarization key in Infisical `/flint` serves); its `.p8` goes to a private
+  temporary file and is removed at exit. App Store Connect processes a build in 5-30
+  minutes; the internal group gets every build on its own.
+- Export compliance: `ITSAppUsesNonExemptEncryption` is `false` in `build.cf` (D-187).

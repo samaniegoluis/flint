@@ -45,7 +45,12 @@ FlintMobile := build.Executable("FlintMobile", {
     // builds for the target, found through PKG_CONFIG_PATH, which sim.sh and device.sh
     // point at src/adapters/pkgconfig/ios-sim/ or ios/ (CF-031 pattern).
     PkgConfig:       ["libsodium"],
+    // ITSAppUsesNonExemptEncryption false (milestone 98, D-187): the app uses standard
+    // algorithms only (TLS, libsodium's X25519 and XChaCha20-Poly1305 for the relay's
+    // envelopes) and is not offered in France; App Store Connect's encryption questions,
+    // answered so, need no document and say to declare it here, so no build asks again.
     InfoPlist:       {
         NSFaceIDUsageDescription: "Flint asks for Face ID before it signs an approval for your computer.",
+        ITSAppUsesNonExemptEncryption: false,
     },
 })

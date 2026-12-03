@@ -6,6 +6,10 @@
 #                                 0.0.0-dev with no git or no release tag yet
 #   scripts/version.sh --write    also writes src/drivers/version/version.cf (gitignored)
 #                                 when it changed; build.cf runs this before every build
+#   scripts/version.sh --build-number
+#                                 prints the build number of an Apple upload (milestone 98):
+#                                 the count of commits reachable from HEAD, which only grows
+#                                 along main; FLINT_BUILD_NUMBER in the environment wins
 #
 # FLINT_VERSION in the environment wins over git: a build from a tarball, or one whose
 # shell has no git (the owner's Windows branch), sets it there.
@@ -17,6 +21,16 @@
 # (Principles 15 and 17); release-draft.sh refuses a package built this way.
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
+
+if [ "${1:-}" = "--build-number" ]; then
+  n="${FLINT_BUILD_NUMBER:-}"
+  [ -n "$n" ] || n=$(git -C "$root" rev-list --count HEAD 2>/dev/null || true)
+  case "$n" in
+    ''|*[!0-9]*) echo "version.sh: no build number: FLINT_BUILD_NUMBER is not a whole number, or there is no git" >&2; exit 1 ;;
+  esac
+  printf '%s\n' "$n"
+  exit 0
+fi
 
 v="${FLINT_VERSION:-}"
 if [ -z "$v" ]; then

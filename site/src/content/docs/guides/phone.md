@@ -3,10 +3,10 @@ title: Approve from your iPhone
 description: Pair an iPhone in Settings → Phone and answer what an agent asks Flint for with Face ID, through your vault server's relay.
 ---
 
-:::caution[The iPhone app is not installable yet]
-Flint for iPhone is built and tested, but not yet on TestFlight or the App Store. The
-desktop side described here ships today, so a phone can pair as soon as the app is
-available.
+:::caution[The iPhone app is in internal testing]
+Flint for iPhone is on TestFlight for internal testers only, and not yet on the App Store
+or open to outside testers. The desktop side described here ships today, so a phone can
+pair as soon as the app reaches you.
 :::
 
 An agent that runs `flint exec`, `flint exec --sudo` or `flint read` waits for your
