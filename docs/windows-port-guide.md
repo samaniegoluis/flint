@@ -149,7 +149,9 @@ focus after Alt+Tab, W-07 Windows CI) is in [`cfire-windows.md`](cfire-windows.m
   focus to the process the user last touched; gui-e2e's runs bring the window to the
   front and click its title bar first (`windows/front.py`): the page has no keyboard focus
   when the app opens until a click (CF-244). After Alt+Tab back it does since cfire
-  `v0.13.3` (W-16, CF-186).
+  `v0.13.3` (W-16, CF-186). A Start menu left open on the desktop (after a noVNC
+  session, milestone 90) keeps the foreground: every run then times out waiting for the
+  page's focus. Press Escape in the desktop session first.
 - **`Flint.exe` and `flint.exe` are one file** on a case-insensitive disk.
 - **`C:\x` looks like `host:path`.** Anything that splits on `:` needs a drive-letter rule.
 - **Windows will not replace a running `.exe`.** Run test servers from a copy, and kill
