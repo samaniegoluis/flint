@@ -48,14 +48,14 @@ export function CredentialsPage({ editing, setEditing, onConfirm }: {
       <p className="muted" style={{ padding: '0 var(--sp-6) var(--sp-3)', fontSize: 'var(--fs-sm)', maxWidth: 640 }}>{t('credentials_page.a_credential_is_a_username')}</p>
       <div className="scroll" style={{ padding: '0 var(--sp-6) var(--sp-6)' }}>
         <table className="table">
-          <thead><tr><th>{t('credentials_page.name')}</th><th>{t('credentials_page.username')}</th><th>{t('credentials_page.auth')}</th><th>{t('credentials_page.used_by')}</th><th /></tr></thead>
+          <thead><tr><th>{t('credentials_page.name')}</th><th>{t('credentials_page.username')}</th><th>{t('credentials_page.auth')}</th><th>{t('credentials_page.used_by_header')}</th><th /></tr></thead>
           <tbody>
             {creds.map((c) => (
               <tr key={c.name} className={editing === c.name ? 'sel' : ''} onDoubleClick={() => setEditing(c.name)}>
                 <td className="primary"><div className="row"><Icon name="cred" size="sm" className={editing === c.name ? 'info-t' : 'faint'} />{c.name}</div></td>
                 <td className="mono">{c.user}</td>
                 <td>{c.key ? <span className="badge info"><Icon name="key" />{c.key}</span> : c.has_password ? <span className="badge"><Icon name="lock" />{t('credentials_page.password')}</span> : <span className="badge"><Icon name="link" />{t('credentials_page.agent')}</span>}</td>
-                <td className={usedBy.get(c.name) ? '' : 'faint'}>{usedBy.get(c.name) ? t('credentials_page.used_by', { n: usedBy.get(c.name) }) : t('credentials_page.unused')}</td>
+                <td className={usedBy.get(c.name) ? '' : 'faint'}>{usedBy.get(c.name) ? t('credentials_page.used_by', { count: usedBy.get(c.name), n: usedBy.get(c.name) }) : t('credentials_page.unused')}</td>
                 <td style={{ textAlign: 'right' }}><button className="btn btn-ghost btn-sm" onClick={() => setEditing(c.name)}><Icon name="edit" size="sm" />{t('common.edit')}</button></td>
               </tr>
             ))}
@@ -106,7 +106,7 @@ function CredEditor({ name, onClose, onDelete }: { name: string | null; onClose:
         <div className="modal-h"><h2 className="grow">{cred ? t('credentials_page.edit_credential') : t('credentials_page.new_credential')}</h2><button type="button" className="icon-btn" aria-label={t('credentials_page.close_esc')} onClick={onClose}><Icon name="x" size="sm" /></button></div>
         <div className="modal-b scroll" style={{ flex: 1 }}>
           <div className="field"><label className="flabel" htmlFor="cn">{t('credentials_page.name')}</label><div className="input"><input {...plainText} id="cn" className="mono" value={n} onChange={(e) => setN(typedName(e.target.value))} placeholder={t('credentials_page.name_placeholder')} aria-describedby="cn-hint" data-autofocus /></div>
-            <span className="hint" id="cn-hint">{tr('credentials_page.name_hint', { chars: <span className="mono">. _ -</span>, first: <span className="mono">- .</span> })}</span></div>
+            <span className="hint" id="cn-hint">{t('credentials_page.name_hint')}</span></div>
           <div className="field"><label className="flabel" htmlFor="cu">{t('credentials_page.username')}</label><div className="input"><input {...plainText} id="cu" className="mono" value={user} onChange={(e) => setUser(e.target.value)} placeholder={t('credentials_page.username_placeholder')} aria-describedby="cu-hint" /></div>
             <span className="hint" id="cu-hint">{tr('credentials_page.username_hint', { domain: <span className="mono">DOMAIN\user</span>, upn: <span className="mono">user@domain</span> })}</span></div>
           <div className="field"><span className="flabel">{t('credentials_page.authentication')}</span>

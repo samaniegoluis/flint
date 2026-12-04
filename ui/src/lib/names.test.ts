@@ -25,6 +25,12 @@ describe("the credential drawer's text", () => {
       expect(t('credentials_page.username_placeholder')).toBe('admin');
       expect(t('credentials_page.name_hint', { chars: '. _ -', first: '- .' })).toMatch(/64/);
       expect(t('credentials_page.username_hint', { domain: 'DOMAIN\\user', upn: 'user@domain' })).toContain('DOMAIN\\user');
+      // The table's headers name no count, and a row's count is plural (owner, at 95's check).
+      expect(t('credentials_page.used_by_header')).not.toContain('{');
+      expect(t('keys_page.used_by_header')).not.toContain('{');
+      expect(t('credentials_page.used_by', { count: 1, n: 1 })).toBe('1 host');
+      expect(t('credentials_page.used_by', { count: 11, n: 11 })).toBe('11 hosts');
+      expect(t('credentials_page.name_hint')).not.toMatch(/\. \./);
     }
   });
 

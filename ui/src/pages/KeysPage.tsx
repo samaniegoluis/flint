@@ -71,7 +71,7 @@ export function KeysPage({ adding, setAdding, onConfirm }: { adding: boolean; se
           </div>
         ) : (
           <table className="table">
-            <thead><tr><th>{t('keys_page.name')}</th><th>{t('keys_page.type')}</th><th>{t('keys_page.fingerprint')}</th><th>{t('keys_page.used_by')}</th><th style={{ textAlign: 'right' }}>{t('keys_page.public_key')}</th></tr></thead>
+            <thead><tr><th>{t('keys_page.name')}</th><th>{t('keys_page.type')}</th><th>{t('keys_page.fingerprint')}</th><th>{t('keys_page.used_by_header')}</th><th style={{ textAlign: 'right' }}>{t('keys_page.public_key')}</th></tr></thead>
             <tbody>
               {keys.map((k) => (
                 <tr key={k.name} className={sel === k.name ? 'sel' : ''} onClick={() => setSel(k.name)}
@@ -95,7 +95,7 @@ export function KeysPage({ adding, setAdding, onConfirm }: { adding: boolean; se
                   </div></td>
                   <td><span className="chip">{k.type.toUpperCase().replace('SSH-', '')}</span></td>
                   <td className="mono" style={{ fontSize: 'var(--fs-xs)' }} title={k.fingerprint}>{k.fingerprint}</td>
-                  <td className={usedBy.get(k.name) ? '' : 'faint'}>{usedBy.get(k.name) ? t('keys_page.used_by', { n: usedBy.get(k.name) }) : t('keys_page.unused')}</td>
+                  <td className={usedBy.get(k.name) ? '' : 'faint'}>{usedBy.get(k.name) ? t('keys_page.used_by', { count: usedBy.get(k.name), n: usedBy.get(k.name) }) : t('keys_page.unused')}</td>
                   <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                     <button className="btn btn-ghost btn-sm" onClick={(e) => { e.stopPropagation(); copy(k.name, k.public_key); }}><Icon name="clip" size="sm" />{t('common.copy')}</button>
                     <button className="btn btn-ghost btn-sm btn-icon" aria-label={t('keys_page.more_actions_for_name', { name: k.name })} onClick={(e) => {
