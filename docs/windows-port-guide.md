@@ -146,8 +146,9 @@ focus after Alt+Tab, W-07 Windows CI) is in [`cfire-windows.md`](cfire-windows.m
   pid, which Windows hands out again; a caller walk should stop when a parent was
   created after its child.
 - **A window started from the background never gets the foreground.** Windows gives
-  focus to the process the user last touched; gui-e2e's runs click the title bar first
-  (`windows/front.py`), and W-16 is open upstream.
+  focus to the process the user last touched; gui-e2e's runs bring the window to the
+  front first (`windows/front.py`). Since cfire `v0.13.3` the page gets the keyboard focus
+  on activation (W-16, CF-186), so no click is needed (milestone 90).
 - **`Flint.exe` and `flint.exe` are one file** on a case-insensitive disk.
 - **`C:\x` looks like `host:path`.** Anything that splits on `:` needs a drive-letter rule.
 - **Windows will not replace a running `.exe`.** Run test servers from a copy, and kill

@@ -566,8 +566,10 @@ PY
       FLINT_CONFIG_DIR="$w/config" FLINT_KEYCHAIN=off FLINT_GUI_E2E="$inst/$res/e2e.js" FLINT_GUI_E2E_VISIBLE="$visible" \
       FLINT_UPDATE_APP_LOG="$w/app2.log" TMPDIR="$w/t" "${run[@]}" >"$w/app1.log" 2>&1 || true
     [[ -z "$win" ]] || cat "$w/app1.out" "$w/app1.err" >> "$w/app1.log" 2>/dev/null
-    # The app update-apply starts (the new one, or the old one again) starts behind too.
-    [[ -z "$win" ]] || { python3 -I "$root/windows/front.py" "$(cygpath -w "$inst/$exe")" 120 >"$w/front2.log" 2>&1 & }
+    # The app update-apply starts (the new one, or the old one again) starts behind too;
+    # badsha and signed relaunch nothing (milestone 90: front.py then waited for the next
+    # scenario's window).
+    [[ -z "$win" || "$scenario" == badsha || "$scenario" == signed ]] || { python3 -I "$root/windows/front.py" "$(cygpath -w "$inst/$exe")" 120 >"$w/front2.log" 2>&1 & }
     cat "$w/app1.log" >> "$log"
     grep -E "the page heard the download move|the toast's percentage moved" "$w/app1.log" | sed 's/^\[page\] /  /' || true
     local fail=""

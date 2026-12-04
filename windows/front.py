@@ -5,15 +5,29 @@
 # The runs start from a scheduled task in the desktop session (windows/desktop.sh), and
 # Windows lets no background process take the foreground: the app's window opened
 # behind, document.hasFocus() was false, and the page got no focus events. This waits
-# for a visible top-level window of that .exe, makes it the foreground window (an Alt
-# key press first: Windows allows SetForegroundWindow after input), then clicks Flint's
-# own title bar, as a person would: activation alone leaves the page without the
-# keyboard focus until a click (W-16, open in cfire). Test-only.
-import ctypes, os, sys, time
+# for a visible top-level window of that .exe and makes it the foreground window (an Alt
+# key press first: Windows allows SetForegroundWindow after input). Until milestone 90 it
+# then clicked Flint's title bar, because activation alone left the page without the
+# keyboard focus (CF-186, W-16); cfire v0.13.3 moves WebView2's focus on WM_SETFOCUS, so
+# no click is needed (windows/probes/webui_focus/drive.py). Each step prints its time,
+# and a watchdog ends it at its deadline whatever it waits on (milestone 97 saw one run
+# for over 20 minutes). Test-only.
+import ctypes, os, sys, threading, time
 from ctypes import wintypes
 
 exe = os.path.normcase(os.path.abspath(sys.argv[1]))
-deadline = time.time() + (float(sys.argv[2]) if len(sys.argv) > 2 else 60)
+limit = float(sys.argv[2]) if len(sys.argv) > 2 else 60
+deadline = time.time() + limit
+start = time.time()
+
+def say(m):
+    print("front: %5.1f s %s" % (time.time() - start, m), flush=True)
+
+def watchdog():
+    say("deadline passed, ended by the watchdog")
+    os._exit(2)
+
+threading.Timer(limit + 10, watchdog).start()
 user32, kernel32 = ctypes.windll.user32, ctypes.windll.kernel32
 EnumProc = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
 
@@ -40,6 +54,7 @@ def find():
     user32.EnumWindows(EnumProc(cb), 0)
     return found[0] if found else None
 
+say("waiting for a window of " + exe)
 while time.time() < deadline:
     hwnd = find()
     if hwnd:
@@ -47,19 +62,8 @@ while time.time() < deadline:
         user32.keybd_event(0x12, 0, 0, 0)       # VK_MENU down
         user32.SetForegroundWindow(hwnd)
         user32.keybd_event(0x12, 0, 2, 0)       # KEYEVENTF_KEYUP
-        front = user32.GetForegroundWindow() == hwnd
-        # A click in the page's title bar (the top 38 px of the client area, Flint's own,
-        # with nothing to press at its middle), in screen coordinates.
-        time.sleep(1.5)
-        rc = wintypes.RECT()
-        user32.GetClientRect(hwnd, ctypes.byref(rc))
-        pt = wintypes.POINT(rc.right // 2, 19)
-        user32.ClientToScreen(hwnd, ctypes.byref(pt))
-        user32.SetCursorPos(pt.x, pt.y)
-        user32.mouse_event(0x0002, 0, 0, 0, 0)  # MOUSEEVENTF_LEFTDOWN
-        user32.mouse_event(0x0004, 0, 0, 0, 0)  # MOUSEEVENTF_LEFTUP
-        print("front: %s, title bar clicked at %d,%d" % ("in front" if front else "not in front", pt.x, pt.y))
-        sys.exit(0)
+        say("in front" if user32.GetForegroundWindow() == hwnd else "not in front")
+        os._exit(0)
     time.sleep(0.2)
-print("front: no window of %s" % exe)
-sys.exit(1)
+say("no window of " + exe)
+os._exit(1)

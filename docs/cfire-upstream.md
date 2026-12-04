@@ -3566,7 +3566,8 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
 - **Ideal:** `cfire/DANGLING-POINTER` (or a new code) on a borrowed view of a temporary
   bound to a local, or `.bytes()` on an rvalue returning an owned `[]byte`.
 
-### CF-186 · bug · `confirmed`: on Windows a webui window's page gets no keys after Alt+Tab back until it is clicked
+### CF-186 · bug · `resolved ✓`: on Windows a webui window's page gets no keys after Alt+Tab back until it is clicked
+- **At `v0.13.3` (milestone 90, 2026-12-04):** [ran, the Windows VM's desktop session] **resolved ✓**: the WndProc's `WM_SETFOCUS` calls `MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC)`. `windows/probes/webui_focus/drive.py` brought the probe to the front, clicked its box and typed 3 keys, brought Notepad to the front, the probe back with no click, and typed 4: the screenshot read `keys: 7`, `page focus: true`. `windows/front.py` no longer clicks the title bar; it only brings the window to the front (Windows gives a background process no foreground).
 - **At `v0.12.7` (cfire version review, 2026-11-26):** [read] to run on the Windows VM (by hand: keys after Alt+Tab).
 - **Seen (owner, in Flint, since 2026-11-09; again on `v0.12.2`, 2026-11-19):** switch to
   another window and back with Alt+Tab. The window is active, but the page reports
