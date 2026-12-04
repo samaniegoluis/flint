@@ -196,6 +196,10 @@ def drop():
         srv, live = state["srv"], state["live"]
         state["srv"], state["live"] = None, []
     if srv:
+        # Linux keeps a socket listening while a thread is blocked in its accept(), close
+        # or not: shutdown wakes that accept and stops the listening (macOS needs only close).
+        try: srv.shutdown(socket.SHUT_RDWR)
+        except OSError: pass
         try: srv.close()
         except OSError: pass
     for s in live:
