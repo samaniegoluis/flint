@@ -37,7 +37,10 @@ the three systems and showed two things (owner, 2026-12-01, D-181):
   lists hosts alphabetically, not the recent ones (design 13b); the palette offers the same
   generic actions everywhere (design 09); a key whose passphrase is not stored cannot be
   used (design 10b), and a password typed at the prompt cannot be kept. The Files view's
-  Upload button picks one file, though a drop takes many (owner, 2026-12-02).
+  Upload button picks one file, though a drop takes many (owner, 2026-12-02). A host's
+  credential must exist before the host is edited (*New credential…* leaves the editor and
+  its draft), and a key's passphrase, once kept, cannot be seen, changed or removed
+  (owner, 2026-12-04, D-191).
 - **The forms do not explain themselves in Spanish** (owner, 2026-12-02, from a friend who
   uses Flint daily for RDP; D-182). A credential named `hola mundo` is refused with an
   English message in the Spanish app: the core's name rule was never given an id, like
@@ -54,7 +57,7 @@ the three systems and showed two things (owner, 2026-12-01, D-181):
 
 ## Scope
 
-**In scope (v20), nine milestones sized for one session each; 97 and 98 first (D-184):**
+**In scope (v20), ten milestones sized for one session each; 97 and 98 first (D-184); 91 deferred (D-188):**
 - **The app joins main** (97, D-184): `mobile` merged with its rules rewritten for main
   (one Lean flow, the app's Principles joined to these), the checks script knowing the
   app, the whole set on the merged tree, pushed, the worktree and the branch gone; the
@@ -86,6 +89,10 @@ the three systems and showed two things (owner, 2026-12-01, D-181):
 - **Upload picks several files** (96, D-183): the Files view's Upload button opens a
   native dialog that selects several files on macOS, Linux and Windows, into the transfer
   queue that drops already use; a confirmation above a count or size, for a drop too.
+- **A new credential from the host editor, and a key's passphrase edited** (99, D-191):
+  *New credential…* in the SSH and RDP host editors opens the credential drawer above the
+  editor and returns with it chosen; an *Edit* drawer on the Keys page (name and
+  passphrase) and `flint key edit`.
 - Docs site, the landing and the CLI demo follow every user-visible change (CLAUDE.md rules
   5 and 6). One release at the spec's close (rule 10), and one after 97 at the owner's
   ask (D-184).
@@ -322,7 +329,7 @@ one session; each commits per area so a cut session resumes from `git log`. Owne
 happen only where a human is required (see `CLAUDE.md`). Progress is recorded in
 `docs/build-log.md`, not here. Numbering continues from v19. **97 and 98 are built first**
 and sit first in the table (D-184), so `lean-build` with no argument takes them; 90-96
-keep their numbers. Designs 09, 10b, 11c and 13b
+keep their numbers; 99 was added after 90 (D-191). Designs 09, 10b, 11c and 13b
 exist; a Claude Design run is asked for only where the plan finds them short (91's pin,
 92's countdown).
 
@@ -337,6 +344,7 @@ exist; a Claude Design run is asked for only where the plan finds them short (91
 | 94 | **Prompts that finish the job** | A key whose private part is encrypted and has no stored passphrase asks for it at connect (design 10b), wiped after use; *Save to vault* there and on the password prompt (design 10a), creating or updating the credential or the key's passphrase through existing use cases; the CLI's `connect` asks the same on a terminal and never saves without a flag chosen at the plan. Verified: `cfire test` of the connect with an encrypted key and no passphrase (asked, wiped, saved only when chosen) over the fake prompter; cli-e2e with an encrypted test key; gui-e2e: the passphrase prompt connects, *Save to vault* then connects with no prompt; no secret in any RPC result, log or output (Principle 6); docs (keys, the desktop app, the CLI reference), the agent guide and the CLI demo if `connect`'s prompts change |
 | 95 | **Forms that explain themselves, in both languages** (D-182) | **The new-credential drawer:** Name in mono; its placeholders through the catalog and generic (no `luis`), and the i18n guard catching a literal `placeholder`; the name's rule as a hint under Name from the start; a space typed in Name (and in an alias or a key name) becomes the separator chosen at the plan as it is typed; a hint under Username for `DOMAIN\user` or `user@domain`. **Paste reads through the core:** the token field's Paste button (and a terminal's right-click paste, if it fails the same way) through `field_clipboard_read`, not the webview's clipboard API, which WebKit refuses. **The name rules:** `domain.check_name`'s three messages (length, first character, allowed characters) as one core id per kind and rule (alias, key name, credential name, tag), and the tunnel name's rule, the CLI's English unchanged. **The forms' validation messages:** every `coded(...)` a GUI form can show when it saves (hosts SSH and RDP, credentials, keys, groups, tunnels, workspaces, settings) migrated to `core_msg` with its `es.json` entry, the list made at the plan. **`DOMAIN\user` through NLA:** checked with a credential and no domain on the host against a real domain server (the owner or his friend); split into `FreeRDP_Domain` in the core if it fails. Verified: `cfire test` of `check_name`'s ids and of each migrated message (`core_message_of` finds the id, the English text unchanged); `scripts/i18n-missing.sh`; vitest of the drawer (the separator, the hints, both languages) and the guard's new case; gui-e2e: a credential named with a space saves under the separated name, an invalid one shows its Spanish message; the owner's domain check; docs (credentials, RDP hosts) |
 | 96 | **Upload picks several files** (D-183) | The Files view's **Upload** opens a dialog that selects several files on every system: GTK's chooser through the existing shim (`set_select_multiple`), and native shims for macOS (`NSOpenPanel.allowsMultipleSelection`) and Windows (`IFileOpenDialog` with `FOS_ALLOWMULTISELECT`), since cfire's `open_file_dialog` returns one path (CF-241), each tagged in `adapters/uievents/`; the paths go into the transfer queue a drop already fills (one at a time per session), no cap; **a confirmation above a count or a total size** chosen at the plan (*340 files, 2.1 GB to /var/www*), for a drop too; Cancel and a single file behave as today. Verified: `cfire test` of the dialog port's result (none, one, several) over a fake; vitest of the queue fed from several paths and of the confirmation's threshold (count, size, a drop); gui-e2e `files` with several files given through the e2e hook in place of the dialog; the dialog itself checked by hand on the Mac and run on the VM's desktop and Zorin (the owner's look where a person must click); docs (the Files guide) |
+| 99 | **A new credential from the host editor, and a key's passphrase edited** (D-191) | **The credential from the editor:** the credential picker's *New credential…* (SSH host editor) and *New credential with a password…* (RDP host editor) open the credential drawer (as 95 leaves it) above the host editor, which stays open, dimmed and unchanged behind it; **Save** creates the credential and returns to the editor with it chosen in the picker; **Cancel** or Escape returns with the draft as it was; no new design (the owner looks at it); the Credentials page's drawer unchanged. **A key's passphrase edited:** the Keys page's row menu gains **Edit**, which replaces the inline *Rename*: a drawer with the key's name, type and fingerprint, its name (renamed as today), and its passphrase: *set* or *change* (typed, never shown back) or *remove*; a passphrase is saved only if it opens the key (the key inspector, as `key add` checks it), a wrong one refused with the field's message; the result carries `has_passphrase` only. **`flint key edit <name>`**: `--name <new>`, `--passphrase` (asked twice on the terminal, never an argument), `--passphrase-stdin` for scripts, `--no-passphrase` to remove it; a `write` command in the command table, so under a grant as `key add`; the drawer and the CLI on one use case in the core (`set_key_passphrase` checked against the key, and a removal). What a PEM key or an unencrypted key does with a set or a removal is settled at the plan. Verified: `cfire test` of the use case (a right passphrase kept, a wrong one refused and nothing written, removed, a missing key) with the inspector against `ssh-keygen`'s encrypted key, and of `key edit`'s arguments; cli-e2e `key edit` (a pty asked twice, stdin, `--no-passphrase`, a wrong one exits with its code and no passphrase in any output); vitest of the stacked drawer (Save chooses, Cancel keeps the draft) and of the Edit drawer; gui-e2e: a host with a credential made from its own editor connects; a key's passphrase removed then set from Edit, the connect then asks or not; no secret in any RPC result, log or output (Principle 6); docs (keys, credentials, the desktop app, the CLI reference), the agent guide and the CLI demo (`key edit`); the owner's look at the stacked drawer (dark and light) |
 
 ## Open questions
 
@@ -364,5 +372,9 @@ Open, to settle at each milestone's plan:
   leaks and nothing needs rotating. Kept, with the app's Principle 4 reworded to the app's
   own signing; or moved out of the repo (a CI secret for the release, Infisical locally)
   for one rule across both, at the cost of the release workflow's change.
+- **A passphrase set on or removed from a PEM key or an unencrypted key** (99): a PEM key
+  needs its passphrase at add (D-190 (5)), so a removal may leave it unreadable; a
+  passphrase on a key that is not encrypted means nothing. Refused, or allowed with a
+  warning.
 - **How the `.ipa` is uploaded** (98): `xcrun altool`, the App Store Connect API, or
   Transporter; and whether App Store Connect's API key goes into Infisical.
