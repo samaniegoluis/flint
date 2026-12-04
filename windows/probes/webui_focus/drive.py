@@ -73,7 +73,7 @@ probe = subprocess.Popen([sys.argv[1]])
 hwnd = window_of(os.path.normcase(os.path.basename(sys.argv[1])))
 time.sleep(2)
 print("probe in front:", to_front(hwnd))
-click_client(hwnd, 200, 110)  # into the text box (its page starts at 24 px, the box below the heading)
+click_client(hwnd, 200, 150)  # into the text box, below the heading
 type_keys(3)
 note = subprocess.Popen(["notepad.exe"])
 other = window_of("notepad.exe")
