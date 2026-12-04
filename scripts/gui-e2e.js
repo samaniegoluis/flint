@@ -218,11 +218,13 @@
   try {
     if (!RUNS.includes(RUN)) throw new Error(`unknown run "${RUN}"`);
     await log('run: ' + RUN);
-    // Windows (the VM): windows/front.py brings the window to the front, and cfire gives
-    // the page the keyboard focus on activation (CF-186, fixed in v0.13.3; until milestone
-    // 90 front.py clicked the title bar). Nothing starts before the page has it.
+    // Windows (the VM): windows/front.py clicks the page's own title bar about two seconds
+    // after the window shows, to give the page the keyboard focus (CF-244: a window
+    // activated before its WebView2 exists never passes it on). Nothing starts before that
+    // click: landing on a dialog's backdrop, it closed the terminal run's New host dialog
+    // (2026-11-19).
     if ((await window.backend.app_info({})).os === 'windows') {
-      await waitFor(() => document.hasFocus(), "the page's focus (windows/front.py)", 30000);
+      await waitFor(() => document.hasFocus(), "the page's focus (windows/front.py's click)", 30000);
     }
     // Milestone 76 (D-179): the window's size and place, one launch per PHASE on one
     // config folder (scripts/gui-e2e.sh). No vault: the window is the app's own.

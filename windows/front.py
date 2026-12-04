@@ -5,14 +5,14 @@
 # The runs start from a scheduled task in the desktop session (windows/desktop.sh), and
 # Windows lets no background process take the foreground: the app's window opened
 # behind, document.hasFocus() was false, and the page got no focus events. This waits
-# for a visible top-level window of that .exe and makes it the foreground window (an Alt
-# key press first: Windows allows SetForegroundWindow after input). Until milestone 90 it
-# then clicked Flint's title bar, because activation alone left the page without the
-# keyboard focus (CF-186, W-16); cfire v0.13.3 moves WebView2's focus on WM_SETFOCUS, so
-# no click is needed (windows/probes/webui_focus/drive.py), as long as WebView2 is ready
-# when the window is activated (CF-244): so it waits 3 s after the window shows. Each step prints its time,
-# and a watchdog ends it at its deadline whatever it waits on (milestone 97 saw one run
-# for over 20 minutes). Test-only.
+# for a visible top-level window of that .exe, makes it the foreground window (an Alt
+# key press first: Windows allows SetForegroundWindow after input), then clicks Flint's
+# own title bar, as a person would. The click stays (milestone 90): a webui window gets
+# the focus before its WebView2 exists, and no activation after that gives the page the
+# keyboard focus (CF-244; a person opening Flint from the Start menu meets it too).
+# CF-186, the focus after Alt+Tab back, is resolved in cfire v0.13.3. Each step prints
+# its time, and a watchdog ends it at its deadline whatever it waits on (milestone 97 saw
+# one left running for over 20 minutes). Test-only.
 import ctypes, os, sys, threading, time
 from ctypes import wintypes
 
@@ -59,12 +59,22 @@ say("waiting for a window of " + exe)
 while time.time() < deadline:
     hwnd = find()
     if hwnd:
-        say("window shown; activating it in 3 s, once WebView2 is ready (CF-244)")
-        time.sleep(3)
+        time.sleep(0.3)
         user32.keybd_event(0x12, 0, 0, 0)       # VK_MENU down
         user32.SetForegroundWindow(hwnd)
         user32.keybd_event(0x12, 0, 2, 0)       # KEYEVENTF_KEYUP
         say("in front" if user32.GetForegroundWindow() == hwnd else "not in front")
+        # A click in the page's title bar (the top 38 px of the client area, Flint's own,
+        # with nothing to press at its middle), in screen coordinates.
+        time.sleep(1.5)
+        rc = wintypes.RECT()
+        user32.GetClientRect(hwnd, ctypes.byref(rc))
+        pt = wintypes.POINT(rc.right // 2, 19)
+        user32.ClientToScreen(hwnd, ctypes.byref(pt))
+        user32.SetCursorPos(pt.x, pt.y)
+        user32.mouse_event(0x0002, 0, 0, 0, 0)  # MOUSEEVENTF_LEFTDOWN
+        user32.mouse_event(0x0004, 0, 0, 0, 0)  # MOUSEEVENTF_LEFTUP
+        say("title bar clicked at %d,%d" % (pt.x, pt.y))
         os._exit(0)
     time.sleep(0.2)
 say("no window of " + exe)
