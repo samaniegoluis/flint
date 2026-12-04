@@ -152,7 +152,9 @@ add it again.
 
 The SSH host editor holds: alias, label, hostname and port,
 folder, authentication, user, jump host, a command to run on connect, tags, colour and
-notes. Authentication is one of:
+notes. A space typed in the alias becomes a dash (`web 01` is `web-01`), and so does one
+in a key's or a credential's name. Authentication is one of (a new host starts on
+**Password**):
 
 - **Credential**: a saved login shared by many hosts. The host's **User** field, when
   set, overrides the credential's user.
@@ -210,7 +212,13 @@ passphrase if it has one. **Copy** puts the public key on the clipboard. A key o
 credential that is in use cannot be deleted.
 
 **Credentials** lists your shared logins. Each one is a username plus a password, a key,
-or the agent. A saved password can be shown or copied the same way as a host's.
+or the agent. A saved password can be shown or copied the same way as a host's. A
+credential's name is what `flint cred` and `--cred` take: 1–64 letters without accents,
+digits, `.`, `_` or `-`, not starting with `-` or `.`, as the hint under it says. For
+Windows, its user can hold the domain: `DOMAIN\user` or `user@domain`, so one credential
+serves every server of the domain.
+
+A form's error (a name already taken, a port out of range) shows in the app's language.
 
 ## Connecting
 

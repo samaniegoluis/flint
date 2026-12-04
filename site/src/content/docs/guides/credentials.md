@@ -3,9 +3,10 @@ title: Credentials
 description: Reusable login profiles that many hosts share.
 ---
 
-A **credential** is a reusable login: a user, plus a password or a key, or both. Link
-it to many hosts and change it in one place, for example a domain account used
-on many servers.
+A **credential** is a reusable login: a user, plus a password or a key, or both. Its name
+is 1–64 letters, digits, `.`, `_` or `-`, not starting with `-` or `.` (in the app, a space
+you type becomes `-`). Link it to many hosts and change it in one place, for example a
+domain account used on many servers (`DOMAIN\user` or `user@domain` as its user).
 
 ## Add a credential
 
