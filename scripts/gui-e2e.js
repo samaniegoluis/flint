@@ -4682,6 +4682,12 @@
       await window.backend.e2e_close_window({});
       await waitFor(() => q('[data-window-lock]'), 'the window lock screen', 10000);
       await check(hasText('The vault is still unlocked'), 'closing the window locks it, the vault stays unlocked');
+      if (!q('.tab')?.closest('[inert]')) {
+        // diag (milestone 90, Zorin): did the shell turn inert late, or never?
+        const t0 = performance.now(); let ms = -1;
+        for (let i = 0; i < 100 && ms < 0; i++) { await sleep(20); if (q('.tab')?.closest('[inert]')) ms = Math.round(performance.now() - t0); }
+        await log(`diag: the shell was not inert at the window lock; inert after ${ms} ms (-1: not in 2 s); visibility ${document.visibilityState}`);
+      }
       await check(!!q('.tab')?.closest('[inert]'), 'the tabs are behind the window lock, out of reach');
       {
         const refusal = async (fn) => { try { await fn(); return 'answered'; } catch (e) { return String(e?.message ?? e); } };
