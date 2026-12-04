@@ -118,7 +118,10 @@ export function Shell() {
   useEffect(() => { if (phase === 'main') void tunnels.refresh(); }, [phase, catalog]);
   // Workspaces follow the open vault, read again with the catalog: a host renamed or
   // removed changes what a place opens (milestone 74).
-  useEffect(() => { workspaces.clear(); }, [vault?.path]);
+  // Cleared at a lock and an unlock too, so the rail never offers the list from before
+  // the lock while the new one loads (milestone 90: a click on Zorin opened a removed
+  // host's place from it).
+  useEffect(() => { workspaces.clear(); }, [vault?.path, phase]);
   useEffect(() => { if (phase === 'main') workspaces.refresh().catch(() => {}); }, [phase, catalog]);
   // Milestone 93: the open vault's recent hosts, read again with the catalog (a rename).
   useEffect(() => { recentHosts.clear(); }, [vault?.path]);
