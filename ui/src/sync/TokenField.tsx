@@ -6,6 +6,7 @@ import { useApp } from '../state/app';
 import { Icon } from '../ui/Icon';
 import { plainText } from '../ui/plainText';
 import { t } from '../i18n';
+import { api, errorText } from '../api/backend';
 
 export function TokenField({ id, value, onChange, error, disabled, autoFocus }: {
   id: string;
@@ -15,14 +16,25 @@ export function TokenField({ id, value, onChange, error, disabled, autoFocus }: 
   disabled?: boolean;
   autoFocus?: boolean;
 }) {
-  const { os } = useApp();
+  const { os, notify } = useApp();
   const [show, setShow] = useState(false);
   const ref = useRef<HTMLInputElement>(null);
+  // Through the core, as the field menu reads (milestone 95): WebKit refuses the
+  // webview's clipboard API without a permission, so Paste did nothing on macOS.
   const paste = async () => {
     try {
-      const t = await navigator.clipboard.readText();
-      if (t) { onChange(t.trim()); return; }
-    } catch { /* WebKit may refuse: the field takes ⌘V */ }
+      const r = await api.fieldClipboardRead();
+      if (r.secret) {
+        notify({ text: t('field_menu.press_p_to_paste_the', { p: os === 'mac' ? '⌘V' : 'Ctrl+V' }), kind: 'info', key: 'field-paste' });
+      } else if (r.text.trim()) {
+        onChange(r.text.trim());
+        return;
+      } else {
+        notify({ text: t('token_field.clipboard_holds_no_text'), kind: 'info', key: 'field-paste' });
+      }
+    } catch (err) {
+      notify({ text: errorText(err), kind: 'error', key: 'field-paste' });
+    }
     ref.current?.focus();
   };
   const keychain = os === 'mac' ? t('token_field.macos_keychain') : t('token_field.system_keyring');

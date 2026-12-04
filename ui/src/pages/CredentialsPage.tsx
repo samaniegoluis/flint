@@ -2,7 +2,7 @@
 // hosts. A stored password shows only as "Password"; editing replaces it.
 
 import { useMemo, useRef, useState } from 'react';
-import { api, emptyCredPatch, toFlintError } from '../api/backend';
+import { api, emptyCredPatch, errorText } from '../api/backend';
 import type { CredView } from '../api/types';
 import { useApp } from '../state/app';
 import { Icon } from '../ui/Icon';
@@ -14,6 +14,7 @@ import type { Confirm } from './KeysPage';
 import { plainText } from '../ui/plainText';
 import { t } from '../i18n';
 import { tr } from '../i18n/react';
+import { typedName } from '../lib/names';
 
 export function CredentialsPage({ editing, setEditing, onConfirm }: {
   editing: string | null | undefined; // undefined: closed · null: new · name: edit
@@ -94,7 +95,7 @@ function CredEditor({ name, onClose, onDelete }: { name: string | null; onClose:
       notify(cred ? t('credentials_page.saved_name', { name: saved.name }) : t('credentials_page.added_name', { name: saved.name }));
       onClose();
     } catch (err) {
-      setError(toFlintError(err).message);
+      setError(errorText(err));
     }
   };
 
@@ -104,8 +105,10 @@ function CredEditor({ name, onClose, onDelete }: { name: string | null; onClose:
         onKeyDown={(e) => { if (e.key === 'Enter' && (os === 'mac' ? e.metaKey : e.ctrlKey)) submit(); }}>
         <div className="modal-h"><h2 className="grow">{cred ? t('credentials_page.edit_credential') : t('credentials_page.new_credential')}</h2><button type="button" className="icon-btn" aria-label={t('credentials_page.close_esc')} onClick={onClose}><Icon name="x" size="sm" /></button></div>
         <div className="modal-b scroll" style={{ flex: 1 }}>
-          <div className="field"><label className="flabel" htmlFor="cn">{t('credentials_page.name')}</label><div className="input"><input {...plainText} id="cn" value={n} onChange={(e) => setN(e.target.value)} placeholder="domain-login" data-autofocus /></div></div>
-          <div className="field"><label className="flabel" htmlFor="cu">{t('credentials_page.username')}</label><div className="input"><input {...plainText} id="cu" className="mono" value={user} onChange={(e) => setUser(e.target.value)} placeholder="luis" /></div></div>
+          <div className="field"><label className="flabel" htmlFor="cn">{t('credentials_page.name')}</label><div className="input"><input {...plainText} id="cn" className="mono" value={n} onChange={(e) => setN(typedName(e.target.value))} placeholder={t('credentials_page.name_placeholder')} aria-describedby="cn-hint" data-autofocus /></div>
+            <span className="hint" id="cn-hint">{tr('credentials_page.name_hint', { chars: <span className="mono">. _ -</span>, first: <span className="mono">- .</span> })}</span></div>
+          <div className="field"><label className="flabel" htmlFor="cu">{t('credentials_page.username')}</label><div className="input"><input {...plainText} id="cu" className="mono" value={user} onChange={(e) => setUser(e.target.value)} placeholder={t('credentials_page.username_placeholder')} aria-describedby="cu-hint" /></div>
+            <span className="hint" id="cu-hint">{tr('credentials_page.username_hint', { domain: <span className="mono">DOMAIN\user</span>, upn: <span className="mono">user@domain</span> })}</span></div>
           <div className="field"><span className="flabel">{t('credentials_page.authentication')}</span>
             <div className="seg full" role="group" aria-label={t('credentials_page.authentication_method')}>
               <button type="button" aria-pressed={mode === 'password'} onClick={() => setMode('password')}><Icon name="lock" size="sm" />{t('credentials_page.password')}</button>

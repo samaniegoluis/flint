@@ -6,6 +6,7 @@ import type {
   AccessAnswer, AccessState, ActivityEntry, AppInfo, CliLinkStatus, RdpStats, RdpTypeInfo, RetentionDays, Catalog, CredPatch, CredView, GroupView, HostPatch, HostView, KeyView,
   CopyResult, DesktopSpan, OpenTabsView, RecentHostsView, RemoteLinkView, RemoteProbe, RemoteStatus, SyncOutcome, FileEntry, MonitorPick, MonitorsView, PasswordStrength, RdpPointer, TunnelSave, TunnelView, WorkspaceSave, WorkspaceView, KnownHostView, RecentView, Settings, AlertStatus, UiStateView, TokensState, TouchIdState, UnlockRequest, VaultInfo, VaultStatus, WindowState, WhatsNew, PhoneStatus, PhonePairView,
 } from './types';
+import { coreText } from '../i18n/core';
 
 type Rpc = (params?: unknown) => Promise<unknown>;
 
@@ -39,6 +40,12 @@ export function toFlintError(err: unknown): FlintError {
     if (text.startsWith(code + ': ')) return new FlintError(code, text.slice(code.length + 2));
   }
   return new FlintError('internal', text);
+}
+
+/** A failed call's message in the page's language: a core message by its id
+ * (Principle 21), else the core's English. Forms show their errors with it (milestone 95). */
+export function errorText(err: unknown): string {
+  return coreText(toFlintError(err));
 }
 
 export async function call<T>(method: string, params: unknown = {}): Promise<T> {

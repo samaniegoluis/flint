@@ -6,7 +6,7 @@
 // microphone, off by default.
 
 import { useState } from 'react';
-import { api, emptyHostPatch, toFlintError } from '../api/backend';
+import { api, emptyHostPatch, errorText } from '../api/backend';
 import type { HostPatch, HostView, RdpAudio } from '../api/types';
 import { useApp } from '../state/app';
 import { colorHex, colorName, colorStyle, TAG_COLORS } from '../lib/colors';
@@ -20,6 +20,7 @@ import { TypeBadge } from './TypeBadge';
 import { plainText } from '../ui/plainText';
 import { t } from '../i18n';
 import { tr } from '../i18n/react';
+import { typedName } from '../lib/names';
 
 export const RDP_PORT = 3389;
 
@@ -119,7 +120,7 @@ export function RdpHostEditor({ host, group, onClose, onDelete, onNewCredential 
       notify(host ? t('rdp_host_editor.saved_alias', { alias: saved.alias }) : t('rdp_host_editor.added_alias', { alias: saved.alias }));
       onClose();
     } catch (err) {
-      setError(toFlintError(err).message);
+      setError(errorText(err));
       setBusy(false);
     }
   };
@@ -147,7 +148,7 @@ export function RdpHostEditor({ host, group, onClose, onDelete, onNewCredential 
         <div className="modal-b scroll" style={{ gap: 'var(--sp-4)', paddingBottom: 'var(--sp-4)' }}>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 'var(--sp-4)', alignItems: 'start' }}>
             <div className="field"><label className="flabel" htmlFor="ra">{t('rdp_host_editor.alias')}</label>
-              <div className={'input' + (errs.alias ? ' err' : '')}><input {...plainText} id="ra" className="mono" value={f.alias} onChange={(e) => set('alias', e.target.value)} placeholder="win-01" data-autofocus autoFocus /></div>
+              <div className={'input' + (errs.alias ? ' err' : '')}><input {...plainText} id="ra" className="mono" value={f.alias} onChange={(e) => set('alias', typedName(e.target.value))} placeholder="win-01" data-autofocus autoFocus /></div>
               {ferr(errs.alias) || <span className="hint">{tr('rdp_host_editor.what_you_type_in_span', { span: <span className="mono">flint connect</span> })}</span>}</div>
             <div className="field"><label className="flabel" htmlFor="rl">{tr('rdp_host_editor.label_span', { span: <span className="faint" style={{ fontWeight: 'var(--fw-regular)' }}>{t('rdp_host_editor.optional')}</span> })}</label>
               <div className="input"><input {...plainText} id="rl" value={f.label} onChange={(e) => set('label', e.target.value)} placeholder={t('rdp_host_editor.e_g_reception_pc')} /></div></div>

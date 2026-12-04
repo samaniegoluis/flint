@@ -5,7 +5,7 @@
 
 import { useMemo, useState } from 'react';
 import { useApp } from '../state/app';
-import { toFlintError } from '../api/backend';
+import { errorText } from '../api/backend';
 import { colorStyle } from '../lib/colors';
 import { defaultTracks, layoutPlaces, LAYOUTS, LAYOUT_TITLES, placement, type Layout } from '../lib/layout';
 import type { TabShape } from '../lib/tabShape';
@@ -68,7 +68,7 @@ export function SaveWorkspaceDialog({ tabId, onClose }: { tabId: string; onClose
       await workspaces.saveTab(tabId, name.trim());
       onClose();
     } catch (err) {
-      setError(toFlintError(err).message);
+      setError(errorText(err));
       setBusy(false);
     }
   };
@@ -164,7 +164,7 @@ export function NewWorkspaceDialog({ onClose }: { onClose: () => void }) {
       await workspaces.create(name.trim(), shape);
       onClose();
     } catch (err) {
-      setError(toFlintError(err).message);
+      setError(errorText(err));
       setBusy(false);
     }
   };

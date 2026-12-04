@@ -3,7 +3,7 @@
 // the private half never comes back to the page.
 
 import { useMemo, useState } from 'react';
-import { api, toFlintError } from '../api/backend';
+import { api, errorText } from '../api/backend';
 import { useApp } from '../state/app';
 import { Icon } from '../ui/Icon';
 import { Kbd, Key } from '../ui/Kbd';
@@ -13,6 +13,7 @@ import { useRef } from 'react';
 import { plainText } from '../ui/plainText';
 import { t } from '../i18n';
 import { tr } from '../i18n/react';
+import { typedName } from '../lib/names';
 
 export function KeysPage({ adding, setAdding, onConfirm }: { adding: boolean; setAdding: (v: boolean) => void; onConfirm: (c: Confirm) => void }) {
   const { catalog, notify, fail, refreshCatalog } = useApp();
@@ -87,7 +88,7 @@ export function KeysPage({ adding, setAdding, onConfirm }: { adding: boolean; se
                     <Icon name="key" size="sm" className={sel === k.name ? 'info-t' : 'faint'} />
                     {renaming?.name === k.name ? (
                       <div className="input" style={{ height: 26 }}><input {...plainText} className="mono" autoFocus value={renaming.value} aria-label={t('keys_page.new_key_name')}
-                        onChange={(e) => setRenaming({ ...renaming, value: e.target.value })}
+                        onChange={(e) => setRenaming({ ...renaming, value: typedName(e.target.value) })}
                         onKeyDown={(e) => { if (e.key === 'Enter') rename(); if (e.key === 'Escape') setRenaming(null); }} onBlur={() => setRenaming(null)} /></div>
                     ) : <span className="mono">{k.name}</span>}
                     {k.has_passphrase && <Icon name="lock" size="xs" className="faint" label={t('keys_page.has_passphrase')} />}
@@ -157,7 +158,7 @@ function AddKeyDrawer({ onClose }: { onClose: () => void }) {
       notify(t('keys_page.added_key_name', { name: k.name }));
       onClose();
     } catch (err) {
-      setError(toFlintError(err).message);
+      setError(errorText(err));
       setBusy(false);
     }
   };
@@ -185,7 +186,7 @@ function AddKeyDrawer({ onClose }: { onClose: () => void }) {
               <span className="hint">{t('keys_page.the_file_s_content_is')}</span></div>
           )}
           <div className="field"><label className="flabel" htmlFor="kn">{t('keys_page.name')}</label>
-            <div className="input"><input {...plainText} id="kn" className="mono" value={name} onChange={(e) => setName(e.target.value)} placeholder="deploy-2026" /></div></div>
+            <div className="input"><input {...plainText} id="kn" className="mono" value={name} onChange={(e) => setName(typedName(e.target.value))} placeholder="deploy-2026" /></div></div>
           <div className="field"><label className="flabel" htmlFor="kp">{t('keys_page.passphrase')}{' '}<span className="faint" style={{ fontWeight: 'var(--fw-regular)' }}>· {encrypted ? t('keys_page.this_key_is_encrypted') : t('keys_page.only_if_the_key_is')}</span></label>
             <div className="input"><input {...plainText} id="kp" type={show ? 'text' : 'password'} className={show ? '' : 'pw'} value={pass} onChange={(e) => setPass(e.target.value)} autoComplete="off" />
               <button type="button" className="icon-btn" aria-label={show ? t('keys_page.hide_passphrase') : t('keys_page.show_passphrase')} onClick={() => setShow(!show)}><Icon name="eye" size="sm" /></button></div>

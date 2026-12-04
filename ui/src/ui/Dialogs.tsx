@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { toFlintError } from '../api/backend';
+import { errorText } from '../api/backend';
 import { Icon } from './Icon';
 import { Key } from './Kbd';
 import { Modal } from './Modal';
@@ -16,7 +16,7 @@ export function ConfirmDialog({ c, onClose }: { c: Confirm; onClose: () => void 
       await c.run();
       onClose();
     } catch (err) {
-      setError(toFlintError(err).message);
+      setError(errorText(err));
       setBusy(false);
     }
   };
@@ -53,7 +53,7 @@ export function TextDialog({ ask, onClose }: { ask: TextAsk; onClose: () => void
       await ask.run(v.trim());
       onClose();
     } catch (err) {
-      setError(toFlintError(err).message);
+      setError(errorText(err));
     }
   };
   return (

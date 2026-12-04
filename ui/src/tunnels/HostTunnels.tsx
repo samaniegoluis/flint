@@ -169,7 +169,7 @@ function TunnelDialog({ host, tunnel, all, onClose }: { host: string; tunnel: Tu
           <div className="field"><span className="flabel">{tr('host_tunnels.on_host_span', { host, span: <span className="faint" style={{ fontWeight: 'var(--fw-regular)' }}>{t('host_tunnels.the_destination_as_the_server')}</span> })}</span>
             <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 110px', gap: 'var(--sp-3)' }}>
               <div className={'input' + (err?.field === 'dest' ? ' err' : '')}><input {...plainText} className="mono" placeholder="localhost" aria-label={t('host_tunnels.destination_host')} value={destHost} onChange={(e) => setDestHost(e.target.value)} autoComplete="off" /></div>
-              <div className={'input' + (err?.field === 'dest' ? ' err' : '')}><input {...plainText} className="mono" inputMode="numeric" aria-label={t('host_tunnels.destination_port')} placeholder={local || 'port'} value={destPort} onChange={(e) => setDestPort(e.target.value.replace(/\D/g, ''))} /></div>
+              <div className={'input' + (err?.field === 'dest' ? ' err' : '')}><input {...plainText} className="mono" inputMode="numeric" aria-label={t('host_tunnels.destination_port')} placeholder={local || t('host_tunnels.port_placeholder')} value={destPort} onChange={(e) => setDestPort(e.target.value.replace(/\D/g, ''))} /></div>
             </div>
             {ferr('dest')}
             <span className="hint" style={{ lineHeight: 1.45 }}>{tr('host_tunnels.span_is_host_itself_an', { span: <span className="mono">localhost</span>, host, span2: <span className="mono">10.0.0.5</span> })}</span>

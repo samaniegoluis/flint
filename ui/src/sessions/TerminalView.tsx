@@ -225,7 +225,13 @@ export function TerminalView({ tabId, active, focus, fontSize }: { tabId: string
         navigator.clipboard?.writeText(term.getSelection()).catch(() => {});
         term.clearSelection();
       } else {
-        navigator.clipboard?.readText().then((t) => relay.paste(t)).catch(() => {});
+        // Through the core (milestone 95): WebKit refuses the webview's clipboard API
+        // without a permission, and the error was dropped. Flint's own secret is
+        // pasted with the paste keys, which the webview handles itself.
+        api.fieldClipboardRead().then((r) => {
+          if (r.secret) pasteRef.current.notify({ text: t('field_menu.press_p_to_paste_the', { p: os === 'mac' ? '⌘V' : 'Ctrl+Shift+V' }), kind: 'info', key: 'field-paste' });
+          else if (r.text) relay.paste(r.text);
+        }).catch((err: { message: string }) => pasteRef.current.notify(t('terminal_view.paste_failed_message', { message: err.message }), 'error'));
       }
     };
     term.element?.addEventListener('contextmenu', onContextMenu);

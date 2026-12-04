@@ -6,8 +6,8 @@
 // a new host's type comes from the type step (HostTypeStep, design 21a).
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { api, emptyHostPatch, on, toFlintError } from '../api/backend';
-import type { HostKeyPayload, HostPatch, HostTestEvent, HostType, HostView, SessionPromptEvent } from '../api/types';
+import { api, emptyHostPatch, on, toFlintError, errorText } from '../api/backend';
+import type { HostKeyPayload, HostPatch, HostTestEvent, HostType, SessionPromptEvent } from '../api/types';
 import { useApp } from '../state/app';
 import { colorHex, colorName, colorStyle, TAG_COLORS } from '../lib/colors';
 import { groupPaths } from '../lib/tree';
@@ -24,6 +24,8 @@ import { plainText } from '../ui/plainText';
 import { t } from '../i18n';
 import { tr } from '../i18n/react';
 import { coreText } from '../i18n/core';
+import { typedName } from '../lib/names';
+import { initialMode, type Mode } from './loginMode';
 
 type TestState =
   | { s: 'idle' }
@@ -34,15 +36,6 @@ type TestState =
 
 let testSeq = 0;
 
-type Mode = 'credential' | 'key' | 'password' | 'agent';
-
-function initialMode(h?: HostView): Mode {
-  if (!h) return 'credential';
-  if (h.credential) return 'credential';
-  if (h.key) return 'key';
-  if (h.has_password) return 'password';
-  return 'agent';
-}
 
 type EditorProps = {
   alias: string | null;
@@ -219,7 +212,7 @@ function SshHostEditor({ alias, group, showTunnels = false, onClose, onDelete, o
       notify(host ? t('host_editor.saved_alias', { alias: saved.alias }) : t('host_editor.added_alias', { alias: saved.alias }));
       onClose();
     } catch (err) {
-      setError(toFlintError(err).message);
+      setError(errorText(err));
       setBusy(false);
     }
   };
@@ -251,7 +244,7 @@ function SshHostEditor({ alias, group, showTunnels = false, onClose, onDelete, o
         <div className="modal-b scroll" style={{ gap: 'var(--sp-4)', paddingBottom: 'var(--sp-4)' }}>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 'var(--sp-4)' }}>
             <div className="field"><label className="flabel" htmlFor="ha">{t('host_editor.alias')}</label>
-              <div className="input"><input {...plainText} id="ha" className="mono" value={f.alias} onChange={(e) => set('alias', e.target.value)} placeholder="prod-api-01" data-autofocus={!showTunnels || undefined} autoFocus={!showTunnels} /></div>
+              <div className="input"><input {...plainText} id="ha" className="mono" value={f.alias} onChange={(e) => set('alias', typedName(e.target.value))} placeholder="prod-api-01" data-autofocus={!showTunnels || undefined} autoFocus={!showTunnels} /></div>
               <span className="hint">{tr('host_editor.what_you_type_in_span', { span: <span className="mono">flint connect</span> })}</span></div>
             <div className="field"><label className="flabel" htmlFor="hl">{tr('host_editor.label_span', { span: <span className="faint" style={{ fontWeight: 'var(--fw-regular)' }}>{t('host_editor.optional')}</span> })}</label>
               <div className="input"><input {...plainText} id="hl" value={f.label} onChange={(e) => set('label', e.target.value)} placeholder={t('host_editor.e_g_home_server')} /></div></div>

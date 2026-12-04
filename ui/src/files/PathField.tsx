@@ -5,7 +5,7 @@
 // open, so it can be corrected.
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { toFlintError } from '../api/backend';
+import { errorText } from '../api/backend';
 import { files } from './store';
 import { plainText } from '../ui/plainText';
 import { t } from '../i18n';
@@ -65,7 +65,7 @@ export function PathField({ fkey, path, os, pane, disabled, onError, onDone, chi
       close(true);
     } catch (err) {
       setBad(true);
-      onError(toFlintError(err).message);
+      onError(errorText(err));
       requestAnimationFrame(() => input.current?.select());
     } finally {
       setBusy(false);

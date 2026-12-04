@@ -28,8 +28,16 @@ const SAME_IN_EVERY_LANGUAGE = new Set([
   'Flint', 'SSH', 'RDP', 'SFTP', 'CLI', 'ntfy', 'ntfy.sh', 'Tether', 'GitHub', 'macOS', 'Linux', 'Windows',
   'Esc', 'Tab', 'Enter', 'Return', 'Ctrl', 'Alt', 'Shift', 'Space', 'Del', 'Backspace', 'Home', 'End',
   'PgUp', 'PgDn', 'esc', 'tab', 'English', 'Español', 'libssh', 'libsodium', 'SQLCipher', 'FreeRDP', 'OK',
-  'root', 'sudo', 'sudo --', 'exec', 'pid',
+  'root', 'sudo', 'sudo --', 'exec', 'pid', 'localhost', 'pg',
 ]);
+
+// A placeholder is sample input, so a lowercase word reads as one there (`luis`,
+// `port`, milestone 95); an address, a number or a name with digits does not.
+export function placeholderReadable(text: string): boolean {
+  const s = text.trim();
+  if (SAME_IN_EVERY_LANGUAGE.has(s) || /[0-9/:@~]/.test(s)) return false;
+  return /[A-Za-z]{2,}/.test(s);
+}
 
 // `prose`: JSX text, where a lone lowercase word is still a word.
 function readable(text: string, prose = false): boolean {
@@ -127,6 +135,10 @@ export function leaks(paths: string[]): Leak[] {
       }
       if (ts.isJsxText(node)) report(node, node.text, true);
       else if (ts.isJsxExpression(node) && node.parent && (ts.isJsxElement(node.parent) || ts.isJsxFragment(node.parent))) report(node, literalText(node.expression), true);
+      else if (ts.isJsxAttribute(node) && node.name.getText(src) === 'placeholder') {
+        const text = literalText(node.initializer);
+        if (text !== null && placeholderReadable(text)) report(node, text, true);
+      }
       else if (ts.isJsxAttribute(node) && VISIBLE.has(node.name.getText(src))) report(node, literalText(node.initializer));
       else if (ts.isPropertyAssignment(node) && VISIBLE.has(node.name.getText(src).replace(/['"]/g, ''))) report(node, literalText(node.initializer));
       else if (ts.isCallExpression(node) && /(^|\.)(notify|fail|show)$/.test(node.expression.getText(src))) report(node, literalText(node.arguments[0]));
@@ -151,5 +163,11 @@ describe('the catalog guard', () => {
   it('finds no text written in place in ui/src', () => {
     const found = leaks(SCOPE).map((l) => `${l.file}:${l.line}  ${l.text}`);
     expect(found).toEqual([]);
+  });
+
+  it('reads a lowercase word in a placeholder as text, not an address or a name with digits', () => {
+    expect(['luis', 'port', 'domain-login'].map(placeholderReadable)).toEqual([true, true, true]);
+    expect(['root', 'localhost', 'prod-api-01', '10.0.4.21', 'https://vault.example.com', '5432'].map(placeholderReadable))
+      .toEqual([false, false, false, false, false, false]);
   });
 });

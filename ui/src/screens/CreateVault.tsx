@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { api, toFlintError } from '../api/backend';
+import { api, errorText } from '../api/backend';
 import { useApp } from '../state/app';
 import { Icon, Logo } from '../ui/Icon';
 import { Key } from '../ui/Kbd';
@@ -50,7 +50,7 @@ export function CreateVault() {
     try {
       await create(path, name.trim(), pw, remember);
     } catch (err) {
-      setError(toFlintError(err).message);
+      setError(errorText(err));
       setBusy(false);
     }
   };
