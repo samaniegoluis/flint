@@ -66,6 +66,15 @@ constexpr int NO_AGENT = 3; // SSH_AUTH_SOCK is not set
 // Methods the server allows. The first call sends a "none" request, which
 // libssh needs before ssh_userauth_list answers. Returns -1 on a transport error
 // and -2 when "none" itself succeeded.
+// The passphrase callback every private-key import passes to libssh: it refuses. With no
+// callback, libssh hands an encrypted PEM key to OpenSSL with none either, and OpenSSL
+// then asks on the terminal itself ("Enter PEM pass phrase:", around Flint's own prompt),
+// or waits forever on a Windows console (milestone 90: the VM's ssh suite hung there).
+// Refused, a key without its passphrase stays unreadable, and Flint asks in its own way.
+inline int refuse_passphrase(const char*, char*, size_t, int, int, void*) {
+    return -1;
+}
+
 inline int auth_methods(ssh_session s) {
     int rc = ssh_userauth_none(s, nullptr);
     if (rc == SSH_AUTH_SUCCESS) return -2;
@@ -202,7 +211,7 @@ inline int auth_key(ssh_session s, const std::string& private_key, const std::st
     if (methods < 0) return FAILED;
     ssh_key key = nullptr;
     const char* pass = passphrase.empty() ? nullptr : passphrase.c_str();
-    if (ssh_pki_import_privkey_base64(private_key.c_str(), pass, nullptr, nullptr, &key) != SSH_OK) {
+    if (ssh_pki_import_privkey_base64(private_key.c_str(), pass, refuse_passphrase, nullptr, &key) != SSH_OK) {
         unreadable = true;
         return DENIED;
     }
