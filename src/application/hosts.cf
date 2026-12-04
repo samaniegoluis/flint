@@ -165,7 +165,7 @@ fn host_audio_view(h: domain.Host) -> str {
 fn require_host(hosts: []domain.Host, alias: str) -> domain.Host! {
     idx := host_index_by_alias(hosts, alias)
     if idx < 0 {
-        return error(domain.coded(domain.ERR_NOT_FOUND, "no host '{alias}'"))
+        return error(domain.core_msg(domain.MSG_HOST_NOT_FOUND, ["{alias}"]))
     }
     return hosts[usize(idx)]
 }
@@ -196,7 +196,7 @@ fn apply_host_patch[C: ports.Crypto, S: ports.VaultStore](crypto: C, mut store: 
         h.alias = p.alias
         other := host_index_by_alias(cat.hosts, p.alias)
         if other >= 0 && cat.hosts[usize(other)].id != h.id {
-            return error(domain.coded(domain.ERR_CONFLICT, "a host with alias '{p.alias}' already exists"))
+            return error(domain.core_msg(domain.MSG_HOST_EXISTS, ["{p.alias}"]))
         }
     }
     if p.set_label {
@@ -229,7 +229,7 @@ fn apply_host_patch[C: ports.Crypto, S: ports.VaultStore](crypto: C, mut store: 
     if p.set_host_type {
         try domain.check_host_type(p.host_type)
         if host_index_by_id(cat.hosts, h.id) >= 0 && domain.host_type_of(h) != p.host_type {
-            return error(domain.coded(domain.ERR_INVALID, "'{h.alias}' is an {host_type_of(h)} host; a host's type cannot change (remove it and add it again)"))
+            return error(domain.core_msg(domain.MSG_HOST_TYPE_FIXED, ["{h.alias}", "{host_type_of(h)}"]))
         }
         h.host_type = p.host_type
         if !p.set_port && host_index_by_id(cat.hosts, h.id) < 0 {
@@ -258,15 +258,15 @@ fn apply_host_patch[C: ports.Crypto, S: ports.VaultStore](crypto: C, mut store: 
         if p.jump.len() == 0 {
             h.jump_host_id = ""
         } else if domain.is_rdp_host(h) {
-            return error(domain.coded(domain.ERR_INVALID, "an RDP host has no jump host"))
+            return error(domain.core_msg(domain.MSG_HOST_RDP_NO_JUMP, []))
         } else {
             target := try require_host(cat.hosts, p.jump)
             if target.id == h.id {
-                return error(domain.coded(domain.ERR_INVALID, "a host cannot be its own jump host"))
+                return error(domain.core_msg(domain.MSG_HOST_OWN_JUMP, []))
             }
             try domain.require_ssh_host(target, "a jump host")
             if jump_chain_reaches(cat.hosts, target.id, h.id) {
-                return error(domain.coded(domain.ERR_INVALID, "jump host '{p.jump}' would make a loop"))
+                return error(domain.core_msg(domain.MSG_HOST_JUMP_LOOP, ["{p.jump}"]))
             }
             h.jump_host_id = target.id
         }
@@ -277,11 +277,11 @@ fn apply_host_patch[C: ports.Crypto, S: ports.VaultStore](crypto: C, mut store: 
         } else {
             idx := cred_index_by_name(cat.creds, p.credential)
             if idx < 0 {
-                return error(domain.coded(domain.ERR_NOT_FOUND, "no credential '{p.credential}'"))
+                return error(domain.core_msg(domain.MSG_CREDENTIAL_NOT_FOUND, ["{p.credential}"]))
             }
             cred := cat.creds[usize(idx)]
             if domain.is_rdp_host(h) && cred.password.len() == 0 {
-                return error(domain.coded(domain.ERR_INVALID, "credential '{cred.name}' has no password; an RDP host logs in with a password"))
+                return error(domain.core_msg(domain.MSG_HOST_RDP_CREDENTIAL_NO_PASSWORD, ["{cred.name}"]))
             }
             h.credential_id = cred.id
         }
@@ -290,11 +290,11 @@ fn apply_host_patch[C: ports.Crypto, S: ports.VaultStore](crypto: C, mut store: 
         if p.key.len() == 0 {
             h.key_id = ""
         } else if domain.is_rdp_host(h) {
-            return error(domain.coded(domain.ERR_INVALID, "an RDP host logs in with a password, not an SSH key"))
+            return error(domain.core_msg(domain.MSG_HOST_RDP_NO_KEY, []))
         } else {
             idx := key_index_by_name(cat.keys, p.key)
             if idx < 0 {
-                return error(domain.coded(domain.ERR_NOT_FOUND, "no key '{p.key}'"))
+                return error(domain.core_msg(domain.MSG_KEY_NOT_FOUND, ["{p.key}"]))
             }
             h.key_id = cat.keys[usize(idx)].id
         }
@@ -425,7 +425,7 @@ pub fn remove_host[S: ports.VaultStore](mut store: S, alias: str) -> HostView! {
     h := try require_host(cat.hosts, alias)
     for o in cat.hosts {
         if o.jump_host_id == h.id {
-            return error(domain.coded(domain.ERR_CONFLICT, "host '{o.alias}' uses '{h.alias}' as its jump host"))
+            return error(domain.core_msg(domain.MSG_HOST_USED_AS_JUMP, ["{o.alias}", "{h.alias}"]))
         }
     }
     view := host_view(cat, h)

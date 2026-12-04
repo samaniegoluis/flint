@@ -95,10 +95,10 @@ pub fn check_rdp_host(h: Host) -> void! {
         try check_rdp_audio(h.rdp_audio)
     }
     if h.key_id.len() > 0 {
-        return error(coded(ERR_INVALID, "an RDP host logs in with a password, not an SSH key"))
+        return error(core_msg(MSG_HOST_RDP_NO_KEY, []))
     }
     if h.jump_host_id.len() > 0 {
-        return error(coded(ERR_INVALID, "an RDP host has no jump host"))
+        return error(core_msg(MSG_HOST_RDP_NO_JUMP, []))
     }
     if h.initial_command.len() > 0 {
         return error(coded(ERR_INVALID, "an RDP host has no initial command"))

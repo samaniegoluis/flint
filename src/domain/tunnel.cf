@@ -85,35 +85,47 @@ fn tunnel_name_char_ok(c: u8) -> bool {
 // from the host in `<host>:<name>`).
 fn check_tunnel_name(name: str) -> void! {
     if name.len() == 0 {
-        return error(coded(ERR_INVALID, "a tunnel needs a name"))
+        return error(core_msg(MSG_TUNNEL_NAME_MISSING, []))
     }
     if name.len() > TUNNEL_NAME_MAX {
-        return error(coded(ERR_INVALID, "a tunnel name has at most {TUNNEL_NAME_MAX} characters"))
+        return error(core_msg(MSG_TUNNEL_NAME_LENGTH, ["{TUNNEL_NAME_MAX}"]))
     }
     for i in 0..name.len() {
         if !tunnel_name_char_ok(name[i]) {
-            return error(coded(ERR_INVALID, "a tunnel name has only letters, digits, '-', '.' and '_'"))
+            return error(core_msg(MSG_TUNNEL_NAME_CHARS, []))
         }
     }
 }
 
+// `what` is "local port" or "destination port", each with its own message ids
+// (milestone 95).
 fn check_tunnel_port(port: i64, what: str) -> void! {
     if port < 1 || port > 65535 {
-        return error(coded(ERR_INVALID, "the {what} {port} is not between 1 and 65535"))
+        return error(core_msg_or("tunnel.{port_kind_slug(what)}_port_range", ["{port}"], ERR_INVALID, "the {what} {port} is not between 1 and 65535"))
     }
+}
+
+fn port_kind_slug(what: str) -> str {
+    if what == "destination port" {
+        return "dest"
+    }
+    if what == "local port" {
+        return "local"
+    }
+    return what
 }
 
 fn check_tunnel_dest_host(host: str) -> void! {
     if host.len() == 0 {
-        return error(coded(ERR_INVALID, "a tunnel needs a destination host"))
+        return error(core_msg(MSG_TUNNEL_DEST_MISSING, []))
     }
     if host.len() > TUNNEL_DEST_MAX {
-        return error(coded(ERR_INVALID, "the destination host has at most {TUNNEL_DEST_MAX} characters"))
+        return error(core_msg(MSG_TUNNEL_DEST_LENGTH, ["{TUNNEL_DEST_MAX}"]))
     }
     for i in 0..host.len() {
         c := host[i]
         if c <= 32 || c == 127 || c == 47 || c == 64 {
-            return error(coded(ERR_INVALID, "the destination host has a character a host name cannot have"))
+            return error(core_msg(MSG_TUNNEL_DEST_CHARS, []))
         }
     }
 }
@@ -135,15 +147,15 @@ pub fn tunnel_destination(host: str, port: i64) -> str {
 
 pub fn parse_port_text(text: str, what: str) -> i64! {
     if text.len() == 0 {
-        return error(coded(ERR_INVALID, "the {what} is missing"))
+        return error(core_msg_or("tunnel.{port_kind_slug(what)}_port_missing", [], ERR_INVALID, "the {what} is missing"))
     }
     for i in 0..text.len() {
         if text[i] < 48 || text[i] > 57 {
-            return error(coded(ERR_INVALID, "the {what} '{text}' is not a number"))
+            return error(core_msg_or("tunnel.{port_kind_slug(what)}_port_nan", [text], ERR_INVALID, "the {what} '{text}' is not a number"))
         }
     }
     port := i64.parse(text) or {
-        return error(coded(ERR_INVALID, "the {what} '{text}' is not a number"))
+        return error(core_msg_or("tunnel.{port_kind_slug(what)}_port_nan", [text], ERR_INVALID, "the {what} '{text}' is not a number"))
     }
     try check_tunnel_port(port, what)
     return port
@@ -156,7 +168,7 @@ pub fn parse_tunnel_destination(text: str) -> (str, i64)! {
     if t.starts_with("[") {
         close := t.index_of("]") or t.len()
         if close + 1 >= t.len() || t[close + 1] != 58 {
-            return error(coded(ERR_INVALID, "a destination is host:port, or [address]:port"))
+            return error(core_msg(MSG_TUNNEL_DEST_FORMAT, []))
         }
         host := t[1..close]
         port := try parse_port_text(t[close + 2..], "destination port")
@@ -168,7 +180,7 @@ pub fn parse_tunnel_destination(text: str) -> (str, i64)! {
     }
     host := t[..colon]
     if host.contains(":") {
-        return error(coded(ERR_INVALID, "an IPv6 destination goes in brackets: [address]:port"))
+        return error(core_msg(MSG_TUNNEL_DEST_IPV6, []))
     }
     try check_tunnel_dest_host(host)
     port := try parse_port_text(t[colon + 1..], "destination port")

@@ -218,14 +218,14 @@ pub fn check_settings(s: Settings) -> void! {
         return error(coded(ERR_INVALID, "language must be system, en or es"))
     }
     if s.ntfy_topic.len() > 0 && !ntfy_topic_valid(s.ntfy_topic) {
-        return error(coded(ERR_INVALID, "the ntfy topic must be letters, digits, '-' or '_', at most {NTFY_TOPIC_MAX}"))
+        return error(core_msg(MSG_SETTINGS_NTFY_TOPIC, ["{NTFY_TOPIC_MAX}"]))
     }
     try check_text("terminal font", s.term_font, 128, false)
     // The name ends up in a CSS font-family list, quoted.
     for b in s.term_font.bytes() {
         c := u8(b)
         if c == 34 || c == 39 || c == 92 || c == 59 || c == 123 || c == 125 {
-            return error(coded(ERR_INVALID, "terminal font must not contain quotes, backslashes, ';' or braces"))
+            return error(core_msg(MSG_SETTINGS_FONT_CHARS, []))
         }
     }
 }

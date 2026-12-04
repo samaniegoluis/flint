@@ -76,7 +76,7 @@ fn check_workspace_name_free(all: []domain.Workspace, id: str, name: str) -> voi
     want := lower_ascii(name)
     for w in all {
         if w.id != id && lower_ascii(w.name) == want {
-            return error(domain.coded(domain.ERR_CONFLICT, "a workspace named '{w.name}' already exists"))
+            return error(domain.core_msg(domain.MSG_WORKSPACE_EXISTS, ["{w.name}"]))
         }
     }
 }
@@ -113,7 +113,7 @@ pub fn save_workspace[C: ports.Crypto, S: ports.VaultStore, W: ports.WorkspaceSt
         }
         h := try require_host(cat.hosts, alias)
         if domain.is_rdp_host(h) {
-            return error(domain.coded(domain.ERR_INVALID, "'{h.alias}' is a remote desktop, which opens in a tab of its own"))
+            return error(domain.core_msg(domain.MSG_WORKSPACE_RDP_PLACE, ["{h.alias}"]))
         }
         places.push(h.id)
         names.push(h.alias)

@@ -121,15 +121,15 @@ pub fn tracks_from_text(s: str) -> []i64 {
 
 pub fn check_workspace_name(name: str) -> void! {
     if name.len() == 0 {
-        return error(coded(ERR_INVALID, "a workspace needs a name"))
+        return error(core_msg(MSG_WORKSPACE_NAME_MISSING, []))
     }
     if name.len() > WORKSPACE_NAME_MAX {
-        return error(coded(ERR_INVALID, "a workspace name has at most {WORKSPACE_NAME_MAX} characters"))
+        return error(core_msg(MSG_WORKSPACE_NAME_LENGTH, ["{WORKSPACE_NAME_MAX}"]))
     }
     for b in name.bytes() {
         c := u8(b)
         if c < 32 || c == 127 {
-            return error(coded(ERR_INVALID, "a workspace name has no control characters"))
+            return error(core_msg(MSG_WORKSPACE_NAME_CONTROL, []))
         }
     }
 }

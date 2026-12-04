@@ -75,7 +75,7 @@ fn find_tunnel(all: []domain.Tunnel, host_id: str, name: str) -> i64 {
 fn require_tunnel(all: []domain.Tunnel, h: domain.Host, name: str) -> domain.Tunnel! {
     idx := find_tunnel(all, h.id, name)
     if idx < 0 {
-        return error(domain.coded(domain.ERR_NOT_FOUND, "no tunnel '{name}' on host '{h.alias}'"))
+        return error(domain.core_msg(domain.MSG_TUNNEL_NOT_FOUND, ["{name}", "{h.alias}"]))
     }
     return all[usize(idx)]
 }
@@ -201,7 +201,7 @@ fn apply_tunnel_patch(all: []domain.Tunnel, base: domain.Tunnel, p: TunnelPatch)
     try domain.check_tunnel(t)
     idx := find_tunnel(all, t.host_id, t.name)
     if idx >= 0 && all[usize(idx)].id != t.id {
-        return error(domain.coded(domain.ERR_CONFLICT, "host already has a tunnel named '{t.name}'"))
+        return error(domain.core_msg(domain.MSG_TUNNEL_EXISTS, ["{t.name}"]))
     }
     return t
 }

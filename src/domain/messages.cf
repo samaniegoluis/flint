@@ -87,6 +87,94 @@ pub MSG_REMOTE_TOKEN_REFUSED: str = "remote.token_refused"
 pub MSG_REMOTE_WAIT_SECONDS: str = "remote.wait_seconds"
 pub MSG_REMOTE_WAIT_MINUTES: str = "remote.wait_minutes"
 pub MSG_REMOTE_SLOW_DOWN: str = "remote.slow_down"
+// The forms' validation (milestone 95, D-182): a name's rule has one id per kind
+// (alias, key, credential, tag) and a free-text field's one per field, since the
+// kind is English words a Spanish sentence cannot take as a param.
+pub MSG_NAME_ALIAS_LENGTH: str = "name.alias.length"
+pub MSG_NAME_ALIAS_FIRST: str = "name.alias.first"
+pub MSG_NAME_ALIAS_CHARS: str = "name.alias.chars"
+pub MSG_NAME_KEY_LENGTH: str = "name.key.length"
+pub MSG_NAME_KEY_FIRST: str = "name.key.first"
+pub MSG_NAME_KEY_CHARS: str = "name.key.chars"
+pub MSG_NAME_CREDENTIAL_LENGTH: str = "name.credential.length"
+pub MSG_NAME_CREDENTIAL_FIRST: str = "name.credential.first"
+pub MSG_NAME_CREDENTIAL_CHARS: str = "name.credential.chars"
+pub MSG_NAME_TAG_LENGTH: str = "name.tag.length"
+pub MSG_NAME_TAG_FIRST: str = "name.tag.first"
+pub MSG_NAME_TAG_CHARS: str = "name.tag.chars"
+pub MSG_TEXT_LABEL_LONG: str = "text.label.long"
+pub MSG_TEXT_LABEL_SINGLE_LINE: str = "text.label.single_line"
+pub MSG_TEXT_LABEL_CONTROL: str = "text.label.control"
+pub MSG_TEXT_USER_LONG: str = "text.user.long"
+pub MSG_TEXT_USER_SINGLE_LINE: str = "text.user.single_line"
+pub MSG_TEXT_USER_CONTROL: str = "text.user.control"
+pub MSG_TEXT_NOTES_LONG: str = "text.notes.long"
+pub MSG_TEXT_NOTES_CONTROL: str = "text.notes.control"
+pub MSG_TEXT_INITIAL_COMMAND_LONG: str = "text.initial_command.long"
+pub MSG_TEXT_INITIAL_COMMAND_SINGLE_LINE: str = "text.initial_command.single_line"
+pub MSG_TEXT_INITIAL_COMMAND_CONTROL: str = "text.initial_command.control"
+pub MSG_TEXT_DOMAIN_LONG: str = "text.domain.long"
+pub MSG_TEXT_DOMAIN_SINGLE_LINE: str = "text.domain.single_line"
+pub MSG_TEXT_DOMAIN_CONTROL: str = "text.domain.control"
+pub MSG_TEXT_TERMINAL_FONT_LONG: str = "text.terminal_font.long"
+pub MSG_TEXT_TERMINAL_FONT_SINGLE_LINE: str = "text.terminal_font.single_line"
+pub MSG_TEXT_TERMINAL_FONT_CONTROL: str = "text.terminal_font.control"
+pub MSG_TEXT_VAULT_NAME_LONG: str = "text.vault_name.long"
+pub MSG_TEXT_VAULT_NAME_SINGLE_LINE: str = "text.vault_name.single_line"
+pub MSG_TEXT_VAULT_NAME_CONTROL: str = "text.vault_name.control"
+pub MSG_GROUP_NAME_LENGTH: str = "group.name_length"
+pub MSG_GROUP_NAME_SLASH: str = "group.name_slash"
+pub MSG_GROUP_NAME_SPACES: str = "group.name_spaces"
+pub MSG_GROUP_PATH_EMPTY: str = "group.path_empty"
+pub MSG_GROUP_NOT_FOUND: str = "group.not_found"
+pub MSG_GROUP_TOO_DEEP: str = "group.too_deep"
+pub MSG_GROUP_EXISTS: str = "group.exists"
+pub MSG_GROUP_NAME_TAKEN: str = "group.name_taken"
+pub MSG_GROUP_NOT_EMPTY: str = "group.not_empty"
+pub MSG_HOST_PORT: str = "host.port"
+pub MSG_HOST_HOSTNAME_LENGTH: str = "host.hostname_length"
+pub MSG_HOST_HOSTNAME_CHARS: str = "host.hostname_chars"
+pub MSG_HOST_COLOR: str = "host.color"
+pub MSG_HOST_OWN_JUMP: str = "host.own_jump"
+pub MSG_HOST_NOT_FOUND: str = "host.not_found"
+pub MSG_HOST_EXISTS: str = "host.exists"
+pub MSG_HOST_TYPE_FIXED: str = "host.type_fixed"
+pub MSG_HOST_RDP_NO_JUMP: str = "host.rdp_no_jump"
+pub MSG_HOST_JUMP_LOOP: str = "host.jump_loop"
+pub MSG_HOST_RDP_CREDENTIAL_NO_PASSWORD: str = "host.rdp_credential_no_password"
+pub MSG_HOST_RDP_NO_KEY: str = "host.rdp_no_key"
+pub MSG_HOST_USED_AS_JUMP: str = "host.used_as_jump"
+pub MSG_KEY_NOT_FOUND: str = "key.not_found"
+pub MSG_KEY_EXISTS: str = "key.exists"
+pub MSG_KEY_USED_BY_HOST: str = "key.used_by_host"
+pub MSG_KEY_USED_BY_CREDENTIAL: str = "key.used_by_credential"
+pub MSG_CREDENTIAL_NOT_FOUND: str = "credential.not_found"
+pub MSG_CREDENTIAL_EXISTS: str = "credential.exists"
+pub MSG_CREDENTIAL_NEEDS_USER: str = "credential.needs_user"
+pub MSG_CREDENTIAL_USED_BY_HOST: str = "credential.used_by_host"
+pub MSG_TUNNEL_NAME_MISSING: str = "tunnel.name_missing"
+pub MSG_TUNNEL_NAME_LENGTH: str = "tunnel.name_length"
+pub MSG_TUNNEL_NAME_CHARS: str = "tunnel.name_chars"
+pub MSG_TUNNEL_LOCAL_PORT_RANGE: str = "tunnel.local_port_range"
+pub MSG_TUNNEL_LOCAL_PORT_MISSING: str = "tunnel.local_port_missing"
+pub MSG_TUNNEL_LOCAL_PORT_NAN: str = "tunnel.local_port_nan"
+pub MSG_TUNNEL_DEST_PORT_RANGE: str = "tunnel.dest_port_range"
+pub MSG_TUNNEL_DEST_PORT_MISSING: str = "tunnel.dest_port_missing"
+pub MSG_TUNNEL_DEST_PORT_NAN: str = "tunnel.dest_port_nan"
+pub MSG_TUNNEL_DEST_MISSING: str = "tunnel.dest_missing"
+pub MSG_TUNNEL_DEST_LENGTH: str = "tunnel.dest_length"
+pub MSG_TUNNEL_DEST_CHARS: str = "tunnel.dest_chars"
+pub MSG_TUNNEL_DEST_FORMAT: str = "tunnel.dest_format"
+pub MSG_TUNNEL_DEST_IPV6: str = "tunnel.dest_ipv6"
+pub MSG_TUNNEL_EXISTS: str = "tunnel.exists"
+pub MSG_TUNNEL_NOT_FOUND: str = "tunnel.not_found"
+pub MSG_WORKSPACE_NAME_MISSING: str = "workspace.name_missing"
+pub MSG_WORKSPACE_NAME_LENGTH: str = "workspace.name_length"
+pub MSG_WORKSPACE_NAME_CONTROL: str = "workspace.name_control"
+pub MSG_WORKSPACE_EXISTS: str = "workspace.exists"
+pub MSG_WORKSPACE_RDP_PLACE: str = "workspace.rdp_place"
+pub MSG_SETTINGS_NTFY_TOPIC: str = "settings.ntfy_topic"
+pub MSG_SETTINGS_FONT_CHARS: str = "settings.font_chars"
 
 // Every message with an id: its code and English text. `\{name}` is a param; the
 // call site passes them in the order each name first appears, and a name used twice
@@ -147,6 +235,91 @@ pub fn message_defs() -> []MessageDef {
         MessageDef{ id: MSG_REMOTE_WAIT_SECONDS, code: ERR_REFUSED, text: "the vault's server at \{host} asks this address to wait \{seconds} s (too many requests, or too many wrong tokens)" },
         MessageDef{ id: MSG_REMOTE_WAIT_MINUTES, code: ERR_REFUSED, text: "the vault's server at \{host} asks this address to wait \{minutes} min (too many requests, or too many wrong tokens)" },
         MessageDef{ id: MSG_REMOTE_SLOW_DOWN, code: ERR_REFUSED, text: "the vault's server at \{host} asks this address to slow down; try again in a minute" },
+        MessageDef{ id: MSG_NAME_ALIAS_LENGTH, code: ERR_INVALID, text: "alias must be 1-64 characters" },
+        MessageDef{ id: MSG_NAME_ALIAS_FIRST, code: ERR_INVALID, text: "alias '\{value}' must not start with '-' or '.'" },
+        MessageDef{ id: MSG_NAME_ALIAS_CHARS, code: ERR_INVALID, text: "alias '\{value}' may use only letters, digits, '.', '_' and '-'" },
+        MessageDef{ id: MSG_NAME_KEY_LENGTH, code: ERR_INVALID, text: "key name must be 1-64 characters" },
+        MessageDef{ id: MSG_NAME_KEY_FIRST, code: ERR_INVALID, text: "key name '\{value}' must not start with '-' or '.'" },
+        MessageDef{ id: MSG_NAME_KEY_CHARS, code: ERR_INVALID, text: "key name '\{value}' may use only letters, digits, '.', '_' and '-'" },
+        MessageDef{ id: MSG_NAME_CREDENTIAL_LENGTH, code: ERR_INVALID, text: "credential name must be 1-64 characters" },
+        MessageDef{ id: MSG_NAME_CREDENTIAL_FIRST, code: ERR_INVALID, text: "credential name '\{value}' must not start with '-' or '.'" },
+        MessageDef{ id: MSG_NAME_CREDENTIAL_CHARS, code: ERR_INVALID, text: "credential name '\{value}' may use only letters, digits, '.', '_' and '-'" },
+        MessageDef{ id: MSG_NAME_TAG_LENGTH, code: ERR_INVALID, text: "tag must be 1-64 characters" },
+        MessageDef{ id: MSG_NAME_TAG_FIRST, code: ERR_INVALID, text: "tag '\{value}' must not start with '-' or '.'" },
+        MessageDef{ id: MSG_NAME_TAG_CHARS, code: ERR_INVALID, text: "tag '\{value}' may use only letters, digits, '.', '_' and '-'" },
+        MessageDef{ id: MSG_TEXT_LABEL_LONG, code: ERR_INVALID, text: "label must be at most \{max} characters" },
+        MessageDef{ id: MSG_TEXT_LABEL_SINGLE_LINE, code: ERR_INVALID, text: "label must be a single line" },
+        MessageDef{ id: MSG_TEXT_LABEL_CONTROL, code: ERR_INVALID, text: "label must not contain control characters" },
+        MessageDef{ id: MSG_TEXT_USER_LONG, code: ERR_INVALID, text: "user must be at most \{max} characters" },
+        MessageDef{ id: MSG_TEXT_USER_SINGLE_LINE, code: ERR_INVALID, text: "user must be a single line" },
+        MessageDef{ id: MSG_TEXT_USER_CONTROL, code: ERR_INVALID, text: "user must not contain control characters" },
+        MessageDef{ id: MSG_TEXT_NOTES_LONG, code: ERR_INVALID, text: "notes must be at most \{max} characters" },
+        MessageDef{ id: MSG_TEXT_NOTES_CONTROL, code: ERR_INVALID, text: "notes must not contain control characters" },
+        MessageDef{ id: MSG_TEXT_INITIAL_COMMAND_LONG, code: ERR_INVALID, text: "initial command must be at most \{max} characters" },
+        MessageDef{ id: MSG_TEXT_INITIAL_COMMAND_SINGLE_LINE, code: ERR_INVALID, text: "initial command must be a single line" },
+        MessageDef{ id: MSG_TEXT_INITIAL_COMMAND_CONTROL, code: ERR_INVALID, text: "initial command must not contain control characters" },
+        MessageDef{ id: MSG_TEXT_DOMAIN_LONG, code: ERR_INVALID, text: "domain must be at most \{max} characters" },
+        MessageDef{ id: MSG_TEXT_DOMAIN_SINGLE_LINE, code: ERR_INVALID, text: "domain must be a single line" },
+        MessageDef{ id: MSG_TEXT_DOMAIN_CONTROL, code: ERR_INVALID, text: "domain must not contain control characters" },
+        MessageDef{ id: MSG_TEXT_TERMINAL_FONT_LONG, code: ERR_INVALID, text: "terminal font must be at most \{max} characters" },
+        MessageDef{ id: MSG_TEXT_TERMINAL_FONT_SINGLE_LINE, code: ERR_INVALID, text: "terminal font must be a single line" },
+        MessageDef{ id: MSG_TEXT_TERMINAL_FONT_CONTROL, code: ERR_INVALID, text: "terminal font must not contain control characters" },
+        MessageDef{ id: MSG_TEXT_VAULT_NAME_LONG, code: ERR_INVALID, text: "vault name must be at most \{max} characters" },
+        MessageDef{ id: MSG_TEXT_VAULT_NAME_SINGLE_LINE, code: ERR_INVALID, text: "vault name must be a single line" },
+        MessageDef{ id: MSG_TEXT_VAULT_NAME_CONTROL, code: ERR_INVALID, text: "vault name must not contain control characters" },
+        MessageDef{ id: MSG_GROUP_NAME_LENGTH, code: ERR_INVALID, text: "group name must be 1-64 characters" },
+        MessageDef{ id: MSG_GROUP_NAME_SLASH, code: ERR_INVALID, text: "group name must not contain '/'" },
+        MessageDef{ id: MSG_GROUP_NAME_SPACES, code: ERR_INVALID, text: "group name must not start or end with a space" },
+        MessageDef{ id: MSG_GROUP_PATH_EMPTY, code: ERR_INVALID, text: "group path must not be empty" },
+        MessageDef{ id: MSG_GROUP_NOT_FOUND, code: ERR_NOT_FOUND, text: "no group '\{path}'" },
+        MessageDef{ id: MSG_GROUP_TOO_DEEP, code: ERR_INVALID, text: "groups nest at most 16 levels deep" },
+        MessageDef{ id: MSG_GROUP_EXISTS, code: ERR_CONFLICT, text: "group '\{path}' already exists" },
+        MessageDef{ id: MSG_GROUP_NAME_TAKEN, code: ERR_CONFLICT, text: "a group named '\{name}' already exists there" },
+        MessageDef{ id: MSG_GROUP_NOT_EMPTY, code: ERR_CONFLICT, text: "group '\{path}' is not empty (\{hosts} hosts, \{subgroups} subgroups)" },
+        MessageDef{ id: MSG_HOST_PORT, code: ERR_INVALID, text: "port must be 1-65535" },
+        MessageDef{ id: MSG_HOST_HOSTNAME_LENGTH, code: ERR_INVALID, text: "hostname must be 1-253 characters" },
+        MessageDef{ id: MSG_HOST_HOSTNAME_CHARS, code: ERR_INVALID, text: "hostname must not contain spaces or control characters" },
+        MessageDef{ id: MSG_HOST_COLOR, code: ERR_INVALID, text: "color must be '#rrggbb'" },
+        MessageDef{ id: MSG_HOST_OWN_JUMP, code: ERR_INVALID, text: "a host cannot be its own jump host" },
+        MessageDef{ id: MSG_HOST_NOT_FOUND, code: ERR_NOT_FOUND, text: "no host '\{alias}'" },
+        MessageDef{ id: MSG_HOST_EXISTS, code: ERR_CONFLICT, text: "a host with alias '\{alias}' already exists" },
+        MessageDef{ id: MSG_HOST_TYPE_FIXED, code: ERR_INVALID, text: "'\{alias}' is an \{type} host; a host's type cannot change (remove it and add it again)" },
+        MessageDef{ id: MSG_HOST_RDP_NO_JUMP, code: ERR_INVALID, text: "an RDP host has no jump host" },
+        MessageDef{ id: MSG_HOST_JUMP_LOOP, code: ERR_INVALID, text: "jump host '\{jump}' would make a loop" },
+        MessageDef{ id: MSG_HOST_RDP_CREDENTIAL_NO_PASSWORD, code: ERR_INVALID, text: "credential '\{name}' has no password; an RDP host logs in with a password" },
+        MessageDef{ id: MSG_HOST_RDP_NO_KEY, code: ERR_INVALID, text: "an RDP host logs in with a password, not an SSH key" },
+        MessageDef{ id: MSG_HOST_USED_AS_JUMP, code: ERR_CONFLICT, text: "host '\{other}' uses '\{alias}' as its jump host" },
+        MessageDef{ id: MSG_KEY_NOT_FOUND, code: ERR_NOT_FOUND, text: "no key '\{name}'" },
+        MessageDef{ id: MSG_KEY_EXISTS, code: ERR_CONFLICT, text: "a key named '\{name}' already exists" },
+        MessageDef{ id: MSG_KEY_USED_BY_HOST, code: ERR_CONFLICT, text: "host '\{alias}' uses key '\{key}'" },
+        MessageDef{ id: MSG_KEY_USED_BY_CREDENTIAL, code: ERR_CONFLICT, text: "credential '\{name}' uses key '\{key}'" },
+        MessageDef{ id: MSG_CREDENTIAL_NOT_FOUND, code: ERR_NOT_FOUND, text: "no credential '\{name}'" },
+        MessageDef{ id: MSG_CREDENTIAL_EXISTS, code: ERR_CONFLICT, text: "a credential named '\{name}' already exists" },
+        MessageDef{ id: MSG_CREDENTIAL_NEEDS_USER, code: ERR_INVALID, text: "a credential needs a user" },
+        MessageDef{ id: MSG_CREDENTIAL_USED_BY_HOST, code: ERR_CONFLICT, text: "host '\{alias}' uses credential '\{name}'" },
+        MessageDef{ id: MSG_TUNNEL_NAME_MISSING, code: ERR_INVALID, text: "a tunnel needs a name" },
+        MessageDef{ id: MSG_TUNNEL_NAME_LENGTH, code: ERR_INVALID, text: "a tunnel name has at most \{max} characters" },
+        MessageDef{ id: MSG_TUNNEL_NAME_CHARS, code: ERR_INVALID, text: "a tunnel name has only letters, digits, '-', '.' and '_'" },
+        MessageDef{ id: MSG_TUNNEL_LOCAL_PORT_RANGE, code: ERR_INVALID, text: "the local port \{port} is not between 1 and 65535" },
+        MessageDef{ id: MSG_TUNNEL_LOCAL_PORT_MISSING, code: ERR_INVALID, text: "the local port is missing" },
+        MessageDef{ id: MSG_TUNNEL_LOCAL_PORT_NAN, code: ERR_INVALID, text: "the local port '\{text}' is not a number" },
+        MessageDef{ id: MSG_TUNNEL_DEST_PORT_RANGE, code: ERR_INVALID, text: "the destination port \{port} is not between 1 and 65535" },
+        MessageDef{ id: MSG_TUNNEL_DEST_PORT_MISSING, code: ERR_INVALID, text: "the destination port is missing" },
+        MessageDef{ id: MSG_TUNNEL_DEST_PORT_NAN, code: ERR_INVALID, text: "the destination port '\{text}' is not a number" },
+        MessageDef{ id: MSG_TUNNEL_DEST_MISSING, code: ERR_INVALID, text: "a tunnel needs a destination host" },
+        MessageDef{ id: MSG_TUNNEL_DEST_LENGTH, code: ERR_INVALID, text: "the destination host has at most \{max} characters" },
+        MessageDef{ id: MSG_TUNNEL_DEST_CHARS, code: ERR_INVALID, text: "the destination host has a character a host name cannot have" },
+        MessageDef{ id: MSG_TUNNEL_DEST_FORMAT, code: ERR_INVALID, text: "a destination is host:port, or [address]:port" },
+        MessageDef{ id: MSG_TUNNEL_DEST_IPV6, code: ERR_INVALID, text: "an IPv6 destination goes in brackets: [address]:port" },
+        MessageDef{ id: MSG_TUNNEL_EXISTS, code: ERR_CONFLICT, text: "host already has a tunnel named '\{name}'" },
+        MessageDef{ id: MSG_TUNNEL_NOT_FOUND, code: ERR_NOT_FOUND, text: "no tunnel '\{name}' on host '\{alias}'" },
+        MessageDef{ id: MSG_WORKSPACE_NAME_MISSING, code: ERR_INVALID, text: "a workspace needs a name" },
+        MessageDef{ id: MSG_WORKSPACE_NAME_LENGTH, code: ERR_INVALID, text: "a workspace name has at most \{max} characters" },
+        MessageDef{ id: MSG_WORKSPACE_NAME_CONTROL, code: ERR_INVALID, text: "a workspace name has no control characters" },
+        MessageDef{ id: MSG_WORKSPACE_EXISTS, code: ERR_CONFLICT, text: "a workspace named '\{name}' already exists" },
+        MessageDef{ id: MSG_WORKSPACE_RDP_PLACE, code: ERR_INVALID, text: "'\{alias}' is a remote desktop, which opens in a tab of its own" },
+        MessageDef{ id: MSG_SETTINGS_NTFY_TOPIC, code: ERR_INVALID, text: "the ntfy topic must be letters, digits, '-' or '_', at most \{max}" },
+        MessageDef{ id: MSG_SETTINGS_FONT_CHARS, code: ERR_INVALID, text: "terminal font must not contain quotes, backslashes, ';' or braces" },
     ]
 }
 
@@ -227,6 +400,15 @@ fn msg_param_slot(names: []str, name: str) -> usize {
 pub fn core_msg(id: str, params: []str) -> str {
     d := message_def(id) or { return coded(ERR_INTERNAL, id) }
     return coded(d.code, message_text(id, params))
+}
+
+// `core_msg` for an id built from a field's kind (milestone 95): a kind with no id
+// of its own keeps the English sentence, as `coded` would give it.
+fn core_msg_or(id: str, params: []str, code: str, english: str) -> str {
+    if message_def(id) == none {
+        return coded(code, english)
+    }
+    return core_msg(id, params)
 }
 
 // Matches `text` from byte `pos`, right after lits[k], against the rest of the

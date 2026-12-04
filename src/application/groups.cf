@@ -66,11 +66,11 @@ fn find_group_id(groups: []domain.Group, path: str) -> str {
 
 fn require_group_id(groups: []domain.Group, path: str) -> str! {
     if domain.split_group_path(path).len() == 0 {
-        return error(domain.coded(domain.ERR_INVALID, "group path must not be empty"))
+        return error(domain.core_msg(domain.MSG_GROUP_PATH_EMPTY, []))
     }
     id := find_group_id(groups, path)
     if id.len() == 0 {
-        return error(domain.coded(domain.ERR_NOT_FOUND, "no group '{path}'"))
+        return error(domain.core_msg(domain.MSG_GROUP_NOT_FOUND, ["{path}"]))
     }
     return id
 }
@@ -80,10 +80,10 @@ fn require_group_id(groups: []domain.Group, path: str) -> str! {
 fn ensure_group_path[C: ports.Crypto, S: ports.VaultStore](crypto: C, mut store: S, path: str) -> str! {
     segments := domain.split_group_path(path)
     if segments.len() == 0 {
-        return error(domain.coded(domain.ERR_INVALID, "group path must not be empty"))
+        return error(domain.core_msg(domain.MSG_GROUP_PATH_EMPTY, []))
     }
     if segments.len() > 16 {
-        return error(domain.coded(domain.ERR_INVALID, "groups nest at most 16 levels deep"))
+        return error(domain.core_msg(domain.MSG_GROUP_TOO_DEEP, []))
     }
     mut groups := try store.groups_all()
     mut parent := ""
@@ -121,7 +121,7 @@ fn group_view(groups: []domain.Group, hosts: []domain.Host, g: domain.Group) -> 
 pub fn add_group[C: ports.Crypto, S: ports.VaultStore](crypto: C, mut store: S, path: str) -> GroupView! {
     before := try store.groups_all()
     if domain.split_group_path(path).len() > 0 && find_group_id(before, path).len() > 0 {
-        return error(domain.coded(domain.ERR_CONFLICT, "group '{path}' already exists"))
+        return error(domain.core_msg(domain.MSG_GROUP_EXISTS, ["{path}"]))
     }
     try store.vault_begin()
     id := ensure_group_path(crypto, mut store, path) or err {
@@ -161,7 +161,7 @@ pub fn rename_group[S: ports.VaultStore](mut store: S, path: str, new_name: str)
     mut g := groups[usize(group_by_id(groups, id))]
     clash := child_group(groups, g.parent_id, new_name)
     if clash >= 0 && groups[usize(clash)].id != id {
-        return error(domain.coded(domain.ERR_CONFLICT, "a group named '{new_name}' already exists there"))
+        return error(domain.core_msg(domain.MSG_GROUP_NAME_TAKEN, ["{new_name}"]))
     }
     g.name = new_name
     try store.group_put(g)
@@ -177,7 +177,7 @@ pub fn remove_group[S: ports.VaultStore](mut store: S, path: str) -> GroupView! 
     g := groups[usize(group_by_id(groups, id))]
     view := group_view(groups, hosts, g)
     if view.hosts > 0 || view.subgroups > 0 {
-        return error(domain.coded(domain.ERR_CONFLICT, "group '{view.path}' is not empty ({view.hosts} hosts, {view.subgroups} subgroups)"))
+        return error(domain.core_msg(domain.MSG_GROUP_NOT_EMPTY, ["{view.path}", "{view.hosts}", "{view.subgroups}"]))
     }
     try store.group_drop(id)
     return view

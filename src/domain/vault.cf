@@ -147,20 +147,33 @@ fn is_name_byte(b: u8) -> bool {
 
 // Aliases, key names, credential names and tags: 1-64 of [A-Za-z0-9._-], not
 // starting with '-' or '.' (so they never look like a flag or a hidden file).
+// `kind` is "alias", "key name", "credential name" or "tag"; each has its own
+// message ids (milestone 95, D-182), so the page can say it in Spanish.
 pub fn check_name(kind: str, value: str) -> void! {
+    slug := name_kind_slug(kind)
     if value.len() == 0 || value.len() > 64 {
-        return error(coded(ERR_INVALID, "{kind} must be 1-64 characters"))
+        return error(core_msg_or("name.{slug}.length", [], ERR_INVALID, "{kind} must be 1-64 characters"))
     }
     bytes := value.bytes()
     first := u8(bytes[0])
     if first == 45 || first == 46 {
-        return error(coded(ERR_INVALID, "{kind} '{value}' must not start with '-' or '.'"))
+        return error(core_msg_or("name.{slug}.first", [value], ERR_INVALID, "{kind} '{value}' must not start with '-' or '.'"))
     }
     for b in bytes {
         if !is_name_byte(u8(b)) {
-            return error(coded(ERR_INVALID, "{kind} '{value}' may use only letters, digits, '.', '_' and '-'"))
+            return error(core_msg_or("name.{slug}.chars", [value], ERR_INVALID, "{kind} '{value}' may use only letters, digits, '.', '_' and '-'"))
         }
     }
+}
+
+fn name_kind_slug(kind: str) -> str {
+    if kind == "key name" {
+        return "key"
+    }
+    if kind == "credential name" {
+        return "credential"
+    }
+    return kind
 }
 
 // The name *Save to vault* gives the credential it creates from a typed password
@@ -205,13 +218,13 @@ fn name_taken(taken: []str, name: str) -> bool {
 // One segment of a group path: 1-64 characters, no '/', no surrounding spaces.
 pub fn check_group_name(value: str) -> void! {
     if value.len() == 0 || value.len() > 64 {
-        return error(coded(ERR_INVALID, "group name must be 1-64 characters"))
+        return error(core_msg(MSG_GROUP_NAME_LENGTH, []))
     }
     if value.contains("/") {
-        return error(coded(ERR_INVALID, "group name must not contain '/'"))
+        return error(core_msg(MSG_GROUP_NAME_SLASH, []))
     }
     if str_trim_spaces(value) != value {
-        return error(coded(ERR_INVALID, "group name must not start or end with a space"))
+        return error(core_msg(MSG_GROUP_NAME_SPACES, []))
     }
 }
 
@@ -237,18 +250,18 @@ pub fn split_group_path(path: str) -> []str {
 
 fn check_port(port: i64) -> void! {
     if port < 1 || port > 65535 {
-        return error(coded(ERR_INVALID, "port must be 1-65535"))
+        return error(core_msg(MSG_HOST_PORT, []))
     }
 }
 
 // Hostnames and IPs: 1-253 characters with no whitespace or control bytes.
 fn check_hostname(value: str) -> void! {
     if value.len() == 0 || value.len() > 253 {
-        return error(coded(ERR_INVALID, "hostname must be 1-253 characters"))
+        return error(core_msg(MSG_HOST_HOSTNAME_LENGTH, []))
     }
     for b in value.bytes() {
         if u8(b) <= 32 || u8(b) == 127 {
-            return error(coded(ERR_INVALID, "hostname must not contain spaces or control characters"))
+            return error(core_msg(MSG_HOST_HOSTNAME_CHARS, []))
         }
     }
 }
@@ -277,24 +290,27 @@ fn check_color(value: str) -> void! {
         }
     }
     if !ok {
-        return error(coded(ERR_INVALID, "color must be '#rrggbb'"))
+        return error(core_msg(MSG_HOST_COLOR, []))
     }
 }
 
 // Free text (label, notes, username) must not carry control bytes other than
 // newlines and tabs in notes.
+// `kind` names the field ("label", "user", "notes", "initial command", "domain",
+// "terminal font", "vault name"); each has its own message ids (milestone 95).
 pub fn check_text(kind: str, value: str, max_len: usize, multiline: bool) -> void! {
+    slug := kind.replace(" ", "_")
     if value.len() > max_len {
-        return error(coded(ERR_INVALID, "{kind} must be at most {max_len} characters"))
+        return error(core_msg_or("text.{slug}.long", ["{max_len}"], ERR_INVALID, "{kind} must be at most {max_len} characters"))
     }
     for b in value.bytes() {
         c := u8(b)
         if c == 10 || c == 9 {
             if !multiline {
-                return error(coded(ERR_INVALID, "{kind} must be a single line"))
+                return error(core_msg_or("text.{slug}.single_line", [], ERR_INVALID, "{kind} must be a single line"))
             }
         } else if c < 32 || c == 127 {
-            return error(coded(ERR_INVALID, "{kind} must not contain control characters"))
+            return error(core_msg_or("text.{slug}.control", [], ERR_INVALID, "{kind} must not contain control characters"))
         }
     }
 }
@@ -314,7 +330,7 @@ pub fn check_host(h: Host) -> void! {
         try check_name("tag", t)
     }
     if h.jump_host_id.len() > 0 && h.jump_host_id == h.id {
-        return error(coded(ERR_INVALID, "a host cannot be its own jump host"))
+        return error(core_msg(MSG_HOST_OWN_JUMP, []))
     }
     try check_host_type(host_type_of(h))
     try check_rdp_host(h)

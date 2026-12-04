@@ -1,0 +1,62 @@
+package domain
+
+// Milestone 95 (D-182): the forms' validation messages have ids, and their English
+// is what it was before they had one.
+
+fn name_err(kind: str, value: str) -> str {
+    mut msg := ""
+    check_name(kind, value) or err { msg = "{err.message()}" }
+    return msg
+}
+
+fn text_err(kind: str, value: str, max_len: usize) -> str {
+    mut msg := ""
+    check_text(kind, value, max_len, false) or err { msg = "{err.message()}" }
+    return msg
+}
+
+test "every kind of name has an id for each of its rules" {
+    kinds := ["alias", "key name", "credential name", "tag"]
+    slugs := ["alias", "key", "credential", "tag"]
+    for i, kind in kinds {
+        assert_eq(core_message_of(name_err(kind, "")).id, "name.{slugs[i]}.length")
+        assert_eq(core_message_of(name_err(kind, "-x")).id, "name.{slugs[i]}.first")
+        got := core_message_of(name_err(kind, "hola mundo"))
+        assert_eq(got.id, "name.{slugs[i]}.chars")
+        assert_eq(got.params.len(), 1)
+        assert_eq(got.params[0], "hola mundo")
+    }
+}
+
+test "a name's messages keep their English" {
+    assert_eq(name_err("credential name", "hola mundo"), "invalid: credential name 'hola mundo' may use only letters, digits, '.', '_' and '-'")
+    assert_eq(name_err("alias", ""), "invalid: alias must be 1-64 characters")
+    assert_eq(name_err("tag", ".x"), "invalid: tag '.x' must not start with '-' or '.'")
+    // A kind with no ids of its own keeps the sentence.
+    assert_eq(name_err("thing", ""), "invalid: thing must be 1-64 characters")
+}
+
+test "every free-text field has an id for each of its rules" {
+    for kind in ["label", "user", "initial command", "domain", "terminal font", "vault name"] {
+        slug := kind.replace(" ", "_")
+        assert_eq(core_message_of(text_err(kind, "abcdef", 3)).id, "text.{slug}.long")
+        assert_eq(core_message_of(text_err(kind, "a\nb", 10)).id, "text.{slug}.single_line")
+        assert_eq(core_message_of(text_err(kind, "a\u{1}b", 10)).id, "text.{slug}.control")
+    }
+    mut msg := ""
+    check_text("notes", "a\u{1}b", 10, true) or err { msg = "{err.message()}" }
+    assert_eq(core_message_of(msg).id, "text.notes.control")
+    assert_eq(text_err("label", "abcdef", 3), "invalid: label must be at most 3 characters")
+}
+
+test "a tunnel's ports have ids for the local and the destination port" {
+    mut msgs: []str = []
+    parse_port_text("", "local port") or err { msgs.push("{err.message()}") }
+    parse_port_text("x1", "destination port") or err { msgs.push("{err.message()}") }
+    parse_port_text("70000", "local port") or err { msgs.push("{err.message()}") }
+    assert_eq(msgs.len(), 3)
+    assert_eq(core_message_of(msgs[0]).id, MSG_TUNNEL_LOCAL_PORT_MISSING)
+    assert_eq(core_message_of(msgs[1]).id, MSG_TUNNEL_DEST_PORT_NAN)
+    assert_eq(core_message_of(msgs[2]).id, MSG_TUNNEL_LOCAL_PORT_RANGE)
+    assert_eq(msgs[2], "invalid: the local port 70000 is not between 1 and 65535")
+}
