@@ -264,7 +264,7 @@ A **root period** is the one exception: when the person turned on *Allow sudo fo
 
 ### Output
 
-With `--json` a command prints one JSON document on stdout: an object, or an array for `list` commands. `exec` prints `{host, exit_code, signal, stdout, stderr, duration_ms}` and exits with the remote status (255 for a signal). A Flint error prints nothing on stdout and one object on stderr, `{"error":{"code":"not_found","message":"no host 'web-02'"}}`, sometimes with a stable `id` and its `params`. So a remote `exit 3` and a `not_found` error both exit 3: tell them apart by stdout.
+With `--json` a command prints one JSON document on stdout: an object, or an array for `list` commands. `exec` prints `{host, exit_code, signal, stdout, stderr, duration_ms}` and exits with the remote status (255 for a signal). A Flint error prints nothing on stdout and one object on stderr, `{"error":{"code":"not_found","message":"no host 'web-02'","id":"host.not_found","params":["web-02"]}}`; `id` and `params` appear when the message has a stable id. So a remote `exit 3` and a `not_found` error both exit 3: tell them apart by stdout.
 
 No output ever holds a secret: hosts report `has_password`, keys `has_passphrase`.
 

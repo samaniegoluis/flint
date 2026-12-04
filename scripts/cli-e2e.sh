@@ -183,8 +183,10 @@ expect 2 "missing hostname is a usage error" "$MI" -- host add nohost "${M[@]}"
 expect 2 "unknown flag is a usage error" "" -- host list --bogus
 expect 3 "unknown host is not_found" "$MI" -- --json host show nope "${M[@]}"
 check "JSON error on stderr with a code" '[[ "$(echo "$err" | json_get "d[\"error\"][\"code\"]")" == "not_found" ]]'
-check "a message the core names no id for has no id field (milestone 69)" '[[ "$(echo "$err" | json_get "sorted(d[\"error\"])")" == "['"'"'code'"'"', '"'"'message'"'"']" ]]'
+check "a form's message carries its id and params (milestone 95)" '[[ "$(echo "$err" | json_get "d[\"error\"][\"id\"] + \" \" + d[\"error\"][\"params\"][0]")" == "host.not_found nope" ]]'
 check "nothing on stdout for an error" '[[ -z "$out" ]]'
+expect 2 "missing hostname is a usage error (json)" "$MI" -- --json host add nohost "${M[@]}"
+check "a message the core names no id for has no id field (milestone 69)" '[[ "$(echo "$err" | json_get "sorted(d[\"error\"])")" == "['"'"'code'"'"', '"'"'message'"'"']" ]]'
 expect 7 "a jump loop is refused" "$MI" -- host edit bastion --jump web-01 "${M[@]}"
 expect 0 "host edit" "$MI" -- --json host edit web-01 --port 22 --no-password --tag only "${M[@]}"
 check "edit cleared the password" '[[ "$(echo "$out" | json_get "d[\"has_password\"]")" == "False" ]]'

@@ -1,3 +1,5 @@
+import { matchCoreMessage } from './coreMessages.ts';
+
 // Stable error codes and exit codes, as in src/domain/errors.cf (D-018, D-019).
 // The order is the exit-code order: exit code = index + 1, `internal` = 1.
 export const ERROR_CODES = [
@@ -48,7 +50,8 @@ export class FlintError extends Error {
 }
 
 export function fail(code: ErrorCode, message: string): never {
-	throw new FlintError(code, message);
+	const named = matchCoreMessage(code, message);
+	throw named ? new FlintError(code, message, named.id, named.params) : new FlintError(code, message);
 }
 
 /** A failure the core names: `--json` shows its id and params beside the message. */

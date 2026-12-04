@@ -9,6 +9,7 @@ import seed from '../data/seed-vault.json' with { type: 'json' };
 import { tokenize } from '../lib/args.ts';
 import { COMMANDS, USAGE, runFlint, type Outcome } from '../lib/cli.ts';
 import { ERROR_CODES } from '../lib/errors.ts';
+import { CORE_FORM_MESSAGES } from '../lib/coreMessages.ts';
 import { runJq } from '../lib/jq.ts';
 import { DemoSession, TOUR_STEPS, type Line } from '../lib/session.ts';
 import { worldFromSeed, type World } from '../lib/vault.ts';
@@ -210,7 +211,7 @@ test('errors use the CLI message, JSON envelope and exit code', () => {
 	const a = flint(w, 'host show nope');
 	assert.deepEqual([a.err, a.code], [["flint: no host 'nope'"], 3]);
 	const b = flint(w, 'host show nope --json');
-	assert.deepEqual([b.err, b.code], [['{"error":{"code":"not_found","message":"no host \'nope\'"}}'], 3]);
+	assert.deepEqual([b.err, b.code], [['{"error":{"code":"not_found","message":"no host \'nope\'","id":"host.not_found","params":["nope"]}}'], 3]);
 	assert.deepEqual(flint(w, 'foo').err, ["flint: unknown command 'foo'; see `flint help`"]);
 	assert.deepEqual(flint(w, 'host').err, ['flint: `flint host` needs a command; see `flint help`']);
 	assert.deepEqual(flint(w, 'host add bad --hostname').err, ['flint: --hostname needs a value']);
@@ -682,3 +683,13 @@ test('an RDP host: --type rdp, port 3389, a domain, refused where only SSH works
 	assert.equal(flint(w, 'tunnel add win-01 t --local 13389').code, 23);
 	assert.equal(flint(w, 'host edit web-01 --jump win-01').code, 23);
 });
+
+test("the demo's form messages match the core's ids, codes and text (milestone 95)", () => {
+	const src = repo('src/domain/messages.cf');
+	const consts = new Map([...src.matchAll(/^pub (MSG_[A-Z0-9_]+): str = "([^"]*)"$/gm)].map((m) => [m[1], m[2]]));
+	const core = new Map([...src.matchAll(/MessageDef\{ id: (MSG_[A-Z0-9_]+), code: ERR_([A-Z_]+), text: "((?:[^"\\]|\\.)*)" \}/g)]
+		.map((m) => [consts.get(m[1]), { code: m[2].toLowerCase(), text: m[3].replace(/\\(.)/g, '$1') }]));
+	assert.ok(CORE_FORM_MESSAGES.length >= 80);
+	for (const d of CORE_FORM_MESSAGES) assert.deepEqual({ id: d.id, ...core.get(d.id) }, { id: d.id, code: d.code, text: d.text });
+});
+
