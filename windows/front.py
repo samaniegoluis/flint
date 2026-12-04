@@ -9,7 +9,8 @@
 # key press first: Windows allows SetForegroundWindow after input). Until milestone 90 it
 # then clicked Flint's title bar, because activation alone left the page without the
 # keyboard focus (CF-186, W-16); cfire v0.13.3 moves WebView2's focus on WM_SETFOCUS, so
-# no click is needed (windows/probes/webui_focus/drive.py). Each step prints its time,
+# no click is needed (windows/probes/webui_focus/drive.py), as long as WebView2 is ready
+# when the window is activated (CF-244): so it waits 3 s after the window shows. Each step prints its time,
 # and a watchdog ends it at its deadline whatever it waits on (milestone 97 saw one run
 # for over 20 minutes). Test-only.
 import ctypes, os, sys, threading, time
@@ -58,7 +59,8 @@ say("waiting for a window of " + exe)
 while time.time() < deadline:
     hwnd = find()
     if hwnd:
-        time.sleep(0.3)
+        say("window shown; activating it in 3 s, once WebView2 is ready (CF-244)")
+        time.sleep(3)
         user32.keybd_event(0x12, 0, 0, 0)       # VK_MENU down
         user32.SetForegroundWindow(hwnd)
         user32.keybd_event(0x12, 0, 2, 0)       # KEYEVENTF_KEYUP
