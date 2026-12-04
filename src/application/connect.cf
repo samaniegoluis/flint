@@ -534,9 +534,33 @@ fn run_shell[T: ports.SshTransport, M: ports.Terminal, K: ports.Clock](mut link:
                 continue
             }
             if typed.len() > 0 {
-                link.link_channel_write(typed) or err {
-                    failure = "{err.message()}"
+                mut lost := ""
+                link.link_channel_write(typed) or err { lost = "{err.message()}" }
+                if lost.len() > 0 {
+                    // The remote can end the session between the last read and this
+                    // write (Windows' console sends bytes after `exit`, milestone 90):
+                    // a channel that has ended still gives its output and exit status,
+                    // which are the session's answer; one that has not has lost its
+                    // connection.
+                    failure = lost
                     running = false
+                    for _ in 0..100 {
+                        after := link.link_channel_read(10) or { break }
+                        if after.stdout.len() > 0 {
+                            term.term_output(after.stdout)
+                        }
+                        if after.stderr.len() > 0 {
+                            term.term_output(after.stderr)
+                        }
+                        if after.done {
+                            code = after.exit_code
+                            failure = ""
+                            break
+                        }
+                        if after.stdout.len() == 0 && after.stderr.len() == 0 {
+                            break
+                        }
+                    }
                 }
             }
         }

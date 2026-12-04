@@ -371,6 +371,32 @@ test "a keepalive that cannot be sent ends the session with a network error" {
     assert(!term.raw, "raw mode is left on the way out")
 }
 
+test "a write that fails after the remote ended the shell keeps its exit status" {
+    // Milestone 90: on Windows the console sends bytes after `exit 4`, and the write
+    // meets the closed channel before a read sees its end.
+    mut link := new_fake_link()
+    link.fail_write = true
+    link.chunks = [out_chunk("plain-42\r\n"), out_chunk("logout\r\n"), done_chunk(4)]
+    mut term := new_fake_terminal(["x"])
+    mut clock := idle_clock()
+    code := try run_shell(mut link, mut term, mut clock, "xterm-256color", "")
+    assert_eq(code, 4)
+    assert_eq(term.output, "plain-42\r\nlogout\r\n")
+    assert(!term.raw, "raw mode is left on the way out")
+}
+
+test "a write that fails on a channel still open is a lost connection" {
+    mut link := new_fake_link()
+    link.fail_write = true
+    link.chunks = [quiet_chunk(), quiet_chunk(), done_chunk(0)]
+    mut term := new_fake_terminal(["ls\r"])
+    mut clock := idle_clock()
+    mut r := ""
+    run_shell(mut link, mut term, mut clock, "xterm-256color", "") or err { r = "{err.message()}" }
+    assert_eq(domain.error_code_of(r), domain.ERR_NETWORK)
+    assert(!term.raw, "raw mode is left on the way out")
+}
+
 // ---- Initial command (D-031, D-032) ---------------------------------------------
 
 fn web_link() -> FakeLink {
