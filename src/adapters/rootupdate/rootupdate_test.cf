@@ -37,6 +37,10 @@ fn copy_error(mut s: OsRootStage, name: str, max: i64) -> str {
 }
 
 test "the caller's staged file is copied into root's own folder" {
+    if os.name() == "windows" {
+        // The shim is POSIX: on Windows it answers "flint-update-root runs on Linux only".
+        return
+    }
     (home, base) := staged_home("copy", ["manifest.json=\{\"version\":\"0.21.0\"\}"])
     mut s := new_test_root_stage(home, base)
     path := try s.stage_copy(current_uid(), "manifest.json", 1000)
@@ -52,6 +56,10 @@ test "the caller's staged file is copied into root's own folder" {
 }
 
 test "nothing staged, a link, a hard link, too large: refused" {
+    if os.name() == "windows" {
+        // The shim is POSIX: on Windows it answers "flint-update-root runs on Linux only".
+        return
+    }
     (home, base) := staged_home("refuse", ["package.deb=PPPP"])
     mut s := new_test_root_stage(home, base)
     assert(copy_error(mut s, "manifest.json", 1000).starts_with("not_found:"))
@@ -69,6 +77,10 @@ test "nothing staged, a link, a hard link, too large: refused" {
 }
 
 test "a staging folder that is a link is refused" {
+    if os.name() == "windows" {
+        // The shim is POSIX: on Windows it answers "flint-update-root runs on Linux only".
+        return
+    }
     (home, base) := staged_home("dirlink", [])
     os.command("rm", ["-rf", home + "/.cache/flint/update"]) or {}
     elsewhere := fs.dirname(home) + "/elsewhere"

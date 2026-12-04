@@ -3804,18 +3804,19 @@
         // The marker prints once the shell runs the line (the typed line's echo says
         // "cat -v" before that): keys pressed earlier reach the line editor, not cat
         // (milestone 74, rule 9: the Mac failed so behind a slow prompt redraw).
-        await runInTerminal('echo cat-ready-$((6*7)); cat -v; echo cat-done-$((6*7))', 'cat-ready-42');
+        // The line discipline is off while the six bytes are read (^R and F5's five), so
+        // every tty passes Ctrl+R on as a byte: canonical mode takes it as its reprint key,
+        // which Linux and macOS echo as ^R and MSYS2's pty as an empty line (milestone 90).
+        await runInTerminal('echo cat-ready-$((6*7)); stty -icanon -echo; head -c 6 | cat -v; stty icanon echo; echo; echo cat-done-$((6*7))', 'cat-ready-42');
         await sleep(200);
         const ta = activePane().querySelector('textarea');
         await check(press(ta, { key: 'r', code: 'KeyR', keyCode: 82, ctrlKey: true }).defaultPrevented, 'Ctrl+R in the terminal is not left to the engine');
         press(ta, { key: 'F5', code: 'F5', keyCode: 116 });
         await enter();
-        // The tty echoes ^R as its reprint key (a new line), then cat prints F5's sequence.
-        await waitFor(() => /cat-ready-42\n[\s\S]*\^R\n[\s\S]*\^\[\[15~/.test(termText()), 'Ctrl+R and F5 echoed by the remote')
+        // cat prints both bytes as they came, Ctrl+R's then F5's sequence.
+        await waitFor(() => /cat-ready-42\n[\s\S]*\^R\^\[\[15~/.test(termText()), 'Ctrl+R and F5 echoed by the remote')
           .catch(async (e) => { await log('diag: browser keys: the terminal ends ' + JSON.stringify(termText().slice(-300))); throw e; });
         await check(true, 'Ctrl+R and F5 in the terminal reach the remote program');
-        // Ctrl+D ends cat (Ctrl+C would abort the shell's whole command list).
-        press(ta, { key: 'd', code: 'KeyD', keyCode: 68, ctrlKey: true });
         await waitFor(() => termText().includes('cat-done-42'), 'cat to end');
         const field = document.body;
         await check(press(field, { key: 'F5', code: 'F5' }).defaultPrevented, 'F5 outside the terminal is cancelled');
