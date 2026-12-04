@@ -678,6 +678,36 @@
     await check(byText('.table td', 'SHA256:'), 'a pasted key shows its fingerprint');
     await check(!text().includes('PRIVATE KEY'), 'the private key is not shown back');
 
+    // Milestone 95 (D-182, D-192): the new-credential drawer explains its name, a space
+    // typed in it becomes a dash, and a name the core refuses reads in Spanish.
+    await setStep('credential drawer');
+    await click('.rail-btn', 'Credentials');
+    await click('.page-h .btn-primary', 'New credential');
+    await waitFor(() => q('.drawer #cn'), 'the new-credential drawer');
+    await check(q('.drawer #cn').classList.contains('mono') && q('#cn-hint')?.textContent.includes('1-64'), `the name is mono with its rule under it (${q('#cn-hint')?.textContent})`);
+    await check(q('#cu-hint')?.textContent.includes('DOMAIN\\user') && q('.drawer #cu').placeholder === 'admin', `the user's hint names DOMAIN\\user (${q('#cu-hint')?.textContent})`);
+    await fill('#cn', 'e2e spaced');
+    await check(q('.drawer #cn').value === 'e2e-spaced', `a typed space becomes a dash (${q('.drawer #cn').value})`);
+    await fill('#cu', 'e2e');
+    await click('.drawer .seg button', 'Agent');
+    await click('.drawer button[type="submit"]', 'Add credential');
+    await waitForAsync(async () => (await window.backend.catalog({})).credentials.some((c) => c.name === 'e2e-spaced'), 'the credential saved under its dashed name');
+    await check(true, 'a credential typed with a space saves as e2e-spaced');
+    await window.backend.cred_rm({ name: 'e2e-spaced' });
+    await window.__flintE2E.setLanguage('es');
+    await waitFor(() => document.documentElement.lang === 'es', 'the page in Spanish');
+    await click('.page-h .btn-primary', 'Nueva credencial');
+    await fill('#cn', '-e2e');
+    await fill('#cu', 'e2e');
+    await click('.drawer .seg button', 'Agente');
+    await click('.drawer button[type="submit"]');
+    await waitFor(() => q('.drawer [role="alert"]'), 'the refused name');
+    await check(q('.drawer [role="alert"]').textContent.includes("el nombre de la credencial '-e2e' no puede empezar por"), `a refused name reads in Spanish (${q('.drawer [role="alert"]').textContent})`);
+    await click('.drawer .modal-h .icon-btn');
+    await window.__flintE2E.setLanguage('system');
+    await waitFor(() => document.documentElement.lang === 'en', 'the page in English again');
+    await check(!(await window.backend.catalog({})).credentials.some((c) => c.name.includes('e2e')), 'the refused credential was not saved');
+
     await setStep('add host');
     await click('.rail-btn', 'Hosts');
     await newSshHost('.btn-primary', 'New host');
