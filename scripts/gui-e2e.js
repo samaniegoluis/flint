@@ -1598,11 +1598,22 @@
       await check(q('[data-new-workspace] [data-ws-place="pwhost"]') && q('[data-new-workspace] .ws-thumb .is-empty'), 'New workspace: place 1 pwhost, place 2 left empty');
       await click('[data-workspace-create]');
       await waitFor(() => wsItem('Half'), 'Half in the rail', 10000);
-      await window.backend.host_rm({ name: 'pwhost' });
+      // Milestone 90 (rule 9): Zorin opened pwhost's place as disconnected; the diag
+      // lines say whether the removal took and what the list read after the unlock.
+      await window.backend.host_rm({ name: 'pwhost' })
+        .then(() => log('diag: workspaces: host_rm pwhost ok'), (e) => log('diag: workspaces: host_rm pwhost failed: ' + (e?.message ?? e)));
       await unlockAgain();
       await waitFor(() => wsItem('Half'), 'Half after the unlock', 10000);
+      {
+        const list = await window.backend.workspaces_list({}).catch((e) => 'failed: ' + (e?.message ?? e));
+        await log('diag: workspaces: after the unlock ' + JSON.stringify(Array.isArray(list) ? list.map((w) => [w.name, w.places]) : list)
+          + ' tabs ' + JSON.stringify(qa('.tab').map((t) => t.textContent.trim())));
+      }
       wsItem('Half').click();
       await waitFor(() => q('.tab.on')?.dataset.tabWorkspaceName === 'Half' && panes().length === 2, 'the Half tab');
+      if (!panes().every((p) => p.dataset.status === 'empty')) {
+        await log('diag: workspaces: the Half panes ' + JSON.stringify(panes().map((p) => [p.dataset.status, p.textContent.slice(0, 120)])));
+      }
       await check(panes().every((p) => p.dataset.status === 'empty'), "a removed host's place and an empty place both open as empty panes");
       await check(q('[data-picker-missing]')?.textContent.includes('pwhost was removed from this vault.'), "the removed host's place says so (28c5)");
 
