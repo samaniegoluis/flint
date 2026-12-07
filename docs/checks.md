@@ -154,7 +154,9 @@ milestone 85, 3021 at 89).
 
 `scripts/test.sh <folders>` runs them against the throwaway sshds, several at a time since milestone 84 (`-j`, D-168); *Mac*, *Docker* and
 *VM* are warm seconds. On the VM a warm row is a whole compile (CF-221), what a suite a
-change reaches costs there. *[auto]* are cfire's generated json round-trips.
+change reaches costs there. *[auto]* are cfire's generated json round-trips. While they
+run, `test.sh` pins every object in `.cfire/obj` with a manifest of its own, so one suite's
+link cannot prune another's objects before it links (CF-245, milestone 100).
 
 | Suite | Covers | Own tests | [auto] | Mac | Docker | VM | Overlaps |
 |---|---|--:|--:|--:|--:|--:|---|

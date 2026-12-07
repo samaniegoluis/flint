@@ -57,6 +57,8 @@ cleanup() {
   # `|| true`: under set -e, the stopped server's status would end the cleanup here.
   [[ -n "${rdp_pid:-}" ]] && { kill "$rdp_pid" 2>/dev/null; wait "$rdp_pid" 2>/dev/null || true; }
   [[ -n "${clip_pid:-}" ]] && { kill "$clip_pid" 2>/dev/null; wait "$clip_pid" 2>/dev/null || true; }
+  # CF-245's pin (below), if the run stopped while the suites ran.
+  [[ -n "${pin_pid:-}" ]] && { kill "$pin_pid" 2>/dev/null; wait "$pin_pid" 2>/dev/null || true; rm -f "$pin_file" "$pin_file.tmp"; }
   [[ -n "${vault_pid:-}" ]] && { kill "$vault_pid" 2>/dev/null; wait "$vault_pid" 2>/dev/null || true; }
   [[ -n "${SSH_AGENT_PID:-}" ]] && kill "$SSH_AGENT_PID" 2>/dev/null
   rm -rf "$tmp"
@@ -318,8 +320,30 @@ else
     for p in ${running[@]+"${running[@]}"}; do wait "$p" || true; done
     for s in "$@"; do report_suite "$(idx_of "$s")" "$s"; done
   }
+  # CFIRE-UPSTREAM: CF-245. Every suite writes its shard objects to the workspace's one
+  # .cfire/obj, and each link that succeeds prunes the objects no manifest names, older
+  # than 60 s; a suite names its own only after it links, so with a cold cache one suite
+  # deleted another's before its link (cfire/INTERNAL-BACKEND-ERROR, milestone 100). While
+  # the suites run, a manifest of ours names every object there, rewritten every 2 s; it
+  # goes at the end, and the next build prunes as before.
+  pin_dir="$root/.cfire/obj/.manifests"
+  pin_file="$pin_dir/m_flint_test_sh_pin.txt"
+  pin_objects() {
+    while :; do
+      # `|| true`: under set -e a folder deleted mid-run would end the loop.
+      { mkdir -p "$pin_dir" &&
+        (cd "$root/.cfire/obj" && find . -maxdepth 1 -name '*.o' ! -name '*.tmp.*' | sed 's|^\./||') >"$pin_file.tmp" &&
+        mv -f "$pin_file.tmp" "$pin_file"; } 2>/dev/null || true
+      sleep 2
+    done
+  }
+  pin_objects &
+  pin_pid=$!
   [[ ${#pool[@]} -gt 0 ]] && run_pool "$jobs" "${pool[@]}"
   [[ ${#queue[@]} -gt 0 ]] && run_pool "$serial_jobs" "${queue[@]}"
+  kill "$pin_pid" 2>/dev/null; wait "$pin_pid" 2>/dev/null || true
+  rm -f "$pin_file" "$pin_file.tmp"
+  pin_pid=""
   if [[ $failed_suites == 0 ]]; then
     echo "✓ All $n test suite(s) passed"
   else
