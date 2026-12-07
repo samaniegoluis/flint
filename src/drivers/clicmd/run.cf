@@ -74,6 +74,7 @@ Hosts
 
 Keys
   key add <name> (--file <path> | --key-stdin) [--passphrase | --passphrase-stdin]
+  key edit <name> [--name <new>] [--passphrase | --passphrase-stdin | --no-passphrase]
   key list | key show <name> | key rename <name> <new-name> | key rm <name>
 
 Credentials

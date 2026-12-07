@@ -62,6 +62,7 @@ fn command_table() -> []CommandDoc {
         command_doc("Keys", "key", "add", "key add <name> (--file <path> | --key-stdin) [--passphrase | --passphrase-stdin]", "Import a private key into the vault.", "write", "flint key add deploy --file ~/.ssh/id_ed25519"),
         command_doc("Keys", "key", "list", "key list", "Every key: name, type, fingerprint, whether it has a passphrase.", "read", "flint --json key list"),
         command_doc("Keys", "key", "show", "key show <name>", "One key, with its public key. Never the private key.", "read", "flint --json key show deploy"),
+        command_doc("Keys", "key", "edit", "key edit <name> [--name <new>] [--passphrase | --passphrase-stdin | --no-passphrase]", "Rename a key, or set, change or remove its stored passphrase; a passphrase is kept only if it opens the key.", "write", "flint key edit deploy --passphrase"),
         command_doc("Keys", "key", "rename", "key rename <name> <new-name>", "Rename a key; hosts that use it follow.", "write", "flint key rename deploy deploy-2026"),
         command_doc("Keys", "key", "rm", "key rm <name>", "Remove a key.", "write", "flint key rm deploy-2026"),
         command_doc("Credentials", "cred", "add", "cred add <name> --user <user> [--key <name>] [--password | --password-stdin]", "A user, key and password shared by several hosts.", "write", "flint cred add ops --user ops --key deploy"),

@@ -99,6 +99,7 @@ Hosts
 
 Keys
   key add <name> (--file <path> | --key-stdin) [--passphrase | --passphrase-stdin]
+  key edit <name> [--name <new>] [--passphrase | --passphrase-stdin | --no-passphrase]
   key list | key show <name> | key rename <name> <new-name> | key rm <name>
 
 Credentials
@@ -171,7 +172,7 @@ export const COMMANDS: Record<string, string[]> = {
 	vault: ['create', 'open', 'list', 'use', 'status', 'unlock', 'lock', 'rename', 'passwd', 'merge', 'connect', 'sync', 'token', 'disconnect', 'forget'],
 	group: ['add', 'list', 'rename', 'rm'],
 	host: ['add', 'edit', 'list', 'show', 'test', 'rm'],
-	key: ['add', 'list', 'show', 'rename', 'rm'],
+	key: ['add', 'edit', 'list', 'show', 'rename', 'rm'],
 	cred: ['add', 'edit', 'list', 'show', 'rm'],
 	'known-host': ['list', 'rm'],
 	token: ['create', 'list', 'revoke'],
@@ -838,6 +839,24 @@ class Cmd {
 				this.emit(keyView(k), () =>
 					fields(['name', 'type', 'fingerprint', 'passphrase', 'public key'], [k.name, k.type, k.fingerprint, yesNo(k.hasPassphrase), k.publicKey]).forEach((l) => this.say(l)),
 				);
+				return ok;
+			}
+			case 'edit': {
+				// cmd_key's edit (milestone 99). Setting a passphrase is checked against the
+				// key's file, which the demo does not have.
+				p.allowFlags('key edit', ['--name', '--passphrase', '--passphrase-stdin', '--no-passphrase']);
+				p.expectArgs('key edit', 1, '<name> [--name <new>] [--passphrase | --passphrase-stdin | --no-passphrase]');
+				const setting = p.has('--passphrase') || p.has('--passphrase-stdin');
+				if (setting && p.has('--no-passphrase')) fail('usage', 'give one of --passphrase, --passphrase-stdin or --no-passphrase');
+				if (!p.has('--name') && !setting && !p.has('--no-passphrase')) fail('usage', 'nothing to change: give --name, --passphrase, --passphrase-stdin or --no-passphrase');
+				if (setting) return this.notInDemo('key edit --passphrase');
+				const ops = new VaultOps(yield* this.openTarget());
+				const k = ops.findKey(p.positional(2));
+				if (p.has('--name')) ops.renameKey(k.name, p.value('--name'));
+				const asks = p.has('--no-passphrase') && k.hasPassphrase;
+				if (p.has('--no-passphrase')) k.hasPassphrase = false;
+				this.emit(keyView(k), () => this.say(`Updated key '${k.name}'.`));
+				if (asks) this.io.err(`flint: key '${k.name}' is encrypted and its passphrase is no longer stored: it is asked for at each connect`);
 				return ok;
 			}
 			case 'rename': {

@@ -339,6 +339,11 @@ fn fill_prompts(p: ParsedArgs, mut sec: SecretInput) -> void! {
         sec.passphrase = try prompt_secret("key passphrase")
         sec.has_passphrase = true
     }
+    // Milestone 99: a new passphrase is typed twice.
+    if noun == "key" && verb == "edit" && !sec.has_passphrase && p.has_flag("--passphrase") && !p.has_flag("--no-passphrase") {
+        sec.passphrase = try prompt_new_secret("key passphrase")
+        sec.has_passphrase = true
+    }
 }
 
 // No `if` expression in cfire (CF-079).

@@ -225,6 +225,18 @@ expect 0 "cred list (text)" "$MI" -- cred list "${M[@]}"
 expect 0 "key rename" "$MI" -- key rename deploy deploy-2 "${M[@]}"
 expect 0 "cred follows the renamed key" "$MI" -- --json cred show domain "${M[@]}"
 check "cred key is deploy-2" '[[ "$(echo "$out" | json_get "d[\"key\"]")" == "deploy-2" ]]'
+# Milestone 99 (D-194): an encrypted PEM key's passphrase removed and set again; none
+# on a key that is not encrypted.
+expect 0 "key add of an encrypted PEM key with its passphrase" "$MI$PASSPHRASE"$'\n' -- key add pem --file "$tmp/id_pem" --passphrase-stdin "${M[@]}"
+expect 0 "its passphrase removed" "$MI" -- --json key edit pem --no-passphrase "${M[@]}"
+check "removed, it is asked at each connect" '[[ "$(echo "$out" | json_get "d[\"has_passphrase\"]")" == "False" && "$err" == *"asked for at each connect"* ]]'
+expect 0 "and set again from stdin, as it opens the key" "$MI$PASSPHRASE"$'\n' -- --json key edit pem --passphrase-stdin "${M[@]}"
+check "the PEM key has its passphrase" '[[ "$(echo "$out" | json_get "d[\"has_passphrase\"]")" == "True" ]]'
+expect 7 "a passphrase on a key that is not encrypted is refused" "$MI$PASSPHRASE"$'\n' -- --json key edit deploy-2 --passphrase-stdin "${M[@]}"
+check "its id is key.not_encrypted" '[[ "$(echo "$err" | json_get "d[\"error\"][\"id\"]")" == "key.not_encrypted" ]]'
+expect 2 "key edit with nothing to change" "$MI" -- key edit pem "${M[@]}"
+expect 2 "key edit with a passphrase and its removal" "$MI$PASSPHRASE"$'\n' -- key edit pem --passphrase-stdin --no-passphrase "${M[@]}"
+expect 3 "key edit of a missing key" "$MI" -- key edit ghost --no-passphrase "${M[@]}"
 fi # keys
 
 if section lock "lock, unlock, wrong password"; then
@@ -673,6 +685,50 @@ check "connect asked for the passphrase twice (a wrong one first)" '[[ "$(echo "
 check "the typed passphrase logged in" '[[ "$(echo "$pass_out" | json_get "d[\"ready\"]")" == "True" && "$(echo "$pass_out" | json_get "d[\"code\"]")" == "5" ]]'
 expect 0 "the CLI kept no passphrase" "$SMI" -- --json key show lkey "${SM[@]}"
 check "lkey still has no passphrase" '[[ "$(echo "$out" | json_get "d[\"has_passphrase\"]")" == "False" ]]'
+# Milestone 99 (D-194): the passphrase edited with `key edit`, checked against the key.
+SSH_AUTH_SOCK= expect 7 "key edit refuses a passphrase that does not open the key" "${SMI}not-the-passphrase"$'\n' -- --json key edit lkey --passphrase-stdin "${SM[@]}"
+check "the refusal names key.wrong_passphrase, not the passphrase" '[[ "$(echo "$err" | json_get "d[\"error\"][\"id\"]")" == "key.wrong_passphrase" && "$err" != *"not-the-passphrase"* ]]'
+cat > "$tmp/key_edit_pty.py" <<'PY'
+import json, os, sys, time
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from ptyhost import spawn
+flint, master, passphrase, args = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4:]
+p = spawn([flint] + args, rows=24, cols=80)
+buf = b""
+asked = 0
+answered_master = False
+deadline = time.time() + 30
+while time.time() < deadline:
+    d = p.read(0.2)
+    if d is None:
+        break
+    buf += d
+    if b"Master password" in buf and not answered_master:
+        answered_master = True
+        p.write(master.encode() + b"\n")
+    n = buf.count(b"key passphrase: ")
+    if n > asked:
+        asked = n
+        p.write(passphrase.encode() + b"\n")
+    if not d and p.poll() is not None:
+        break
+code = p.wait()
+print(json.dumps({"asked": asked, "code": code, "out": buf.decode(errors="replace")}))
+PY
+checks=$((checks + 1))
+edit_out="$(python3 -I "$tmp/key_edit_pty.py" "$flint" "$MASTER" "$PASSPHRASE" --vault "$sv" key edit lkey --passphrase 2>&1)"
+echo "$edit_out" >> "$all_out"
+if echo "$edit_out" | is_json; then echo "ok    key edit --passphrase ran on a pty"; else failures=$((failures + 1)); echo "FAIL  key edit --passphrase: $edit_out"; fi
+check "key edit asked for the passphrase twice and kept it" '[[ "$(echo "$edit_out" | json_get "d[\"asked\"]")" == "2" && "$(echo "$edit_out" | json_get "d[\"code\"]")" == "0" ]]'
+check "the pty showed no passphrase" '[[ "$edit_out" != *"$PASSPHRASE"* ]]'
+SSH_AUTH_SOCK= expect 0 "with the passphrase stored, an exec with no terminal logs in" "$SMI" -- exec locked "${SM[@]}" -- echo edited-ok
+check "the stored passphrase opened the key" '[[ "$out" == "edited-ok" ]]'
+expect 0 "key edit --no-passphrase" "$SMI" -- --json key edit lkey --no-passphrase "${SM[@]}"
+check "it reports has_passphrase false and says it is asked at connect" '[[ "$(echo "$out" | json_get "d[\"has_passphrase\"]")" == "False" && "$err" == *"asked for at each connect"* ]]'
+SSH_AUTH_SOCK= expect 12 "removed, an exec with no terminal needs the passphrase again" "$SMI" -- exec locked "${SM[@]}" -- true
+expect 0 "key edit --passphrase-stdin with the right one, and a new name" "$SMI$PASSPHRASE"$'\n' -- --json key edit lkey --name lkey-2 --passphrase-stdin "${SM[@]}"
+check "renamed, with a passphrase" '[[ "$(echo "$out" | json_get "d[\"name\"], d[\"has_passphrase\"]")" == "('"'"'lkey-2'"'"', True)" ]]'
+SSH_AUTH_SOCK= expect 0 "the host follows the renamed key and logs in" "$SMI" -- exec locked "${SM[@]}" -- echo renamed-ok
 fi # ssh-passphrase
 
 if section ssh-password ""; then

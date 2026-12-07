@@ -693,3 +693,16 @@ test("the demo's form messages match the core's ids, codes and text (milestone 9
 	for (const d of CORE_FORM_MESSAGES) assert.deepEqual({ id: d.id, ...core.get(d.id) }, { id: d.id, code: d.code, text: d.text });
 });
 
+
+test('key edit renames a key and removes its passphrase; setting one is left out (milestone 99)', () => {
+	const w = allowed();
+	const r = flint(w, 'key edit laptop --name laptop-2 --no-passphrase --json');
+	assert.equal(r.code, 0);
+	assert.deepEqual([JSON.parse(r.out[0]).name, JSON.parse(r.out[0]).has_passphrase], ['laptop-2', false]);
+	assert.deepEqual(r.err, ["flint: key 'laptop-2' is encrypted and its passphrase is no longer stored: it is asked for at each connect"]);
+	assert.equal(JSON.parse(flint(w, 'host show nas --json').out[0]).key, 'laptop-2', 'hosts follow the rename');
+	assert.equal(flint(w, 'key edit laptop-2').code, 2);
+	assert.equal(flint(w, 'key edit laptop-2 --passphrase --no-passphrase').code, 2);
+	assert.equal(flint(w, 'key edit ghost --no-passphrase').code, 3);
+	assert.ok(flint(w, 'key edit laptop-2 --passphrase').notes[0].includes('leaves it out'));
+});

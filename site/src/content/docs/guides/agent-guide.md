@@ -141,6 +141,9 @@ Usage: `flint [--json] [--vault <name|path>] <command> [args] [flags]`. Flags go
 - `flint key show <name>`  
   One key, with its public key. Never the private key. Grant: `read`.  
   Example: `flint --json key show deploy`
+- `flint key edit <name> [--name <new>] [--passphrase | --passphrase-stdin | --no-passphrase]`  
+  Rename a key, or set, change or remove its stored passphrase; a passphrase is kept only if it opens the key. Grant: `write`.  
+  Example: `flint key edit deploy --passphrase`
 - `flint key rename <name> <new-name>`  
   Rename a key; hosts that use it follow. Grant: `write`.  
   Example: `flint key rename deploy deploy-2026`

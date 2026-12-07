@@ -635,6 +635,30 @@ fn cmd_key(p: ParsedArgs, sec: SecretInput, as_json: bool, c: flint_crypto.Sodiu
         }
         return
     }
+    if verb == "edit" {
+        try p.allow_flags("key edit", ["--name", "--passphrase", "--passphrase-stdin", "--no-passphrase"])
+        try p.expect_args("key edit", 1, "<name> [--name <new>] [--passphrase | --passphrase-stdin | --no-passphrase]")
+        mut patch := try key_patch_from_flags(p, sec)
+        if !patch.set_passphrase && p.has_flag("--passphrase") {
+            patch.passphrase = try prompt_new_secret("key passphrase")
+            patch.set_passphrase = true
+            if patch.passphrase.len() == 0 {
+                return error(domain.coded(domain.ERR_USAGE, "an empty passphrase: remove it with --no-passphrase"))
+            }
+        }
+        s := try open_target(p, sec, c, mut store, src, recents)
+        edited := try application.edit_key(c, mut store, inspector, s, p.positional(2), patch)
+        k := edited.view
+        if as_json {
+            say(json.stringify(k))
+        } else {
+            say("Updated key '{k.name}'.")
+        }
+        if edited.asks_passphrase {
+            process.write_stderr("flint: key '{k.name}' is encrypted and its passphrase is no longer stored: it is asked for at each connect\n")
+        }
+        return
+    }
     if verb == "rename" {
         try p.allow_flags("key rename", [])
         try p.expect_args("key rename", 2, "<name> <new-name>")
@@ -660,6 +684,39 @@ fn cmd_key(p: ParsedArgs, sec: SecretInput, as_json: bool, c: flint_crypto.Sodiu
         return
     }
     return error(domain.coded(domain.ERR_USAGE, "unknown command `flint key {verb}`; see `flint help`"))
+}
+
+// `key edit`'s flags as a patch (milestone 99). A passphrase typed on the terminal
+// (`--passphrase` with nothing on stdin) is asked by the caller, twice.
+fn key_patch_from_flags(p: ParsedArgs, sec: SecretInput) -> application.KeyPatch! {
+    mut patch := application.empty_key_patch()
+    mut given := 0
+    if p.has_flag("--passphrase") || sec.has_passphrase {
+        given += 1
+    }
+    if p.has_flag("--no-passphrase") {
+        given += 1
+    }
+    if given > 1 {
+        return error(domain.coded(domain.ERR_USAGE, "give one of --passphrase, --passphrase-stdin or --no-passphrase"))
+    }
+    if p.has_flag("--name") {
+        patch.name = p.flag_value("--name")
+        patch.set_name = true
+    }
+    if sec.has_passphrase {
+        if sec.passphrase.len() == 0 {
+            return error(domain.coded(domain.ERR_USAGE, "an empty passphrase: remove it with --no-passphrase"))
+        }
+        patch.passphrase = sec.passphrase
+        patch.set_passphrase = true
+    } else if p.has_flag("--no-passphrase") {
+        patch.set_passphrase = true
+    }
+    if !patch.set_name && !patch.set_passphrase && !p.has_flag("--passphrase") {
+        return error(domain.coded(domain.ERR_USAGE, "nothing to change: give --name, --passphrase, --passphrase-stdin or --no-passphrase"))
+    }
+    return patch
 }
 
 fn read_key_file(path: str) -> str! {

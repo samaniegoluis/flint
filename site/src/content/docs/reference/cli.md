@@ -102,6 +102,7 @@ a password, and exits 0 or with the SSH error codes (11 to 14). With `--json` it
 | `key add <name> (--file <path> \| --key-stdin)` | Store a private key; add `--passphrase` or `--passphrase-stdin` if it has one, or leave it out to be asked at each connect (an OpenSSH key) |
 | `key list` | Every key with type and fingerprint |
 | `key show <name>` | One key, with its public key |
+| `key edit <name> [--name <new>] [--passphrase \| --passphrase-stdin \| --no-passphrase]` | Rename a key, or set, change or remove its stored passphrase; a passphrase is kept only if it opens the key (`--passphrase` asks twice) |
 | `key rename <name> <new-name>` | Rename a key |
 | `key rm <name>` | Remove a key no host or credential uses |
 

@@ -46,6 +46,32 @@ An older PEM key (`-----BEGIN RSA PRIVATE KEY-----` with `Proc-Type: 4,ENCRYPTED
 encrypts its public half too, so it still needs its passphrase when you add it. In the
 app, leave **Passphrase** empty in **Add key** to store an OpenSSH key without it.
 
+## Change a key's passphrase
+
+Set, change or remove the passphrase Flint keeps for a key, or rename it, with
+`flint key edit`:
+
+```sh
+flint key edit laptop --passphrase          # asked twice on the terminal
+printf '%s\n' "$PASS" | flint key edit laptop --passphrase-stdin
+flint key edit laptop --no-passphrase       # asked at each connect from now on
+flint key edit laptop --name work-laptop
+```
+
+Flint never changes the key itself: the passphrase it keeps is the one that opens the
+key as you added it. So a passphrase is kept only if it opens the key, and only on a key
+that is encrypted:
+
+- **A wrong passphrase** is refused (`key.wrong_passphrase`, exit 7) and nothing changes.
+- **A key that is not encrypted** takes no passphrase (`key.not_encrypted`, exit 7). To
+  protect it with one, encrypt the file with `ssh-keygen -p` and add it again.
+- **Removing** the passphrase of an encrypted key, OpenSSH or PEM, is always allowed:
+  Flint then asks for it at each connect, as above.
+
+In the desktop app, open **Keys**, then the key's row menu, **Edit**: the drawer shows the
+key's type and fingerprint, its name, and its passphrase (**Set**, **Change** or
+**Remove**). The passphrase is never shown back.
+
 ## See and manage keys
 
 ```sh

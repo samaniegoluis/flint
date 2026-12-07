@@ -55,3 +55,29 @@ test "ports parse strictly" {
     parse_port_flag("-1") or { refused += 1 }
     assert_eq(refused, 3)
 }
+
+// Milestone 99: `key edit`'s flags as a patch.
+test "key edit takes a name, a passphrase on stdin or its removal, one at a time" {
+    mut sec := no_secrets()
+    renamed := try key_patch_from_flags(try parse_cli_args(["key", "edit", "deploy", "--name", "deploy-2"]), sec)
+    assert(renamed.set_name && renamed.name == "deploy-2" && !renamed.set_passphrase)
+    removed := try key_patch_from_flags(try parse_cli_args(["key", "edit", "deploy", "--no-passphrase"]), sec)
+    assert(removed.set_passphrase && removed.passphrase.len() == 0)
+    // `--passphrase` alone is asked on the terminal by the caller.
+    asked := try key_patch_from_flags(try parse_cli_args(["key", "edit", "deploy", "--passphrase"]), sec)
+    assert(!asked.set_passphrase)
+    sec.passphrase = "pp"
+    sec.has_passphrase = true
+    given := try key_patch_from_flags(try parse_cli_args(["key", "edit", "deploy", "--passphrase-stdin"]), sec)
+    assert(given.set_passphrase && given.passphrase == "pp")
+    mut bad := ""
+    key_patch_from_flags(try parse_cli_args(["key", "edit", "deploy", "--passphrase-stdin", "--no-passphrase"]), sec) or err { bad = "{err.message()}" }
+    assert_eq(domain.error_code_of("{bad}"), "usage")
+    sec.passphrase = ""
+    bad = ""
+    key_patch_from_flags(try parse_cli_args(["key", "edit", "deploy", "--passphrase-stdin"]), sec) or err { bad = "{err.message()}" }
+    assert_eq(domain.error_code_of("{bad}"), "usage")
+    bad = ""
+    key_patch_from_flags(try parse_cli_args(["key", "edit", "deploy"]), no_secrets()) or err { bad = "{err.message()}" }
+    assert_eq(domain.error_code_of("{bad}"), "usage")
+}
