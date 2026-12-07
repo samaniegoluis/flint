@@ -788,6 +788,9 @@
     await check(true, 'a host with a credential made from its own editor connects');
     await click('.tab.on .tx');
     await waitFor(() => !qa('.tab').some((tb) => tb.textContent.includes('credhost')), 'credhost closed');
+    // Gone again, so the later runs' counts and recent hosts are as they were.
+    await window.backend.host_rm({ name: 'credhost' });
+    await window.backend.cred_rm({ name: 'e2e-from-editor' });
     await click('.tab', 'local');
     await waitFor(() => toolbarIs('ready'), 'back on the local tab');
 
@@ -2679,6 +2682,11 @@
           await click('.menu .mi', 'Edit');
           return waitFor(() => q('.drawer[aria-label="Edit key lkey"]'), 'the Edit drawer of lkey');
         };
+        // The terminal shows again only from the Hosts view.
+        const backToLocked = async () => {
+          await click('.rail-btn', 'Hosts');
+          await click('.tab', 'locked');
+        };
         const toastSaid = (t) => window.__flintE2E.toasts.list().some((x) => x.text === t);
         await type('exit');
         await enter();
@@ -2689,7 +2697,7 @@
         await click('button[type="submit"]', 'Save', ed);
         await waitFor(() => toastSaid('Saved lkey: its passphrase is asked at each connect'), 'the removal\'s toast');
         await check(!(await hasPass()), 'Remove leaves no passphrase stored');
-        await click('.tab', 'locked');
+        await backToLocked();
         await click('.pane-dim .btn-primary', 'Reconnect');
         await waitFor(passCard, 'removed, the next connect asks for the passphrase', 30000);
         await fill('.pane-dim input[aria-label="Key passphrase"]', LPASS);
@@ -2710,7 +2718,7 @@
         await waitFor(() => toastSaid('Saved lkey'), 'the set\'s toast');
         await check(await hasPass(), 'Set keeps a passphrase that opens the key');
         window.__flintE2E.rpcLog = [];
-        await click('.tab', 'locked');
+        await backToLocked();
         await click('.pane-dim .btn-primary', 'Reconnect');
         await waitFor(() => toolbarIs('ready') || passCard(), 'the connect after Set', 30000);
         await check(toolbarIs('ready') && !window.__flintE2E.rpcLog.includes('session_answer'), 'set from Edit, the connect asks nothing');
