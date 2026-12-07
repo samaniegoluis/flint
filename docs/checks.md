@@ -74,7 +74,8 @@ scripts/checks-for-diff.sh --self-test
   packaging → that package on its system; a repro → `tools/cfire-repros/run.sh` for it;
   any other script → the script itself, on its system.
 - **The whole set** on all three systems: keys (`adapters/crypto`, `adapters/keychain`),
-  the vault format and migrations, the socket (`adapters/ipc`, both `serve.cf`), the
+  the vault format and migrations, the socket (`adapters/ipc`, `clicmd/serve.cf`,
+  `clicmd/serve_holder.cf` and the holder's gate `application/holder_gate.cf`), the
   window, `build.cf`, cfire's pin (`scripts/install-cfire.sh`), `scripts/env.sh` and
   `scripts/test.sh`; on one system, its native libraries (`src/adapters/pkgconfig/<os>`),
   its test container or its cfire setup. **A path the script does not know** runs the

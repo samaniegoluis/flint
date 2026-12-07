@@ -385,7 +385,8 @@ function driverChecks(pkg, file) {
     case 'src/drivers/cli':
       return base === 'update_apply' ? ['e2e:cli:update-apply', 'gui:selfupdate'] : ['e2e:cli', 'e2e:serve', 'e2e:sync'];
     case 'src/drivers/clicmd':
-      if (base === 'serve') return ['e2e:cli', 'e2e:serve'];
+      // The socket's protocol and the holder's side of it (milestone 100, D-196).
+      if (base === 'serve' || base === 'serve_holder') return ['e2e:cli', 'e2e:serve'];
       if (base === 'tokens') return ['e2e:cli:tokens', 'e2e:serve'];
       // A command's own file: the sections that run it (and an RDP host's refusals).
       if (base === 'ssh_commands') return cliSections(...SSH_SECTIONS, 'rdp');
@@ -398,8 +399,10 @@ function driverChecks(pkg, file) {
     case 'src/drivers/gui': {
       const table = {
         tunnels: ['gui:tunnels'], rdp: ['gui:rdp'], paste: ['gui:paste'], update: ['gui:update', 'gui:selfupdate'],
-        cli: ['gui:clilink'], serve: ['e2e:serve'], window_frame: ['gui:window'], access: ['e2e:serve', 'gui:vault'],
-        sync: ['e2e:sync', 'gui:vault'], remote: ['e2e:sync', 'gui:vault'],
+        cli: ['gui:clilink'], window_frame: ['gui:window'], access: ['e2e:serve', 'gui:vault'],
+        remote: ['e2e:sync', 'gui:vault'],
+        // The holder's start and stop (milestone 100): its socket, lock, sync and relay.
+        holder: ['e2e:serve', 'gui:vault', 'e2e:sync', 'gui:phone'],
         phone: ['gui:phone', 'mobile:sim:approve'],
       };
       // sync-e2e drives the app only in its app sections.
@@ -431,7 +434,7 @@ function driverChecks(pkg, file) {
 const WHOLE = [
   [/^src\/adapters\/(crypto|keychain)\//, OSES, 'keys'],
   [/^src\/adapters\/vault\/(migrations|sqlcipher)\.cf$|^src\/domain\/vault\.cf$/, OSES, 'the vault format or a migration'],
-  [/^src\/adapters\/ipc\/|^src\/drivers\/(gui|clicmd)\/serve\.cf$/, OSES, 'the socket'],
+  [/^src\/adapters\/ipc\/|^src\/drivers\/clicmd\/serve(_holder)?\.cf$|^src\/application\/holder_gate\.cf$/, OSES, 'the socket'],
   [/^src\/adapters\/uievents\/(native\/flint_(window|window_frame|monitors)\.hpp|fullscreen\.cf|monitors\.cf|window_frame\.cf)$|^src\/drivers\/gui\/(window|window_frame)\.cf$/, OSES, 'the window'],
   [/^build\.cf$|^scripts\/(install-cfire|env|test)\.sh$/, OSES, "the build, cfire's pin or the test harness"],
   [/^src\/adapters\/pkgconfig\/darwin\//, ['mac'], "the Mac's native libraries"],
@@ -864,7 +867,9 @@ const FIXTURE = {
   'src/drivers/clicmd/serve.cf': 'package clicmd\n\ntype Req struct {\n    has_token: bool\n}\n\nfn serve_req() -> Req {\n    return Req{ has_token: false }\n}\n',
   'src/drivers/cli/main.cf': 'package main\n\nimport "../clicmd"\nimport "../../adapters/ssh" as flint_ssh\n\nfn main() {\n    _ = clicmd.run_command("ls")\n    _ = flint_ssh.new_link()\n}\n',
   'src/drivers/clicmd/tunnel_commands.cf': 'package clicmd\n\nfn cmd_tunnel_ls() -> str {\n    return "No tunnels."\n}\n',
-  'src/drivers/gui/sync.cf': 'package main\n\nfn rpc_sync_now() -> str {\n    return "synced"\n}\n',
+  'src/drivers/gui/remote.cf': 'package main\n\nfn rpc_sync_now() -> str {\n    return "synced"\n}\n',
+  'src/drivers/clicmd/serve_holder.cf': 'package clicmd\n\nfn holder_serve() -> str {\n    return "served"\n}\n',
+  'src/application/holder_gate.cf': 'package application\n\nfn holder_gate() -> str {\n    return "asked"\n}\n',
   'src/drivers/gui/window_frame.cf': 'package main\n\nfn rpc_window_plan() -> str {\n    return "frame"\n}\n',
   'src/drivers/gui/tunnels.cf': 'package main\n\nimport "../../application"\n\nfn rpc_tunnel_label(h: str) -> str {\n    return "tunnel"\n}\n',
   'src/drivers/gui/main.cf': 'package main\n\nimport "../../application"\nimport "../../adapters/ssh" as flint_ssh\n\nfn main() {\n    _ = rpc_tunnel_label("x")\n    _ = flint_ssh.new_link()\n}\n',
@@ -1040,6 +1045,13 @@ const CASES = [
     not: { mac: ['whole'] },
   },
   {
+    // Milestone 100: the holder's socket and its gate are the socket too.
+    name: "the holder's socket and gate run the socket's guards; Linux and Windows owe them",
+    change: { 'src/drivers/clicmd/serve_holder.cf': (t) => t.replace('"served"', '"refused"'), 'src/application/holder_gate.cf': (t) => t.replace('"asked"', '"denied"') },
+    want: { mac: ['build', 'e2e:serve', 'gui:vault', 'suite:src/application'], linux: ['whole'], windows: ['whole'] },
+    not: { mac: ['whole'] },
+  },
+  {
     name: 'build.cf runs the whole set',
     change: { 'build.cf': 'package build\n\n// more\n' },
     want: { mac: ['whole'], linux: ['whole'], windows: ['whole'] },
@@ -1052,7 +1064,7 @@ const CASES = [
   },
   {
     name: "the app's sync code runs sync-e2e's app sections only",
-    change: { 'src/drivers/gui/sync.cf': (t) => t.replace('"synced"', '"in step"') },
+    change: { 'src/drivers/gui/remote.cf': (t) => t.replace('"synced"', '"in step"') },
     want: { mac: ['e2e:sync:app-loop', 'e2e:sync:app-connects', 'gui:vault'] }, not: { mac: ['e2e:sync', 'e2e:cli'] },
   },
   {

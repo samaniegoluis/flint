@@ -3855,6 +3855,7 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
   `void!`, or the diagnostic for a `void!` callee proposes `try g()` then `return`.
 
 ### CF-203 · bug · `confirmed`: with one C++ file per `.cf` file, a user method named like a stdlib method breaks the stdlib call in other packages
+- **At `v0.13.3` (milestone 100):** [ran, macOS] seen again with `send`: `sync.Channel[str].send` in `adapters/vault` (and in `adapters/process`) fails in clang, "use of undeclared identifier 'cfire_method_send'", because `IpcConn.send` and `HttpVaultRemote.send` declare the helper only in their packages' shards. **Workaround:** the holder's `HintQueue` lives in `adapters/ipc` (tagged `CF-203`).
 - **At `v0.13.3` (milestone 87):** open. `cf-203/` (new, from `rclose`): a user `close()` still breaks `fs.File.close` in another package (clang). `ipc_close` stays.
 - **At `v0.12.7` (cfire version review, 2026-11-26):** [ran, Linux] unchanged (`rclose`).
 - **Seen (cfire version review) [ran, macOS, `v0.12.6`]:** `adapters/ipc` declares
