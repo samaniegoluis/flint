@@ -1,6 +1,6 @@
-# Flint — v20 Technical Specification: Daily use polish
+# Flint — v21 Technical Specification: The vault holder on its own, and files in RDP
 
-**Scope of this document:** version 20 only. The versions it builds on are archived in
+**Scope of this document:** version 21 only. The versions it builds on are archived in
 [`spec-v1.md`](./spec-v1.md) (MVP), [`spec-v2.md`](./spec-v2.md) (daily driver),
 [`spec-v3.md`](./spec-v3.md) (Flint holds the vault), [`spec-v4.md`](./spec-v4.md) (Files),
 [`spec-v5.md`](./spec-v5.md) (Between servers), [`spec-v6.md`](./spec-v6.md) (Tunnels),
@@ -12,106 +12,58 @@
 work, root for a while, server resources), [`spec-v15.md`](./spec-v15.md) (Flint waits
 for you), [`spec-v16.md`](./spec-v16.md) (Hardening and polish),
 [`spec-v17.md`](./spec-v17.md) (The app in English and Spanish),
-[`spec-v18.md`](./spec-v18.md) (Tunnels and the remote vault, in daily use) and
-[`spec-v19.md`](./spec-v19.md) (Many hosts in one tab); everything beyond v20 lives in
+[`spec-v18.md`](./spec-v18.md) (Tunnels and the remote vault, in daily use),
+[`spec-v19.md`](./spec-v19.md) (Many hosts in one tab) and
+[`spec-v20.md`](./spec-v20.md) (Daily use polish); everything beyond v21 lives in
 [`ROADMAP.md`](../ROADMAP.md). This file is static: a decision that changes goes into
 [`decisions.md`](./decisions.md), which supersedes the line here.
 
 ## Problem
 
-v19 shipped (milestones 72-89, `v0.42.0`, D-149, D-180). Its close ran the whole set on
-the three systems and showed two things (owner, 2026-12-01, D-181):
+v20 shipped (milestones 90 and 92-99, D-181; its whole set passed on 2026-12-07 with two
+fixes found by it). Two needs come next (owner, 2026-12-07, D-195):
 
-- **Known failures hide new ones.** The whole set on the Windows VM and Zorin carries
-  failures that are read, explained and left `next`: they fail every time, but only on a
-  system that runs only at a spec's close, so no milestone ever took them. At v19's close
-  a real regression (milestone 76's first window hiding the side panel on a 1280 × 800
-  screen) sat among them. One of them, `--no-command` on Windows, is intermittent and may
-  be Flint's (the remote shell's exit status lost when the channel closes). And cfire
-  `v0.13.3`'s runtime already carries the fix of CF-186 (no keys after Alt+Tab on
-  Windows), which nobody has checked by hand; the owner's lost first click inside herdr on
-  Windows waits on it.
-- **The everyday paths still have rough edges the designs already drew.** A workspace
-  cannot be found from ⌘K, and the rail holds the first five rather than the ones the
-  person picks; a dropped connection waits for a click (design 11c); *No open sessions*
-  lists hosts alphabetically, not the recent ones (design 13b); the palette offers the same
-  generic actions everywhere (design 09); a key whose passphrase is not stored cannot be
-  used (design 10b), and a password typed at the prompt cannot be kept. The Files view's
-  Upload button picks one file, though a drop takes many (owner, 2026-12-02). A host's
-  credential must exist before the host is edited (*New credential…* leaves the editor and
-  its draft), and a key's passphrase, once kept, cannot be seen, changed or removed
-  (owner, 2026-12-04, D-191).
-- **The forms do not explain themselves in Spanish** (owner, 2026-12-02, from a friend who
-  uses Flint daily for RDP; D-182). A credential named `hola mundo` is refused with an
-  English message in the Spanish app: the core's name rule was never given an id, like
-  most validation messages a form shows. The new-credential drawer learns its rule only
-  from that error, shows untranslated placeholders, and gives no hint that a Windows
-  domain goes in the user (`DOMAIN\user`).
-- **The iOS app is ready to join main** (owner, 2026-12-02, D-184). Flint mobile, the
-  phone that approves an agent's `exec`, `exec --sudo` or `read` with Face ID, was built
-  as a spike on the local branch `mobile` (`docs/mobile/`, its specs 1-3, its milestones
-  1-18): the relay on `flint-vault-server`, pairing from *Settings → Phone*, the desktop's
-  check of the phone's signature. Its spec 3 closed; the owner adopted it. Until it is
-  merged, nobody but the owner's worktree has it, the server image on Dokploy is a branch
-  tag, and the app is not installable by anyone else.
+- **The vault holder lives inside the GUI.** The app is a front plus the holder: the key
+  in memory, the socket and its gate and grants, auto-lock, sync and the phone's relay
+  loop. The logic below it is in `application/`, but its orchestration (about 2,000 lines
+  in `drivers/gui/serve.cf`, `phone.cf`, `access.cf`, `sync.cf`, `remote.cf`) calls the
+  window's `app.emit` directly. So the holder cannot run without a window. *Flint on a
+  headless Linux* (ROADMAP §3: `codebox`, an agent's `exec` approved on the phone or in
+  another terminal) starts by moving that orchestration out, and the move pays even if
+  nothing else follows: the holder can be tested without the GUI, and later work (the
+  phone's desktop side among it) is written on the new layout.
+- **Files cannot cross an RDP session.** The RDP clipboard is text only (milestone 31,
+  D-074). A file copied in Finder, Explorer or Nautilus cannot be pasted on the remote, and
+  nothing on the remote comes back but text. The owner uses RDP every day.
 
 ## Scope
 
-**In scope (v20), ten milestones sized for one session each; 97 and 98 first (D-184); 91 deferred (D-188):**
-- **The app joins main** (97, D-184): `mobile` merged with its rules rewritten for main
-  (one Lean flow, the app's Principles joined to these), the checks script knowing the
-  app, the whole set on the merged tree, pushed, the worktree and the branch gone; the
-  site's *Settings → Phone* page and the relay in the vault server guide and the security
-  model; the landing's *What's next*; the relay in the published server image; a release
-  mid-spec.
-- **The app on TestFlight** (98): the release bundle id in App Store Connect, an `.ipa`
-  from `cfire build`, uploaded and installed on the owner's iPhone through TestFlight,
-  paired with the released Flint.
-- **Known failures, understood** (90): every known failure of the whole set on the VM and
-  Zorin fixed, or rewritten at a lower layer, or removed with a ROADMAP note (rule 9);
-  `--no-command`'s lost exit status understood; CF-186 checked on cfire `v0.13.3` and
-  `windows/front.py`'s click dropped if no longer needed; the herdr double click traced
-  with the owner on Windows.
-- **Workspaces in ⌘K, and the rail's favourites** (91): a workspace found in the palette by
-  its name or one of its hosts and opened as the rail does; a workspace pinned to or
-  unpinned from the rail.
-- **A lost connection reconnects on its own** (92): retry with backoff and a countdown
-  (design 11c), Reconnect now and Stop.
-- **Recent hosts and a palette in context** (93): *No open sessions* lists the hosts used
-  last on this machine (design 13b); the palette's contextual actions (design 09); a
-  deleted host never stays selected.
-- **Prompts that finish the job** (94): a key's passphrase asked for when the vault does not
-  hold it (design 10b); *Save to vault* on the password prompt.
-- **Forms that explain themselves, in both languages** (95, D-182): the new-credential
-  drawer's polish; the name rules as one core id per kind and rule; the validation messages
-  the app's forms show migrated to core ids with their Spanish; `DOMAIN\user` in a
-  credential checked against a real domain server.
-- **Upload picks several files** (96, D-183): the Files view's Upload button opens a
-  native dialog that selects several files on macOS, Linux and Windows, into the transfer
-  queue that drops already use; a confirmation above a count or size, for a drop too.
-- **A new credential from the host editor, and a key's passphrase edited** (99, D-191):
-  *New credential…* in the SSH and RDP host editors opens the credential drawer above the
-  editor and returns with it chosen; an *Edit* drawer on the Keys page (name and
-  passphrase) and `flint key edit`.
+**In scope (v21), three milestones sized for one session each:**
+- **The vault holder out of the GUI** (100): the holder's orchestration moved from
+  `drivers/gui` to `application/` behind a port that notifies the front; no visible
+  change; the app stays the one holder.
+- **Files onto the remote desktop** (101): a short spike, then files and folders copied
+  on this machine pasted on the remote over cliprdr, on macOS, Linux and Windows.
+- **A folder shared with the remote, and *Save copied files…*** (102): a redirected
+  folder (`\\tsclient\Flint`) both ways, and the RDP toolbar's action that downloads what
+  the remote copied to a folder chosen here.
 - Docs site, the landing and the CLI demo follow every user-visible change (CLAUDE.md rules
-  5 and 6). One release at the spec's close (rule 10), and one after 97 at the owner's
-  ask (D-184).
+  5 and 6). One release at the spec's close (rule 10).
 
-**Every system:** each milestone runs the quick tier (`scripts/checks-for-diff.sh`); 90
-runs its own fixes on the VM and Zorin as it makes them; the whole set at the close.
+**Every system:** each milestone runs the quick tier (`scripts/checks-for-diff.sh`); the
+whole set at the close.
 
-**Out of scope (v20), tracked in the roadmap:** dragging a host between groups; the host
-health and latency dot; snippets; the encrypted on-disk key file; desktop ids on Linux
-(still in *Next specs*); a tree of workspaces; workspaces in the CLI; signing and an
-installer on Windows (waits on SignPath); the rest of the core's ~720 untranslated
-messages (v21, by area, D-182); a folder from the Upload button (a drop takes one
-already, D-183); the app's own roadmap (push, the log, active grants, the phone's
-Settings, the camera for the QR, a locked machine, an iPad layout), moved by 97 into
-`ROADMAP.md`; TestFlight's external testers and the App Store (98 is internal testing).
+**Out of scope (v21), tracked in the roadmap:** the rest of the headless path (`flint
+serve` with no front, approvals from another terminal, the phone paired on `serve`, the
+CLI-only package, a TUI: a spec of its own after this one); the phone's desktop side (left
+out while the mobile work waits, D-195); virtual files on the local clipboard (remote →
+this machine through the OS clipboard); desktop ids on Linux and the core's messages by
+area (still in *Next specs*); signing and an installer on Windows (waits on SignPath);
+what a phone may approve, chosen per kind (§11).
 
 ## Stack
 
-v19's. No new dependency.
+v20's. No new dependency: cliprdr and the drive channel are FreeRDP 3's.
 
 | Layer | Choice | Why | Rejected |
 |---|---|---|---|
@@ -138,70 +90,43 @@ v19's. No new dependency.
 
 ## Architecture
 
-Hexagonal, as in v19. v20 is mostly the page's and the tests': the core gains a per-machine
-list of recent hosts (93) and a passphrase question in the connect's prompter (94); the
-vault's format changes only if 91's favourites live in the vault (an appended migration,
-settled at its plan); no socket, CLI or server API change.
+Hexagonal, as in v20. v21 moves code between layers (100) and widens the RDP adapter's
+clipboard and channels (101, 102); no vault format, socket, CLI or server API change.
 
-- **Known failures** (90, tests and adapters). Each one goes through rule 9's three steps
-  with what is already known (ROADMAP §5, §6, §7): `rootupdate`'s three tests skipped off
-  Linux, as other Linux-only suites are; the agent guide's comparison after its line
-  endings are confirmed (`od -c`), then compared without `\r` or written with `\n`; the
-  `vault` run's *browser keys* regex taking MSYS2's empty reprint line as well as `^R`;
-  the symbolic-link check skipped, said so, when `ln -s` fails in a non-elevated session;
-  Zorin's four gui-e2e runs read again (they passed at v19's close). `--no-command`: a
-  timeline of the channel's close on Windows (exit-status, EOF, close, in the order libssh
-  gives them) to tell whether the status is lost by the remote, by ConPTY, or by Flint
-  reading the close before the status; fixed in the SSH adapter if Flint's. **CF-186:** the
-  probe `windows/probes/webui_focus/` run by hand on `v0.13.3`; if keys reach the page
-  after Alt+Tab, the entry becomes `resolved ✓`, `windows/front.py`'s click goes, and the
-  VM's gui-e2e runs without it. **herdr's double click:** the 2026-11-25 trace's next step
-  with the owner on Windows (the same double click in Windows Terminal + `ssh` + herdr),
-  then fixed where it breaks, or written up with what is known.
-- **Workspaces in the palette** (91, page). The palette's search lists workspaces beside
-  hosts, matched on the workspace's name and on its places' host aliases with the
-  palette's matching (`ui/src/lib/fuzzy.ts`); choosing one does what the rail does (switch
-  to its tab, or open it). **Favourites:** a workspace's menu pins or unpins it; the rail
-  shows the pinned ones (and the first five while none is pinned), More the rest. Where the
-  pin lives (the vault, so it follows the vault; or per machine in `ui-state.json`, D-030)
-  is settled at the plan.
-- **Automatic reconnect** (92, page and core). A pane whose session is lost (not closed by
-  the person, not an auth failure, not a changed host key) retries with backoff (a few
-  seconds, doubling, capped, then stopping after a few minutes), each try under the dial
-  timeout (Principle 8); the pane shows the countdown, *Reconnect now* and *Stop*
-  (design 11c). A reconnect keeps the pane's choice of *without its command*. Nothing
-  reconnects while the vault is locked or a prompt is open; a host key that changed stops
-  the retries and asks, as today.
-- **Recent hosts** (93, per machine, D-030). `ui-state.json` keeps, per vault (by the hash
-  of its salt, as restore does), the host ids last connected and when, capped; never a
-  name (Principle 5). *No open sessions* lists them (design 13b: ↵ connects, ⌘↵ in a new
-  tab), the empty pane's picker and the palette use the same list, so recency survives a
-  restart. **The palette in context** (design 09): actions built from what is focused
-  (*Reconnect <tab>*, *Open Files on <host>*, *New host in <group>*), and the footer's
-  hint. **A deleted host** leaves the selection: the sidebar's `selected` follows the
-  catalog, falling back to the active tab's host.
-- **Prompts** (94, core and page). **Passphrase:** when a key's private part is encrypted
-  and the vault holds no passphrase for it, the connect asks through the prompter, as the
-  password prompt does (design 10b); the typed passphrase is wiped after use and kept only
-  if the person ticks *Save to vault*. **Save to vault** on the password prompt: the typed
-  password, once accepted, becomes a credential linked to the host. Both write the vault
-  through existing use cases; the page sends the typed secret to the core and never gets
-  one back (Principle 6).
+- **The holder in `application/`** (100). What `drivers/gui/serve.cf`, `phone.cf`,
+  `access.cf`, `sync.cf` and `remote.cf` orchestrate (the socket's serve loop, the gate's
+  approvals and grants, auto-lock, sync and the remote vault, the phone's relay loop)
+  moves to `application/` as a holder the driver starts and stops. Everything it tells
+  the window goes through one new port (`ports.HolderEvents`, its name settled at the
+  plan): the GUI's adapter turns each call into today's `app.emit` event, with the same
+  names and payloads, so the page does not change. The window's own work (RPC handlers,
+  dialogs, the tray) stays in `drivers/gui`. A fake of the port lets `cfire test` drive
+  the holder with no window.
+- **Files onto the remote** (101, RDP adapter). cliprdr's file list (`FileGroupDescriptorW`:
+  relative paths, folders as entries) is offered when this machine's clipboard holds
+  files, and the contents the server asks for are served in ranges from disk. The file
+  list is read natively: `NSPasteboard` on macOS, `CF_HDROP` on Windows, `text/uri-list`
+  through Flint's GTK clipboard shim on Linux (the webview's paste event carries no files
+  there). The spike settles how much winpr's clipboard helpers already do, and whether
+  Flint's RDP test server can serve and check file lists, so gui-e2e covers it.
+- **The shared folder and *Save copied files…*** (102, RDP adapter and page). FreeRDP's
+  drive channel (`rdpdr`, already loaded with no device for audio, D-133) redirects one
+  local folder as `\\tsclient\Flint`. *Save copied files…* in the RDP toolbar reads the
+  remote's file list from cliprdr and downloads it to a folder chosen here, outside the OS
+  clipboard.
 
-Contracts (v19's, plus):
-- **A known failure is never accepted by repetition**: after 90 the whole set's expected
-  failures are none; a check that still fails sometimes stays only with the owner's yes
-  and a note.
-- **An automatic reconnect never asks anything by itself**, never reconnects a host whose
-  key changed, and stops on its own.
-- **What the recent list keeps on disk is ids and times only.**
-- **A typed secret reaches the vault only by the person's *Save to vault*.**
+Contracts (v20's, plus):
+- **The holder never reaches the window but through its port**: no `app.emit`, webui or
+  page type in `application/`.
+- **A file crosses to the remote only when the person pastes it or puts it in the shared
+  folder**, and only the files named in the list the server asked for.
 
 ## Principles
 
 Checkable rules. Every milestone is checked against them before it is closed. Rules marked
-**(owner review)** stop `lean-build` for the owner whenever a diff touches them. v19's, with the
-app's joined at milestone 97 (4, 12 and 13 extended, 23-29 added; D-185).
+**(owner review)** stop `lean-build` for the owner whenever a diff touches them. v20's
+unchanged: v19's, with the app's joined at milestone 97 (4, 12 and 13 extended, 23-29
+added; D-185). Milestone 100 brings the holder's orchestration in line with Principle 2.
 
 1. The domain and application layers import no adapter and no I/O module (`ext:webui`,
    `ext:db/sqlite`, sockets, HTTP, keychain, files).
@@ -327,54 +252,28 @@ app's joined at milestone 97 (4, 12 and 13 extended, 23-29 added; D-185).
 Each milestone is built **whole** with `lean-build` and verified by the agent, sized to fit
 one session; each commits per area so a cut session resumes from `git log`. Owner checks
 happen only where a human is required (see `CLAUDE.md`). Progress is recorded in
-`docs/build-log.md`, not here. Numbering continues from v19. **97 and 98 are built first**
-and sit first in the table (D-184), so `lean-build` with no argument takes them; 90-96
-keep their numbers; 99 was added after 90 (D-191). Designs 09, 10b, 11c and 13b
-exist; a Claude Design run is asked for only where the plan finds them short (91's pin,
-92's countdown).
+`docs/build-log.md`, not here. Numbering continues from v20. 101 and 102 need designs only
+for what the plan finds missing (the toolbar's action, the shared folder's setting); a
+Claude Design run is asked for then.
 
 | # | Milestone | Delivers |
 |---|---|---|
-| 97 | **The app joins main** (D-184) | **A, the adoption** (on `main`, in `../flint`; the worktree is not used): `mobile` merged with `--no-ff` (it already holds every code change; main's two docs commits since, CF-242 and CF-243, merge clean); then, before anything is pushed: `.claude/rules/mobile.md` rewritten as its own adoption section says (`paths:` frontmatter, no spike section, no branch rules); `docs/mobile/README.md`'s *Rules of the branch* replaced by the app's rules on main (*How to run* kept); **one Lean flow**: `docs/mobile/spec.md` archived as `spec-3.md`, its build-log and decisions kept as history (DM numbering ends with DM-061, the adoption), `docs/mobile/roadmap.md` moved into `ROADMAP.md` as the app's section, the app's Principles (mobile spec 3's 1-3 and 6-8; 4 reworded for the app's signing, the desktop's profile settled at the plan; 5, a spike rule, dropped) added to this spec's; one line in `CLAUDE.md` *Read first* (`docs/mobile/README.md`); `scripts/checks-for-diff.sh` knowing the app's paths and checks (`sim.sh` and its `--check` modes, `flow.sh`, `i18n-check.mjs`, `relay-e2e.sh`, `link-e2e.sh`, `curl-ws-e2e.sh`, `cfire test` of the shared packages), with `--self-test` cases and `docs/checks.md`. **The whole set on the merged tree** (`--whole`: Zorin and the VM on; the Mac's gui-e2e only once the owner's cursor is on the main screen) plus the app's own checks; then pushed (`main` with its unpushed commits); the worktree `../flint-mobile` and the `mobile` branch removed (`git branch -d`); the milestone 17 clones on Zorin and the VM deleted. **B, published:** the site's *Settings → Phone* page (pairing, the code, *Approve from this phone*, unpair; the iOS app not installable yet); the vault server guide's relay (always on, `relay devices` and `relay remove`, the caps, a reverse proxy that must pass the WebSocket upgrade); the security model (what the server keeps for the relay, DM-008; the phone's key and signature, DM-005, DM-009); the landing's *What's next* line; the server image from `scripts/server-image.sh` carries the relay, Dokploy moves from the `mobile-*` tag to the release's, `scripts/mobile/server-image.sh` retired; **a release** (rule 10 at the owner's ask). Verified: the whole set's verdict and the app's checks; `--self-test`; the site build; `relay-e2e.sh` against the release image; today's sync from the owner's installs against Dokploy; the owner pairs the iPhone (dev build) with the released Flint. **Owner review:** main's Principles 4, 12 and 13 as the app changed them (DM-005, DM-010, DM-008), approved within the spike at mobile milestones 13 and 17, confirmed for `main` at the plan; the push and every deletion |
-| 98 | **The app on TestFlight** | The release bundle id `engineer.samaniego.flint.mobile` (DM-029) as an App Store Connect record; a distribution certificate and an App Store profile kept outside the repo (as the app's development signing is, DM-004); an `.ipa` from `cfire build --target ios` (where cfire cannot, a CFI entry in `docs/mobile/cfire-upstream-ios.md` and the smallest shim in `scripts/mobile/`); the privacy manifest, `ITSAppUsesNonExemptEncryption` and the export answer, the build number from `scripts/version.sh`; `scripts/mobile/testflight.sh` builds, signs and uploads; installed on the owner's iPhone as an internal tester. Verified: the upload accepted and processed; on the iPhone from TestFlight: the icon, pairing with the released Flint, an `exec` allowed with Face ID and a `read` denied; no Apple identifier in the repo or its history (DM-004's scan); docs: the README's *How to run* gains TestFlight |
-| 90 | **Known failures, understood** (D-181) | Every known failure of v19's whole set gone or decided: `rootupdate`'s three tests skipped off Linux; cli-e2e's agent guide comparison on Windows (line endings confirmed with `od -c`, then fixed); gui-e2e `vault`'s *browser keys* on MSYS2's pty; cli-e2e's symbolic-link check skipped when the session cannot make links; Zorin's four gui-e2e runs (read, as they passed at the close); `--no-command`'s lost exit status on Windows, with a timeline of the channel's close and a fix in the SSH adapter if it is Flint's; **CF-186** checked by hand on cfire `v0.13.3` (`windows/probes/webui_focus/`), the entry updated, `windows/front.py`'s click dropped from the VM's gui-e2e if keys reach the page without it; **the herdr double click on Windows** traced with the owner (the 2026-11-25 trace's next step) and fixed where it breaks, or written up. Each ROADMAP entry done or rewritten with what was found. Verified: each fix's own check on the system that showed it (the VM's battery and desktop runs, Zorin's battery), the Mac's quick tier, then the VM's and Zorin's whole runs with no known failure left; the owner's herdr check on Windows |
-| 91 | **Workspaces in ⌘K, and the rail's favourites** | The palette lists workspaces by name and by their hosts' aliases, opening one as the rail does (switch to its tab, or open it); pin and unpin from a workspace's menu, the rail showing the pinned ones (the first five while none is), More the rest; where the pin lives settled at the plan (an appended migration if in the vault, Principle 10). Verified: vitest of the palette's rows (a name, a host's alias, both languages) and of the rail's choice; `cfire test` of the migration and its merge if the pin is in the vault; gui-e2e `workspaces`: ⌘K opens a workspace by a host's alias, a pinned one stays in the rail after a restart; docs (the Workspaces guide, keyboard shortcuts) |
-| 92 | **A lost connection reconnects on its own** | Retry with backoff and a cap, a countdown in the pane, *Reconnect now* and *Stop* (design 11c); only for a lost session (not a close, an auth failure or a changed key); none while locked or a prompt is open; *without its command* kept; a setting to turn it off if the plan finds it needed. Verified: vitest of the retry schedule (backoff, cap, stop, the cases that never retry); gui-e2e `terminal`: the test sshd killed and started again, the pane reconnects on its own and says so; a changed host key stops the retries; docs (the desktop app guide: sessions) |
-| 93 | **Recent hosts and a palette in context** | Recent hosts per vault per machine in `ui-state.json` (ids and times, capped), on *No open sessions* (design 13b: ↵, ⌘↵), in the empty pane's picker and the palette; the palette's contextual actions (design 09: *Reconnect <tab>*, *Open Files on <host>*, *New host in <group>*) and its footer hint; a deleted or renamed host no longer stays selected in the sidebar. Verified: `cfire test` of the recent list's file shape (ids only, a damaged file falls back to none); vitest of the palette's contextual rows and of the selection after a delete; gui-e2e: connect two hosts, restart, *No open sessions* lists them most recent first, `ui-state.json` read back holding no host name; docs (the desktop app guide, the palette) |
-| 94 | **Prompts that finish the job** | A key whose private part is encrypted and has no stored passphrase asks for it at connect (design 10b), wiped after use; *Save to vault* there and on the password prompt (design 10a), creating or updating the credential or the key's passphrase through existing use cases; the CLI's `connect` asks the same on a terminal and never saves without a flag chosen at the plan. Verified: `cfire test` of the connect with an encrypted key and no passphrase (asked, wiped, saved only when chosen) over the fake prompter; cli-e2e with an encrypted test key; gui-e2e: the passphrase prompt connects, *Save to vault* then connects with no prompt; no secret in any RPC result, log or output (Principle 6); docs (keys, the desktop app, the CLI reference), the agent guide and the CLI demo if `connect`'s prompts change |
-| 95 | **Forms that explain themselves, in both languages** (D-182) | **The new-credential drawer:** Name in mono; its placeholders through the catalog and generic (no `luis`), and the i18n guard catching a literal `placeholder`; the name's rule as a hint under Name from the start; a space typed in Name (and in an alias or a key name) becomes the separator chosen at the plan as it is typed; a hint under Username for `DOMAIN\user` or `user@domain`. **Paste reads through the core:** the token field's Paste button (and a terminal's right-click paste, if it fails the same way) through `field_clipboard_read`, not the webview's clipboard API, which WebKit refuses. **The name rules:** `domain.check_name`'s three messages (length, first character, allowed characters) as one core id per kind and rule (alias, key name, credential name, tag), and the tunnel name's rule, the CLI's English unchanged. **The forms' validation messages:** every `coded(...)` a GUI form can show when it saves (hosts SSH and RDP, credentials, keys, groups, tunnels, workspaces, settings) migrated to `core_msg` with its `es.json` entry, the list made at the plan. **`DOMAIN\user` through NLA:** checked with a credential and no domain on the host against a real domain server (the owner or his friend); split into `FreeRDP_Domain` in the core if it fails. Verified: `cfire test` of `check_name`'s ids and of each migrated message (`core_message_of` finds the id, the English text unchanged); `scripts/i18n-missing.sh`; vitest of the drawer (the separator, the hints, both languages) and the guard's new case; gui-e2e: a credential named with a space saves under the separated name, an invalid one shows its Spanish message; the owner's domain check; docs (credentials, RDP hosts) |
-| 96 | **Upload picks several files** (D-183) | The Files view's **Upload** opens a dialog that selects several files on every system: GTK's chooser through the existing shim (`set_select_multiple`), and native shims for macOS (`NSOpenPanel.allowsMultipleSelection`) and Windows (`IFileOpenDialog` with `FOS_ALLOWMULTISELECT`), since cfire's `open_file_dialog` returns one path (CF-241), each tagged in `adapters/uievents/`; the paths go into the transfer queue a drop already fills (one at a time per session), no cap; **a confirmation above a count or a total size** chosen at the plan (*340 files, 2.1 GB to /var/www*), for a drop too; Cancel and a single file behave as today. Verified: `cfire test` of the dialog port's result (none, one, several) over a fake; vitest of the queue fed from several paths and of the confirmation's threshold (count, size, a drop); gui-e2e `files` with several files given through the e2e hook in place of the dialog; the dialog itself checked by hand on the Mac and run on the VM's desktop and Zorin (the owner's look where a person must click); docs (the Files guide) |
-| 99 | **A new credential from the host editor, and a key's passphrase edited** (D-191) | **The credential from the editor:** the credential picker's *New credential…* (SSH host editor) and *New credential with a password…* (RDP host editor) open the credential drawer (as 95 leaves it) above the host editor, which stays open, dimmed and unchanged behind it; **Save** creates the credential and returns to the editor with it chosen in the picker; **Cancel** or Escape returns with the draft as it was; no new design (the owner looks at it); the Credentials page's drawer unchanged. **A key's passphrase edited:** the Keys page's row menu gains **Edit**, which replaces the inline *Rename*: a drawer with the key's name, type and fingerprint, its name (renamed as today), and its passphrase: *set* or *change* (typed, never shown back) or *remove*; a passphrase is saved only if it opens the key (the key inspector, as `key add` checks it), a wrong one refused with the field's message; the result carries `has_passphrase` only. **`flint key edit <name>`**: `--name <new>`, `--passphrase` (asked twice on the terminal, never an argument), `--passphrase-stdin` for scripts, `--no-passphrase` to remove it; a `write` command in the command table, so under a grant as `key add`; the drawer and the CLI on one use case in the core (`set_key_passphrase` checked against the key, and a removal). What a PEM key or an unencrypted key does with a set or a removal is settled at the plan. Verified: `cfire test` of the use case (a right passphrase kept, a wrong one refused and nothing written, removed, a missing key) with the inspector against `ssh-keygen`'s encrypted key, and of `key edit`'s arguments; cli-e2e `key edit` (a pty asked twice, stdin, `--no-passphrase`, a wrong one exits with its code and no passphrase in any output); vitest of the stacked drawer (Save chooses, Cancel keeps the draft) and of the Edit drawer; gui-e2e: a host with a credential made from its own editor connects; a key's passphrase removed then set from Edit, the connect then asks or not; no secret in any RPC result, log or output (Principle 6); docs (keys, credentials, the desktop app, the CLI reference), the agent guide and the CLI demo (`key edit`); the owner's look at the stacked drawer (dark and light) |
+| 100 | **The vault holder out of the GUI** | The holder's orchestration (`drivers/gui/serve.cf`, `phone.cf`, `access.cf`, `sync.cf`, `remote.cf`) moved to `application/` behind one port that notifies the front; the GUI's adapter emits today's events with the same names and payloads; the window's RPC handlers, dialogs and tray stay in `drivers/gui`; no visible change, no socket or vault change. Verified: `cfire test` of the holder over a fake of the port (an approval asked and answered, a grant expiring, auto-lock, a sync tick, a phone's request); the GUI builds with nothing of the holder left in `drivers/gui` but its start and stop; the whole e2e set the quick tier asks for (serve-e2e, sync-e2e, gui-e2e `phone` and `vault`); `application/` imports no webui or GUI package; docs: the architecture page of the site if it names the files |
+| 101 | **Files onto the remote desktop** | **A short spike first:** winpr's clipboard helpers, what the shim must write, whether Flint's RDP test server serves and checks file lists, a folder of thousands of entries and a file of several GB. **Then:** files and folders copied in Finder, Explorer or Nautilus pasted on the remote over cliprdr, the contents served in ranges from disk; read natively on each system (`NSPasteboard`, `CF_HDROP`, `text/uri-list` through the GTK shim); text paste unchanged. Verified: `cfire test` of the file list's encoding (paths, folders, sizes, names in Unicode) and of the range reads; gui-e2e `rdp` against the test server where the spike allows it (a file and a folder offered, their contents asked for and matched); on Windows (the VM and the owner's real session) and on `zorinos-rdp` where GNOME Remote Desktop supports it; docs (the RDP guide) |
+| 102 | **A folder shared with the remote, and *Save copied files…*** | A redirected folder through FreeRDP's drive channel (`\\tsclient\Flint` on Windows), its local folder chosen per host or in Settings (settled at the plan), off unless chosen; *Save copied files…* in the RDP toolbar downloads what the remote copied (cliprdr's file list) to a folder chosen here, with the transfer queue's progress where it fits. Verified: `cfire test` of the drive's path checks (nothing outside the chosen folder, no `..`); gui-e2e `rdp` where the test server allows it; on Windows, a file both ways through `\\tsclient\Flint` and a folder saved with *Save copied files…*; docs (the RDP guide, the security model's line on the shared folder) |
 
 ## Open questions
 
-Settled with the owner on 2026-12-01 (D-181): v20 is daily use polish, the known failures
-first; dragging hosts, the latency dot and snippets stay out.
+Settled with the owner on 2026-12-07 (D-195): v21 is the holder move and files in RDP;
+the phone's desktop side stays out while the mobile work waits.
 Open, to settle at each milestone's plan:
 
-- **`--no-command`'s exit status** (90): the remote's, ConPTY's or Flint's; if Flint's, whether
-  the fix also changes `connect`'s exit code elsewhere.
-- **Where a workspace's pin lives** (91): in the vault (follows the vault, a migration) or per
-  machine (D-030, no migration).
-- **The reconnect's schedule and its setting** (92): the first delay, the cap, when it stops,
-  and whether it needs a setting at all.
-- **How many recent hosts** (93), and whether the palette's ranking uses them.
-- **The CLI's *Save to vault*** (94): a flag, a question on the terminal, or the app only.
-- **The separator a typed space becomes** (95): `-` (the app's examples, `domain-login`,
-  `win-01`) or `_` (the owner's first idea).
-- **Which messages are the forms'** (95): the list of `coded(...)` calls a form can show,
-  and whether the page also checks a name as it is typed (the rule then in two places).
-- **The upload confirmation's threshold** (96): how many files or how many bytes before it
-  asks, and whether it is a setting.
-- **The desktop's committed provisioning profile** (97): `packaging/macos/flint.provisionprofile`
-  (D-171) carries the team id. It is public by construction: `sign.sh` embeds it in every
-  released `Flint.app`, and the team id shows in any signed app's signature, so nothing
-  leaks and nothing needs rotating. Kept, with the app's Principle 4 reworded to the app's
-  own signing; or moved out of the repo (a CI secret for the release, Infisical locally)
-  for one rule across both, at the cost of the release workflow's change.
-- **A passphrase set on or removed from a PEM key or an unencrypted key** (99): a PEM key
-  needs its passphrase at add (D-190 (5)), so a removal may leave it unreadable; a
-  passphrase on a key that is not encrypted means nothing. Refused, or allowed with a
-  warning.
-- **How the `.ipa` is uploaded** (98): `xcrun altool`, the App Store Connect API, or
-  Transporter; and whether App Store Connect's API key goes into Infisical.
+- **The holder's port** (100): one port for every event, or one per area (access, sync,
+  phone); and whether the tray's state goes through it too.
+- **What the RDP test server can check** (101): file lists and range reads in gui-e2e, or
+  only `cfire test` of the encoding and a hand check on Windows.
+- **GNOME Remote Desktop's file support** (101): checked on `zorinos-rdp`; out of scope
+  there if it has none.
+- **Where the shared folder is chosen** (102): per host (the host editor's RDP section),
+  one folder in Settings, or both; and whether it may be written by the remote or read
+  only.
