@@ -765,7 +765,7 @@ pub fn list_known_hosts[S: ports.VaultStore](store: S) -> []KnownHostView! {
 }
 
 // Forgets a recorded key, by host alias or by address, so the next connect asks
-// again.
+// again. An RDP host's alias names its certificate.
 pub fn remove_known_host[S: ports.VaultStore](mut store: S, selector: str) -> KnownHostView! {
     cat := try load_catalog(store)
     mut addr := selector
@@ -773,6 +773,10 @@ pub fn remove_known_host[S: ports.VaultStore](mut store: S, selector: str) -> Kn
     if idx >= 0 {
         h := cat.hosts[usize(idx)]
         addr = domain.known_host_addr(h.hostname, h.port)
+        // An RDP host's certificate is kept under its own address (milestone 103).
+        if domain.is_rdp_host(h) {
+            addr = domain.rdp_cert_addr(h.hostname, h.port)
+        }
     }
     for k in try store.known_hosts_all() {
         if lower_ascii(k.addr) == lower_ascii(addr) {

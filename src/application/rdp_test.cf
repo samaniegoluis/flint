@@ -361,6 +361,32 @@ test "a changed RDP certificate is refused with the reason and nothing is truste
     assert_eq(known[0].fingerprint, "11:22")
 }
 
+test "an RDP host's alias forgets its certificate, not an SSH key at the same name, and the next connect asks again" {
+    mut ui0 := no_ui()
+    crypto := FakeCrypto{ derive_calls: 0 }
+    mut store := new_fake_store()
+    s := fresh_session(crypto, mut store)
+    try rdp_fake(crypto, mut store, s, "s3cret")
+    try store.known_host_put(domain.KnownHost{ addr: "rdp://win11.lan:3389", key_type: "x509", fingerprint: "11:22", host_id: "", added_at: "" })
+    try store.known_host_put(domain.KnownHost{ addr: "[win11.lan]:3389", key_type: "ssh-ed25519", fingerprint: "SHA256:ssh", host_id: "", added_at: "" })
+    gone := try remove_known_host(mut store, "WIN")
+    assert_eq(gone.addr, "rdp://win11.lan:3389")
+    known := try store.known_hosts_all()
+    assert_eq(known.len(), 1)
+    assert_eq(known[0].addr, "[win11.lan]:3389")
+
+    mut rd := new_fake_desktop("ab:cd", "s3cret")
+    _ = try open_remote_desktop(crypto, mut store, s, mut rd, trusting(), mut ui0, rdp_req("win"))
+    assert_eq(rd.opens[0].trusted_fingerprint, "")
+    mut fp := ""
+    for k in try store.known_hosts_all() {
+        if k.addr == "rdp://win11.lan:3389" {
+            fp = k.fingerprint
+        }
+    }
+    assert_eq(fp, "ab:cd")
+}
+
 test "an RDP login uses the credential's password, or asks for one, and failures keep their code" {
     mut ui0 := no_ui()
     crypto := FakeCrypto{ derive_calls: 0 }
