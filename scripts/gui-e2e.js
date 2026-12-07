@@ -753,6 +753,44 @@
     const known = (await window.backend.catalog({})).known_hosts;
     await check(known.some((k) => k.addr === `[127.0.0.1]:${PORT}`), 'the trusted key is stored in the vault');
 
+    // Milestone 99 (D-191): a credential made from the host editor's own picker, in a
+    // drawer above it; Esc closes the drawer alone and the draft stays; Save chooses it.
+    await setStep('a new credential from the host editor');
+    await newSshHost('.side-head .icon-btn[aria-label^="New host"]');
+    await fill('#ha', 'credhost');
+    await fill('#hh', '127.0.0.1');
+    await fill('#hp', PORT);
+    await click('.modal .seg button', 'Credential');
+    await click('button.select[aria-label="Credential"]');
+    await click('[role="listbox"] .mi', 'New credential');
+    const stacked = () => q('[data-stacked-credential] .drawer');
+    await waitFor(stacked, 'the credential drawer above the host editor');
+    await check(!!q('.modal #ha') && !!q('[data-stacked-credential] .scrim.s2'), 'the host editor stays open behind it, dimmed');
+    document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    await waitFor(() => !stacked(), 'Esc closed the credential drawer');
+    await check(q('.modal #ha')?.value === 'credhost' && q('.modal #hp')?.value === PORT, 'Esc closes the drawer alone; the draft is as it was');
+    await click('button.select[aria-label="Credential"]');
+    await click('[role="listbox"] .mi', 'New credential');
+    await waitFor(stacked, 'the credential drawer again');
+    await fill('[data-stacked-credential] #cn', 'e2e-from-editor');
+    await fill('[data-stacked-credential] #cu', USER);
+    await click('[data-stacked-credential] .seg button', 'Key');
+    await pick('SSH key', 'e2e-key');
+    await click('[data-stacked-credential] button[type="submit"]', 'Add credential');
+    await waitFor(() => !stacked(), 'the credential drawer closed on Save');
+    await check(q('button.select[aria-label="Credential"]')?.textContent.includes('e2e-from-editor'), 'Save chooses the new credential in the picker');
+    await check(!byText('.tree .ti', 'credhost') && q('.modal #ha')?.value === 'credhost', 'saving the credential did not save the host');
+    await click('.modal button[type="submit"]', 'Add host');
+    await waitFor(() => byText('.tree .ti', 'credhost'), 'credhost in the tree');
+    await check((await window.backend.catalog({})).hosts.find((h) => h.alias === 'credhost')?.credential === 'e2e-from-editor', 'the host is saved with the credential');
+    byText('.tree .ti', 'credhost').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    await waitFor(() => q('.tab.on')?.textContent.includes('credhost') && toolbarIs('ready'), 'credhost connected', 30000);
+    await check(true, 'a host with a credential made from its own editor connects');
+    await click('.tab.on .tx');
+    await waitFor(() => !qa('.tab').some((tb) => tb.textContent.includes('credhost')), 'credhost closed');
+    await click('.tab', 'local');
+    await waitFor(() => toolbarIs('ready'), 'back on the local tab');
+
     await setStep('resize');
     const term = activeTerm();
     // The page sends its size when the tab is laid out, which can land just after
@@ -2631,6 +2669,52 @@
         await waitFor(() => toolbarIs('ready') || passCard(), 'the connect after the save', 30000);
         await check(toolbarIs('ready') && !window.__flintE2E.rpcLog.includes('session_answer'), 'with the passphrase stored, the connect asks nothing');
         await check(!document.body.innerText.includes(LPASS), 'the passphrase is never shown in the page');
+
+        // Milestone 99 (D-194): the Keys page's Edit removes the passphrase (the next
+        // connect asks), refuses a wrong one under its field, and sets the right one
+        // (the next connect asks nothing).
+        const editLkey = async () => {
+          await click('.rail-btn', 'Keys');
+          await click('.table button[aria-label="More actions for lkey"]');
+          await click('.menu .mi', 'Edit');
+          return waitFor(() => q('.drawer[aria-label="Edit key lkey"]'), 'the Edit drawer of lkey');
+        };
+        const toastSaid = (t) => window.__flintE2E.toasts.list().some((x) => x.text === t);
+        await type('exit');
+        await enter();
+        await waitFor(() => hasText('Session ended'), 'locked ended before Edit');
+        let ed = await editLkey();
+        await check(ed.textContent.includes('SHA256:') && q('#ekn', ed)?.value === 'lkey' && byText('.seg button', 'Remove', ed), 'Edit shows the fingerprint, the name and Remove for a stored passphrase');
+        await click('.seg button', 'Remove', ed);
+        await click('button[type="submit"]', 'Save', ed);
+        await waitFor(() => toastSaid('Saved lkey: its passphrase is asked at each connect'), 'the removal\'s toast');
+        await check(!(await hasPass()), 'Remove leaves no passphrase stored');
+        await click('.tab', 'locked');
+        await click('.pane-dim .btn-primary', 'Reconnect');
+        await waitFor(passCard, 'removed, the next connect asks for the passphrase', 30000);
+        await fill('.pane-dim input[aria-label="Key passphrase"]', LPASS);
+        await click('.pane-dim button[type="submit"]', 'Unlock key');
+        await waitFor(() => toolbarIs('ready'), 'locked after the removal', 30000);
+        await type('exit');
+        await enter();
+        await waitFor(() => hasText('Session ended'), 'locked ended before Set');
+        ed = await editLkey();
+        await click('.seg button', 'Set', ed);
+        await fill('#ekp', 'not-the-passphrase');
+        await click('button[type="submit"]', 'Save', ed);
+        await waitFor(() => q('.drawer [role="alert"]'), 'the wrong passphrase refused');
+        await check(q('.drawer [role="alert"]').textContent.includes("that passphrase does not open key 'lkey'") && !!q('.drawer #ekp'), `a wrong passphrase is refused under its field (${q('.drawer [role="alert"]').textContent})`);
+        await check(!(await hasPass()), 'a refused passphrase writes nothing');
+        await fill('#ekp', LPASS);
+        await click('button[type="submit"]', 'Save', ed);
+        await waitFor(() => toastSaid('Saved lkey'), 'the set\'s toast');
+        await check(await hasPass(), 'Set keeps a passphrase that opens the key');
+        window.__flintE2E.rpcLog = [];
+        await click('.tab', 'locked');
+        await click('.pane-dim .btn-primary', 'Reconnect');
+        await waitFor(() => toolbarIs('ready') || passCard(), 'the connect after Set', 30000);
+        await check(toolbarIs('ready') && !window.__flintE2E.rpcLog.includes('session_answer'), 'set from Edit, the connect asks nothing');
+        await check(!document.body.innerText.includes(LPASS) && !JSON.stringify(await window.backend.catalog({})).includes(LPASS), 'the passphrase is never shown in the page or a reply (Principle 6)');
 
         // The password prompt's Save to vault (10a): a user the server refuses, so
         // the prompt appears; what a save would do is said before anyone ticks it.

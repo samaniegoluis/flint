@@ -2,6 +2,7 @@
 // hosts. A stored password shows only as "Password"; editing replaces it.
 
 import { useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { api, emptyCredPatch, errorText } from '../api/backend';
 import type { CredView } from '../api/types';
 import { useApp } from '../state/app';
@@ -15,6 +16,7 @@ import { plainText } from '../ui/plainText';
 import { t } from '../i18n';
 import { tr } from '../i18n/react';
 import { typedName } from '../lib/names';
+import { canSaveCredential, chosenAfterSave, credentialModes, type CredMode } from '../editors/stackedCredential';
 
 export function CredentialsPage({ editing, setEditing, onConfirm }: {
   editing: string | null | undefined; // undefined: closed · null: new · name: edit
@@ -68,12 +70,40 @@ export function CredentialsPage({ editing, setEditing, onConfirm }: {
   );
 }
 
-function CredEditor({ name, onClose, onDelete }: { name: string | null; onClose: () => void; onDelete: (c: CredView) => void }) {
+// A new credential from the host editor (milestone 99, D-191): this drawer above the
+// editor, which stays open, dimmed and unchanged behind it, on the second scrim. Save
+// hands the credential back to choose it; Cancel or Esc closes this drawer alone. Its
+// keys and its submit stop here: React carries them through the portal to the
+// editor's form, which would save the host too.
+export function NewCredentialOver({ passwordOnly = false, onChosen, onClose }: {
+  passwordOnly?: boolean;
+  onChosen: (name: string) => void;
+  onClose: () => void;
+}) {
+  const stop = (e: React.SyntheticEvent) => e.stopPropagation();
+  return createPortal(
+    <div data-stacked-credential onKeyDown={stop} onSubmit={stop} onMouseDown={stop} onClick={stop}>
+      <div className="scrim s2" onMouseDown={onClose} />
+      <CredEditor name={null} stacked passwordOnly={passwordOnly} onClose={onClose}
+        onSaved={(c) => { const chosen = chosenAfterSave(passwordOnly, c); if (chosen) onChosen(chosen); }} />
+    </div>,
+    document.querySelector('.app') ?? document.body,
+  );
+}
+
+function CredEditor({ name, onClose, onDelete, onSaved, stacked = false, passwordOnly = false }: {
+  name: string | null;
+  onClose: () => void;
+  onDelete?: (c: CredView) => void;
+  onSaved?: (c: CredView) => void;
+  stacked?: boolean;
+  passwordOnly?: boolean;
+}) {
   const { catalog, refreshCatalog, notify, os } = useApp();
   const cred = name ? catalog.credentials.find((c) => c.name === name) : undefined;
   const [n, setN] = useState(cred?.name ?? '');
   const [user, setUser] = useState(cred?.user ?? '');
-  const [mode, setMode] = useState<'password' | 'key' | 'agent'>(cred?.key ? 'key' : cred && !cred.has_password ? 'agent' : 'password');
+  const [mode, setMode] = useState<CredMode>(cred?.key ? 'key' : cred && !cred.has_password ? 'agent' : 'password');
   const [key, setKey] = useState(cred?.key ?? '');
   const [pw, setPw] = useState('');
   const [error, setError] = useState('');
@@ -93,6 +123,7 @@ function CredEditor({ name, onClose, onDelete }: { name: string | null; onClose:
       const saved = cred ? await api.credEdit(cred.name, p) : await api.credAdd(p);
       await refreshCatalog();
       notify(cred ? t('credentials_page.saved_name', { name: saved.name }) : t('credentials_page.added_name', { name: saved.name }));
+      onSaved?.(saved);
       onClose();
     } catch (err) {
       setError(errorText(err));
@@ -100,9 +131,9 @@ function CredEditor({ name, onClose, onDelete }: { name: string | null; onClose:
   };
 
   return (
-    <aside ref={ref} className="drawer" role="dialog" aria-label={cred ? t('credentials_page.edit_credential_name', { name: cred.name }) : t('credentials_page.new_credential')}>
+    <aside ref={ref} className={'drawer' + (stacked ? ' drawer-stacked' : '')} role="dialog" aria-label={cred ? t('credentials_page.edit_credential_name', { name: cred.name }) : t('credentials_page.new_credential')}>
       <form style={{ display: 'flex', flexDirection: 'column', height: '100%' }} onSubmit={submit}
-        onKeyDown={(e) => { if (e.key === 'Enter' && (os === 'mac' ? e.metaKey : e.ctrlKey)) submit(); }}>
+        onKeyDown={(e) => { if (e.key === 'Enter' && (os === 'mac' ? e.metaKey : e.ctrlKey) && canSaveCredential(passwordOnly, mode, pw, !!cred?.has_password)) submit(); }}>
         <div className="modal-h"><h2 className="grow">{cred ? t('credentials_page.edit_credential') : t('credentials_page.new_credential')}</h2><button type="button" className="icon-btn" aria-label={t('credentials_page.close_esc')} onClick={onClose}><Icon name="x" size="sm" /></button></div>
         <div className="modal-b scroll" style={{ flex: 1 }}>
           <div className="field"><label className="flabel" htmlFor="cn">{t('credentials_page.name')}</label><div className="input"><input {...plainText} id="cn" className="mono" value={n} onChange={(e) => setN(typedName(e.target.value))} placeholder={t('credentials_page.name_placeholder')} aria-describedby="cn-hint" data-autofocus /></div>
@@ -110,11 +141,13 @@ function CredEditor({ name, onClose, onDelete }: { name: string | null; onClose:
           <div className="field"><label className="flabel" htmlFor="cu">{t('credentials_page.username')}</label><div className="input"><input {...plainText} id="cu" className="mono" value={user} onChange={(e) => setUser(e.target.value)} placeholder={t('credentials_page.username_placeholder')} aria-describedby="cu-hint" /></div>
             <span className="hint" id="cu-hint">{tr('credentials_page.username_hint', { domain: <span className="mono">DOMAIN\user</span>, upn: <span className="mono">user@domain</span> })}</span></div>
           <div className="field"><span className="flabel">{t('credentials_page.authentication')}</span>
-            <div className="seg full" role="group" aria-label={t('credentials_page.authentication_method')}>
-              <button type="button" aria-pressed={mode === 'password'} onClick={() => setMode('password')}><Icon name="lock" size="sm" />{t('credentials_page.password')}</button>
-              <button type="button" aria-pressed={mode === 'key'} onClick={() => setMode('key')}><Icon name="key" size="sm" />{t('credentials_page.key')}</button>
-              <button type="button" aria-pressed={mode === 'agent'} onClick={() => setMode('agent')}><Icon name="link" size="sm" />{t('credentials_page.agent')}</button>
-            </div>
+            {credentialModes(passwordOnly).length > 1 && (
+              <div className="seg full" role="group" aria-label={t('credentials_page.authentication_method')}>
+                <button type="button" aria-pressed={mode === 'password'} onClick={() => setMode('password')}><Icon name="lock" size="sm" />{t('credentials_page.password')}</button>
+                <button type="button" aria-pressed={mode === 'key'} onClick={() => setMode('key')}><Icon name="key" size="sm" />{t('credentials_page.key')}</button>
+                <button type="button" aria-pressed={mode === 'agent'} onClick={() => setMode('agent')}><Icon name="link" size="sm" />{t('credentials_page.agent')}</button>
+              </div>
+            )}
             {mode === 'password' && <PasswordField value={pw} onChange={setPw} saved={cred?.has_password ? { kind: 'credential', name: cred.name } : null}
               placeholder={cred?.has_password ? t('credentials_page.saved_type_to_replace') : t('credentials_page.password')} />}
             {mode === 'key' && <Picker label={t('credentials_page.ssh_key')} value={key} onChange={setKey} icon="key" placeholder={t('credentials_page.choose_a_key')}
@@ -124,10 +157,10 @@ function CredEditor({ name, onClose, onDelete }: { name: string | null; onClose:
           {error && <span className="hint err row" role="alert" style={{ gap: 6 }}><Icon name="alert" size="xs" />{error}</span>}
         </div>
         <div className="modal-f">
-          {cred && <button type="button" className="btn btn-danger-ghost" onClick={() => onDelete(cred)}><Icon name="trash" size="sm" />{t('common.delete')}</button>}
+          {cred && onDelete && <button type="button" className="btn btn-danger-ghost" onClick={() => onDelete(cred)}><Icon name="trash" size="sm" />{t('common.delete')}</button>}
           <span className="grow" />
           <button type="button" className="btn btn-ghost" onClick={onClose}>{t('common.cancel')}<Key>esc</Key></button>
-          <button type="submit" className="btn btn-primary">{cred ? t('common.save') : t('credentials_page.add_credential')}<span className="kbd-in">{os === 'mac' ? '⌘↵' : t('credentials_page.ctrl')}</span></button>
+          <button type="submit" className="btn btn-primary" disabled={!canSaveCredential(passwordOnly, mode, pw, !!cred?.has_password)}>{cred ? t('common.save') : t('credentials_page.add_credential')}<span className="kbd-in">{os === 'mac' ? '⌘↵' : t('credentials_page.ctrl')}</span></button>
         </div>
       </form>
     </aside>

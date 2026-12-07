@@ -860,10 +860,13 @@ fn rpc_key_add(params: str, c: flint_crypto.Sodium, mut store: vault.LockedVault
     return json.stringify(try application.add_key(c, mut store, inspector, st.vault_session(), req.name, content, req.passphrase))
 }
 
-fn rpc_key_rename(params: str, mut store: vault.LockedVaultStore, st: GuiState) -> str! {
+// The Keys page's Edit drawer (milestone 99): a name and the passphrase set or
+// removed, checked against the key. The passphrase only comes in.
+fn rpc_key_edit(params: str, c: flint_crypto.Sodium, mut store: vault.LockedVaultStore, inspector: flint_ssh.LibsshKeyInspector, st: GuiState) -> str! {
     try st.require_unlocked()
-    req := try parse_req[RenameReq](params)
-    return json.stringify(try application.rename_key(mut store, req.name, req.new_name))
+    target := try parse_req[TargetReq](params)
+    patch := try parse_req[application.KeyPatch](params)
+    return json.stringify(try application.edit_key(c, mut store, inspector, st.vault_session(), target.target, patch))
 }
 
 fn rpc_key_rm(params: str, mut store: vault.LockedVaultStore, st: GuiState) -> str! {

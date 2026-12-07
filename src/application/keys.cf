@@ -109,8 +109,8 @@ pub fn empty_key_patch() -> KeyPatch {
 // A key just edited, and whether its passphrase is now asked at each connect: an
 // encrypted key whose stored passphrase was removed.
 pub type EditedKey struct {
-    view: KeyView
-    asks_passphrase: bool
+    view: KeyView `json:"key"`
+    asks_passphrase: bool `json:"asks_passphrase"`
 }
 
 // Whether a stored private key is encrypted: an OpenSSH key says so from its public

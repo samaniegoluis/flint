@@ -21,6 +21,7 @@ import { plainText } from '../ui/plainText';
 import { t } from '../i18n';
 import { tr } from '../i18n/react';
 import { typedName } from '../lib/names';
+import { NewCredentialOver } from '../pages/CredentialsPage';
 
 export const RDP_PORT = 3389;
 
@@ -32,14 +33,14 @@ const AUDIO_CHOICES: { value: RdpAudio; label: string }[] = [
   { value: 'off', label: 'rdp_host_editor.audio.off' },
 ];
 
-export function RdpHostEditor({ host, group, onClose, onDelete, onNewCredential }: {
+export function RdpHostEditor({ host, group, onClose, onDelete }: {
   host: HostView | undefined;
   group: string;
   onClose: () => void;
   onDelete: (alias: string) => void;
-  onNewCredential: () => void;
 }) {
   const { catalog, refreshCatalog, notify, os } = useApp();
+  const [newCred, setNewCred] = useState(false);
   const withPassword = catalog.credentials.filter((c) => c.has_password);
   const [f, setF] = useState(() => ({
     alias: host?.alias ?? '',
@@ -190,7 +191,7 @@ export function RdpHostEditor({ host, group, onClose, onDelete, onNewCredential 
               <>
                 <Picker label={t('rdp_host_editor.credential')} value={f.credential} onChange={(v) => set('credential', v)} icon="cred"
                   placeholder={withPassword.length ? t('rdp_host_editor.choose_a_credential') : t('rdp_host_editor.no_credential_with_a_password')}
-                  options={credOptions} footer={{ label: t('rdp_host_editor.new_credential_with_a_password'), run: onNewCredential }} />
+                  options={credOptions} footer={{ label: t('rdp_host_editor.new_credential_with_a_password'), run: () => setNewCred(true) }} />
                 <span className="hint">{t('rdp_host_editor.only_credentials_with_a_password')}</span>
               </>
             )}
@@ -251,6 +252,7 @@ export function RdpHostEditor({ host, group, onClose, onDelete, onNewCredential 
           <button type="submit" className="btn btn-primary" disabled={busy}>{host ? t('common.save') : t('rdp_host_editor.add_host')}<span className="kbd-in">{os === 'mac' ? '⌘↵' : 'Ctrl+↵'}</span></button>
         </div>
       </form>
+      {newCred && <NewCredentialOver passwordOnly onChosen={(name) => set('credential', name)} onClose={() => setNewCred(false)} />}
     </Modal>
   );
 }

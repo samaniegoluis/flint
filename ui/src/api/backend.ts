@@ -3,7 +3,7 @@
 // FlintError so the UI can branch on stable codes (D-018, D-019).
 
 import type {
-  AccessAnswer, AccessState, ActivityEntry, AppInfo, CliLinkStatus, RdpStats, RdpTypeInfo, RetentionDays, Catalog, CredPatch, CredView, GroupView, HostPatch, HostView, KeyView,
+  AccessAnswer, AccessState, ActivityEntry, AppInfo, CliLinkStatus, RdpStats, RdpTypeInfo, RetentionDays, Catalog, CredPatch, CredView, GroupView, HostPatch, HostView, KeyView, KeyPatch, EditedKey,
   CopyResult, DesktopSpan, OpenTabsView, RecentHostsView, RemoteLinkView, RemoteProbe, RemoteStatus, SyncOutcome, FileEntry, MonitorPick, MonitorsView, PasswordStrength, RdpPointer, TunnelSave, TunnelView, WorkspaceSave, WorkspaceView, KnownHostView, RecentView, Settings, AlertStatus, UiStateView, TokensState, TouchIdState, UnlockRequest, VaultInfo, VaultStatus, WindowState, WhatsNew, PhoneStatus, PhonePairView,
 } from './types';
 import { coreText } from '../i18n/core';
@@ -197,7 +197,7 @@ export const api = {
   hostRm: (name: string) => call<HostView>('host_rm', { name }),
   keyAdd: (name: string, privateKey: string, file: string, passphrase: string) =>
     call<KeyView>('key_add', { name, private_key: privateKey, file, passphrase }),
-  keyRename: (name: string, newName: string) => call<KeyView>('key_rename', { name, new_name: newName }),
+  keyEdit: (target: string, p: KeyPatch) => call<EditedKey>('key_edit', { ...p, target }),
   keyRm: (name: string) => call<KeyView>('key_rm', { name }),
   credAdd: (p: CredPatch) => call<CredView>('cred_add', p),
   credEdit: (target: string, p: CredPatch) => call<CredView>('cred_edit', { ...p, target }),
@@ -310,6 +310,10 @@ export function emptyHostPatch(): HostPatch {
     sudo_password: '', set_sudo_password: false, type: 'ssh', set_type: false, domain: '', set_domain: false,
     audio: '', set_audio: false, microphone: false, set_microphone: false,
   };
+}
+
+export function emptyKeyPatch(): KeyPatch {
+  return { name: '', set_name: false, passphrase: '', set_passphrase: false };
 }
 
 export function emptyCredPatch(): CredPatch {

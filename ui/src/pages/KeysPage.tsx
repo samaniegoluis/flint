@@ -3,7 +3,9 @@
 // the private half never comes back to the page.
 
 import { useMemo, useState } from 'react';
-import { api, errorText } from '../api/backend';
+import { api, emptyKeyPatch, errorText, toFlintError } from '../api/backend';
+import type { KeyView } from '../api/types';
+import { isPassphraseError, keyEditPatch, passActions, type PassAction } from './keyEdit';
 import { useApp } from '../state/app';
 import { Icon, type IconName } from '../ui/Icon';
 import { Kbd, Key } from '../ui/Kbd';
@@ -16,11 +18,11 @@ import { tr } from '../i18n/react';
 import { typedName } from '../lib/names';
 
 export function KeysPage({ adding, setAdding, onConfirm }: { adding: boolean; setAdding: (v: boolean) => void; onConfirm: (c: Confirm) => void }) {
-  const { catalog, notify, fail, refreshCatalog } = useApp();
+  const { catalog, notify, refreshCatalog } = useApp();
   const [q, setQ] = useState('');
   const [sel, setSel] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
-  const [renaming, setRenaming] = useState<{ name: string; value: string } | null>(null);
+  const [editing, setEditing] = useState<string | null>(null);
 
   const usedBy = useMemo(() => {
     const m = new Map<string, number>();
@@ -33,17 +35,6 @@ export function KeysPage({ adding, setAdding, onConfirm }: { adding: boolean; se
 
   const copy = (name: string, pub: string) => {
     navigator.clipboard?.writeText(pub).then(() => notify({ text: t('keys_page.public_key_of_name_copied', { name }), key: 'copied:pubkey' })).catch(() => notify(t('keys_page.copy_failed'), 'error'));
-  };
-
-  const rename = async () => {
-    if (!renaming) return;
-    try {
-      await api.keyRename(renaming.name, renaming.value.trim());
-      await refreshCatalog();
-      setRenaming(null);
-    } catch (err) {
-      fail(err);
-    }
   };
 
   const remove = (name: string) => onConfirm({
@@ -80,17 +71,13 @@ export function KeysPage({ adding, setAdding, onConfirm }: { adding: boolean; se
                     setSel(k.name);
                     setMenu({ x: e.clientX, y: e.clientY, items: [
                       { label: t('keys_page.copy_public_key'), icon: 'clip', run: () => copy(k.name, k.public_key) },
-                      { label: t('common.rename'), icon: 'edit', run: () => setRenaming({ name: k.name, value: k.name }) },
+                      { label: t('common.edit'), icon: 'edit', run: () => setEditing(k.name) },
                       { label: t('keys_page.delete_key'), icon: 'trash', danger: true, run: () => remove(k.name) },
                     ] });
                   }}>
                   <td className="primary"><div className="row">
                     <Icon name="key" size="sm" className={sel === k.name ? 'info-t' : 'faint'} />
-                    {renaming?.name === k.name ? (
-                      <div className="input" style={{ height: 26 }}><input {...plainText} className="mono" autoFocus value={renaming.value} aria-label={t('keys_page.new_key_name')}
-                        onChange={(e) => setRenaming({ ...renaming, value: typedName(e.target.value) })}
-                        onKeyDown={(e) => { if (e.key === 'Enter') rename(); if (e.key === 'Escape') setRenaming(null); }} onBlur={() => setRenaming(null)} /></div>
-                    ) : <span className="mono">{k.name}</span>}
+                    <span className="mono">{k.name}</span>
                     {k.has_passphrase && <Icon name="lock" size="xs" className="faint" label={t('keys_page.has_passphrase')} />}
                   </div></td>
                   <td><span className="chip">{k.type.toUpperCase().replace('SSH-', '')}</span></td>
@@ -102,7 +89,7 @@ export function KeysPage({ adding, setAdding, onConfirm }: { adding: boolean; se
                       e.stopPropagation();
                       const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
                       setMenu({ x: r.left - 180, y: r.bottom + 4, items: [
-                        { label: t('common.rename'), icon: 'edit', run: () => setRenaming({ name: k.name, value: k.name }) },
+                        { label: t('common.edit'), icon: 'edit', run: () => setEditing(k.name) },
                         { label: t('keys_page.delete_key'), icon: 'trash', danger: true, run: () => remove(k.name) },
                       ] });
                     }}><Icon name="more" size="sm" /></button>
@@ -114,6 +101,7 @@ export function KeysPage({ adding, setAdding, onConfirm }: { adding: boolean; se
         )}
       </div>
       {adding && <AddKeyDrawer onClose={() => setAdding(false)} />}
+      {editing && catalog.keys.some((k) => k.name === editing) && <EditKeyDrawer k={catalog.keys.find((k) => k.name === editing)!} onClose={() => setEditing(null)} />}
       {menu && <ContextMenu {...menu} onClose={() => setMenu(null)} />}
     </section>
   );
@@ -199,6 +187,81 @@ function AddKeyDrawer({ onClose }: { onClose: () => void }) {
         <div className="modal-f"><span className="grow" />
           <button type="button" className="btn btn-ghost" onClick={onClose}>{t('common.cancel')}<Key>esc</Key></button>
           <button type="submit" className="btn btn-primary" disabled={!ready}>{busy ? t('keys_page.adding') : t('keys_page.add_key')}<span className="kbd-in">{os === 'mac' ? '⌘↵' : t('keys_page.ctrl')}</span></button>
+        </div>
+      </form>
+    </aside>
+  );
+}
+
+// Edit (milestone 99, D-194): the key's name and the passphrase Flint keeps for it.
+// A passphrase is typed and sent, never shown back; the core keeps it only if it
+// opens the key.
+function EditKeyDrawer({ k, onClose }: { k: KeyView; onClose: () => void }) {
+  const { refreshCatalog, notify, os } = useApp();
+  const [name, setName] = useState(k.name);
+  const [action, setAction] = useState<PassAction>('keep');
+  const [pass, setPass] = useState('');
+  const [show, setShow] = useState(false);
+  const [error, setError] = useState<{ text: string; passphrase: boolean } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const ref = useRef<HTMLElement>(null);
+  useTrapFocus(ref, onClose);
+
+  const patch = keyEditPatch(k, name, action, pass);
+  const ready = patch !== null && !busy;
+
+  const submit = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    if (!patch || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await api.keyEdit(k.name, { ...emptyKeyPatch(), ...patch });
+      setPass('');
+      await refreshCatalog();
+      notify(r.asks_passphrase ? t('keys_page.saved_asks_at_connect', { name: r.key.name }) : t('keys_page.saved_name', { name: r.key.name }));
+      onClose();
+    } catch (err) {
+      setError({ text: errorText(err), passphrase: isPassphraseError(toFlintError(err)) });
+      setBusy(false);
+    }
+  };
+
+  const actionLabel = (a: PassAction) => a === 'keep' ? t('keys_page.passphrase_keep') : a === 'remove' ? t('keys_page.passphrase_remove')
+    : k.has_passphrase ? t('keys_page.passphrase_change') : t('keys_page.passphrase_set');
+  const errLine = (text: string) => <span className="hint err row" role="alert" style={{ gap: 6 }}><Icon name="alert" size="xs" />{text}</span>;
+  return (
+    <aside ref={ref} className="drawer" role="dialog" aria-label={t('keys_page.edit_key_name', { name: k.name })}>
+      <form style={{ display: 'flex', flexDirection: 'column', height: '100%' }} onSubmit={submit}
+        onKeyDown={(e) => { if (e.key === 'Enter' && (os === 'mac' ? e.metaKey : e.ctrlKey) && ready) submit(); }}>
+        <div className="modal-h"><h2 className="grow">{t('keys_page.edit_key')}</h2><button type="button" className="icon-btn" aria-label={t('keys_page.close_esc')} onClick={onClose}><Icon name="x" size="sm" /></button></div>
+        <div className="modal-b scroll" style={{ flex: 1 }}>
+          <div className="row" style={{ gap: 'var(--sp-2)' }}>
+            <span className="chip">{k.type.toUpperCase().replace('SSH-', '')}</span>
+            <span className="mono faint" style={{ fontSize: 'var(--fs-xs)' }} title={k.fingerprint}>{k.fingerprint}</span>
+          </div>
+          <div className="field"><label className="flabel" htmlFor="ekn">{t('keys_page.name')}</label>
+            <div className="input"><input {...plainText} id="ekn" className="mono" value={name} onChange={(e) => setName(typedName(e.target.value))} data-autofocus /></div></div>
+          <div className="field"><span className="flabel">{t('keys_page.passphrase')}{' '}<span className="faint" style={{ fontWeight: 'var(--fw-regular)' }}>· {k.has_passphrase ? t('keys_page.passphrase_stored') : t('keys_page.no_passphrase_stored')}</span></span>
+            <div className="seg full" role="group" aria-label={t('keys_page.passphrase')}>
+              {passActions(k).map((a) => (
+                <button key={a} type="button" aria-pressed={action === a} onClick={() => { setAction(a); setError(null); if (a !== 'set') setPass(''); }}>{actionLabel(a)}</button>
+              ))}
+            </div>
+            {action === 'set' && (
+              <div className="input"><input {...plainText} id="ekp" type={show ? 'text' : 'password'} className={show ? '' : 'pw'} value={pass} onChange={(e) => { setPass(e.target.value); setError(null); }}
+                autoComplete="off" aria-label={t('keys_page.passphrase')} aria-describedby="ekp-hint" autoFocus />
+                <button type="button" className="icon-btn" aria-label={show ? t('keys_page.hide_passphrase') : t('keys_page.show_passphrase')} onClick={() => setShow(!show)}><Icon name="eye" size="sm" /></button></div>
+            )}
+            {action === 'set' && <span className="hint" id="ekp-hint">{t('keys_page.kept_only_if_it_opens')}</span>}
+            {action === 'remove' && <span className="hint">{t('keys_page.removed_asked_at_connect')}</span>}
+            {error?.passphrase && errLine(error.text)}
+          </div>
+          {error && !error.passphrase && errLine(error.text)}
+        </div>
+        <div className="modal-f"><span className="grow" />
+          <button type="button" className="btn btn-ghost" onClick={onClose}>{t('common.cancel')}<Key>esc</Key></button>
+          <button type="submit" className="btn btn-primary" disabled={!ready}>{t('common.save')}<span className="kbd-in">{os === 'mac' ? '⌘↵' : t('keys_page.ctrl')}</span></button>
         </div>
       </form>
     </aside>

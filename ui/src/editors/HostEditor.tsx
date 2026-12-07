@@ -26,6 +26,7 @@ import { tr } from '../i18n/react';
 import { coreText } from '../i18n/core';
 import { typedName } from '../lib/names';
 import { initialMode, type Mode } from './loginMode';
+import { NewCredentialOver } from '../pages/CredentialsPage';
 
 type TestState =
   | { s: 'idle' }
@@ -46,28 +47,27 @@ type EditorProps = {
   showTunnels?: boolean;
   onClose: () => void;
   onDelete: (alias: string) => void;
-  onNewCredential: () => void;
 };
 
 export function HostEditor(props: EditorProps) {
   const { catalog } = useApp();
   const host = props.alias ? catalog.hosts.find((h) => h.alias === props.alias) : undefined;
   if ((host?.type ?? props.type) === 'rdp') {
-    return <RdpHostEditor host={host} group={props.group} onClose={props.onClose} onDelete={props.onDelete} onNewCredential={props.onNewCredential} />;
+    return <RdpHostEditor host={host} group={props.group} onClose={props.onClose} onDelete={props.onDelete} />;
   }
   return <SshHostEditor {...props} />;
 }
 
-function SshHostEditor({ alias, group, showTunnels = false, onClose, onDelete, onNewCredential }: {
+function SshHostEditor({ alias, group, showTunnels = false, onClose, onDelete }: {
   alias: string | null;
   group: string;
   /** Opened for its Tunnels section (Manage tunnels…): scrolled there. */
   showTunnels?: boolean;
   onClose: () => void;
   onDelete: (alias: string) => void;
-  onNewCredential: () => void;
 }) {
   const { catalog, refreshCatalog, notify, os } = useApp();
+  const [newCred, setNewCred] = useState(false);
   const host = alias ? catalog.hosts.find((h) => h.alias === alias) : undefined;
   const [f, setF] = useState(() => ({
     alias: host?.alias ?? '',
@@ -268,7 +268,7 @@ function SshHostEditor({ alias, group, showTunnels = false, onClose, onDelete, o
             {mode === 'credential' && (
               <Picker label={t('host_editor.credential')} value={f.credential} onChange={(v) => set('credential', v)} icon="cred" placeholder={t('host_editor.choose_a_credential')}
                 options={catalog.credentials.map((cr) => ({ value: cr.name, text: cr.name + ' ' + cr.user, label: <>{cr.name} <span className="faint mono">· {cr.user} · {cr.key ? 'key ' + cr.key : cr.has_password ? 'password' : 'agent'}</span></>, meta: `${usage.get(cr.name) ?? 0} hosts` }))}
-                footer={{ label: t('host_editor.new_credential'), run: onNewCredential }} />
+                footer={{ label: t('host_editor.new_credential'), run: () => setNewCred(true) }} />
             )}
             {mode === 'key' && (
               <Picker label={t('host_editor.ssh_key')} value={f.key} onChange={(v) => set('key', v)} icon="key" placeholder={catalog.keys.length ? t('host_editor.choose_a_key') : t('host_editor.no_keys_in_this_vault')}
@@ -374,6 +374,7 @@ function SshHostEditor({ alias, group, showTunnels = false, onClose, onDelete, o
           <button type="submit" className="btn btn-primary" disabled={busy}>{host ? t('common.save') : t('host_editor.add_host')}<span className="kbd-in">{os === 'mac' ? '⌘↵' : 'Ctrl+↵'}</span></button>
         </div>
       </form>
+      {newCred && <NewCredentialOver onChosen={(name) => set('credential', name)} onClose={() => setNewCred(false)} />}
     </Modal>
   );
 }

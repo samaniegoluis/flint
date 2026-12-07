@@ -976,7 +976,6 @@
   "keys_page.key_file": "Key file",
   "keys_page.more_actions_for_name": "More actions for {name}",
   "keys_page.name": "Name",
-  "keys_page.new_key_name": "New key name",
   "keys_page.no_ssh_keys_yet": "No SSH keys yet",
   "keys_page.only_if_the_key_is": "only if the key is encrypted",
   "keys_page.passphrase": "Passphrase",
@@ -2423,5 +2422,17 @@
   "keys_page.leave_empty_asked_at_connect": "Leave it empty and Flint asks for it at each connect; the prompt can save it then.",
   "keys_page.used_by_header": "Used by",
   "keys_page.used_by.one": "{n} use",
-  "keys_page.used_by.other": "{n} uses"
+  "keys_page.used_by.other": "{n} uses",
+  "keys_page.edit_key": "Edit key",
+  "keys_page.edit_key_name": "Edit key {name}",
+  "keys_page.passphrase_keep": "Keep",
+  "keys_page.passphrase_set": "Set",
+  "keys_page.passphrase_change": "Change",
+  "keys_page.passphrase_remove": "Remove",
+  "keys_page.passphrase_stored": "stored in the vault",
+  "keys_page.no_passphrase_stored": "none stored",
+  "keys_page.kept_only_if_it_opens": "Kept only if it opens the key. It is never shown again.",
+  "keys_page.removed_asked_at_connect": "If the key is encrypted, its passphrase is then asked at each connect.",
+  "keys_page.saved_name": "Saved {name}",
+  "keys_page.saved_asks_at_connect": "Saved {name}: its passphrase is asked at each connect"
 }

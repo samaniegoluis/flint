@@ -624,8 +624,7 @@ export function Shell() {
         <HostTypeStep group={editor.group} onClose={() => setEditor(null)} onPick={(type) => setEditor({ ...editor, type })} />
       )}
       {editor && (editor.alias !== null || editor.type) && (
-        <HostEditor alias={editor.alias} group={editor.group} type={editor.type} showTunnels={!!editor.tunnels} onClose={() => setEditor(null)} onDelete={deleteHost}
-          onNewCredential={() => { setEditor(null); setView('credentials'); setCredEditing(null); }} />
+        <HostEditor alias={editor.alias} group={editor.group} type={editor.type} showTunnels={!!editor.tunnels} onClose={() => setEditor(null)} onDelete={deleteHost} />
       )}
       {manage && <ManageVaults onClose={() => setManage(false)} />}
       {approval && access.state && (

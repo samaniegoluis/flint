@@ -976,7 +976,6 @@
   "keys_page.key_file": "Archivo de clave",
   "keys_page.more_actions_for_name": "Más acciones para {name}",
   "keys_page.name": "Nombre",
-  "keys_page.new_key_name": "Nombre de la clave nueva",
   "keys_page.no_ssh_keys_yet": "Aún no hay claves SSH",
   "keys_page.only_if_the_key_is": "solo si la clave está cifrada",
   "keys_page.passphrase": "Frase de contraseña",
@@ -2423,5 +2422,17 @@
   "keys_page.leave_empty_asked_at_connect": "Déjala vacía y Flint la pide en cada conexión; la pregunta puede guardarla entonces.",
   "keys_page.used_by_header": "En uso por",
   "keys_page.used_by.one": "{n} uso",
-  "keys_page.used_by.other": "{n} usos"
+  "keys_page.used_by.other": "{n} usos",
+  "keys_page.edit_key": "Editar clave",
+  "keys_page.edit_key_name": "Editar la clave {name}",
+  "keys_page.passphrase_keep": "Mantener",
+  "keys_page.passphrase_set": "Poner",
+  "keys_page.passphrase_change": "Cambiar",
+  "keys_page.passphrase_remove": "Quitar",
+  "keys_page.passphrase_stored": "guardada en la bóveda",
+  "keys_page.no_passphrase_stored": "ninguna guardada",
+  "keys_page.kept_only_if_it_opens": "Se guarda solo si abre la clave. No se vuelve a mostrar.",
+  "keys_page.removed_asked_at_connect": "Si la clave está cifrada, su frase de contraseña se pedirá en cada conexión.",
+  "keys_page.saved_name": "{name} guardada",
+  "keys_page.saved_asks_at_connect": "{name} guardada: su frase de contraseña se pedirá en cada conexión"
 }

@@ -312,7 +312,7 @@ fn main() {
     app.bind_raw("host_edit") |params| { return rpc_host_edit(params, c, mut store, st) }
     app.bind_raw("host_rm") |params| { return rpc_host_rm(params, mut store, st) }
     app.bind_raw("key_add") |params| { return rpc_key_add(params, c, mut store, inspector, st) }
-    app.bind_raw("key_rename") |params| { return rpc_key_rename(params, mut store, st) }
+    app.bind_raw("key_edit") |params| { return rpc_key_edit(params, c, mut store, inspector, st) }
     app.bind_raw("key_rm") |params| { return rpc_key_rm(params, mut store, st) }
     app.bind_raw("cred_add") |params| { return rpc_cred_add(params, c, mut store, st) }
     app.bind_raw("cred_edit") |params| { return rpc_cred_edit(params, c, mut store, st) }

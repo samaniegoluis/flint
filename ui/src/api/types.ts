@@ -388,6 +388,18 @@ export interface HostPatch {
   microphone: boolean; set_microphone: boolean;
 }
 
+/** `key_edit`'s patch (milestone 99): `set_passphrase` with "" removes it. */
+export interface KeyPatch {
+  name: string; set_name: boolean;
+  passphrase: string; set_passphrase: boolean;
+}
+
+/** A key just edited; `asks_passphrase`: an encrypted key now asked at each connect. */
+export interface EditedKey {
+  key: KeyView;
+  asks_passphrase: boolean;
+}
+
 export interface CredPatch {
   name: string; set_name: boolean;
   user: string; set_user: boolean;
