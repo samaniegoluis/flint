@@ -36,9 +36,14 @@ fixes found by it). Two needs come next (owner, 2026-12-07, D-195):
   D-074). A file copied in Finder, Explorer or Nautilus cannot be pasted on the remote, and
   nothing on the remote comes back but text. The owner uses RDP every day.
 
+Two smaller ones were added on 2026-12-07, after milestone 100 (owner, D-197), from daily
+use: a changed RDP certificate can only be cleared by finding its row in Settings → Known
+hosts, a long list with no filter (SSH's card replaces a changed key in place, D-025); and
+a link printed in the terminal cannot be opened from it (ROADMAP §6, settled 2026-12-04).
+
 ## Scope
 
-**In scope (v21), three milestones sized for one session each:**
+**In scope (v21), five milestones sized for one session each:**
 - **The vault holder out of the GUI** (100): the holder's orchestration moved from
   `drivers/gui` to `application/` behind a port that notifies the front; no visible
   change; the app stays the one holder.
@@ -47,6 +52,10 @@ fixes found by it). Two needs come next (owner, 2026-12-07, D-195):
 - **A folder shared with the remote, and *Save copied files…*** (102): a redirected
   folder (`\\tsclient\Flint`) both ways, and the RDP toolbar's action that downloads what
   the remote copied to a folder chosen here.
+- **A changed RDP certificate replaced from its card, and a filter in Known hosts** (103):
+  SSH's flow (D-025) for RDP, and Known hosts searchable and opened on the address.
+- **Open a link from the terminal** (104): ⌘-click on macOS, Ctrl+click elsewhere, any
+  http(s) link, in this machine's browser.
 - Docs site, the landing and the CLI demo follow every user-visible change (CLAUDE.md rules
   5 and 6). One release at the spec's close (rule 10).
 
@@ -56,7 +65,8 @@ whole set at the close.
 **Out of scope (v21), tracked in the roadmap:** the rest of the headless path (`flint
 serve` with no front, approvals from another terminal, the phone paired on `serve`, the
 CLI-only package, a TUI: a spec of its own after this one); the phone's desktop side (left
-out while the mobile work waits, D-195); virtual files on the local clipboard (remote →
+out while the mobile work waits, D-195); *Connect once* for a changed key or certificate
+(trust without recording, rejected in D-025); virtual files on the local clipboard (remote →
 this machine through the OS clipboard); desktop ids on Linux and the core's messages by
 area (still in *Next specs*); signing and an installer on Windows (waits on SignPath);
 what a phone may approve, chosen per kind (§11).
@@ -252,13 +262,16 @@ added; D-185). Milestone 100 brings the holder's orchestration in line with Prin
 Each milestone is built **whole** with `lean-build` and verified by the agent, sized to fit
 one session; each commits per area so a cut session resumes from `git log`. Owner checks
 happen only where a human is required (see `CLAUDE.md`). Progress is recorded in
-`docs/build-log.md`, not here. Numbering continues from v20. 101 and 102 need designs only
+`docs/build-log.md`, not here. Numbering continues from v20. **Order: 100, then 103, 104,
+101, 102** (owner, D-197): the two small ones first. 101 and 102 need designs only
 for what the plan finds missing (the toolbar's action, the shared folder's setting); a
 Claude Design run is asked for then.
 
 | # | Milestone | Delivers |
 |---|---|---|
 | 100 | **The vault holder out of the GUI** | The holder's orchestration (`drivers/gui/serve.cf`, `phone.cf`, `access.cf`, `sync.cf`, `remote.cf`) moved to `application/` behind one port that notifies the front; the GUI's adapter emits today's events with the same names and payloads; the window's RPC handlers, dialogs and tray stay in `drivers/gui`; no visible change, no socket or vault change. Verified: `cfire test` of the holder over a fake of the port (an approval asked and answered, a grant expiring, auto-lock, a sync tick, a phone's request); the GUI builds with nothing of the holder left in `drivers/gui` but its start and stop; the whole e2e set the quick tier asks for (serve-e2e, sync-e2e, gui-e2e `phone` and `vault`); `application/` imports no webui or GUI package; docs: the architecture page of the site if it names the files |
+| 103 | **A changed RDP certificate replaced from its card, and a filter in Known hosts** | The RDP card of a changed certificate gains SSH's flow (D-025): **Replace certificate and connect**, enabled only once the host's alias is typed, forgets the old certificate and connects again, which asks to verify the new one as a first contact; *Close tab* keeps the focus, no ↵ action; the core still refuses a changed certificate (no silent trust, no *Connect once*). Settings → Known hosts gains a filter above the table (address, host, key or fingerprint, as typed); *Open Known hosts…* on the SSH and the RDP cards opens it filtered to that address. Verified: gui-e2e `rdp` (a changed certificate from the test server: the button disabled until the alias, then the first-contact card, then connected) and the SSH card's run unchanged; a Known hosts filter case (by address, by host, nothing found); `cfire test` if the core gains anything; docs (the RDP guide's certificate section, Known hosts) |
+| 104 | **Open a link from the terminal** | ⌘-click (macOS) or Ctrl+click (Windows, Linux) on a link in a terminal pane opens it in this machine's browser: OSC 8 links (Claude Code's) through xterm's `linkHandler`, plain URLs through `@xterm/addon-web-links`; http(s) only; a plain click stays a selection; the link shows its URL on hover. The backend gains an open for any http(s) URL beside `open_url`'s own pages (`domain.url_open_allowed`), refusing every other scheme (as settled on 2026-12-04, ROADMAP §6). Verified: `cfire test` of the URL check (http, https, `localhost:port`, an IP; `file:`, `javascript:` and others refused); gui-e2e prints an OSC 8 link and a plain URL and ⌘/Ctrl-clicks each (the e2e's `would open`), a plain click opens nothing; docs (the terminal page, the shortcuts list) |
 | 101 | **Files onto the remote desktop** | **A short spike first:** winpr's clipboard helpers, what the shim must write, whether Flint's RDP test server serves and checks file lists, a folder of thousands of entries and a file of several GB. **Then:** files and folders copied in Finder, Explorer or Nautilus pasted on the remote over cliprdr, the contents served in ranges from disk; read natively on each system (`NSPasteboard`, `CF_HDROP`, `text/uri-list` through the GTK shim); text paste unchanged. Verified: `cfire test` of the file list's encoding (paths, folders, sizes, names in Unicode) and of the range reads; gui-e2e `rdp` against the test server where the spike allows it (a file and a folder offered, their contents asked for and matched); on Windows (the VM and the owner's real session) and on `zorinos-rdp` where GNOME Remote Desktop supports it; docs (the RDP guide) |
 | 102 | **A folder shared with the remote, and *Save copied files…*** | A redirected folder through FreeRDP's drive channel (`\\tsclient\Flint` on Windows), its local folder chosen per host or in Settings (settled at the plan), off unless chosen; *Save copied files…* in the RDP toolbar downloads what the remote copied (cliprdr's file list) to a folder chosen here, with the transfer queue's progress where it fits. Verified: `cfire test` of the drive's path checks (nothing outside the chosen folder, no `..`); gui-e2e `rdp` where the test server allows it; on Windows, a file both ways through `\\tsclient\Flint` and a folder saved with *Save copied files…*; docs (the RDP guide, the security model's line on the shared folder) |
 
@@ -274,6 +287,10 @@ Open, to settle at each milestone's plan:
   only `cfire test` of the encoding and a hand check on Windows.
 - **GNOME Remote Desktop's file support** (101): checked on `zorinos-rdp`; out of scope
   there if it has none.
+- **What the filter matches** (103): the table's columns only, or the fingerprint too;
+  and whether a filter from a card can be cleared to the whole list in one step.
+- **The hover** (104): xterm's own tooltip or the app's, and whether a link under a
+  broadcast or a split pane behaves the same.
 - **Where the shared folder is chosen** (102): per host (the host editor's RDP section),
   one folder in Settings, or both; and whether it may be written by the remote or read
   only.
