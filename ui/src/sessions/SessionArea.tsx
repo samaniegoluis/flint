@@ -36,8 +36,8 @@ export function SessionArea({ shown, fontSize, onPalette, onEditHost, onManageTu
   /** The first-time note of full screen was shown (design 22b2), and its setter. */
   fullScreenNoteSeen: boolean;
   onFullScreenNoteSeen: () => void;
-  /** Settings → Known hosts (a changed RDP certificate, design 22d2). */
-  onKnownHosts: () => void;
+  /** Settings → Known hosts filtered to an address (a changed key or certificate, milestone 103). */
+  onKnownHosts: (addr: string) => void;
   shown: boolean;
   /** The toolbar's Files button (⌘E): opens or closes the Files view. */
   onFiles: () => void;
@@ -241,7 +241,7 @@ export function SessionArea({ shown, fontSize, onPalette, onEditHost, onManageTu
             <div key={t.id} style={{ position: 'absolute', inset: 0, display: t.id === active ? 'block' : 'none' }}>
               {rdp
                 ? <RdpView pane={rdp} active={shown && t.id === active} showStats={stats} onEditHost={onEditHost} onKnownHosts={onKnownHosts} />
-                : <SplitView tab={t} panes={own} shown={shown} active={t.id === active} fontSize={fontSize} onEditHost={onEditHost}
+                : <SplitView tab={t} panes={own} shown={shown} active={t.id === active} fontSize={fontSize} onEditHost={onEditHost} onKnownHosts={onKnownHosts}
                   choosing={t.id === active && t.broadcast.length > 0 && (choosing || t.broadcast.length < 2)} />}
             </div>
           );

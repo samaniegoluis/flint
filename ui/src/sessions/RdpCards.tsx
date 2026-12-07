@@ -1,9 +1,11 @@
 // The RDP tab's states over its desktop (design 22c, 22d): connecting, the certificate
-// prompt on first use, a changed certificate (refused, no way to continue), and one
-// card per reason a connection fails. ↵ runs the primary action and esc cancels,
-// except on a changed certificate, which has no default action.
+// prompt on first use, a changed certificate (refused; replaced only once the alias is
+// typed, milestone 103), and one card per reason a connection fails. ↵ runs the
+// primary action and esc cancels, except on a changed certificate, which has no
+// default action.
 
 import { useEffect, useRef, useState } from 'react';
+import { api } from '../api/backend';
 import type { HostView } from '../api/types';
 import { useApp } from '../state/app';
 import { Icon } from '../ui/Icon';
@@ -34,7 +36,7 @@ export function RdpCard({ pane, active, onEditHost, onKnownHosts }: {
   pane: Pane;
   active: boolean;
   onEditHost: (alias: string) => void;
-  onKnownHosts: () => void;
+  onKnownHosts: (addr: string) => void;
 }) {
   const { catalog } = useApp();
   const host = catalog.hosts.find((h) => h.alias === pane.alias);
@@ -79,28 +81,7 @@ export function RdpCard({ pane, active, onEditHost, onKnownHosts }: {
   if (pane.status !== 'ended') return null;
 
   const kind = rdpEndKind(pane);
-  if (kind === 'cert-changed') {
-    const k = pane.changedKey!;
-    return wrap(
-      <div className="card prompt danger" role="alertdialog" aria-label={t('rdp_cards.the_certificate_for_alias_has', { alias: pane.alias })} style={{ width: 560 }} data-rdp-state="cert-changed"
-        onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); close(); } }}>
-        <div className="prompt-h"><span className="prompt-ic danger"><Icon name="shield" /></span>
-          <div className="col grow" style={{ gap: 4 }}><h2 className="prompt-t">{tr('rdp_cards.the_certificate_for_span_has', { span: <span className="mono">{pane.alias}</span> })}</h2>
-            <p className="muted" style={{ fontSize: 'var(--fs-sm)' }}>{t('rdp_cards.nothing_was_sent_flint_stopped')}</p></div></div>
-        <div className="callout danger"><Icon name="alert" size="sm" className="danger-t" /><span>{tr('rdp_cards.someone_may_be_intercepting_this', { strong: <strong>{t('rdp_cards.don_t_continue_unless_you')}</strong> })}</span></div>
-        <div className="col" style={{ gap: 'var(--sp-2)' }}>
-          <div className="col" style={{ gap: 4 }}><span className="flabel">{t('rdp_cards.trusted')}</span><div className="fp" style={{ textDecoration: 'line-through', color: 'var(--text-tertiary)' }}>{groupedFingerprint(k.known_fingerprint)}</div></div>
-          <div className="col" style={{ gap: 4 }}><span className="flabel danger-t">{t('rdp_cards.presented_now')}{k.subject ? ` · ${k.subject}` : ''}{k.valid_from ? t('rdp_cards.valid_from_valid_from', { valid_from: k.valid_from }) : ''}</span><div className="fp" style={{ borderColor: 'var(--danger-border)' }}>{groupedFingerprint(k.fingerprint)}</div></div>
-        </div>
-        <span className="hint">{t('rdp_cards.to_trust_the_new_one')}</span>
-        <div className="row" style={{ gap: 'var(--sp-2)' }}>
-          <button type="button" className="btn btn-secondary" data-autofocus onClick={close}>{t('rdp_cards.close_tab')}<Key>esc</Key></button>
-          <span className="grow" />
-          <button type="button" className="btn btn-ghost" onClick={onKnownHosts}>{t('rdp_cards.open_known_hosts')}</button>
-        </div>
-      </div>,
-    );
-  }
+  if (kind === 'cert-changed') return wrap(<CertificateChanged pane={pane} onKnownHosts={onKnownHosts} />);
 
   if (kind === 'closed') {
     return wrap(
@@ -153,6 +134,52 @@ export function RdpCard({ pane, active, onEditHost, onKnownHosts }: {
         <button className="btn btn-primary" data-autofocus data-rdp-retry={retryIn || undefined} onClick={retry}>{retryIn ? t('rdp_cards.retry_in_retryin', { retryIn }) : t('common.retry')}<span className="kbd-in">↵</span></button>
       </div>
     </div>,
+  );
+}
+
+// A changed certificate is always refused by the core (D-019). As SSH's changed key
+// (D-025), replacing it is an explicit removal followed by a new connection, which
+// asks to verify the new certificate as a first contact; enabled only once the
+// person types the host's alias (milestone 103). Close tab keeps the focus, and ↵
+// does nothing.
+function CertificateChanged({ pane, onKnownHosts }: { pane: Pane; onKnownHosts: (addr: string) => void }) {
+  const { fail, refreshCatalog } = useApp();
+  const k = pane.changedKey!;
+  const [typed, setTyped] = useState('');
+  const ok = typed === pane.alias;
+  const close = () => sessions.closeTab(pane.tab);
+  const replace = async () => {
+    if (!ok) return;
+    try {
+      await api.knownHostRm(pane.alias);
+      await refreshCatalog();
+      sessions.reconnect(pane.id);
+    } catch (err) {
+      fail(err);
+    }
+  };
+  return (
+    <form className="card prompt danger" role="alertdialog" aria-label={t('rdp_cards.the_certificate_for_alias_has', { alias: pane.alias })} style={{ width: 560 }} data-rdp-state="cert-changed"
+      onSubmit={(e) => e.preventDefault()}
+      onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); close(); } }}>
+      <div className="prompt-h"><span className="prompt-ic danger"><Icon name="shield" /></span>
+        <div className="col grow" style={{ gap: 4 }}><h2 className="prompt-t">{tr('rdp_cards.the_certificate_for_span_has', { span: <span className="mono">{pane.alias}</span> })}</h2>
+          <p className="muted" style={{ fontSize: 'var(--fs-sm)' }}>{t('rdp_cards.nothing_was_sent_flint_stopped')}</p></div></div>
+      <div className="callout danger"><Icon name="alert" size="sm" className="danger-t" /><span>{tr('rdp_cards.someone_may_be_intercepting_this', { strong: <strong>{t('rdp_cards.don_t_continue_unless_you')}</strong> })}</span></div>
+      <div className="col" style={{ gap: 'var(--sp-2)' }}>
+        <div className="col" style={{ gap: 4 }}><span className="flabel">{t('rdp_cards.trusted')}</span><div className="fp" style={{ textDecoration: 'line-through', color: 'var(--text-tertiary)' }}>{groupedFingerprint(k.known_fingerprint)}</div></div>
+        <div className="col" style={{ gap: 4 }}><span className="flabel danger-t">{t('rdp_cards.presented_now')}{k.subject ? ` · ${k.subject}` : ''}{k.valid_from ? t('rdp_cards.valid_from_valid_from', { valid_from: k.valid_from }) : ''}</span><div className="fp" style={{ borderColor: 'var(--danger-border)' }}>{groupedFingerprint(k.fingerprint)}</div></div>
+      </div>
+      <div className="field"><label className="flabel" htmlFor={'cc-' + pane.id}>{tr('rdp_cards.to_replace_the_saved_certificate', { span: <span className="mono strong">{pane.alias}</span> })}</label>
+        <div className="input"><input {...plainText} id={'cc-' + pane.id} className="mono" value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" /></div>
+        <span className="hint">{t('rdp_cards.to_trust_the_new_one')}</span></div>
+      <div className="row" style={{ gap: 'var(--sp-2)' }}>
+        <button type="button" className={'btn btn-danger' + (ok ? '' : ' is-disabled')} aria-disabled={!ok} data-rdp-replace onClick={() => void replace()}>{t('rdp_cards.replace_certificate_and_connect')}</button>
+        <span className="grow" />
+        <button type="button" className="btn btn-ghost" onClick={() => onKnownHosts(k.addr)}>{t('rdp_cards.open_known_hosts')}</button>
+        <button type="button" className="btn btn-secondary" data-autofocus onClick={close}>{t('rdp_cards.close_tab')}<Key>esc</Key></button>
+      </div>
+    </form>
   );
 }
 

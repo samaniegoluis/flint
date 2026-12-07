@@ -3,7 +3,7 @@
 // the open vault, and on macOS what a Mac keyboard's modifiers send in an RDP tab
 // (milestone 31, D-074; no design screen, built from these sections' parts).
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api } from '../api/backend';
 import { PASTE_LIMITS, TOAST_CORNERS, type CliLinkSpot, type CliLinkStatus, type LockAfter, type Settings, type ToastCorner, type TouchIdState, type VaultStatus } from '../api/types';
 import { CLI_TOAST_KEY, cliActionLabel, cliSpotAction, cliSpotText, winPath } from '../lib/cliLink';
@@ -29,6 +29,7 @@ import { coreText } from '../i18n/core';
 import { useUpdate, useUpdateOnScreen } from '../update/UpdateProvider';
 import { updateActionLabel, updateAvailable, updateDownloadFailure, updateDownloading, updateHowText, updatePercent, updateReady, updateReadyHint, updateRelaunchFailure, updateStateLine } from '../lib/update';
 import { plainText } from '../ui/plainText';
+import { filterKnownHosts } from '../lib/knownHosts';
 import { fmtNumber, t } from '../i18n';
 import { tr } from '../i18n/react';
 
@@ -48,11 +49,15 @@ const SECTIONS: { id: SettingsSection; label: string; icon: IconName }[] = [
   { id: 'about', label: 'settings_page.section.about', icon: 'info' },
 ];
 
-export function SettingsPage({ section, setSection, onLock, onConfirm }: {
+export function SettingsPage({ section, setSection, onLock, onConfirm, knownHostsJump, onKnownHostsJumped }: {
   section: SettingsSection;
   setSection: (s: SettingsSection) => void;
   onLock: () => void;
   onConfirm: (c: Confirm) => void;
+  /** A card's *Open Known hosts…*: the address to filter by; `seq` changes on every open. */
+  knownHostsJump?: KnownHostsJump | null;
+  /** The jump was applied: a later visit to Vault opens the whole list. */
+  onKnownHostsJumped?: () => void;
 }) {
   const { os } = useApp();
   // Remote desktop: graphics everywhere (milestone 34); the Mac keyboard's modifiers on
@@ -74,7 +79,7 @@ export function SettingsPage({ section, setSection, onLock, onConfirm }: {
           {section === 'terminal' && <TerminalSettings />}
           {section === 'remote' && <RemoteDesktopSettings mac={os === 'mac'} />}
           {section === 'shortcuts' && <Shortcuts />}
-          {section === 'vault' && <VaultSettings onLock={onLock} onConfirm={onConfirm} />}
+          {section === 'vault' && <VaultSettings onLock={onLock} onConfirm={onConfirm} knownHostsJump={knownHostsJump ?? null} onKnownHostsJumped={onKnownHostsJumped} />}
           {section === 'access' && <AccessSettings onConfirm={onConfirm} />}
           {section === 'notifications' && <NotificationsSettings />}
           {section === 'phone' && <PhoneSettings onConnectServer={() => setSection('vault')} />}
@@ -714,7 +719,62 @@ function TouchIdRow({ onConfirm }: { onConfirm: (c: Confirm) => void }) {
   );
 }
 
-function VaultSettings({ onLock, onConfirm }: { onLock: () => void; onConfirm: (c: Confirm) => void }) {
+export interface KnownHostsJump { addr: string; seq: number }
+
+// The vault's trusted server keys and certificates, with a filter above them (milestone
+// 103). A card's *Open Known hosts…* arrives with its address already typed, scrolled
+// into view; the × or esc in the field clears it to the whole list.
+function KnownHostsRow({ onConfirm, jump, onJumped }: { onConfirm: (c: Confirm) => void; jump: KnownHostsJump | null; onJumped?: () => void }) {
+  const { catalog, refreshCatalog } = useApp();
+  const [filter, setFilter] = useState(jump?.addr ?? '');
+  const row = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!jump) return;
+    setFilter(jump.addr);
+    row.current?.scrollIntoView({ block: 'start' });
+    onJumped?.();
+  }, [jump, onJumped]);
+  const all = catalog.known_hosts;
+  const shown = filterKnownHosts(all, filter);
+  return (
+    <div ref={row} data-known-hosts>
+      <Row title={t('settings_page.known_hosts')} desc={t('settings_page.server_keys_this_vault_trusts')}>
+        {all.length === 0 ? <span className="faint" style={{ fontSize: 'var(--fs-sm)' }}>{t('settings_page.none_yet_a_server_s')}</span> : (
+          <div className="col" style={{ gap: 'var(--sp-2)', minWidth: 0 }}>
+            <label className="search">
+              <Icon name="search" size="sm" />
+              <input {...plainText} className="grow" aria-label={t('settings_page.filter_known_hosts')} placeholder={t('settings_page.filter_known_hosts')} value={filter}
+                onChange={(e) => setFilter(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape' && filter) { e.stopPropagation(); setFilter(''); } }} data-known-hosts-filter />
+              {filter && <button type="button" className="icon-btn" aria-label={t('settings_page.clear_the_filter')} onClick={() => setFilter('')} data-known-hosts-clear><Icon name="x" size="sm" /></button>}
+            </label>
+            {shown.length === 0 ? <span className="faint" style={{ fontSize: 'var(--fs-sm)' }} data-known-hosts-none>{t('settings_page.no_known_host_matches', { q: filter.trim() })}</span> : (
+              <table className="table compact">
+                <thead><tr><th>{t('settings_page.address')}</th><th>{t('settings_page.host')}</th><th>{t('settings_page.key')}</th><th /></tr></thead>
+                <tbody>
+                  {shown.map((k) => (
+                    <tr key={k.addr}>
+                      <td className="mono primary">{k.addr}</td>
+                      <td className="mono">{k.host || '—'}</td>
+                      <td className="mono trunc" style={{ fontSize: 'var(--fs-xs)', maxWidth: 260 }} title={k.fingerprint}>{k.key_type} {k.fingerprint}</td>
+                      <td style={{ textAlign: 'right' }}><button className="btn btn-ghost btn-sm" onClick={() => onConfirm({
+                        title: t('settings_page.forget_the_key_of_addr', { addr: k.addr }),
+                        body: t('settings_page.forget_known_host_body'),
+                        action: t('settings_page.forget'),
+                        run: async () => { await api.knownHostRm(k.addr); await refreshCatalog(); },
+                      })}>{t('settings_page.forget')}</button></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        )}
+      </Row>
+    </div>
+  );
+}
+
+function VaultSettings({ onLock, onConfirm, knownHostsJump, onKnownHostsJumped }: { onLock: () => void; onConfirm: (c: Confirm) => void; knownHostsJump: KnownHostsJump | null; onKnownHostsJumped?: () => void }) {
   const { vault, catalog, os, refreshCatalog, notify, closeVault } = useApp();
   const [st, setSt] = useState<VaultStatus | null>(null);
   const [renaming, setRenaming] = useState(false);
@@ -759,28 +819,7 @@ function VaultSettings({ onLock, onConfirm }: { onLock: () => void; onConfirm: (
         <div><button className="btn btn-secondary" onClick={onLock}>{tr('settings_page.iconlock_nowkbd', { icon: <Icon name="lock" size="sm" />, kbd: <Kbd action="lock" /> })}</button></div>
       </Row>
       <LockAfterRow />
-      <Row title={t('settings_page.known_hosts')} desc={t('settings_page.server_keys_this_vault_trusts')}>
-        {catalog.known_hosts.length === 0 ? <span className="faint" style={{ fontSize: 'var(--fs-sm)' }}>{t('settings_page.none_yet_a_server_s')}</span> : (
-          <table className="table compact">
-            <thead><tr><th>{t('settings_page.address')}</th><th>{t('settings_page.host')}</th><th>{t('settings_page.key')}</th><th /></tr></thead>
-            <tbody>
-              {catalog.known_hosts.map((k) => (
-                <tr key={k.addr}>
-                  <td className="mono primary">{k.addr}</td>
-                  <td className="mono">{k.host || '—'}</td>
-                  <td className="mono trunc" style={{ fontSize: 'var(--fs-xs)', maxWidth: 260 }} title={k.fingerprint}>{k.key_type} {k.fingerprint}</td>
-                  <td style={{ textAlign: 'right' }}><button className="btn btn-ghost btn-sm" onClick={() => onConfirm({
-                    title: t('settings_page.forget_the_key_of_addr', { addr: k.addr }),
-                    body: t('settings_page.forget_known_host_body'),
-                    action: t('settings_page.forget'),
-                    run: async () => { await api.knownHostRm(k.addr); await refreshCatalog(); },
-                  })}>{t('settings_page.forget')}</button></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </Row>
+      <KnownHostsRow onConfirm={onConfirm} jump={knownHostsJump} onJumped={onKnownHostsJumped} />
       <Row title={t('settings_page.master_password')} desc={t('settings_page.opens_the_vault_and_seals')}>
         <div className="row"><button className="btn btn-secondary btn-sm" onClick={() => setChanging(true)}>{t('settings_page.change_master_password')}</button></div>
       </Row>

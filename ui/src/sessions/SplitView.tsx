@@ -26,7 +26,7 @@ function offset(at: number, k: number, index: number): string {
   return `calc(${GAP}px + (100% - ${2 * GAP + (k - 1) * GAP}px) * ${at.toFixed(4)} + ${index * GAP}px)`;
 }
 
-export function SplitView({ tab, panes, shown, active, fontSize, onEditHost, choosing = false }: {
+export function SplitView({ tab, panes, shown, active, fontSize, onEditHost, onKnownHosts, choosing = false }: {
   tab: Tab;
   /** Choose panes (the broadcast bar): the header toggles of the panes not chosen stand out. */
   choosing?: boolean;
@@ -37,6 +37,8 @@ export function SplitView({ tab, panes, shown, active, fontSize, onEditHost, cho
   active: boolean;
   fontSize: number;
   onEditHost: (alias: string) => void;
+  /** Settings → Known hosts, filtered to an address (a changed host key, milestone 103). */
+  onKnownHosts: (addr: string) => void;
 }) {
   const { os, catalog } = useApp();
   const grid = useRef<HTMLDivElement>(null);
@@ -126,7 +128,7 @@ export function SplitView({ tab, panes, shown, active, fontSize, onEditHost, cho
                 ? <EmptyPane pane={p} focused={focused || !multi} live={shown && active} fromNo={fromNo} />
                 : <>
                   <TerminalView tabId={id} active={shown && active} focus={shown && active && focused && p.status === 'ready'} fontSize={fontSize} />
-                  <SessionCard tab={p} active={active && focused} split={multi} onEditHost={onEditHost} />
+                  <SessionCard tab={p} active={active && focused} split={multi} onEditHost={onEditHost} onKnownHosts={onKnownHosts} />
                 </>}
             </div>
           </section>

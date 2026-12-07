@@ -24,12 +24,13 @@ function hostLine(h: HostView | undefined, alias: string): string {
   return (user ? user + '@' : '') + addr + (h.jump ? ` · via ${h.jump}` : '') + (h.credential ? ` · credential ${h.credential}` : '');
 }
 
-export function SessionCard({ tab, active, split, onEditHost }: {
+export function SessionCard({ tab, active, split, onEditHost, onKnownHosts }: {
   tab: Pane;
   active: boolean;
   /** The pane shares its tab with others: closing it closes the pane, not the tab. */
   split: boolean;
   onEditHost: (alias: string) => void;
+  onKnownHosts: (addr: string) => void;
 }) {
   const { catalog } = useApp();
   const host = catalog.hosts.find((h) => h.alias === tab.alias);
@@ -89,7 +90,7 @@ export function SessionCard({ tab, active, split, onEditHost }: {
   if (tab.status === 'prompt' && tab.prompt?.kind === 'password') return own(<PasswordPrompt tab={tab} />);
   if (tab.status === 'prompt' && tab.prompt?.kind === 'passphrase') return own(<PassphrasePrompt tab={tab} />);
   if (tab.status === 'prompt' && tab.prompt?.kind === 'host_key') return own(<HostKeyPrompt tab={tab} />);
-  if (tab.status === 'ended' && tab.end?.code === 'host_key' && tab.changedKey) return own(<HostKeyChanged tab={tab} />);
+  if (tab.status === 'ended' && tab.end?.code === 'host_key' && tab.changedKey) return own(<HostKeyChanged tab={tab} onKnownHosts={onKnownHosts} />);
   if (tab.status === 'ended' && tab.end?.code === 'auth') {
     return (
       <div className="pane-dim" ref={ref}>
@@ -273,7 +274,7 @@ function HostKeyPrompt({ tab }: { tab: Pane }) {
 // A changed key is always refused by the core (D-019). Replacing it is an explicit
 // `known-host rm` followed by a new connection, enabled only once the person types
 // the host's alias.
-function HostKeyChanged({ tab }: { tab: Pane }) {
+function HostKeyChanged({ tab, onKnownHosts }: { tab: Pane; onKnownHosts: (addr: string) => void }) {
   const { fail, refreshCatalog } = useApp();
   const k = tab.changedKey!;
   const [typed, setTyped] = useState('');
@@ -306,6 +307,7 @@ function HostKeyChanged({ tab }: { tab: Pane }) {
         <div className="row" style={{ gap: 'var(--sp-2)' }}>
           <button type="button" className={'btn btn-danger' + (ok ? '' : ' is-disabled')} aria-disabled={!ok} onClick={() => replace()}>{t('session_cards.replace_key_and_connect')}</button>
           <span className="grow" />
+          <button type="button" className="btn btn-ghost" onClick={() => onKnownHosts(k.addr)}>{t('session_cards.open_known_hosts')}</button>
           <button type="button" className="btn btn-secondary" data-autofocus onClick={() => sessions.close(tab.id)}>{t('session_cards.close_session')}<Key>esc</Key></button>
         </div>
       </form>

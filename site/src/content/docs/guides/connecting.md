@@ -147,7 +147,9 @@ flint known-host list
 flint known-host rm web-01      # by alias, or by address: flint known-host rm '[10.0.0.5]:2222'
 ```
 
-Keys are recorded per address: `hostname` on port 22, `[hostname]:port` otherwise.
+Keys are recorded per address: `hostname` on port 22, `[hostname]:port` otherwise. An
+RDP server's certificate is recorded as `rdp://hostname:port`, and `flint known-host rm`
+with an RDP host's alias forgets its certificate.
 
 Many servers have more than one host key (for example ed25519, ECDSA and RSA). Once a
 key is recorded, Flint asks the server for that same key type first, so the server keeps

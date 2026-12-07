@@ -258,7 +258,10 @@ Flint stops before logging in and shows both fingerprints: the trusted one and t
 presented now. Someone may be intercepting the connection; it also happens when a
 server is rebuilt. **Close session** is the default. To accept the new key, type the
 host's alias, then **Replace key and connect**: Flint forgets the old key (as
-`flint known-host rm` does) and asks you to verify the new one.
+`flint known-host rm` does) and asks you to verify the new one. **Open Known hosts…**
+opens Settings → Vault → Known hosts filtered to the host's address. An RDP host's
+changed certificate works the same way (see
+[Remote desktop](/guides/remote-desktop/)).
 
 ### A password prompt
 
@@ -687,6 +690,8 @@ Settings belong to this machine, not to the vault, and save as you change them.
   in a later version.
 - **Vault**: the open vault's file and counts, **Rename**, whether this machine remembers
   its key, **Lock now**, **Lock after**, the known hosts, each of which you can forget,
+  with a filter above them (address, host, key type or fingerprint, as typed; the ×
+  or <kbd>esc</kbd> clears it),
   its **Server** (connect, Sync now, Check every, Replace token, Disconnect; see
   [Sync a vault across machines](/guides/remote-vault/)), and **Change master
   password…**, with the new password's strength shown as you type

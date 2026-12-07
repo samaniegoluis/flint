@@ -42,11 +42,14 @@ $c = Get-ChildItem 'Cert:\LocalMachine\Remote Desktop'
 Known hosts, or `flint known-host list`, as `rdp://<address>:<port>`), and later
 connections go straight in.
 
-A **changed** certificate stops the connection before any password is sent, and there is
-no button to continue. It happens when Windows renews its certificate or a VM is rebuilt,
-but also when someone sits in the middle. If you know why it changed, forget the old one
-in **Known hosts** (or `flint known-host rm win-01`) and connect again: you are asked to
-verify it as on a first connection.
+A **changed** certificate stops the connection before any password is sent. It happens
+when Windows renews its certificate or a VM is rebuilt, but also when someone sits in the
+middle. The card shows the trusted fingerprint and the one presented now; **Close tab**
+has the focus, and <kbd>↵</kbd> does nothing. If you know why it changed, type the host's
+alias, then **Replace certificate and connect**: Flint forgets the old certificate and
+connects again, asking you to verify the new one as on a first connection. Nothing is
+trusted without that check. **Open Known hosts…** opens Settings → Vault → Known hosts
+filtered to this address. From a terminal: `flint known-host rm win-01`, then connect.
 
 ## In the tab
 

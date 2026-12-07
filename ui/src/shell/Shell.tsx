@@ -31,7 +31,7 @@ import { HostTypeStep } from '../editors/HostTypeStep';
 import type { HostType } from '../api/types';
 import { KeysPage, type Confirm } from '../pages/KeysPage';
 import { CredentialsPage } from '../pages/CredentialsPage';
-import { SettingsPage, type SettingsSection } from '../pages/SettingsPage';
+import { SettingsPage, type KnownHostsJump, type SettingsSection } from '../pages/SettingsPage';
 import { CommandPalette } from '../palette/CommandPalette';
 import { SyncProvider, useSyncMaybe } from '../sync/SyncProvider';
 import { SyncStatusItem } from '../sync/SyncStatusItem';
@@ -82,6 +82,7 @@ export function Shell() {
   const [addingKey, setAddingKey] = useState(false);
   const [credEditing, setCredEditing] = useState<string | null | undefined>(undefined);
   const [section, setSection] = useState<SettingsSection>('appearance');
+  const [knownHostsJump, setKnownHostsJump] = useState<KnownHostsJump | null>(null);
   // Milestone 44: Server settings… from the status bar's popover or the palette.
   const openServerSettings = useCallback(() => { setSection('vault'); setView('settings'); }, []);
   // How to update and About Flint (milestone 52) open Settings → About while the shell is up.
@@ -580,10 +581,10 @@ export function Shell() {
         </div>
       )}
 
-      <SessionArea shown={sideView} fullScreenNoteSeen={!!ui?.fullscreen_note_seen} onFullScreenNoteSeen={() => updateUi({ fullscreen_note_seen: true })} monitorsNoteSeen={!!ui?.monitors_note_seen} onMonitorsNoteSeen={() => updateUi({ monitors_note_seen: true })} filesOn={view === 'files' && !collapsed} onFiles={() => run('viewFiles')} fontSize={fontSize} onPalette={(h) => setPalette(h ? { hostsOnly: true, newSession: true } : { hostsOnly: false })} onEditHost={(alias) => setEditor({ alias, group: '' })} onManageTunnels={(alias) => setEditor({ alias, group: '', tunnels: true })} onConnect={connect} onKnownHosts={() => { setSection('vault'); setView('settings'); }} />
+      <SessionArea shown={sideView} fullScreenNoteSeen={!!ui?.fullscreen_note_seen} onFullScreenNoteSeen={() => updateUi({ fullscreen_note_seen: true })} monitorsNoteSeen={!!ui?.monitors_note_seen} onMonitorsNoteSeen={() => updateUi({ monitors_note_seen: true })} filesOn={view === 'files' && !collapsed} onFiles={() => run('viewFiles')} fontSize={fontSize} onPalette={(h) => setPalette(h ? { hostsOnly: true, newSession: true } : { hostsOnly: false })} onEditHost={(alias) => setEditor({ alias, group: '' })} onManageTunnels={(alias) => setEditor({ alias, group: '', tunnels: true })} onConnect={connect} onKnownHosts={(addr) => { setKnownHostsJump((j) => ({ addr, seq: (j?.seq ?? 0) + 1 })); setSection('vault'); setView('settings'); }} />
       {view === 'keys' && <KeysPage adding={addingKey} setAdding={setAddingKey} onConfirm={setConfirm} />}
       {view === 'credentials' && <CredentialsPage editing={credEditing} setEditing={setCredEditing} onConfirm={setConfirm} />}
-      {view === 'settings' && <SettingsPage section={section} setSection={setSection} onLock={() => lock().catch(fail)} onConfirm={setConfirm} />}
+      {view === 'settings' && <SettingsPage section={section} setSection={setSection} onLock={() => lock().catch(fail)} onConfirm={setConfirm} knownHostsJump={knownHostsJump} onKnownHostsJumped={() => setKnownHostsJump(null)} />}
 
       <footer className="statusbar" data-compact={narrow || undefined}>
         <span className="sb-item" title={unlockedLabel}><Icon name="unlock" /><span className="sb-lock-label">{unlockedLabel}</span></span>

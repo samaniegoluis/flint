@@ -33,7 +33,7 @@ export function RdpView({ pane, active, showStats, onEditHost, onKnownHosts }: {
   /** The statistics overlay is on (the toolbar's Stats). */
   showStats: boolean;
   onEditHost: (alias: string) => void;
-  onKnownHosts: () => void;
+  onKnownHosts: (addr: string) => void;
 }) {
   const { os, settings } = useApp();
   const area = useRef<HTMLDivElement>(null);

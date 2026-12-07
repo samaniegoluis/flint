@@ -2605,6 +2605,13 @@
       await sleep(200);
       await check(hasText('has changed'), 'clicking the disabled Replace does nothing');
       await check(document.activeElement?.textContent.includes('Close session'), 'the safe action has the initial focus');
+      // Milestone 103: Open Known hosts… opens Settings filtered to this address.
+      await click('.pane-dim button', 'Open Known hosts');
+      await waitFor(() => q('[data-known-hosts-filter]'), 'Known hosts from the changed key card');
+      await check(q('[data-known-hosts-filter]').value === `[127.0.0.1]:${PORT3}`, "the filter holds the card's address");
+      await check(qa('[data-known-hosts] tbody tr').length === 1, 'only that address is listed');
+      await click('.rail-btn', 'Hosts');
+      await waitFor(() => hasText('has changed'), 'back to the changed key card');
       await fill('.pane-dim input', 'moved');
       await click('.pane-dim button', 'Replace key and connect');
       await waitFor(() => hasText('before connecting'), 'a fresh host key prompt after replacing', 30000);
@@ -3008,6 +3015,63 @@
       await check(byText('.tab', 'certificate changed'), 'the tab says certificate changed');
       const fps = qa('.fp', activeRegion()).map((e) => e.textContent);
       await check(fps.length === 2 && fps[0] !== fps[1], 'both fingerprints are shown');
+
+      // Milestone 103: SSH's flow (D-025) for a certificate. Replace only once the
+      // alias is typed; Close tab keeps the focus and ↵ does nothing.
+      await setStep('rdp: a changed certificate replaced from its card');
+      const replaceCert = () => q('[data-rdp-replace]', activeRegion());
+      await check(replaceCert()?.getAttribute('aria-disabled') === 'true', 'Replace certificate is disabled until the alias is typed');
+      await check(document.activeElement?.textContent.includes('Close tab'), 'Close tab has the initial focus');
+      replaceCert().click();
+      await sleep(300);
+      await check(rdpState('cert-changed'), 'clicking the disabled Replace does nothing');
+      await fill('[data-rdp-state="cert-changed"] input', 'rdp-fw');
+      await check(replaceCert().getAttribute('aria-disabled') === 'true', 'a part of the alias does not enable Replace');
+      const certInput = q('[data-rdp-state="cert-changed"] input', activeRegion());
+      certInput.focus();
+      certInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      await sleep(300);
+      await check(rdpState('cert-changed'), '↵ in the card does nothing');
+
+      // Open Known hosts… opens it filtered to the certificate's address; the filter
+      // also finds by host, says when nothing matches, and × clears it.
+      await click('button', 'Open Known hosts');
+      await waitFor(() => q('[data-known-hosts-filter]'), 'Known hosts from the changed certificate card');
+      const khFilter = () => q('[data-known-hosts-filter]');
+      const khRows = () => qa('[data-known-hosts] tbody tr').map((r) => r.querySelector('td')?.textContent);
+      await check(khFilter().value === `rdp://127.0.0.1:${RPORT_FWD}`, "the filter holds the card's address");
+      await check(khRows().length === 1 && khRows()[0] === `rdp://127.0.0.1:${RPORT_FWD}`, 'only that certificate is listed');
+      await fill('[data-known-hosts-filter]', 'rdp-fwd');
+      await check(khRows().length === 1 && khRows()[0] === `rdp://127.0.0.1:${RPORT_FWD}`, 'the filter finds a known host by its host');
+      await fill('[data-known-hosts-filter]', 'nothing-here');
+      await check(khRows().length === 0 && q('[data-known-hosts-none]')?.textContent.includes('nothing-here'), 'a filter that matches nothing says so');
+      const khAll = (await window.backend.catalog({})).known_hosts.length;
+      await click('[data-known-hosts-clear]');
+      await check(khFilter().value === '' && khRows().length === khAll && khAll > 1, 'the × clears the filter to the whole list');
+      await fill('[data-known-hosts-filter]', 'RDP://127.0.0.1');
+      khFilter().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await sleep(100);
+      await check(khFilter().value === '' && khRows().length === khAll, 'esc in the filter clears it');
+      await click('.nav-i', 'Appearance');
+      await click('.nav-i', 'Vault');
+      await waitFor(() => khFilter(), 'Known hosts again');
+      await check(khFilter().value === '', 'a later visit opens the whole list');
+
+      await click('.rail-btn', 'Hosts');
+      await waitFor(() => rdpState('cert-changed'), 'back to the changed certificate card');
+      const oldFp = (await window.backend.catalog({})).known_hosts.find((k) => k.addr === `rdp://127.0.0.1:${RPORT_FWD}`)?.fingerprint;
+      await fill('[data-rdp-state="cert-changed"] input', 'rdp-fwd');
+      await check(replaceCert().getAttribute('aria-disabled') === 'false', 'typing the alias enables Replace');
+      replaceCert().click();
+      await waitFor(() => rdpState('certificate'), 'a first-contact certificate prompt after replacing', 30000);
+      await check(!(await window.backend.catalog({})).known_hosts.some((k) => k.addr === `rdp://127.0.0.1:${RPORT_FWD}`), 'replacing forgets the old certificate before asking');
+      await check(hasText('flint-test-2'), 'the prompt shows the new certificate');
+      await click('button[type="submit"]', 'Trust and connect');
+      await waitFor(() => q('[data-rdp-size]') && !q('[data-rdp-state]', activeRegion()), 'the desktop with the new certificate', 30000);
+      const newFp = (await window.backend.catalog({})).known_hosts.find((k) => k.addr === `rdp://127.0.0.1:${RPORT_FWD}`)?.fingerprint;
+      await check(newFp && newFp !== oldFp, 'the new certificate is kept in place of the old one');
+      await click('[data-rdp-disconnect]');
+      await waitFor(() => rdpState('closed'), 'the disconnected card', 20000);
       await click('button', 'Close tab');
 
       if (CPORT !== '0') {
