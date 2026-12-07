@@ -706,7 +706,8 @@ while time.time() < deadline:
     if b"Master password" in buf and not answered_master:
         answered_master = True
         p.write(master.encode() + b"\n")
-    n = buf.count(b"key passphrase: ")
+    # No trailing space: a Windows ConPTY draws it as a cursor move (ESC[1C).
+    n = buf.count(b"key passphrase:")
     if n > asked:
         asked = n
         p.write(passphrase.encode() + b"\n")
