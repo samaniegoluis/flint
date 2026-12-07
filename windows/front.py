@@ -7,7 +7,7 @@
 # behind, document.hasFocus() was false, and the page got no focus events. This waits
 # for a visible top-level window of that .exe, makes it the foreground window (an Alt
 # key press first: Windows allows SetForegroundWindow after input), then clicks Flint's
-# own title bar, as a person would. The click stays (milestone 90): a webui window gets
+# own title bar, as a person would, once WebView2's own window exists. The click stays (milestone 90): a webui window gets
 # the focus before its WebView2 exists, and no activation after that gives the page the
 # keyboard focus (CF-244; a person opening Flint from the Start menu meets it too).
 # CF-186, the focus after Alt+Tab back, is resolved in cfire v0.13.3. Each step prints
@@ -69,6 +69,18 @@ def focused(hwnd):
     user32.GetClassNameW(gi.hwndFocus, cls, 127)
     return "the window itself" if gi.hwndFocus == hwnd else cls.value
 
+def has_webview(hwnd):
+    found = [False]
+    def cb(child, _):
+        cls = ctypes.create_unicode_buffer(64)
+        user32.GetClassNameW(child, cls, 63)
+        if cls.value == "Chrome_WidgetWin_1" and user32.IsWindowVisible(child):
+            found[0] = True
+            return False
+        return True
+    user32.EnumChildWindows(hwnd, EnumProc(cb), 0)
+    return found[0]
+
 say("waiting for a window of " + exe)
 while time.time() < deadline:
     hwnd = find()
@@ -78,9 +90,16 @@ while time.time() < deadline:
         user32.SetForegroundWindow(hwnd)
         user32.keybd_event(0x12, 0, 2, 0)       # KEYEVENTF_KEYUP
         say("in front" if user32.GetForegroundWindow() == hwnd else "not in front")
-        # A click in the page's title bar (the top 38 px of the client area, Flint's own,
-        # with nothing to press at its middle), in screen coordinates.
-        time.sleep(1.5)
+        # The click waits for WebView2's own window (a Chrome_WidgetWin_1 child): one made
+        # before it keeps the focus on the top-level window, and the page never gets it
+        # (milestone 96: a cold start showed the window at 5 s, its WebView2 later than
+        # the fixed 1.5 s wait). Then a click in the page's title bar (the top 38 px of the
+        # client area, Flint's own, with nothing to press at its middle), in screen
+        # coordinates.
+        while not has_webview(hwnd) and time.time() < deadline:
+            time.sleep(0.2)
+        say("webview ready" if has_webview(hwnd) else "no webview window before the deadline")
+        time.sleep(0.5)
         rc = wintypes.RECT()
         user32.GetClientRect(hwnd, ctypes.byref(rc))
         pt = wintypes.POINT(rc.right // 2, 19)
