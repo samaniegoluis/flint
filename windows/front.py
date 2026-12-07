@@ -55,6 +55,20 @@ def find():
     user32.EnumWindows(EnumProc(cb), 0)
     return found[0] if found else None
 
+class GUITHREADINFO(ctypes.Structure):
+    _fields_ = [("cbSize", wintypes.DWORD), ("flags", wintypes.DWORD), ("hwndActive", wintypes.HWND),
+                ("hwndFocus", wintypes.HWND), ("hwndCapture", wintypes.HWND), ("hwndMenuOwner", wintypes.HWND),
+                ("hwndMoveSize", wintypes.HWND), ("hwndCaret", wintypes.HWND), ("rcCaret", wintypes.RECT)]
+
+def focused(hwnd):
+    gi = GUITHREADINFO(cbSize=ctypes.sizeof(GUITHREADINFO))
+    tid = user32.GetWindowThreadProcessId(hwnd, None)
+    if not user32.GetGUIThreadInfo(tid, ctypes.byref(gi)) or not gi.hwndFocus:
+        return "nothing"
+    cls = ctypes.create_unicode_buffer(128)
+    user32.GetClassNameW(gi.hwndFocus, cls, 127)
+    return "the window itself" if gi.hwndFocus == hwnd else cls.value
+
 say("waiting for a window of " + exe)
 while time.time() < deadline:
     hwnd = find()
@@ -75,6 +89,11 @@ while time.time() < deadline:
         user32.mouse_event(0x0002, 0, 0, 0, 0)  # MOUSEEVENTF_LEFTDOWN
         user32.mouse_event(0x0004, 0, 0, 0, 0)  # MOUSEEVENTF_LEFTUP
         say("title bar clicked at %d,%d" % (pt.x, pt.y))
+        # diag (milestone 96): where the keyboard focus is after the click, so a run whose
+        # page never gets it says whether WebView2's child window took it.
+        for wait in (0.5, 2.0):
+            time.sleep(wait)
+            say("diag: focus on %s, foreground %s" % (focused(hwnd), "Flint" if user32.GetForegroundWindow() == hwnd else "other"))
         os._exit(0)
     time.sleep(0.2)
 say("no window of " + exe)
