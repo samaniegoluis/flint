@@ -2693,6 +2693,8 @@
         await waitFor(() => hasText('Session ended'), 'locked ended before Edit');
         let ed = await editLkey();
         await check(ed.textContent.includes('SHA256:') && q('#ekn', ed)?.value === 'lkey' && byText('.seg button', 'Remove', ed), 'Edit shows the fingerprint, the name and Remove for a stored passphrase');
+        const fpBox = q('[data-key-fingerprint]', ed).getBoundingClientRect();
+        await check(fpBox.right <= ed.getBoundingClientRect().right && q('.modal-b', ed).scrollWidth <= q('.modal-b', ed).clientWidth, `the fingerprint wraps inside the drawer (${Math.round(fpBox.right)} of ${Math.round(ed.getBoundingClientRect().right)})`);
         await click('.seg button', 'Remove', ed);
         await click('button[type="submit"]', 'Save', ed);
         await waitFor(() => toastSaid('Saved lkey: its passphrase is asked at each connect'), 'the removal\'s toast');

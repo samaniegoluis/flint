@@ -236,9 +236,9 @@ function EditKeyDrawer({ k, onClose }: { k: KeyView; onClose: () => void }) {
         onKeyDown={(e) => { if (e.key === 'Enter' && (os === 'mac' ? e.metaKey : e.ctrlKey) && ready) submit(); }}>
         <div className="modal-h"><h2 className="grow">{t('keys_page.edit_key')}</h2><button type="button" className="icon-btn" aria-label={t('keys_page.close_esc')} onClick={onClose}><Icon name="x" size="sm" /></button></div>
         <div className="modal-b scroll" style={{ flex: 1 }}>
-          <div className="row" style={{ gap: 'var(--sp-2)' }}>
-            <span className="chip">{k.type.toUpperCase().replace('SSH-', '')}</span>
-            <span className="mono faint" style={{ fontSize: 'var(--fs-xs)' }} title={k.fingerprint}>{k.fingerprint}</span>
+          <div className="row" style={{ gap: 'var(--sp-2)', alignItems: 'flex-start', minWidth: 0 }}>
+            <span className="chip" style={{ flexShrink: 0 }}>{k.type.toUpperCase().replace('SSH-', '')}</span>
+            <span className="mono faint" style={{ fontSize: 'var(--fs-xs)', minWidth: 0, overflowWrap: 'anywhere' }} title={k.fingerprint} data-key-fingerprint>{k.fingerprint}</span>
           </div>
           <div className="field"><label className="flabel" htmlFor="ekn">{t('keys_page.name')}</label>
             <div className="input"><input {...plainText} id="ekn" className="mono" value={name} onChange={(e) => setName(typedName(e.target.value))} data-autofocus /></div></div>
