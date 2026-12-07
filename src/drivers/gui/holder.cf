@@ -1,0 +1,40 @@
+package main
+
+// The vault holder in the desktop app (milestone 100, D-196): the holder's work lives
+// in application/holder*.cf and the socket's in drivers/clicmd/serve_holder.cf; this
+// app only starts and stops it (main.cf), hears it through uievents' GuiHolderEvents
+// (the page's events, as before), and locks it from the window and the tray.
+
+import "core:os"
+import "ext:webui"
+import "../../adapters/config"
+import "../../adapters/uievents"
+import "../../adapters/vault"
+import "../../application"
+
+// Locks the vault held (application's holder_lock_now); the page shows its lock screen
+// on `vault:locked`. Returns whether a vault was unlocked.
+fn lock_now(mut store: vault.LockedVaultStore, st: GuiState, mut app: webui.App, reason: str) -> bool {
+    mut ev := uievents.new_gui_holder_events(app)
+    return application.holder_lock_now(mut store, st.holder, mut ev, reason)
+}
+
+// The name the recent list gives `path`, or the file's name.
+fn recent_name(recents: config.JsonRecentStore, path: str) -> str {
+    list := application.list_recents(recents) or []
+    for r in list {
+        if r.path == path {
+            return r.name
+        }
+    }
+    return application.vault_name_from_path(path)
+}
+
+// The headless end-to-end runs (and only they) may shorten every approval wait with
+// FLINT_APPROVAL_WAIT_MS, to check a timeout in seconds; 0 for none.
+fn approval_wait_override_ms() -> i64 {
+    if (os.getenv("FLINT_GUI_E2E") or "").len() > 0 {
+        return i64.parse((os.getenv("FLINT_APPROVAL_WAIT_MS") or "")) or 0
+    }
+    return 0
+}

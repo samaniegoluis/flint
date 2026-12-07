@@ -1,0 +1,158 @@
+package application
+
+// The vault holder (milestone 100, D-196): the key in memory and what runs around it
+// while a vault is unlocked: the socket's approvals and grants (holder_gate.cf), the
+// owner's answers (holder_access.cf), auto-lock (here), sync (holder_sync.cf) and the
+// phone's relay loop (holder_phone.cf). The program that runs it starts its loops and
+// hears what it does through `ports.HolderEvents`; nothing here reaches a window.
+
+import "../domain"
+import "../ports"
+
+// How often the lock timer looks at the idle time and the OS's lock and sleep events.
+pub HOLDER_LOCK_TICK_MS: i64 = 1000
+
+pub fn no_vault_session() -> VaultSession {
+    return VaultSession{ path: "", name: "", id: "", secrets_key: [], cached: false }
+}
+
+pub fn holder_unlocked[H: ports.HolderState](h: H) -> bool {
+    return h.held().unlocked
+}
+
+// The vault held, or an empty session when none is unlocked.
+pub fn held_session[H: ports.HolderState](h: H) -> VaultSession {
+    s := h.held()
+    if !s.unlocked {
+        return no_vault_session()
+    }
+    return VaultSession{ path: s.path, name: s.name, id: s.id, secrets_key: s.secrets_key, cached: s.cached }
+}
+
+// `s` becomes the vault held, used just now.
+pub fn holder_adopt[H: ports.HolderState](h: H, s: VaultSession, now_ms: i64) {
+    h.put(domain.HeldSession{ unlocked: true, path: s.path, name: s.name, id: s.id, secrets_key: s.secrets_key, cached: s.cached })
+    h.touch(now_ms)
+}
+
+// The key is wiped; a lock or another vault ends every grant and refuses every
+// waiting approval.
+pub fn holder_forget[H: ports.HolderState](h: H) {
+    h.wipe()
+    h.access_clear()
+}
+
+// The open vault's catalog, or an empty one when it is locked.
+pub fn held_catalog[S: ports.VaultStore, H: ports.HolderState](h: H, store: S) -> domain.Catalog {
+    empty := domain.Catalog{ groups: [], hosts: [], keys: [], creds: [] }
+    h.hold()
+    defer h.release()
+    if !holder_unlocked(h) {
+        return empty
+    }
+    return load_catalog(store) or empty
+}
+
+// Locks the vault held: the key is overwritten, the store closed, and the vault opens
+// again only with its master password in this run (never from the keychain). Open
+// sessions keep running: they hold no key (D-042). The front shows its lock screen on
+// `vault_locked`. Returns whether a vault was unlocked.
+pub fn holder_lock_now[S: ports.VaultStore, H: ports.HolderState, E: ports.HolderEvents](mut store: S, h: H, mut ev: E, reason: str) -> bool {
+    h.hold()
+    if !holder_unlocked(h) {
+        h.release()
+        return false
+    }
+    s := held_session(h)
+    h.mark_relocked(s.path)
+    h.set_lock_reason(reason)
+    // The vault's lock screen replaces the window's.
+    h.set_window_locked(false)
+    holder_forget(h)
+    close_vault(mut store)
+    h.release()
+    ev.holder_log("vault locked ({reason})")
+    ev.vault_locked(domain.VaultLocked{ path: s.path, name: s.name, reason: reason })
+    return true
+}
+
+// One look of the lock timer: the OS's screen lock and sleep first, then the idle time
+// against the setting. Returns the reason it locked for ("" for none).
+pub fn holder_lock_tick[S: ports.VaultStore, H: ports.HolderState, E: ports.HolderEvents, T: ports.HolderTime, O: ports.OsLockEvents](mut store: S, h: H, mut ev: E, t: T, os: O) -> str {
+    event := os.os_lock_event_take()
+    if event.len() > 0 {
+        if holder_lock_now(mut store, h, mut ev, event) {
+            return event
+        }
+        return ""
+    }
+    if holder_unlocked(h) && domain.idle_lock_due(t.now_ms(), h.last_activity(), h.lock_after()) {
+        if holder_lock_now(mut store, h, mut ev, "idle") {
+            return "idle"
+        }
+    }
+    return ""
+}
+
+// The lock timer: a look a second until the holder quits.
+pub fn run_holder_lock_timer[S: ports.VaultStore, H: ports.HolderState, E: ports.HolderEvents, T: ports.HolderTime, O: ports.OsLockEvents](mut store: S, h: H, mut ev: E, t: T, os: O) {
+    for !h.quitting() {
+        t.sleep_ms(HOLDER_LOCK_TICK_MS)
+        _ = holder_lock_tick(mut store, h, mut ev, t, os)
+    }
+}
+
+// Queues an alert of `kind` when one is due for a request now (milestone 63), before
+// the window is brought to the front: once it is, it has the focus. Returns whether it
+// was queued.
+pub fn holder_queue_alert[H: ports.HolderState, Q: ports.Hints](h: H, alerts: Q, now_ms: i64, kind: str, already_sent: bool) -> bool {
+    if !alert_due(h.alerts(), h.attended(now_ms), already_sent) {
+        return false
+    }
+    alerts.hint_send(kind)
+    return true
+}
+
+// ---- The activity log ---------------------------------------------------------------
+
+// How the front shows an entry: whether its grant notifies (milestone 56), and whether
+// that grant is a root period with how long it has left (milestone 57).
+pub type NoticeOf struct {
+    notify:  bool
+    root:    bool
+    left_ms: i64
+}
+
+pub fn no_notice() -> NoticeOf {
+    return NoticeOf{ notify: false, root: false, left_ms: 0 }
+}
+
+pub fn activity_added_event(e: domain.ActivityEntry, id: i64, n: NoticeOf) -> domain.ActivityAdded {
+    return domain.ActivityAdded{ id: id, outcome: e.outcome, grant: e.grant, notify: n.notify, program: domain.label_program(e.caller), hosts: e.host, action: e.action, at: e.at, state: e.state, root: n.root, left_ms: n.left_ms }
+}
+
+// Appends `e` to the open vault's log, if `session` is still the vault held, with
+// `notice` telling the front whether the entry's grant shows it in a notice. Returns
+// the entry's id (0 when it was not written). A failure is logged by its code only: a
+// message could name a host (Principle 5).
+pub fn holder_log_activity[K: ports.TokenStore, H: ports.HolderState, E: ports.HolderEvents, T: ports.HolderTime](h: H, tokens: K, mut ev: E, t: T, session: VaultSession, e: domain.ActivityEntry, notice: NoticeOf) -> i64 {
+    h.hold()
+    still := holder_unlocked(h) && h.held().path == session.path
+    mut id: i64 = 0
+    if still {
+        mut ts := tokens
+        mut failed := ""
+        match record_activity(mut ts, e, t.unix_s()) {
+            Ok(v) => { id = v },
+            Err(err) => { failed = domain.error_code_of("{err.message()}") },
+        }
+        if failed.len() > 0 {
+            ev.holder_log("the activity log was not written ({failed})")
+        }
+    }
+    h.release()
+    if id > 0 {
+        ev.activity_added(activity_added_event(e, id, notice))
+    }
+    return id
+}

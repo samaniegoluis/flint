@@ -52,3 +52,16 @@ fn system_events_pump(ms: i32) {
         flint_sysevents::pump(ms);
     }
 }
+
+// The `OsLockEvents` port (milestone 100) over the events above.
+pub type OsLockEvents struct {
+    ready: bool
+}
+
+pub fn new_os_lock_events() -> OsLockEvents {
+    return OsLockEvents{ ready: true }
+}
+
+fn (self: OsLockEvents) os_lock_event_take() -> str {
+    return system_events_take()
+}

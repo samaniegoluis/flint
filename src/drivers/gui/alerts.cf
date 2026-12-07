@@ -1,8 +1,8 @@
 package main
 
-// Phone alerts (milestone 63, D-134 (4), D-136, Principle 19). The socket server asks
+// Phone alerts (milestone 63, D-134 (4), D-136, Principle 19). The holder's gate asks
 // application's `alert_due` whether a request's alert goes out and queues its kind
-// here; one loop publishes them in turn through the ntfy notifier, so a slow or
+// (holder_queue_alert); one loop publishes them in turn through the ntfy notifier, so a slow or
 // failing server never holds a request. What each publish did is kept in the holder
 // and sent to the page as `alerts:status` (Settings → Notifications).
 
@@ -17,20 +17,10 @@ import "../../domain"
 
 ALERT_TICK_MS: i64 = 1000
 
-// Queues `kind` when an alert is due for a request now (before the window is brought
-// to the front: once it is, it has the focus). Returns whether it was queued.
-fn queue_alert(st: GuiState, kind: str, already_sent: bool) -> bool {
-    if !application.alert_due(st.holder.alerts(), st.holder.attended(time.now_ms()), already_sent) {
-        return false
-    }
-    st.alert_hints.send(kind)
-    return true
-}
-
 fn run_alert_loop(st: GuiState, mut app: webui.App) {
     n := vaultremote.new_ntfy_notifier()
     for !st.holder.quitting() {
-        kind := st.alert_hints.recv_timeout(ALERT_TICK_MS) or ""
+        kind := st.alert_hints.hint_wait(ALERT_TICK_MS)
         if kind.len() == 0 {
             continue
         }
@@ -70,7 +60,7 @@ fn rpc_alerts_status(st: GuiState) -> str! {
 // exists; its outcome comes back as `alerts:status`.
 fn rpc_alerts_test(st: GuiState) -> str! {
     try st.require_open_window()
-    st.alert_hints.send(domain.ALERT_TEST)
+    st.alert_hints.hint_send(domain.ALERT_TEST)
     return ok_json()
 }
 

@@ -207,7 +207,7 @@ fn rpc_window_unlock(req: WindowUnlockReq, c: flint_crypto.Sodium, store: vault.
     st.holder.touch(time.now_ms())
     process.write_stderr("flint-gui: window opened\n")
     // The approval window shows the callers that waited behind the lock.
-    app.emit("access:changed", GrantsChanged{ count: i64(st.holder.access_book().grants.len()) })
+    app.emit("access:changed", domain.GrantsChanged{ count: i64(st.holder.access_book().grants.len()) })
     return window_state(st, presence)
 }
 

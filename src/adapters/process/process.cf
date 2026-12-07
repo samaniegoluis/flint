@@ -450,3 +450,28 @@ pub fn folder_writable(dir: str) -> bool {
     fs.remove(probe) or {}
     return true
 }
+
+// The `HolderTime` port (milestone 100): the vault holder's clocks and its sleep.
+pub type SystemHolderTime struct {
+    ready: bool
+}
+
+pub fn new_system_holder_time() -> SystemHolderTime {
+    return SystemHolderTime{ ready: true }
+}
+
+fn (self: SystemHolderTime) now_ms() -> i64 {
+    return time.now_ms()
+}
+
+fn (self: SystemHolderTime) wall_ms() -> i64 {
+    return time.now().unix_millis()
+}
+
+fn (self: SystemHolderTime) unix_s() -> i64 {
+    return time.unix_seconds()
+}
+
+fn (self: SystemHolderTime) sleep_ms(ms: i64) {
+    time.sleep_ms(ms)
+}

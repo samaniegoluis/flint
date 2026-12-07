@@ -1,0 +1,352 @@
+package clicmd
+
+// The holder's side of the app's socket (D-038, D-042), moved out of the desktop app
+// at milestone 100 (D-196): it lets the `flint` CLI use the vault the holder has
+// unlocked instead of opening the file itself, and ask the holder to unlock or lock
+// it. adapters/ipc owns the socket (mode 0600, a peer of another uid is closed unread,
+// Principle 11); serve.cf here owns the protocol and runs the command. This file only
+// reads each request, calls the holder (application/holder*.cf) and answers: whatever
+// runs the holder (the desktop app today) passes its front as `ev`.
+
+import "core:fs"
+import "../../adapters/config"
+import "../../adapters/crypto" as flint_crypto
+import "../../adapters/ipc" as flint_ipc
+import "../../adapters/keychain" as flint_keychain
+import "../../adapters/process"
+import "../../adapters/ssh" as flint_ssh
+import "../../adapters/vault"
+import "../../application"
+import "../../domain"
+import "../../ports"
+
+// How often an accept loop looks at its stop flag.
+pub SERVE_ACCEPT_WAIT_MS: i32 = 250
+// Accept loops on the one listener: that many clients at once, a `connect` holding
+// one for as long as it lasts (CF-083).
+pub SERVE_ACCEPTORS: i64 = 8
+
+// What a served command needs besides the holder and its front.
+pub type HolderServe struct {
+    c: flint_crypto.Sodium
+    kc: flint_keychain.OsKeychain
+    recents: config.JsonRecentStore
+    holder: vault.SessionHolder
+    // The alerts' queue (milestone 63).
+    alerts: flint_ipc.HintQueue
+    clock: process.SystemHolderTime
+}
+
+// Listens on the config folder's socket. With another Flint already serving it, or
+// a socket that cannot be made, the holder runs without serving: the CLI then asks for
+// the master password. Returns a listener with `open` false in that case.
+pub fn start_holder_serving(config_dir: str) -> flint_ipc.IpcListener {
+    path := flint_ipc.ipc_socket_path(config_dir)
+    // On a first launch nothing has written to the config folder yet.
+    fs.mkdir_all(config_dir) or {
+        process.write_stderr("flint-gui: not serving the CLI: cannot create {config_dir}\n")
+        return flint_ipc.IpcListener{ fd: 0, open: false, path: path, allowed_uid: -1 }
+    }
+    l := flint_ipc.ipc_listen(path) or err {
+        process.write_stderr("flint-gui: not serving the CLI: {err.message()}\n")
+        return flint_ipc.IpcListener{ fd: 0, open: false, path: path, allowed_uid: -1 }
+    }
+    return l
+}
+
+// A client waiting for the owner's answer: the `WaitingClient` port over its
+// connection. Before a session's raw mode the client sends nothing, so anything
+// readable is its close; a session's client hears the notice as a relay frame.
+pub type IpcWaitingClient struct {
+    conn: flint_ipc.IpcConn
+    session_kind: bool
+}
+
+fn (self: IpcWaitingClient) client_gone() -> bool {
+    return self.conn.readable(0)
+}
+
+fn (self: IpcWaitingClient) client_still_waiting(notice: str, deadline_ms: i64) {
+    if self.session_kind {
+        _ = self.conn.send(flint_ipc.relay_frame(flint_ipc.TAG_WAIT, notice), SERVE_SEND_MS) or {}
+    } else {
+        _ = self.conn.send(wait_notice_json(notice, deadline_ms), SERVE_SEND_MS) or {}
+    }
+}
+
+// One accept loop. Several run on the same listener (SERVE_ACCEPTORS).
+pub fn run_holder_accept_loop[E: ports.HolderEvents](listener: flint_ipc.IpcListener, d: HolderServe, mut store: vault.LockedVaultStore, mut ev: E) {
+    for !listener.stopped() {
+        got := listener.accept_wait(SERVE_ACCEPT_WAIT_MS) or {
+            break
+        }
+        conn := got
+        if conn.open {
+            mut cn := conn
+            holder_serve_client(mut cn, d, mut store, mut ev)
+        }
+    }
+}
+
+// Where the holder stands for `path`: unlocked here, being asked for, another vault
+// unlocked, or locked.
+fn holder_app_state(h: vault.SessionHolder, path: str) -> AppState {
+    if application.holder_unlocked(h) {
+        s := application.held_session(h)
+        if s.path == path {
+            return AppState{ state: APP_UNLOCKED, name: s.name }
+        }
+        return AppState{ state: APP_OTHER, name: s.name }
+    }
+    (asked, _caller) := h.ask()
+    if asked == path {
+        return AppState{ state: APP_ASKING, name: "" }
+    }
+    return AppState{ state: APP_LOCKED, name: "" }
+}
+
+// The name the recent list gives `path`, or the file's name.
+fn holder_recent_name(recents: config.JsonRecentStore, path: str) -> str {
+    list := application.list_recents(recents) or []
+    for r in list {
+        if r.path == path {
+            return r.name
+        }
+    }
+    return application.vault_name_from_path(path)
+}
+
+// Answers one client's request.
+fn holder_serve_client[E: ports.HolderEvents](mut conn: flint_ipc.IpcConn, d: HolderServe, mut store: vault.LockedVaultStore, mut ev: E) {
+    defer conn.ipc_close()
+    h := d.holder
+    text := conn.recv(SERVE_SEND_MS) or {
+        return
+    }
+    mut req := parse_serve_request(text) or {
+        return
+    }
+    // The vault the holder has, named through a symbolic link (`/tmp` for
+    // `/private/tmp`, a linked cloud folder) is the vault it has: every check below
+    // compares paths as text.
+    if application.holder_unlocked(h) && process.same_file_path(req.vault, application.held_session(h).path) {
+        req.vault = application.held_session(h).path
+    }
+    // A command from the CLI is someone using the vault.
+    h.touch(d.clock.now_ms())
+    if req.kind == "run" {
+        holder_serve_run(mut conn, req, d, mut store, mut ev)
+    } else if req.kind == "session" {
+        holder_serve_session(mut conn, req, d, mut store, mut ev)
+    } else if req.kind == "status" {
+        mut now := holder_app_state(h, req.vault)
+        if now.state == APP_LOCKED || now.state == APP_ASKING {
+            // Why (milestone 61): nothing from inside the vault (Principle 5).
+            now.reason = h.lock_reason()
+            now.detail = domain.lock_reason_text(now.reason, h.lock_after())
+        }
+        now.wait_ms = h.approval_wait()
+        _ = conn.send(app_state_full_json(now), SERVE_SEND_MS) or {}
+    } else if req.kind == "unlock" {
+        now := holder_app_state(h, req.vault)
+        if now.state == APP_LOCKED || now.state == APP_ASKING {
+            name := holder_recent_name(d.recents, req.vault)
+            h.set_ask(req.vault, req.caller)
+            // Who asks, kept until the unlock: the unlock screen may allow it at once.
+            caller := flint_ipc.ipc_caller(conn.peer)
+            mut ap := domain.new_approval(application.holder_random_id(d.c), "", caller, req.caller, req.need, d.clock.now_ms())
+            ap.deadline_ms = ap.created_ms + h.approval_wait()
+            if req.command.len() > 0 {
+                ap.command = domain.whole_command(req.command)
+            }
+            h.access_hold()
+            mut book := h.access_book()
+            book.asking = [ap]
+            h.put_access_book(book)
+            h.access_release()
+            ev.unlock_request(domain.UnlockRequest{ path: req.vault, name: name, caller: req.caller, label: ap.label, command: ap.command })
+            // A phone alert (milestone 63), decided before the window comes to the front;
+            // a second command while Flint already asks adds none.
+            _ = application.holder_queue_alert(h, d.alerts, d.clock.now_ms(), domain.ALERT_LOCKED, now.state == APP_ASKING)
+            ev.show_window()
+            // How long the client may wait for the person (milestone 61).
+            _ = conn.send(app_state_full_json(AppState{ state: APP_ASKING, name: "", wait_ms: h.approval_wait() }), SERVE_SEND_MS) or {}
+        } else {
+            _ = conn.send(app_state_full_json(AppState{ state: now.state, name: now.name, wait_ms: h.approval_wait() }), SERVE_SEND_MS) or {}
+        }
+    } else if req.kind == "show" {
+        // A second launch of Flint (milestone 14): this one shows its window, locked
+        // if it was closed to the tray, and the new one exits. Nothing of the vault
+        // travels, so no grant is checked (as for status, unlock and lock).
+        ev.show_window()
+        _ = conn.send(app_state_json(holder_app_state(h, req.vault).state, ""), SERVE_SEND_MS) or {}
+    } else if req.kind == "lock" {
+        now := holder_app_state(h, req.vault)
+        mut locked := false
+        if now.state == APP_UNLOCKED {
+            locked = application.holder_lock_now(mut store, h, mut ev, "cli")
+        }
+        // CFIRE-UPSTREAM: CF-196 (`mut x := CONST` of another package infers no type)
+        mut answer: str = APP_LOCKED
+        if locked {
+            answer = APP_UNLOCKED
+        }
+        // Whether this machine still remembers the key, which the CLI cannot remove
+        // (milestone 82): a key behind Touch ID, or one this run knows is remembered.
+        kept := h.remembered(req.vault) || application.reopens_with_presence(store, d.kc, req.vault)
+        _ = conn.send(app_state_full_json(AppState{ state: answer, name: "", reason: "", detail: "", wait_ms: 0, remembered: kept }), SERVE_SEND_MS) or {}
+    }
+}
+
+// The request as the holder's gate reads it (application/holder_gate.cf), or the
+// refusal to answer with when its argv does not even parse as a command the gate can
+// show.
+fn holder_gate_input(conn: flint_ipc.IpcConn, req: ServeRequest) -> (application.GateInput, str, bool) {
+    mut input := application.GateInput{ vault: req.vault, token: req.token, cwd: req.cwd, caller: flint_ipc.ipc_caller(conn.peer), need: domain.AccessNeed{ action: "", host: "", host2: "" }, summary: "", words: "",
+        token_req: application.empty_token_request(), token_ask: domain.no_token_ask(), sudo_rest: [], tunnel: false, tunnel_verb: "", tunnel_ref: "", exec_argv: [], copy_ok: false, copy: application.empty_copy_request() }
+    parsed := parse_cli_args(req.argv) or {
+        return (input, "", false)
+    }
+    input.need = access_need(parsed)
+    input.summary = caller_summary(parsed)
+    input.words = caller_command(parsed)
+    if input.need.action == domain.ACCESS_TOKEN && req.token.len() == 0 {
+        // A request the command would refuse never reaches the owner.
+        treq := token_request_from_flags(parsed) or err {
+            return (input, "{err.message()}", false)
+        }
+        input.token_req = treq
+        input.token_ask = domain.TokenAsk{ name: str(treq.name.trim()), allows: token_allows_text(treq.read, treq.exec, treq.write), reaches: token_reach_text(treq.scope.all, treq.scope.groups, treq.scope.hosts), ttl: treq.ttl }
+    }
+    if input.need.action == domain.ACCESS_SUDO {
+        input.sudo_rest = parsed.rest
+    }
+    if parsed.positional(0) == "tunnel" {
+        input.tunnel = true
+        input.tunnel_verb = parsed.positional(1)
+        input.tunnel_ref = parsed.positional(2)
+    }
+    if parsed.positional(0) == "exec" {
+        input.exec_argv = parsed.rest
+    }
+    if parsed.positional(0) == "cp" {
+        // An argv that does not parse as a copy leaves the window's copy card empty.
+        if r := copy_request_from_args(parsed).ignore_error() {
+            input.copy_ok = true
+            input.copy = r
+        }
+    }
+    return (input, "", true)
+}
+
+fn holder_gate[E: ports.HolderEvents](conn: flint_ipc.IpcConn, req: ServeRequest, d: HolderServe, store: vault.LockedVaultStore, mut ev: E, session_kind: bool) -> application.GateOutcome {
+    (input, refusal, ok) := holder_gate_input(conn, req)
+    if !ok {
+        return application.gate_refuse(refusal)
+    }
+    client := IpcWaitingClient{ conn: conn, session_kind: session_kind }
+    return application.holder_gate(d.c, store, store, store, flint_ssh.new_native_tunnels(), d.holder, mut ev, d.clock, d.alerts, client, input)
+}
+
+// Whether the holder runs a client's one-exchange request: its vault is the one held
+// unlocked, and the command is one it serves. Otherwise the client runs it itself.
+fn holder_run_servable(req: ServeRequest, h: vault.SessionHolder) -> bool {
+    h.hold()
+    defer h.release()
+    return application.holder_unlocked(h) && application.held_session(h).path == req.vault && run_request_servable(req)
+}
+
+fn holder_finish[E: ports.HolderEvents](d: HolderServe, store: vault.LockedVaultStore, mut ev: E, session: application.VaultSession, g: application.GateOutcome, started: i64, ended: ServedEnd) {
+    application.holder_finish_logged(d.holder, store, mut ev, d.clock, session, g, started, ended.exit, ended.error_code)
+}
+
+fn holder_serve_run[E: ports.HolderEvents](mut conn: flint_ipc.IpcConn, req: ServeRequest, d: HolderServe, mut store: vault.LockedVaultStore, mut ev: E) {
+    h := d.holder
+    if !holder_run_servable(req, h) {
+        _ = conn.send(json_not_served(), SERVE_SEND_MS) or {}
+        return
+    }
+    outcome := holder_gate(conn, req, d, store, mut ev, false)
+    refusal := outcome.refusal
+    if refusal == "gone" {
+        return
+    }
+    if refusal.len() > 0 {
+        _ = conn.send(serve_reply_json(refused_reply(refusal, req)), SERVE_SEND_MS) or {}
+        return
+    }
+    started := d.clock.now_ms()
+    h.hold()
+    session := application.held_session(h)
+    if !application.holder_unlocked(h) || session.path != req.vault {
+        h.release()
+        _ = conn.send(serve_reply_json(refused_reply(domain.coded(domain.ERR_LOCKED, "the vault locked before the command ran"), req)), SERVE_SEND_MS) or {}
+        holder_finish(d, store, mut ev, session, outcome, started, ServedEnd{ exit: i64(domain.exit_code_for(domain.ERR_LOCKED)), error_code: domain.ERR_LOCKED })
+        return
+    }
+    ran := run_served(req, d.c, mut store, d.kc, d.recents, session)
+    reply := ran.reply
+    if reply.served {
+        // `vault rename` changes the name inside the file: keep the holder's in step.
+        name := store.vault_get_meta("name") or session.name
+        if name.len() > 0 && name != session.name {
+            mut renamed := session
+            renamed.name = name
+            application.holder_adopt(h, renamed, d.clock.now_ms())
+        }
+        if served_changes_vault(req) {
+            ev.vault_changed(domain.VaultChanged{ path: session.path, name: application.held_session(h).name })
+        }
+        if served_changes_tokens(req) {
+            ev.access_changed(domain.GrantsChanged{ count: i64(h.access_book().grants.len()) })
+        }
+    }
+    h.release()
+    _ = conn.send(serve_reply_json(reply), SERVE_SEND_MS) or {}
+    holder_finish(d, store, mut ev, session, outcome, started, ran.ended)
+}
+
+// `connect`, `exec` and `host test`: the vault is checked and copied under the hold,
+// then the session runs without it, as a window tab does.
+fn holder_serve_session[E: ports.HolderEvents](mut conn: flint_ipc.IpcConn, req: ServeRequest, d: HolderServe, mut store: vault.LockedVaultStore, mut ev: E) {
+    h := d.holder
+    h.hold()
+    ok := application.holder_unlocked(h) && application.held_session(h).path == req.vault && session_servable(req)
+    h.release()
+    if !ok {
+        _ = conn.send(session_not_served_frame(), SERVE_SEND_MS) or {}
+        return
+    }
+    outcome := holder_gate(conn, req, d, store, mut ev, true)
+    refusal := outcome.refusal
+    if refusal == "gone" {
+        return
+    }
+    if refusal.len() > 0 {
+        _ = conn.send(refused_session_frame(refusal, req), SERVE_SEND_MS) or {}
+        return
+    }
+    started := d.clock.now_ms()
+    h.hold()
+    session := application.held_session(h)
+    still := application.holder_unlocked(h) && session.path == req.vault
+    h.release()
+    if !still {
+        _ = conn.send(refused_session_frame(domain.coded(domain.ERR_LOCKED, "the vault locked before the command ran"), req), SERVE_SEND_MS) or {}
+        return
+    }
+    // `flint connect` on an RDP host opens its tab in the front (milestone 30): the
+    // CLI never shows a desktop. The grant was checked above, as for an SSH session.
+    h.hold()
+    desktop := served_desktop_alias(req, store)
+    h.release()
+    if desktop.len() > 0 {
+        ev.rdp_open_request(domain.RdpOpenAsked{ alias: desktop })
+        ev.show_window()
+        _ = conn.send(desktop_opened_frame(desktop, req.as_json), SERVE_SEND_MS) or {}
+        holder_finish(d, store, mut ev, session, outcome, started, ServedEnd{ exit: 0, error_code: "" })
+        return
+    }
+    ended := run_served_session(conn, req, d.c, mut store, d.kc, d.recents, session, outcome.sudo_typed)
+    holder_finish(d, store, mut ev, session, outcome, started, ended)
+}

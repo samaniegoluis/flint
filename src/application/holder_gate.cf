@@ -1,0 +1,403 @@
+package application
+
+// Caller approval (milestone 12, Principle 12), moved out of the desktop app at
+// milestone 100 (D-196): the check every run and session request on the socket passes
+// before its command runs. The socket's driver (drivers/clicmd/serve_holder.cf) reads
+// the request's argv into a GateInput; this decides.
+//
+// - With FLINT_TOKEN (milestone 12b), the token alone decides: live, its secret's
+//   hash matching, and its scope covering the request; otherwise `denied` at once,
+//   with no window (a program with a token has nobody to ask).
+// - `token create` is asked in the window every time, one by one, with presence: no
+//   grant and no token covers it, so an agent cannot mint a token that outlives its
+//   grant. So is `exec --sudo` (milestone 13, D-039): the window shows the host, the
+//   login user and the exact argv, and may take a sudo password for it.
+// - Anything else: a live grant of this caller's anchor that covers what the command
+//   needs, or the owner's answer in the window.
+//
+// The activity log gets every refusal and every allowed request but a read (D-046: an
+// allowed read would rewrite a synced vault on every `host list`; a refusal is rare
+// and worth seeing). The vault is held only to read it; the wait for the owner holds
+// nothing, so the window, the lock timer and other clients carry on meanwhile. A lock
+// while waiting ends the approval (the book is cleared) and refuses with `locked`.
+
+import "core:encoding/hex"
+import "../domain"
+import "../ports"
+
+// How often a request waiting for approval looks for the owner's answer, and how
+// often it tells its client it is still waiting.
+pub HOLDER_APPROVAL_POLL_MS: i64 = 200
+pub HOLDER_APPROVAL_NOTICE_MS: i64 = 15000
+
+// What the socket's driver read from a request (clicmd's parsing).
+pub type GateInput struct {
+    // The vault the client named, already matched to the held one's path.
+    vault: str
+    // FLINT_TOKEN's secret ("" for none).
+    token: str
+    // The client's working folder, for a copy's local path.
+    cwd: str
+    caller: domain.Caller
+    need: domain.AccessNeed
+    // What the window shows (clicmd's caller_summary) and the command's words
+    // (caller_command, D-018): read from the argv that runs, never from the client's
+    // own words, which a client could set to anything (milestone 15).
+    summary: str
+    words: str
+    // `token create` without a token: the request and what the window shows of it.
+    token_req: TokenRequest
+    token_ask: domain.TokenAsk
+    // `exec --sudo`: the remote command.
+    sudo_rest: []str
+    // `tunnel <verb> <host>/<name>`.
+    tunnel: bool
+    tunnel_verb: str
+    tunnel_ref: str
+    // A plain `exec`: its remote words, for a paired phone's request (mobile
+    // milestone 17, docs/mobile/protocol.md §4). The window does not read them.
+    exec_argv: []str
+    // `cp`: the copy, when its argv parsed as one.
+    copy_ok: bool
+    copy: CopyRequest
+}
+
+// Go ahead (`refusal` ""), refuse with an error message, or "gone" when the client
+// left while waiting (nothing to answer then); for an allowed `exec --sudo`, the sudo
+// password the owner typed ("" for none); the activity entry of an allowed command
+// that runs now (0 for none: a read, or the log could not be written) and the grant
+// that allowed it ("" for none), completed when the command ends (milestone 56).
+pub type GateOutcome struct {
+    refusal:    str
+    sudo_typed: str
+    entry_id:   i64
+    grant_id:   str
+}
+
+pub fn gate_refuse(msg: str) -> GateOutcome {
+    return GateOutcome{ refusal: msg, sudo_typed: "", entry_id: 0, grant_id: "" }
+}
+
+// The command as the activity log keeps it, whole up to 16 KB (milestone 15): the
+// words before any flag and, for `exec`, the remote command (D-018); for `token
+// create` the token's name, what it allows and where; for `exec --sudo` the full argv,
+// each argument quoted. Never a flag's value otherwise.
+pub fn gate_activity_command(words: str, ask: domain.TokenAsk, sudo: domain.SudoAsk) -> str {
+    if sudo.host.len() > 0 {
+        // The whole command, as approved: what ran as root (milestone 13).
+        return "flint exec {sudo.host} --sudo -- {quoted_argv(sudo.argv).join(" ")}"
+    }
+    if ask.name.len() > 0 {
+        return "{words} '{ask.name}' ({ask.allows} on {ask.reaches}, {ask.ttl})"
+    }
+    return words
+}
+
+// Each argument as the shell word Flint sends: a reader sees where one ends.
+fn quoted_argv(argv: []str) -> []str {
+    mut q: []str = []
+    for a in argv {
+        q.push(domain.shell_single_quote(a))
+    }
+    return q
+}
+
+// What the approval window shows for a `cp` request: for a copy between two hosts,
+// which of them the caller's own grants already reach (design 16g3).
+fn gate_copy_ask(r: CopyRequest, grants: []domain.Grant, caller: domain.Caller, vault_id: str, cat: domain.Catalog, now: i64, cwd: str) -> domain.CopyAsk {
+    if r.direction == domain.COPY_RELAY {
+        (from_ok, from_until) := domain.exec_allowed_until(grants, caller, vault_id, r.alias, cat, now)
+        (to_ok, to_until) := domain.exec_allowed_until(grants, caller, vault_id, r.to_alias, cat, now)
+        return domain.CopyAsk{ direction: r.direction, host: r.alias, local: "", remote: r.remote, to_host: r.to_alias, to_path: r.local, recursive: r.recursive, force: r.force, host_allowed: from_ok, host_allowed_until: from_until, to_allowed: to_ok, to_allowed_until: to_until }
+    }
+    return domain.CopyAsk{ direction: r.direction, host: r.alias, local: domain.absolute_from(cwd, r.local), remote: r.remote, recursive: r.recursive, force: r.force, host_allowed: false, host_allowed_until: 0, to_allowed: false, to_allowed_until: 0 }
+}
+
+// Names in the log entry the token `secret` still matches, when it is revoked or
+// expired.
+fn name_known_token[C: ports.Crypto](c: C, tokens: []domain.Token, secret: str, mut entry: domain.ActivityEntry) {
+    known := match_token(c, tokens, secret) or {
+        return
+    }
+    entry.token = known.id
+    entry.caller = "{entry.caller} (token {known.name})"
+}
+
+// Goes ahead with `entry` logged as running, when the log keeps it (everything but a
+// read), under `grant` (none for a token or the window alone).
+fn gate_go_ahead[K: ports.TokenStore, H: ports.HolderState, E: ports.HolderEvents, T: ports.HolderTime](h: H, tokens: K, mut ev: E, t: T, session: VaultSession, entry: domain.ActivityEntry, grant: domain.Grant?, sudo_typed: str) -> GateOutcome {
+    mut e := entry
+    e.state = domain.ACTIVITY_RUNNING
+    mut notice := no_notice()
+    if g := grant {
+        e.grant = g.id
+        notice.notify = g.notify
+        // A root period's notice stays while it lasts and shows its time left (26a4).
+        if g.root {
+            notice.root = true
+            notice.left_ms = g.expires_ms - t.now_ms()
+        }
+    }
+    mut id: i64 = 0
+    if domain.activity_logged(domain.AccessNeed{ action: e.action, host: "", host2: "" }) {
+        id = holder_log_activity(h, tokens, mut ev, t, session, e, notice)
+    }
+    return GateOutcome{ refusal: "", sudo_typed: sudo_typed, entry_id: id, grant_id: e.grant }
+}
+
+// The caller's live root period on `need`'s host and the sudo password typed when it
+// was given ("" for none), while *Allow sudo for a while* is on. Passwords of periods
+// that ended are dropped on the way.
+pub type PeriodHit struct {
+    grant: domain.Grant
+    typed: str
+}
+
+fn root_period_for[H: ports.HolderState](h: H, caller: domain.Caller, vault_id: str, need: domain.AccessNeed, cat: domain.Catalog, now: i64) -> PeriodHit? {
+    h.access_hold()
+    mut book := h.access_book()
+    domain.prune_period_typed(mut book, now)
+    h.put_access_book(book)
+    h.access_release()
+    g := domain.find_root_period(book.grants, caller, vault_id, need, cat, now, h.sudo_periods()) or {
+        return none
+    }
+    return PeriodHit{ grant: g, typed: domain.period_sudo_typed(book, g.id) }
+}
+
+// Drops approval `id` from the book, with any sudo password typed for it, which it
+// returns ("" for none).
+fn forget_approval[H: ports.HolderState](h: H, id: str) -> str {
+    h.access_hold()
+    mut book := h.access_book()
+    domain.drop_approval(mut book, id)
+    typed := domain.take_sudo_typed(mut book, id)
+    h.put_access_book(book)
+    h.access_release()
+    return typed
+}
+
+pub fn holder_gate[C: ports.Crypto, S: ports.VaultStore, K: ports.TokenStore, U: ports.TunnelStore, R: ports.TunnelRunner, H: ports.HolderState, E: ports.HolderEvents, T: ports.HolderTime, Q: ports.Hints, W: ports.WaitingClient](c: C, store: S, tokens: K, tunnels: U, runner: R, h: H, mut ev: E, t: T, alerts: Q, client: W, input: GateInput) -> GateOutcome {
+    need := input.need
+    caller := input.caller
+    mut ask := domain.no_token_ask()
+    mut sudo := domain.no_sudo_ask()
+    if need.action == domain.ACCESS_TOKEN && input.token.len() == 0 {
+        // A request the command would refuse never reaches the owner.
+        ask = input.token_ask
+        h.hold()
+        check_token_request(store, input.token_req) or err {
+            h.release()
+            return gate_refuse("{err.message()}")
+        }
+        h.release()
+        if ask.reaches.len() == 0 {
+            ask.reaches = "whole vault"
+        }
+    }
+    if need.action == domain.ACCESS_SUDO && input.token.len() == 0 {
+        // Checked before the window: an unknown host or no command never reaches it.
+        h.hold()
+        sudo = sudo_ask_for(store, need.host, input.sudo_rest) or err {
+            h.release()
+            return gate_refuse("{err.message()}")
+        }
+        h.release()
+    }
+    mut tunnel := domain.no_tunnel_ask()
+    if input.tunnel && need.action == domain.ACCESS_EXEC && input.token.len() == 0 {
+        // Checked before the window: an unknown host or tunnel never reaches it.
+        (alias, tname) := domain.split_tunnel_ref(input.tunnel_ref) or err {
+            return gate_refuse("{err.message()}")
+        }
+        h.hold()
+        tunnel = tunnel_ask(store, tunnels, runner, input.tunnel_verb, alias, tname) or err {
+            h.release()
+            return gate_refuse("{err.message()}")
+        }
+        h.release()
+    }
+    h.hold()
+    session := held_session(h)
+    if !holder_unlocked(h) || session.path != input.vault {
+        h.release()
+        return gate_refuse(domain.coded(domain.ERR_LOCKED, "the vault locked before the command ran"))
+    }
+    cat := load_catalog(store) or domain.Catalog{ groups: [], hosts: [], keys: [], creds: [] }
+    mut all_tokens: []domain.Token = []
+    if input.token.len() > 0 {
+        all_tokens = tokens.tokens_all() or []
+    }
+    h.release()
+    now := t.now_ms()
+    logged := domain.whole_command(gate_activity_command(input.words, ask, sudo))
+    mut entry := domain.ActivityEntry{ id: 0, at: t.unix_s(), caller: domain.caller_label(caller), via: domain.ACTIVITY_VIA_GRANT, token: "", action: need.action, host: domain.need_hosts(need), command: logged.text, outcome: domain.ACTIVITY_ALLOWED, cut: logged.cut }
+
+    if input.token.len() > 0 {
+        entry.via = domain.ACTIVITY_VIA_TOKEN
+        if need.action == domain.ACCESS_TOKEN {
+            entry.outcome = domain.ACTIVITY_DENIED
+            _ = holder_log_activity(h, tokens, mut ev, t, session, entry, no_notice())
+            return gate_refuse(domain.coded(domain.ERR_DENIED, "a token cannot create tokens: run `flint token create` from your terminal, without FLINT_TOKEN, and approve it in Flint"))
+        }
+        if need.action == domain.ACCESS_SUDO {
+            entry.outcome = domain.ACTIVITY_DENIED
+            _ = holder_log_activity(h, tokens, mut ev, t, session, entry, no_notice())
+            return gate_refuse(domain.coded(domain.ERR_DENIED, "a token cannot run commands as root: `exec --sudo` is approved one by one in Flint's window"))
+        }
+        tok := check_token_in(c, all_tokens, input.token, t.unix_s()) or err {
+            entry.outcome = domain.ACTIVITY_DENIED
+            // A revoked or expired token is still named in the log.
+            name_known_token(c, all_tokens, input.token, mut entry)
+            _ = holder_log_activity(h, tokens, mut ev, t, session, entry, no_notice())
+            return gate_refuse("{err.message()}")
+        }
+        entry.token = tok.id
+        entry.caller = "{entry.caller} (token {tok.name})"
+        if !domain.token_covers(tok, session.id, need, cat, t.unix_s()) {
+            entry.outcome = domain.ACTIVITY_DENIED
+            _ = holder_log_activity(h, tokens, mut ev, t, session, entry, no_notice())
+            return gate_refuse(domain.coded(domain.ERR_DENIED, "the token '{tok.name}' does not allow this; see `flint token list`"))
+        }
+        return gate_go_ahead(h, tokens, mut ev, t, session, entry, none, "")
+    }
+
+    if !domain.asked_every_time(need) {
+        if g := domain.find_grant(h.access_book().grants, caller, session.id, need, cat, now) {
+            return gate_go_ahead(h, tokens, mut ev, t, session, entry, g, "")
+        }
+    }
+    if need.action == domain.ACCESS_SUDO {
+        // Inside a root period the person gave (milestone 57, Principle 12): no window,
+        // the command shows in the period's notice.
+        if hit := root_period_for(h, caller, session.id, need, cat, now) {
+            return gate_go_ahead(h, tokens, mut ev, t, session, entry, hit.grant, hit.typed)
+        }
+    }
+    entry.via = domain.ACTIVITY_VIA_WINDOW
+    id := hex.encode(c.random_bytes(8))
+    mut ap := domain.new_approval(id, session.id, caller, input.summary, need, now)
+    ap.command = domain.whole_command(input.words)
+    wait_ms := h.approval_wait()
+    ap.deadline_ms = now + wait_ms
+    ap.token = ask
+    ap.sudo = sudo
+    ap.tunnel = tunnel
+    if input.exec_argv.len() > 0 && need.action == domain.ACCESS_EXEC && tunnel.name.len() == 0 {
+        ap.argv = input.exec_argv
+    }
+    if input.copy_ok {
+        ap.copy = gate_copy_ask(input.copy, h.access_book().grants, caller, session.id, cat, now, input.cwd)
+    }
+    h.access_hold()
+    mut book := h.access_book()
+    book.pending.push(ap)
+    h.put_access_book(book)
+    h.access_release()
+    ev.holder_log("asking the owner to approve {ap.label}")
+    ev.access_request(ap)
+    // A phone alert (milestone 63), decided before the window comes to the front.
+    entry.alerted = holder_queue_alert(h, alerts, now, domain.ALERT_APPROVAL, false)
+    ev.show_window()
+    notice := "Waiting for approval in Flint ({ap.label}), up to {domain.wait_text(wait_ms)}…"
+    client.client_still_waiting(notice, ap.deadline_ms)
+    mut last_notice := now
+    for true {
+        t.sleep_ms(HOLDER_APPROVAL_POLL_MS)
+        tn := t.now_ms()
+        cur := domain.find_approval(h.access_book(), id) or {
+            ev.access_resolved(domain.ApprovalResolved{ id: id, state: domain.APPROVAL_DENIED })
+            return gate_refuse(domain.coded(domain.ERR_LOCKED, "the vault locked while Flint was asking for approval"))
+        }
+        state := cur.state
+        if state != domain.APPROVAL_PENDING {
+            typed := forget_approval(h, id)
+            ev.access_resolved(domain.ApprovalResolved{ id: id, state: state })
+            if state == domain.APPROVAL_DENIED {
+                entry.outcome = domain.ACTIVITY_DENIED
+                _ = holder_log_activity(h, tokens, mut ev, t, session, entry, no_notice())
+                return gate_refuse(domain.coded(domain.ERR_DENIED, "the owner denied this request in Flint"))
+            }
+            // A token or a sudo command is allowed for this one request; nothing else is.
+            if domain.asked_every_time(need) {
+                // A root period just given covers this first command: its notice counts it.
+                if need.action == domain.ACCESS_SUDO {
+                    if hit := root_period_for(h, caller, session.id, need, cat, tn) {
+                        return gate_go_ahead(h, tokens, mut ev, t, session, entry, hit.grant, typed)
+                    }
+                }
+                return gate_go_ahead(h, tokens, mut ev, t, session, entry, none, typed)
+            }
+            // Mobile milestone 17: allowed once from a paired phone, its signature
+            // checked (desk_answer): this one request runs, no grant.
+            if cur.once {
+                return gate_go_ahead(h, tokens, mut ev, t, session, entry, none, typed)
+            }
+            // The grant just given covers this first command too: its notice counts it.
+            if g := domain.find_grant(h.access_book().grants, caller, session.id, need, cat, tn) {
+                return gate_go_ahead(h, tokens, mut ev, t, session, entry, g, typed)
+            }
+            return gate_refuse(domain.coded(domain.ERR_DENIED, "the access allowed in Flint does not cover this request"))
+        }
+        if tn >= ap.deadline_ms {
+            _ = forget_approval(h, id)
+            ev.access_resolved(domain.ApprovalResolved{ id: id, state: "expired" })
+            entry.outcome = domain.ACTIVITY_TIMEOUT
+            _ = holder_log_activity(h, tokens, mut ev, t, session, entry, no_notice())
+            return gate_refuse(domain.coded(domain.ERR_APPROVAL_TIMEOUT, "nobody answered in Flint within {domain.wait_text(wait_ms)}; run the command again and allow it there"))
+        }
+        // A client that hung up is not waiting any more.
+        if client.client_gone() {
+            _ = forget_approval(h, id)
+            ev.access_resolved(domain.ApprovalResolved{ id: id, state: "gone" })
+            return gate_refuse("gone")
+        }
+        // Each notice keeps the client reading past its own socket timeout for as long
+        // as the approval wait lasts (milestone 61).
+        if tn - last_notice >= HOLDER_APPROVAL_NOTICE_MS {
+            client.client_still_waiting(notice, ap.deadline_ms)
+            last_notice = tn
+        }
+    }
+    return gate_refuse("")
+}
+
+// Completes the entry the gate logged for a command that ran from `started_ms` and
+// ended with `exit` and `error_code`, if `session` is still the vault held.
+pub fn holder_finish_logged[K: ports.TokenStore, H: ports.HolderState, E: ports.HolderEvents, T: ports.HolderTime](h: H, tokens: K, mut ev: E, t: T, session: VaultSession, g: GateOutcome, started_ms: i64, exit: i64, error_code: str) {
+    if g.entry_id <= 0 {
+        return
+    }
+    end := domain.activity_end(exit, error_code, t.now_ms() - started_ms)
+    h.hold()
+    still := holder_unlocked(h) && h.held().path == session.path
+    mut done := false
+    mut failed := ""
+    if still {
+        mut ts := tokens
+        match finish_activity(mut ts, g.entry_id, end) {
+            Ok(v) => { done = v },
+            Err(err) => { failed = domain.error_code_of("{err.message()}") },
+        }
+    }
+    h.release()
+    if failed.len() > 0 {
+        ev.holder_log("the activity log was not completed ({failed})")
+    }
+    if done {
+        ev.activity_finished(domain.ActivityFinished{ id: g.entry_id, grant: g.grant_id, exit: end.exit, duration_ms: end.duration_ms, result: end.result })
+    }
+}
+
+// A fresh approval or grant id: 8 random bytes in hex.
+pub fn holder_random_id[C: ports.Crypto](c: C) -> str {
+    return hex.encode(c.random_bytes(8))
+}
+
+pub fn empty_token_request() -> TokenRequest {
+    return TokenRequest{ name: "", scope: ScopeByName{ all: false, groups: [], hosts: [] }, read: false, exec: false, write: false, ttl: "" }
+}
+
+pub fn empty_copy_request() -> CopyRequest {
+    return CopyRequest{ id: "", alias: "", direction: "", local: "", remote: "", recursive: false, force: false, to_alias: "" }
+}

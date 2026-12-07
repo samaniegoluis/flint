@@ -223,10 +223,7 @@ pub fn wait_notice_json(message: str, deadline_ms: i64) -> str {
 
 // "2 min", "30 min", or seconds below a minute (a shortened test wait).
 pub fn wait_text(ms: i64) -> str {
-    if ms < 60000 {
-        return "{(ms + 999) / 1000} s"
-    }
-    return "{(ms + 59999) / 60000} min"
+    return domain.wait_text(ms)
 }
 
 fn is_wait_notice(text: str) -> bool {

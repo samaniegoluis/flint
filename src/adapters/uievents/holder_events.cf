@@ -1,0 +1,71 @@
+package uievents
+
+// GuiHolderEvents: the `HolderEvents` port in the desktop app (milestone 100, D-196).
+// Each call is the page's event of the same name and payload it heard before the
+// holder left drivers/gui; `show_window` brings the window to the front, and a log
+// line goes to stderr with the app's prefix.
+
+import "ext:webui"
+import "../process"
+import "../../domain"
+
+pub type GuiHolderEvents struct {
+    app: webui.App
+}
+
+pub fn new_gui_holder_events(app: webui.App) -> GuiHolderEvents {
+    return GuiHolderEvents{ app: app }
+}
+
+fn (mut self: GuiHolderEvents) vault_locked(e: domain.VaultLocked) {
+    self.app.emit("vault:locked", e)
+}
+
+fn (mut self: GuiHolderEvents) vault_changed(e: domain.VaultChanged) {
+    self.app.emit("vault:changed", e)
+}
+
+fn (mut self: GuiHolderEvents) unlock_request(e: domain.UnlockRequest) {
+    self.app.emit("vault:unlock-request", e)
+}
+
+fn (mut self: GuiHolderEvents) access_request(ap: domain.Approval) {
+    self.app.emit("access:request", ap)
+}
+
+fn (mut self: GuiHolderEvents) access_resolved(e: domain.ApprovalResolved) {
+    self.app.emit("access:resolved", e)
+}
+
+fn (mut self: GuiHolderEvents) access_changed(e: domain.GrantsChanged) {
+    self.app.emit("access:changed", e)
+}
+
+fn (mut self: GuiHolderEvents) activity_added(e: domain.ActivityAdded) {
+    self.app.emit("activity:added", e)
+}
+
+fn (mut self: GuiHolderEvents) activity_finished(e: domain.ActivityFinished) {
+    self.app.emit("activity:finished", e)
+}
+
+fn (mut self: GuiHolderEvents) sync_state(e: domain.SyncEvent) {
+    self.app.emit("vault:sync", e)
+}
+
+fn (mut self: GuiHolderEvents) phone_presence(e: domain.PhonePresence) {
+    self.app.emit("phone:presence", e)
+}
+
+fn (mut self: GuiHolderEvents) rdp_open_request(e: domain.RdpOpenAsked) {
+    self.app.emit("rdp:open-request", e)
+}
+
+fn (mut self: GuiHolderEvents) show_window() {
+    self.app.show_window()
+    bring_window_to_front()
+}
+
+fn (mut self: GuiHolderEvents) holder_log(line: str) {
+    process.write_stderr("flint-gui: {line}\n")
+}

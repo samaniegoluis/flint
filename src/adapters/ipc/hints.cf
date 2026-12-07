@@ -1,0 +1,26 @@
+package ipc
+
+// HintQueue: the `Hints` port (milestone 100), one queue of short hints between the
+// holder's threads (the sync loop's, the relay loop's, the alerts'). Every copy shares
+// the same channel. It lives here, not with the holder's state in adapters/vault,
+// because only a package that declares a `send` method of its own (IpcConn's) may call
+// `Channel.send` when cfire builds one C++ file per `.cf` file.
+// CFIRE-UPSTREAM: CF-203
+
+import "core:sync"
+
+pub type HintQueue struct {
+    ch: sync.Channel[str]
+}
+
+pub fn new_hint_queue() -> HintQueue {
+    return HintQueue{ ch: make(sync.Channel[str]) }
+}
+
+fn (self: HintQueue) hint_send(h: str) {
+    self.ch.send(h)
+}
+
+fn (self: HintQueue) hint_wait(ms: i64) -> str {
+    return self.ch.recv_timeout(ms) or ""
+}

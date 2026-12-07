@@ -18,6 +18,7 @@ import "core:sync"
 import "../../adapters/config"
 import "../../adapters/crypto" as flint_crypto
 import "../../adapters/fonts"
+import "../../adapters/ipc" as flint_ipc
 import "../../adapters/keychain" as flint_keychain
 import "../../adapters/process"
 import "../../adapters/rdp"
@@ -315,49 +316,40 @@ type HostTestEvent struct {
 // The unlocked vault, in a holder every copy shares (D-038): page handlers run on
 // the UI thread, unlock and create on a worker, and commands from the CLI on the
 // socket server's workers. A session worker gets a copy of the session when it starts.
+// The holder's own work (application/holder*.cf, milestone 100) runs on it too.
 type GuiState struct {
     holder: vault.SessionHolder
-    // Milestone 43: tells the sync loop to look now (sync.cf).
-    sync_hints: sync.Channel[str]
+    // Milestone 43: tells the sync loop to look now (application/holder_sync.cf).
+    sync_hints: flint_ipc.HintQueue
     // Milestone 52: tells the update loop to check now, or to repeat its last outcome
     // (update.cf).
     update_hints: sync.Channel[str]
     // Milestone 63: the alerts to publish, by kind (alerts.cf).
-    alert_hints: sync.Channel[str]
+    alert_hints: flint_ipc.HintQueue
     // Mobile milestone 15: tells the relay loop a phone was paired (`hello:<device>`)
-    // or the phones changed (`book`) (phone.cf).
-    phone_hints: sync.Channel[str]
-}
-
-fn no_vault_session() -> application.VaultSession {
-    return application.VaultSession{ path: "", name: "", id: "", secrets_key: [], cached: false }
+    // or the phones changed (`book`) (application/holder_phone.cf).
+    phone_hints: flint_ipc.HintQueue
+    clock: process.SystemHolderTime
 }
 
 fn new_gui_state() -> GuiState {
-    return GuiState{ holder: vault.new_session_holder(), sync_hints: make(sync.Channel[str]), update_hints: make(sync.Channel[str]), alert_hints: make(sync.Channel[str]), phone_hints: make(sync.Channel[str]) }
+    return GuiState{ holder: vault.new_session_holder(), sync_hints: flint_ipc.new_hint_queue(), update_hints: make(sync.Channel[str]), alert_hints: flint_ipc.new_hint_queue(), phone_hints: flint_ipc.new_hint_queue(), clock: process.new_system_holder_time() }
 }
 
 fn (self: GuiState) unlocked() -> bool {
-    return self.holder.held().unlocked
+    return application.holder_unlocked(self.holder)
 }
 
 fn (self: GuiState) vault_session() -> application.VaultSession {
-    h := self.holder.held()
-    if !h.unlocked {
-        return no_vault_session()
-    }
-    return application.VaultSession{ path: h.path, name: h.name, id: h.id, secrets_key: h.secrets_key, cached: h.cached }
+    return application.held_session(self.holder)
 }
 
 fn (self: GuiState) adopt(s: application.VaultSession) {
-    self.holder.put(vault.HeldSession{ unlocked: true, path: s.path, name: s.name, id: s.id, secrets_key: s.secrets_key, cached: s.cached })
-    self.holder.touch(time.now_ms())
+    application.holder_adopt(self.holder, s, time.now_ms())
 }
 
 fn (self: GuiState) forget() {
-    self.holder.wipe()
-    // A lock or another vault ends every grant and refuses every waiting approval.
-    self.holder.access_clear()
+    application.holder_forget(self.holder)
 }
 
 // Holds the vault still for a whole operation: an unlock or switch, or a command
@@ -529,7 +521,7 @@ fn rpc_settings_set(params: str, c: flint_crypto.Sodium, mut store: config.JsonS
         st.holder.access_release()
         if ended > 0 {
             process.write_stderr("flint-gui: sudo for a while turned off; {ended} root period(s) ended\n")
-            app.emit("access:changed", GrantsChanged{ count: i64(book.grants.len()) })
+            app.emit("access:changed", domain.GrantsChanged{ count: i64(book.grants.len()) })
         }
     }
     return json.stringify(saved)
@@ -680,7 +672,7 @@ fn rpc_activity(st: GuiState) -> str! {
 fn rpc_unlock_request(st: GuiState, recents: config.JsonRecentStore) -> str! {
     (path, caller) := st.holder.ask()
     if path.len() == 0 || st.unlocked() {
-        return json.stringify(UnlockRequest{ path: "", name: "", caller: "", label: "", command: domain.CommandText{ text: "", cut: 0 } })
+        return json.stringify(domain.UnlockRequest{ path: "", name: "", caller: "", label: "", command: domain.CommandText{ text: "", cut: 0 } })
     }
     asking := st.holder.access_book().asking
     mut label := ""
@@ -691,7 +683,7 @@ fn rpc_unlock_request(st: GuiState, recents: config.JsonRecentStore) -> str! {
             label = asking[0].label
         }
     }
-    return json.stringify(UnlockRequest{ path: path, name: recent_name(recents, path), caller: caller, label: label, command: command })
+    return json.stringify(domain.UnlockRequest{ path: path, name: recent_name(recents, path), caller: caller, label: label, command: command })
 }
 
 // The person turned down the CLI's request on the unlock screen.

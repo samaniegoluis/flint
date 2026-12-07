@@ -1,0 +1,181 @@
+package application
+
+// The owner's answer to a waiting approval, and the grants changed by hand (milestone
+// 12, Principle 12), moved out of the desktop app at milestone 100 (D-196). Allow
+// first proves presence (the OS's check, or the master password checked against the
+// key held), then becomes a grant, or allows the one request (`token create`,
+// `exec --sudo`), or gives a root period (milestone 57). The window's handlers only
+// parse and format around these.
+
+import "core:encoding/hex"
+import "../domain"
+import "../ports"
+
+// What the window answers for approval `id`.
+pub type AccessAnswer struct {
+    id:       str         `json:"id"`
+    allow:    bool        `json:"allow"`
+    scope:    ScopeByName `json:"scope"`
+    read:     bool        `json:"read"`
+    exec:     bool        `json:"exec"`
+    write:    bool        `json:"write"`
+    duration: str         `json:"duration"`
+    // The master password, only when the presence method is "password".
+    password: str         `json:"password"`
+    // `exec --sudo` (milestone 13): a sudo password typed for this command, and
+    // whether to keep it as the host's.
+    sudo_password:      str  `json:"sudo_password"`
+    save_sudo_password: bool `json:"save_sudo_password"`
+    // Milestone 56 (26c1): the grant notifies each command it allows. For this grant
+    // only; the default in Settings stays as it is.
+    notify:             bool `json:"notify"`
+    // Milestone 57 (25e4): for `exec --sudo`, a root period of 2m, 5m or 15m on its
+    // host instead of this one command ("" for each command). Only while *Allow sudo
+    // for a while* is on.
+    period:             str  `json:"period"`
+}
+
+fn grants_changed[E: ports.HolderEvents](mut ev: E, book: domain.AccessBook) {
+    ev.access_changed(domain.GrantsChanged{ count: i64(book.grants.len()) })
+}
+
+// Applies the owner's answer. Runs on a worker in the desktop app: Touch ID and
+// polkit block until the person answers. The log never names a host (Principle 5).
+pub fn holder_access_answer[C: ports.Crypto, S: ports.VaultStore, P: ports.Presence, H: ports.HolderState, E: ports.HolderEvents, T: ports.HolderTime](c: C, store: S, presence: P, h: H, mut ev: E, t: T, req: AccessAnswer) -> void! {
+    ap := domain.find_approval(h.access_book(), req.id) or {
+        return error(domain.coded(domain.ERR_NOT_FOUND, "this request is no longer waiting"))
+    }
+    if ap.state != domain.APPROVAL_PENDING {
+        return error(domain.coded(domain.ERR_NOT_FOUND, "this request is no longer waiting"))
+    }
+    if !req.allow {
+        h.access_hold()
+        mut book := h.access_book()
+        _ = domain.set_approval_state(mut book, req.id, domain.APPROVAL_DENIED)
+        h.put_access_book(book)
+        h.access_release()
+        return
+    }
+    session := held_session(h)
+    if ap.sudo.host.len() > 0 {
+        // `exec --sudo`: allowed for this one command, or for a root period on its one
+        // host (milestone 57, Principle 12), never as a grant.
+        mut period: domain.Grant? = none
+        if req.period.len() > 0 {
+            // Checked before presence, so a period that cannot be given never shows
+            // the OS dialog.
+            if !h.sudo_periods() {
+                return error(domain.coded(domain.ERR_INVALID, "Allow sudo for a while is off in Settings → Access; allow this one command"))
+            }
+            period = try domain.root_period_from_approval(ap, held_catalog(h, store), hex.encode(c.random_bytes(8)), req.period, t.now_ms())
+        }
+        mut reason := domain.sudo_command_reason(ap.sudo.argv.join(" "), ap.sudo.host)
+        if p := period {
+            reason = domain.sudo_period_reason(ap.label, ap.sudo.host, "{domain.period_minutes(p.duration)}")
+        }
+        try confirm_presence(c, store, presence, session, req.password, reason)
+        if req.save_sudo_password && req.sudo_password.len() > 0 {
+            h.hold()
+            mut ts := store
+            set_host_sudo_password(c, mut ts, held_session(h), ap.sudo.host, req.sudo_password) or err {
+                h.release()
+                return error("{err.message()}")
+            }
+            h.release()
+            now_held := held_session(h)
+            ev.vault_changed(domain.VaultChanged{ path: now_held.path, name: now_held.name })
+        }
+        h.access_hold()
+        mut sbook := h.access_book()
+        if !domain.set_approval_state(mut sbook, req.id, domain.APPROVAL_ALLOWED) {
+            h.access_release()
+            return error(domain.coded(domain.ERR_NOT_FOUND, "this request stopped waiting before it was allowed"))
+        }
+        if req.sudo_password.len() > 0 {
+            domain.put_sudo_typed(mut sbook, req.id, req.sudo_password)
+        }
+        if p := period {
+            // Counted from the approval: presence took its time, so start it now.
+            mut given := p
+            given.created_ms = t.now_ms()
+            given.expires_ms = domain.root_period_expiry(given.created_ms, given.duration) or p.expires_ms
+            sbook.grants.push(given)
+            if req.sudo_password.len() > 0 {
+                sbook.period_typed.push(domain.SudoTyped{ id: given.id, password: req.sudo_password })
+            }
+            h.put_access_book(sbook)
+            h.access_release()
+            ev.holder_log("allowed {ap.label} to run commands as root on one host ({given.duration})")
+            grants_changed(mut ev, sbook)
+            return
+        }
+        h.put_access_book(sbook)
+        h.access_release()
+        ev.holder_log("allowed {ap.label} to run one command as root")
+        return
+    }
+    if ap.token.name.len() > 0 {
+        // `token create`: allowed for this one request, never as a grant.
+        try confirm_presence(c, store, presence, session, req.password, domain.token_create_reason(ap.token.name, session.name))
+        h.access_hold()
+        mut tbook := h.access_book()
+        if !domain.set_approval_state(mut tbook, req.id, domain.APPROVAL_ALLOWED) {
+            h.access_release()
+            return error(domain.coded(domain.ERR_NOT_FOUND, "this request stopped waiting before it was allowed"))
+        }
+        h.put_access_book(tbook)
+        h.access_release()
+        ev.holder_log("allowed {ap.label} to create a token")
+        return
+    }
+    // Checked before presence, so a bad form never shows the OS dialog.
+    scope := try access_scope_from_names(held_catalog(h, store), req.scope)
+    _ = try domain.grant_from_approval(ap, "check", scope, req.read, req.exec, req.write, req.duration, t.now_ms())
+    try confirm_presence(c, store, presence, session, req.password, domain.grant_allow_reason(ap.label, session.name))
+    h.access_hold()
+    mut book := h.access_book()
+    still := domain.find_approval(book, req.id) or ap
+    if still.state != domain.APPROVAL_PENDING || domain.find_approval(book, req.id) == none {
+        h.access_release()
+        return error(domain.coded(domain.ERR_NOT_FOUND, "this request stopped waiting before it was allowed"))
+    }
+    mut g := domain.grant_from_approval(ap, hex.encode(c.random_bytes(8)), scope, req.read, req.exec, req.write, req.duration, t.now_ms()) or err {
+        h.access_release()
+        return error("{err.message()}")
+    }
+    g.notify = req.notify
+    book.grants.push(g)
+    _ = domain.set_approval_state(mut book, req.id, domain.APPROVAL_ALLOWED)
+    h.put_access_book(book)
+    h.access_release()
+    ev.holder_log("allowed {ap.label} ({g.duration})")
+    grants_changed(mut ev, book)
+}
+
+// Ends grant `id`, or every grant when `id` is "".
+pub fn holder_access_revoke[H: ports.HolderState, E: ports.HolderEvents](h: H, mut ev: E, id: str) -> void! {
+    h.access_hold()
+    mut book := h.access_book()
+    if id.len() == 0 {
+        book.grants = []
+    } else if !domain.revoke_grant(mut book, id) {
+        h.access_release()
+        return error(domain.coded(domain.ERR_NOT_FOUND, "no such grant"))
+    }
+    h.put_access_book(book)
+    h.access_release()
+    grants_changed(mut ev, book)
+}
+
+// A grant's notice on or off from now on (26d1).
+pub fn holder_access_notify[H: ports.HolderState, E: ports.HolderEvents](h: H, mut ev: E, id: str, on: bool) -> void! {
+    h.access_hold()
+    mut book := h.access_book()
+    if !domain.set_grant_notify(mut book, id, on) {
+        h.access_release()
+        return error(domain.coded(domain.ERR_NOT_FOUND, "no such grant"))
+    }
+    h.put_access_book(book)
+    h.access_release()
+    grants_changed(mut ev, book)
+}

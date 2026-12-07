@@ -13,6 +13,7 @@ import "core:time"
 import "../../adapters/config"
 import "../../adapters/crypto" as flint_crypto
 import "../../adapters/keychain" as flint_keychain
+import "../../adapters/uievents"
 import "../../adapters/vault"
 import "../../adapters/vaultremote"
 import "../../application"
@@ -110,34 +111,18 @@ fn rpc_vault_remote_connect(req: RemoteConnectReq, c: flint_crypto.Sodium, mut s
     defer st.release()
     mut session := st.vault_session()
     got := try application.connect_remote(c, mut store, gui_remote_links(), vaultremote.new_http_vault_remote(), kc, kc, mut session, req.url, req.token, req.password, req.label, sync_wall_ms())
-    emit_sync_outcome(mut app, session.path, session.name, got)
+    mut ev := uievents.new_gui_holder_events(app)
+    application.holder_sync_outcome(mut ev, session.path, session.name, got)
     return got
 }
 
 // Sync now, from the status bar, Settings or the palette; with the master password
 // set on another machine when the page asked for it (design 23f).
-fn rpc_vault_sync_now(req: SyncNowReq, c: flint_crypto.Sodium, mut store: vault.LockedVaultStore, kc: flint_keychain.OsKeychain, mut st: GuiState, mut app: webui.App) -> application.SyncOutcome! {
+fn rpc_vault_sync_now(req: SyncNowReq, c: flint_crypto.Sodium, mut store: vault.LockedVaultStore, kc: flint_keychain.OsKeychain, st: GuiState, mut app: webui.App) -> application.SyncOutcome! {
     defer c.wipe_text(req.new_password)
     try st.require_unlocked()
-    st.hold()
-    defer st.release()
-    mut session := st.vault_session()
-    app.emit("vault:sync", SyncEvent{ path: session.path, state: SYNC_STATE_SYNCING, version: 0, report: application.empty_merge_report(), code: "", message: "" })
-    got := application.sync_vault(c, mut store, gui_remote_links(), vaultremote.new_http_vault_remote(), kc, kc, mut session, req.new_password, sync_wall_ms()) or err {
-        msg := "{err.message()}"
-        if domain.error_code_of(msg) == domain.ERR_AUTH {
-            tell_sync_loop(st, SYNC_HINT_REFUSED, session.path)
-        }
-        app.emit("vault:sync", SyncEvent{ path: session.path, state: "error", version: 0, report: application.empty_merge_report(), code: domain.error_code_of(msg), message: msg })
-        return error(msg)
-    }
-    tell_sync_loop(st, SYNC_HINT_RESUME, session.path)
-    if got.rekeyed {
-        // The vault now opens with the new master password: the session holds its keys.
-        st.adopt(session)
-    }
-    emit_sync_outcome(mut app, session.path, session.name, got)
-    return got
+    mut ev := uievents.new_gui_holder_events(app)
+    return try application.holder_sync_now(c, mut store, gui_remote_links(), vaultremote.new_http_vault_remote(), kc, st.holder, mut ev, st.clock, st.sync_hints, req.new_password)
 }
 
 // Settings → Vault → Replace token (design 23b4).
@@ -147,7 +132,7 @@ fn rpc_vault_remote_token(req: RemoteTokenReq, c: flint_crypto.Sodium, st: GuiSt
     path := st.vault_session().path
     link := try application.replace_remote_token(gui_remote_links(), vaultremote.new_http_vault_remote(), kc, path, req.token)
     // A refused vault resumes with the new token, and syncs at once (milestone 71).
-    tell_sync_loop(st, SYNC_HINT_TOKEN, path)
+    application.tell_sync_loop(st.sync_hints, application.SYNC_HINT_TOKEN, path)
     return RemoteGone{ path: path, url: link.url }
 }
 
@@ -159,11 +144,16 @@ fn rpc_vault_remote_disconnect(_c: flint_crypto.Sodium, st: GuiState, kc: flint_
     return json.stringify(RemoteGone{ path: path, url: gone.url })
 }
 
-// What the page hears after a sync it asked for, as after the loop's own.
-fn emit_sync_outcome(mut app: webui.App, path: str, name: str, got: application.SyncOutcome) {
-    app.emit("vault:sync", SyncEvent{ path: path, state: got.result, version: got.version, report: got.report, code: "", message: "" })
-    r := got.report
-    if r.added + r.updated + r.removed > 0 || r.notes.len() > 0 {
-        app.emit("vault:changed", VaultChanged{ path: path, name: name })
+type SyncHintReq struct {
+    reason: str `json:"reason"`
+}
+
+// The page tells the sync loop to look (`focus` when the window came back, `now`).
+// The `<what>:<path>` hints come from the core itself, never from the page.
+fn rpc_vault_sync_hint(params: str, st: GuiState) -> str! {
+    req := try parse_req[SyncHintReq](params)
+    if req.reason == domain.SYNC_HINT_FOCUS || req.reason == domain.SYNC_HINT_NOW {
+        st.sync_hints.hint_send(req.reason)
     }
+    return ok_json()
 }

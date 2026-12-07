@@ -2,9 +2,9 @@ package main
 
 // The approval window's side of caller approval (milestone 12, Principle 12): the
 // requests waiting for the owner, the live grants, and the owner's answer. The
-// socket server waits on the book (serve.cf, `gate`); these handlers change it.
+// holder's gate waits on the book (application/holder_gate.cf); these handlers read it
+// and pass the owner's answers to the holder (application/holder_access.cf).
 
-import "core:encoding/hex"
 import "core:time"
 import "core:json"
 import "ext:webui"
@@ -26,33 +26,6 @@ type AccessState struct {
     sudo_periods: bool   `json:"sudo_periods"`
 }
 
-type AccessAnswer struct {
-    id:       str         `json:"id"`
-    allow:    bool        `json:"allow"`
-    scope:    application.ScopeByName `json:"scope"`
-    read:     bool        `json:"read"`
-    exec:     bool        `json:"exec"`
-    write:    bool        `json:"write"`
-    duration: str         `json:"duration"`
-    // The master password, only when the presence method is "password".
-    password: str         `json:"password"`
-    // `exec --sudo` (milestone 13): a sudo password typed for this command, and
-    // whether to keep it as the host's.
-    sudo_password:      str  `json:"sudo_password"`
-    save_sudo_password: bool `json:"save_sudo_password"`
-    // Milestone 56 (26c1): the grant notifies each command it allows. For this grant
-    // only; the default in Settings stays as it is.
-    notify:             bool `json:"notify"`
-    // Milestone 57 (25e4): for `exec --sudo`, a root period of 2m, 5m or 15m on its
-    // host instead of this one command ("" for each command). Only while *Allow sudo
-    // for a while* is on.
-    period:             str  `json:"period"`
-}
-
-type GrantsChanged struct {
-    count: i64 `json:"count"`
-}
-
 fn access_state(st: GuiState, store: vault.LockedVaultStore, presence: uievents.OsPresence) -> AccessState {
     now := time.now_ms()
     if st.holder.window_locked() {
@@ -66,13 +39,7 @@ fn access_state(st: GuiState, store: vault.LockedVaultStore, presence: uievents.
 
 // The open vault's catalog, or an empty one when it is locked.
 fn held_catalog(st: GuiState, store: vault.LockedVaultStore) -> domain.Catalog {
-    empty := domain.Catalog{ groups: [], hosts: [], keys: [], creds: [] }
-    st.hold()
-    defer st.release()
-    if !st.unlocked() {
-        return empty
-    }
-    return application.load_catalog(store) or empty
+    return application.held_catalog(st.holder, store)
 }
 
 // What the window shows: run on the UI thread, it never asks the OS.
@@ -80,119 +47,12 @@ fn rpc_access_state(st: GuiState, store: vault.LockedVaultStore, presence: uieve
     return json.stringify(access_state(st, store, presence))
 }
 
-// The owner answers approval `id`. Allow first proves presence (the OS's check, or
-// the master password checked against the key held), then becomes a grant. Runs on
-// a worker: Touch ID and polkit block until the person answers.
-fn rpc_access_answer(req: AccessAnswer, c: flint_crypto.Sodium, store: vault.LockedVaultStore, presence: uievents.OsPresence, st: GuiState, mut app: webui.App) -> AccessState! {
+// The owner answers approval `id` (application/holder_access.cf). Runs on a worker:
+// Touch ID and polkit block until the person answers.
+fn rpc_access_answer(req: application.AccessAnswer, c: flint_crypto.Sodium, store: vault.LockedVaultStore, presence: uievents.OsPresence, st: GuiState, mut app: webui.App) -> AccessState! {
     try st.require_unlocked()
-    ap := domain.find_approval(st.holder.access_book(), req.id) or {
-        return error(domain.coded(domain.ERR_NOT_FOUND, "this request is no longer waiting"))
-    }
-    if ap.state != domain.APPROVAL_PENDING {
-        return error(domain.coded(domain.ERR_NOT_FOUND, "this request is no longer waiting"))
-    }
-    if !req.allow {
-        st.holder.access_hold()
-        mut book := st.holder.access_book()
-        _ = domain.set_approval_state(mut book, req.id, domain.APPROVAL_DENIED)
-        st.holder.put_access_book(book)
-        st.holder.access_release()
-        return access_state(st, store, presence)
-    }
-    if ap.sudo.host.len() > 0 {
-        // `exec --sudo`: allowed for this one command, or for a root period on its one
-        // host (milestone 57, Principle 12), never as a grant.
-        mut period: domain.Grant? = none
-        if req.period.len() > 0 {
-            // Checked before presence, so a period that cannot be given never shows
-            // the OS dialog.
-            if !st.holder.sudo_periods() {
-                return error(domain.coded(domain.ERR_INVALID, "Allow sudo for a while is off in Settings → Access; allow this one command"))
-            }
-            period = try domain.root_period_from_approval(ap, held_catalog(st, store), hex.encode(c.random_bytes(8)), req.period, time.now_ms())
-        }
-        mut reason := domain.sudo_command_reason(ap.sudo.argv.join(" "), ap.sudo.host)
-        if p := period {
-            reason = domain.sudo_period_reason(ap.label, ap.sudo.host, "{period_minutes(p.duration)}")
-        }
-        try application.confirm_presence(c, store, presence, st.vault_session(), req.password, reason)
-        if req.save_sudo_password && req.sudo_password.len() > 0 {
-            st.hold()
-            mut ts := store
-            application.set_host_sudo_password(c, mut ts, st.vault_session(), ap.sudo.host, req.sudo_password) or err {
-                st.release()
-                return error("{err.message()}")
-            }
-            st.release()
-            app.emit("vault:changed", VaultChanged{ path: st.vault_session().path, name: st.vault_session().name })
-        }
-        st.holder.access_hold()
-        mut sbook := st.holder.access_book()
-        if !domain.set_approval_state(mut sbook, req.id, domain.APPROVAL_ALLOWED) {
-            st.holder.access_release()
-            return error(domain.coded(domain.ERR_NOT_FOUND, "this request stopped waiting before it was allowed"))
-        }
-        if req.sudo_password.len() > 0 {
-            domain.put_sudo_typed(mut sbook, req.id, req.sudo_password)
-        }
-        if p := period {
-            // Counted from the approval: presence took its time, so start it now.
-            mut given := p
-            given.created_ms = time.now_ms()
-            given.expires_ms = domain.root_period_expiry(given.created_ms, given.duration) or p.expires_ms
-            sbook.grants.push(given)
-            if req.sudo_password.len() > 0 {
-                sbook.period_typed.push(domain.SudoTyped{ id: given.id, password: req.sudo_password })
-            }
-            st.holder.put_access_book(sbook)
-            st.holder.access_release()
-            // No host here: the log never names what is inside the vault (Principle 5).
-            process.write_stderr("flint-gui: allowed {ap.label} to run commands as root on one host ({given.duration})\n")
-            app.emit("access:changed", GrantsChanged{ count: i64(sbook.grants.len()) })
-            return access_state(st, store, presence)
-        }
-        st.holder.put_access_book(sbook)
-        st.holder.access_release()
-        // No host here: the log never names what is inside the vault (Principle 5).
-        process.write_stderr("flint-gui: allowed {ap.label} to run one command as root\n")
-        return access_state(st, store, presence)
-    }
-    if ap.token.name.len() > 0 {
-        // `token create`: allowed for this one request, never as a grant.
-        try application.confirm_presence(c, store, presence, st.vault_session(), req.password, domain.token_create_reason(ap.token.name, st.vault_session().name))
-        st.holder.access_hold()
-        mut tbook := st.holder.access_book()
-        if !domain.set_approval_state(mut tbook, req.id, domain.APPROVAL_ALLOWED) {
-            st.holder.access_release()
-            return error(domain.coded(domain.ERR_NOT_FOUND, "this request stopped waiting before it was allowed"))
-        }
-        st.holder.put_access_book(tbook)
-        st.holder.access_release()
-        process.write_stderr("flint-gui: allowed {ap.label} to create a token\n")
-        return access_state(st, store, presence)
-    }
-    // Checked before presence, so a bad form never shows the OS dialog.
-    scope := try application.access_scope_from_names(held_catalog(st, store), req.scope)
-    _ = try domain.grant_from_approval(ap, "check", scope, req.read, req.exec, req.write, req.duration, time.now_ms())
-    try application.confirm_presence(c, store, presence, st.vault_session(), req.password, domain.grant_allow_reason(ap.label, st.vault_session().name))
-    st.holder.access_hold()
-    mut book := st.holder.access_book()
-    still := domain.find_approval(book, req.id) or ap
-    if still.state != domain.APPROVAL_PENDING || domain.find_approval(book, req.id) == none {
-        st.holder.access_release()
-        return error(domain.coded(domain.ERR_NOT_FOUND, "this request stopped waiting before it was allowed"))
-    }
-    mut g := domain.grant_from_approval(ap, hex.encode(c.random_bytes(8)), scope, req.read, req.exec, req.write, req.duration, time.now_ms()) or err {
-        st.holder.access_release()
-        return error("{err.message()}")
-    }
-    g.notify = req.notify
-    book.grants.push(g)
-    _ = domain.set_approval_state(mut book, req.id, domain.APPROVAL_ALLOWED)
-    st.holder.put_access_book(book)
-    st.holder.access_release()
-    process.write_stderr("flint-gui: allowed {ap.label} ({g.duration})\n")
-    app.emit("access:changed", GrantsChanged{ count: i64(book.grants.len()) })
+    mut ev := uievents.new_gui_holder_events(app)
+    try application.holder_access_answer(c, store, presence, st.holder, mut ev, st.clock, req)
     return access_state(st, store, presence)
 }
 
@@ -200,17 +60,8 @@ fn rpc_access_answer(req: AccessAnswer, c: flint_crypto.Sodium, store: vault.Loc
 fn rpc_access_revoke(params: str, st: GuiState, store: vault.LockedVaultStore, presence: uievents.OsPresence, mut app: webui.App) -> str! {
     try st.require_open_window()
     req := try parse_req[NameReq](params)
-    st.holder.access_hold()
-    mut book := st.holder.access_book()
-    if req.name.len() == 0 {
-        book.grants = []
-    } else if !domain.revoke_grant(mut book, req.name) {
-        st.holder.access_release()
-        return error(domain.coded(domain.ERR_NOT_FOUND, "no such grant"))
-    }
-    st.holder.put_access_book(book)
-    st.holder.access_release()
-    app.emit("access:changed", GrantsChanged{ count: i64(book.grants.len()) })
+    mut ev := uievents.new_gui_holder_events(app)
+    try application.holder_access_revoke(st.holder, mut ev, req.name)
     return json.stringify(access_state(st, store, presence))
 }
 
@@ -223,15 +74,8 @@ type GrantNotifyReq struct {
 fn rpc_access_notify(params: str, st: GuiState, store: vault.LockedVaultStore, presence: uievents.OsPresence, mut app: webui.App) -> str! {
     try st.require_open_window()
     req := try parse_req[GrantNotifyReq](params)
-    st.holder.access_hold()
-    mut book := st.holder.access_book()
-    if !domain.set_grant_notify(mut book, req.id, req.on) {
-        st.holder.access_release()
-        return error(domain.coded(domain.ERR_NOT_FOUND, "no such grant"))
-    }
-    st.holder.put_access_book(book)
-    st.holder.access_release()
-    app.emit("access:changed", GrantsChanged{ count: i64(book.grants.len()) })
+    mut ev := uievents.new_gui_holder_events(app)
+    try application.holder_access_notify(st.holder, mut ev, req.id, req.on)
     return json.stringify(access_state(st, store, presence))
 }
 
@@ -279,7 +123,7 @@ fn rpc_token_revoke(params: str, st: GuiState, store: vault.LockedVaultStore, mu
     now := time.unix_seconds()
     mut ts := store
     _ = try application.revoke_token(store, mut ts, req.name, now)
-    app.emit("access:changed", GrantsChanged{ count: i64(st.holder.access_book().grants.len()) })
+    app.emit("access:changed", domain.GrantsChanged{ count: i64(st.holder.access_book().grants.len()) })
     return json.stringify(TokensState{ now_s: now, tokens: try application.list_tokens(store, store, now) })
 }
 
@@ -340,7 +184,7 @@ fn rpc_activity_retention_set(params: str, st: GuiState, store: vault.LockedVaul
     mut ts := store
     removed := try application.set_activity_retention_days(mut ts, req.days, time.unix_seconds())
     process.write_stderr("flint-gui: the activity log now keeps {retention_label(req.days)} ({removed} removed)\n")
-    app.emit("activity:added", ActivityAdded{ outcome: "" })
+    app.emit("activity:added", domain.ActivityAdded{ outcome: "" })
     return json.stringify(RetentionSet{ days: req.days, label: domain.retention_label(req.days), removed: removed })
 }
 

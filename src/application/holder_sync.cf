@@ -1,0 +1,141 @@
+package application
+
+// The holder keeps a connected vault in step with its server (milestone 43, D-098),
+// moved out of the desktop app at milestone 100 (D-196): a loop that wakes every
+// HOLDER_SYNC_TICK_MS, or at once on a hint (the window came back, the person asked,
+// a token was replaced), and syncs when domain's `sync_due` says so. It never runs
+// while the vault is locked (no key to merge with: the changes wait for the next
+// unlock). What happened goes to the front as `sync_state`, and a merge that changed
+// the vault as `vault_changed`.
+
+import "../domain"
+import "../ports"
+
+pub HOLDER_SYNC_TICK_MS: i64 = 2000
+
+// What a Sync now or a new token tells the loop about a vault, as `<hint>:<path>`
+// (milestone 71, D-146): a Sync now that worked (`resume`: the pause ends), one the
+// server refused (`refused`: paused), a token replaced (`token`: the pause ends and
+// the loop syncs at once, so the status reads the new token's outcome).
+pub SYNC_HINT_RESUME: str = "resume"
+pub SYNC_HINT_REFUSED: str = "refused"
+pub SYNC_HINT_TOKEN: str = "token"
+
+// Applies a `<hint>:<path>` to the clock and returns the hint the tick goes on with
+// (`now` after a new token, "" after the others); any other hint comes back as it is.
+pub fn apply_sync_hint(mut clock: domain.SyncClock, hint: str) -> str {
+    colon := hint.index_of(":") or { return hint }
+    what := str(hint[..colon])
+    about := str(hint[colon + 1..])
+    if what == SYNC_HINT_REFUSED {
+        domain.sync_pause(mut clock, about)
+    } else if what == SYNC_HINT_RESUME {
+        domain.sync_resume(mut clock, about)
+    } else if what == SYNC_HINT_TOKEN {
+        domain.sync_resume(mut clock, about)
+        return domain.SYNC_HINT_NOW
+    }
+    return ""
+}
+
+// Tells the loop what the person's own action learned about the vault at `path`.
+pub fn tell_sync_loop[Q: ports.Hints](hints: Q, hint: str, path: str) {
+    hints.hint_send(hint + ":" + path)
+}
+
+pub fn sync_started_event(path: str) -> domain.SyncEvent {
+    return domain.SyncEvent{ path: path, state: domain.SYNC_STATE_SYNCING, version: 0, report: empty_merge_report(), code: "", message: "" }
+}
+
+pub fn sync_error_event(path: str, msg: str) -> domain.SyncEvent {
+    return domain.SyncEvent{ path: path, state: "error", version: 0, report: empty_merge_report(), code: domain.error_code_of(msg), message: msg }
+}
+
+// What the front hears after a sync, the loop's or one the person asked for.
+pub fn holder_sync_outcome[E: ports.HolderEvents](mut ev: E, path: str, name: str, got: SyncOutcome) {
+    ev.sync_state(domain.SyncEvent{ path: path, state: got.result, version: got.version, report: got.report, code: "", message: "" })
+    r := got.report
+    if r.added + r.updated + r.removed > 0 || r.notes.len() > 0 {
+        ev.vault_changed(domain.VaultChanged{ path: path, name: name })
+    }
+}
+
+// One look of the loop, after `hint`. FLINT_SYNC_DIAG (`diag`): one log line per tick
+// with what it saw (paths are the vault's file path, already in the recents list;
+// nothing from inside it).
+pub fn holder_sync_tick[C: ports.Crypto, S: ports.VaultStore, L: ports.RemoteLinkStore, R: ports.VaultRemote, K: ports.Keychain, G: ports.SettingsStore, H: ports.HolderState, E: ports.HolderEvents, T: ports.HolderTime](c: C, mut store: S, links: L, remote: R, kc: K, settings: G, h: H, mut ev: E, t: T, mut clock: domain.SyncClock, received: str, diag: bool) {
+    hint := apply_sync_hint(mut clock, received)
+    if !holder_unlocked(h) {
+        clock.path = ""
+        return
+    }
+    session := held_session(h)
+    if !remote_connected(links, session.path) {
+        if diag {
+            ev.holder_log("diag: sync tick at {t.now_ms()}: {session.path} not connected")
+        }
+        return
+    }
+    interval := (load_settings(settings) or domain.default_settings()).sync_interval
+    pending := remote_pending(c, store, links, session.path)
+    now := t.now_ms()
+    due := domain.sync_due(mut clock, session.path, now, pending, interval, hint)
+    if diag {
+        ev.holder_log("diag: sync tick at {now}: pending {pending} hint '{hint}' refused {domain.sync_refused(clock, session.path)} due {due}")
+    }
+    if !due {
+        return
+    }
+    ev.sync_state(sync_started_event(session.path))
+    mut s := session
+    got := sync_vault(c, mut store, links, remote, kc, kc, mut s, "", t.unix_s() * 1000) or err {
+        msg := "{err.message()}"
+        code := domain.error_code_of(msg)
+        domain.sync_checked(mut clock, session.path, t.now_ms(), code)
+        if code == domain.ERR_AUTH {
+            ev.holder_log("sync failed (auth): paused until Sync now, a new token or a restart")
+        } else {
+            ev.holder_log("sync failed ({code})")
+        }
+        ev.sync_state(sync_error_event(session.path, msg))
+        return
+    }
+    domain.sync_checked(mut clock, session.path, t.now_ms(), "")
+    if got.result != SYNC_IN_STEP {
+        ev.holder_log("synced ({got.result}, version {got.version})")
+    }
+    holder_sync_outcome(mut ev, session.path, session.name, got)
+}
+
+pub fn run_holder_sync_loop[C: ports.Crypto, S: ports.VaultStore, L: ports.RemoteLinkStore, R: ports.VaultRemote, K: ports.Keychain, G: ports.SettingsStore, H: ports.HolderState, E: ports.HolderEvents, T: ports.HolderTime, Q: ports.Hints](c: C, mut store: S, links: L, remote: R, kc: K, settings: G, h: H, mut ev: E, t: T, hints: Q, diag: bool) {
+    mut clock := domain.new_sync_clock()
+    for !h.quitting() {
+        received := hints.hint_wait(HOLDER_SYNC_TICK_MS)
+        holder_sync_tick(c, mut store, links, remote, kc, settings, h, mut ev, t, mut clock, received, diag)
+    }
+}
+
+// Sync now, from the status bar, Settings or the palette; with the master password
+// set on another machine when the front asked for it (design 23f). Tells the loop
+// whether the server took the token.
+pub fn holder_sync_now[C: ports.Crypto, S: ports.VaultStore, L: ports.RemoteLinkStore, R: ports.VaultRemote, K: ports.Keychain, H: ports.HolderState, E: ports.HolderEvents, T: ports.HolderTime, Q: ports.Hints](c: C, mut store: S, links: L, remote: R, kc: K, h: H, mut ev: E, t: T, hints: Q, new_password: str) -> SyncOutcome! {
+    h.hold()
+    defer h.release()
+    mut session := held_session(h)
+    ev.sync_state(sync_started_event(session.path))
+    got := sync_vault(c, mut store, links, remote, kc, kc, mut session, new_password, t.unix_s() * 1000) or err {
+        msg := "{err.message()}"
+        if domain.error_code_of(msg) == domain.ERR_AUTH {
+            tell_sync_loop(hints, SYNC_HINT_REFUSED, session.path)
+        }
+        ev.sync_state(sync_error_event(session.path, msg))
+        return error(msg)
+    }
+    tell_sync_loop(hints, SYNC_HINT_RESUME, session.path)
+    if got.rekeyed {
+        // The vault now opens with the new master password: the session holds its keys.
+        holder_adopt(h, session, t.now_ms())
+    }
+    holder_sync_outcome(mut ev, session.path, session.name, got)
+    return got
+}

@@ -1,0 +1,85 @@
+package ports
+
+// The vault holder's ports (milestone 100, D-196): what application/holder*.cf needs
+// from the program that runs it. The desktop app is today's one front; a headless
+// `flint serve` would be another, with its own HolderEvents.
+
+import "../domain"
+
+// The unlocked vault and the holder's live state, shared by every thread
+// (adapters/vault's SessionHolder). `hold`/`release` take the recursive operation lock
+// for a whole operation; the rest take a short lock of their own.
+pub type HolderState interface {
+    hold()
+    release()
+    held() -> domain.HeldSession
+    put(s: domain.HeldSession)
+    wipe()
+    touch(now_ms: i64)
+    last_activity() -> i64
+    set_ask(path: str, caller: str)
+    mark_relocked(path: str)
+    set_lock_reason(reason: str)
+    set_window_locked(locked: bool)
+    quitting() -> bool
+    lock_after() -> str
+    sudo_periods() -> bool
+    notify_grants() -> bool
+    approval_wait() -> i64
+    access_hold()
+    access_release()
+    access_book() -> domain.AccessBook
+    put_access_book(book: domain.AccessBook)
+    access_clear()
+    alerts() -> domain.AlertTarget
+    attended(now_ms: i64) -> bool
+}
+
+// What the holder tells its front. Each call is one of the page's events in the
+// desktop app (adapters/uievents' GuiHolderEvents); `show_window` brings the front to
+// the person, `holder_log` is a line for the program's log (stderr), never a secret
+// and never a name from inside the vault (Principles 5, 6).
+pub type HolderEvents interface {
+    mut vault_locked(e: domain.VaultLocked)
+    mut vault_changed(e: domain.VaultChanged)
+    mut unlock_request(e: domain.UnlockRequest)
+    mut access_request(ap: domain.Approval)
+    mut access_resolved(e: domain.ApprovalResolved)
+    mut access_changed(e: domain.GrantsChanged)
+    mut activity_added(e: domain.ActivityAdded)
+    mut activity_finished(e: domain.ActivityFinished)
+    mut sync_state(e: domain.SyncEvent)
+    mut phone_presence(e: domain.PhonePresence)
+    mut rdp_open_request(e: domain.RdpOpenAsked)
+    mut show_window()
+    mut holder_log(line: str)
+}
+
+// One queue of hints between threads (adapters/ipc's HintQueue): the sync loop's,
+// the relay loop's, the alerts'. `hint_wait` returns "" when nothing came in `ms`.
+pub type Hints interface {
+    hint_send(h: str)
+    hint_wait(ms: i64) -> str
+}
+
+// The holder's clocks: monotonic milliseconds for deadlines, the wall clock for what
+// is stored or sent, and a sleep (adapters/process).
+pub type HolderTime interface {
+    now_ms() -> i64
+    wall_ms() -> i64
+    unix_s() -> i64
+    sleep_ms(ms: i64)
+}
+
+// The OS's screen lock and sleep, taken one at a time ("" for none; "screen" or
+// "sleep"), adapters/uievents.
+pub type OsLockEvents interface {
+    os_lock_event_take() -> str
+}
+
+// A socket client waiting for the owner's answer (drivers/clicmd): whether it hung
+// up, and a notice that keeps it reading past its own timeout.
+pub type WaitingClient interface {
+    client_gone() -> bool
+    client_still_waiting(notice: str, deadline_ms: i64)
+}

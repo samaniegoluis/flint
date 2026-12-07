@@ -15,13 +15,17 @@ import "../../adapters/config"
 import "../../adapters/crypto" as flint_crypto
 import "../../adapters/fonts"
 import "../../adapters/keychain" as flint_keychain
+import "../../adapters/p256"
 import "../../adapters/process"
 import "../../adapters/rdp"
+import "../../adapters/relaysocket"
 import "../../adapters/ssh" as flint_ssh
 import "../../adapters/uievents"
 import "../../adapters/vault"
+import "../../adapters/vaultremote"
 import "../../application"
 import "../clicmd"
+import "../version"
 
 // Where the built page is: $FLINT_UI_DIR, then the app bundle's Resources/ui, then
 // ui/ next to the executable, then ui/dist in a source checkout.
@@ -260,9 +264,8 @@ fn main() {
     }
     app.bind_async[SyncNowReq]("vault_sync_now") |req| {
         mut s := store
-        mut g := st
         mut a := app
-        return rpc_vault_sync_now(req, c, mut s, kc, mut g, mut a)
+        return rpc_vault_sync_now(req, c, mut s, kc, st, mut a)
     }
     app.bind_async[RemoteTokenReq]("vault_remote_token") |req| { return rpc_vault_remote_token(req, c, st, kc) }
     app.bind_raw("password_strength") |params| { return rpc_password_strength(params, st) }
@@ -283,7 +286,7 @@ fn main() {
     app.bind_raw("activity_retention_set") |params| { return rpc_activity_retention_set(params, st, store, mut app) }
     app.bind_raw("activity_backup") |params| { return rpc_activity_backup(params, st, store) }
     // On a worker: Touch ID and polkit block until the person answers.
-    app.bind_async[AccessAnswer]("access_answer") |req| {
+    app.bind_async[application.AccessAnswer]("access_answer") |req| {
         mut a := app
         return rpc_access_answer(req, c, store, presence, st, mut a)
     }
@@ -527,31 +530,34 @@ fn main() {
             mut a := watch_app
             run_tunnel_watch(watch_st, mut a)
         }
-        // The CLI's way into the vault unlocked here (serve.cf, D-038, D-042): several
-        // accept loops on one listener, since a `flint connect` keeps its connection.
-        mut listener := start_serving(config_dir)
+        // The CLI's way into the vault unlocked here (D-038, D-042): several accept loops
+        // on one listener, since a `flint connect` keeps its connection. The holder
+        // serves the socket (drivers/clicmd/serve_holder.cf, milestone 100).
+        mut listener := clicmd.start_holder_serving(config_dir)
+        serve_deps := clicmd.HolderServe{ c: c, kc: kc, recents: recents, holder: st.holder, alerts: st.alert_hints, clock: st.clock }
         if listener.open {
-            for _ in 0..SERVE_ACCEPTORS {
+            for _ in 0..clicmd.SERVE_ACCEPTORS {
                 loop_listener := listener
                 loop_store := store
                 loop_app := app
-                loop_st := st
                 scope.spawn || {
                     mut s := loop_store
-                    mut a := loop_app
-                    run_accept_loop(loop_listener, c, mut s, kc, recents, loop_st, mut a)
+                    mut ev := uievents.new_gui_holder_events(loop_app)
+                    clicmd.run_holder_accept_loop(loop_listener, serve_deps, mut s, mut ev)
                 }
             }
         }
-        // The remote vault (milestone 43, sync.cf): a connected vault kept in step.
+        // The remote vault (milestone 43, application/holder_sync.cf): a connected vault
+        // kept in step.
         sync_store := store
         sync_app := app
         sync_st := st
         sync_settings := settings_store
+        sync_diag := (os.getenv("FLINT_SYNC_DIAG") or "") == "1"
         scope.spawn || {
             mut s := sync_store
-            mut a := sync_app
-            run_sync_loop(c, mut s, kc, sync_settings, sync_st, mut a)
+            mut ev := uievents.new_gui_holder_events(sync_app)
+            application.run_holder_sync_loop(c, mut s, config.new_json_remote_link_store(config.flint_config_dir()), vaultremote.new_http_vault_remote(), kc, sync_settings, sync_st.holder, mut ev, sync_st.clock, sync_st.sync_hints, sync_diag)
         }
         // The update notice (milestone 52, update.cf): at launch, then every hour.
         update_app := app
@@ -568,14 +574,18 @@ fn main() {
             mut a := alert_app
             run_alert_loop(alert_st, mut a)
         }
-        // The relay to paired phones (mobile milestone 15, phone.cf): connected only
-        // while the vault is unlocked, syncs with a server and has a phone.
+        // The relay to paired phones (mobile milestone 15, application/holder_phone.cf):
+        // connected only while the vault is unlocked, syncs with a server and has a phone.
         relay_app := app
         relay_st := st
         relay_deps := phone_deps
+        facts := process.machine_facts()
+        desk_facts := application.DeskFacts{ name: facts.name, os: facts.os, family: facts.family, battery: facts.battery, version: version.FLINT_VERSION }
         scope.spawn || {
-            mut a := relay_app
-            run_relay_loop(relay_deps, relay_st, mut a)
+            mut ev := uievents.new_gui_holder_events(relay_app)
+            mut sock := relaysocket.new_system_relay_socket()
+            d := relay_deps
+            application.run_holder_relay_loop(d.c, d.c, d.c, d.store, d.store, d.files, d.links, d.kc, mut sock, p256.new_openssl_verifier(), relay_st.holder, mut ev, relay_st.clock, relay_st.phone_hints, desk_facts)
         }
         // The download's bytes so far (milestone 53), while one runs.
         progress_app := app
@@ -591,8 +601,8 @@ fn main() {
         timer_st := st
         scope.spawn || {
             mut s := timer_store
-            mut a := timer_app
-            run_lock_timer(mut s, timer_st, mut a)
+            mut ev := uievents.new_gui_holder_events(timer_app)
+            application.run_holder_lock_timer(mut s, timer_st.holder, mut ev, timer_st.clock, uievents.new_os_lock_events())
         }
         uievents.install_menu_bar("Flint", app_menu_labels(lang))
         // Full screen (milestone 37): the page hears every change as `window:fullscreen`.

@@ -1,0 +1,120 @@
+package domain
+
+// The vault holder's state and what it tells its front (milestone 100, D-196). The
+// holder (application/holder*.cf) runs the socket's approvals and grants, auto-lock,
+// sync and the phone's relay loop; whatever front starts it hears these through
+// `ports.HolderEvents`. The desktop app's adapter emits each one as the page's event
+// of the same name and payload, so the JSON tags here are the page's contract.
+
+// Which vault the holder has unlocked, and its secrets key (adapters/vault keeps it
+// in a cell every thread shares).
+pub type HeldSession struct {
+    unlocked:    bool
+    path:        str
+    name:        str
+    id:          str
+    secrets_key: []byte
+    cached:      bool
+}
+
+// `vault:changed`: the vault's contents or name changed outside the page.
+pub type VaultChanged struct {
+    path: str `json:"path"`
+    name: str `json:"name"`
+}
+
+// `vault:locked`: `reason` is "manual", "idle", "screen", "sleep" or "cli".
+pub type VaultLocked struct {
+    path:   str `json:"path"`
+    name:   str `json:"name"`
+    reason: str `json:"reason"`
+}
+
+// `vault:unlock-request`: a CLI asked to unlock `path`; `caller` is the command,
+// `label` who runs it ("flint, started by Claude Code"), which the unlock screen can
+// allow.
+pub type UnlockRequest struct {
+    path:   str `json:"path"`
+    name:   str `json:"name"`
+    caller: str `json:"caller"`
+    label:  str `json:"label"`
+    // The whole command `caller` sums up (milestone 15).
+    command: CommandText `json:"command"`
+}
+
+// `access:resolved`: an approval left the window: answered, timed out, or its caller
+// went away.
+pub type ApprovalResolved struct {
+    id:    str `json:"id"`
+    state: str `json:"state"`
+}
+
+// `access:changed`: the grants or tokens changed.
+pub type GrantsChanged struct {
+    count: i64 `json:"count"`
+}
+
+// `activity:added`: an entry joined the log. Never the command (D-127 (1)): a notice
+// names the program and the hosts; View asks for the commands (grant_activity).
+pub type ActivityAdded struct {
+    id:      i64  `json:"id"`
+    outcome: str  `json:"outcome"`
+    grant:   str  `json:"grant"`
+    notify:  bool `json:"notify"`
+    program: str  `json:"program"`
+    hosts:   str  `json:"hosts"`
+    action:  str  `json:"action"`
+    at:      i64  `json:"at"`
+    state:   str  `json:"state"`
+    // Milestone 57: the grant is a root period, with this long left when it ran.
+    root:    bool `json:"root"`
+    left_ms: i64  `json:"left_ms"`
+}
+
+// `activity:finished`: an entry's command ended (milestone 56).
+pub type ActivityFinished struct {
+    id:          i64 `json:"id"`
+    grant:       str `json:"grant"`
+    exit:        i64 `json:"exit"`
+    duration_ms: i64 `json:"duration_ms"`
+    result:      str `json:"result"`
+}
+
+// What the page hears as a sync starts; it shows Syncing only if it lasts.
+pub SYNC_STATE_SYNCING: str = "syncing"
+
+// `vault:sync`: what the page hears before and after each sync the holder runs.
+pub type SyncEvent struct {
+    path:    str         `json:"path"`
+    // SYNC_STATE_SYNCING, the sync's result, or "error".
+    state:   str         `json:"state"`
+    version: i64         `json:"version"`
+    report:  MergeReport `json:"report"`
+    // The error's code and message when `state` is "error" (never a secret).
+    code:    str         `json:"code"`
+    message: str         `json:"message"`
+}
+
+// `phone:presence`: a paired phone came online or went away (`approve` carries
+// `online`, as the page's phone row reads it).
+pub type PhonePresence struct {
+    device:    str  `json:"device"`
+    short:     str  `json:"short"`
+    name:      str  `json:"name"`
+    paired_at: i64  `json:"paired_at"`
+    approve:   bool `json:"approve"`
+}
+
+// `rdp:open-request`: the CLI asked to open an RDP host's tab (`flint connect`).
+pub type RdpOpenAsked struct {
+    alias: str `json:"alias"`
+}
+
+// How long an approval waits, as the CLI and the window say it: "2 min", "30 min", or
+// seconds below a minute (a shortened test wait).
+pub fn wait_text(ms: i64) -> str {
+    if ms < 60000 {
+        return "{(ms + 999) / 1000} s"
+    }
+    return "{(ms + 59999) / 60000} min"
+}

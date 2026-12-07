@@ -20,14 +20,7 @@ pub type SessionHolder struct {
     cell: shared[cpp.flint_vault::SessionCell]
 }
 
-pub type HeldSession struct {
-    unlocked:    bool
-    path:        str
-    name:        str
-    id:          str
-    secrets_key: []byte
-    cached:      bool
-}
+// The held session is domain.HeldSession (milestone 100): ports.HolderState returns it.
 
 pub fn new_session_holder() -> SessionHolder {
     mut h := SessionHolder{}
@@ -52,8 +45,8 @@ fn (self: SessionHolder) release() {
     }
 }
 
-fn (self: SessionHolder) held() -> HeldSession {
-    mut s := HeldSession{ unlocked: false, path: "", name: "", id: "", secrets_key: [], cached: false }
+fn (self: SessionHolder) held() -> domain.HeldSession {
+    mut s := domain.HeldSession{ unlocked: false, path: "", name: "", id: "", secrets_key: [], cached: false }
     // CFIRE-UPSTREAM: CF-026
     cpp {
         std::lock_guard<std::mutex> g(self.cell->mtx);
@@ -67,7 +60,7 @@ fn (self: SessionHolder) held() -> HeldSession {
     return s
 }
 
-fn (self: SessionHolder) put(s: HeldSession) {
+fn (self: SessionHolder) put(s: domain.HeldSession) {
     // CFIRE-UPSTREAM: CF-026
     cpp {
         std::lock_guard<std::mutex> g(self.cell->mtx);

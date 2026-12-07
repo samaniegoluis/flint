@@ -1,0 +1,553 @@
+package application
+
+// The vault holder with no window (milestone 100, D-196): its gate, its answers, its
+// lock timer, a sync tick and the relay's states, driven through fakes of its ports.
+
+import "core:sync"
+import "../domain"
+
+// ---- A fake holder: its state, its clock, the OS's events and a hint queue ------------
+
+type HolderCell struct {
+    held: domain.HeldSession
+    last: i64
+    ask_path: str
+    relocked: []str
+    lock_reason: str
+    window_locked: bool
+    lock_after: str
+    sudo_periods: bool
+    wait_ms: i64
+    book: domain.AccessBook
+    now: i64
+    os_event: str
+    // What the owner does while the gate sleeps: "allow" (an hour's exec grant),
+    // "deny", "lock" (the vault locks), or "" (nothing).
+    answer: str
+    hints: []str
+}
+
+type FakeHolder struct {
+    cell: sync.Mutex[HolderCell]
+}
+
+fn no_held() -> domain.HeldSession {
+    return domain.HeldSession{ unlocked: false, path: "", name: "", id: "", secrets_key: [], cached: false }
+}
+
+fn new_fake_holder() -> FakeHolder {
+    c := HolderCell{ held: no_held(), last: 0, ask_path: "", relocked: [], lock_reason: "", window_locked: false, lock_after: "never", sudo_periods: false, wait_ms: 120000, book: domain.empty_access_book(), now: 1000, os_event: "", answer: "", hints: [] }
+    return FakeHolder{ cell: make(sync.Mutex[HolderCell], c) }
+}
+
+fn (self: FakeHolder) set_answer(a: str) {
+    self.cell.with_lock(|mut c: HolderCell| { c.answer = a })
+}
+
+fn (self: FakeHolder) advance(ms: i64) {
+    self.cell.with_lock(|mut c: HolderCell| { c.now = c.now + ms })
+}
+
+fn (self: FakeHolder) set_os_event(e: str) {
+    self.cell.with_lock(|mut c: HolderCell| { c.os_event = e })
+}
+
+fn (self: FakeHolder) set_lock_after(s: str) {
+    self.cell.with_lock(|mut c: HolderCell| { c.lock_after = s })
+}
+
+fn (self: FakeHolder) set_wait(ms: i64) {
+    self.cell.with_lock(|mut c: HolderCell| { c.wait_ms = ms })
+}
+
+fn (self: FakeHolder) hold() {}
+fn (self: FakeHolder) release() {}
+fn (self: FakeHolder) access_hold() {}
+fn (self: FakeHolder) access_release() {}
+
+fn (self: FakeHolder) held() -> domain.HeldSession {
+    return self.cell.with_lock(|mut c: HolderCell| -> domain.HeldSession { return c.held })
+}
+
+fn (self: FakeHolder) put(s: domain.HeldSession) {
+    self.cell.with_lock(|mut c: HolderCell| { c.held = s })
+}
+
+fn (self: FakeHolder) wipe() {
+    self.cell.with_lock(|mut c: HolderCell| { c.held = no_held() })
+}
+
+fn (self: FakeHolder) touch(now_ms: i64) {
+    self.cell.with_lock(|mut c: HolderCell| { c.last = now_ms })
+}
+
+fn (self: FakeHolder) last_activity() -> i64 {
+    return self.cell.with_lock(|mut c: HolderCell| -> i64 { return c.last })
+}
+
+fn (self: FakeHolder) set_ask(path: str, _caller: str) {
+    self.cell.with_lock(|mut c: HolderCell| { c.ask_path = path })
+}
+
+fn (self: FakeHolder) mark_relocked(path: str) {
+    self.cell.with_lock(|mut c: HolderCell| { c.relocked.push(path) })
+}
+
+fn (self: FakeHolder) set_lock_reason(reason: str) {
+    self.cell.with_lock(|mut c: HolderCell| { c.lock_reason = reason })
+}
+
+fn (self: FakeHolder) set_window_locked(locked: bool) {
+    self.cell.with_lock(|mut c: HolderCell| { c.window_locked = locked })
+}
+
+fn (self: FakeHolder) quitting() -> bool {
+    return false
+}
+
+fn (self: FakeHolder) lock_after() -> str {
+    return self.cell.with_lock(|mut c: HolderCell| -> str { return c.lock_after })
+}
+
+fn (self: FakeHolder) sudo_periods() -> bool {
+    return self.cell.with_lock(|mut c: HolderCell| -> bool { return c.sudo_periods })
+}
+
+fn (self: FakeHolder) notify_grants() -> bool {
+    return false
+}
+
+fn (self: FakeHolder) approval_wait() -> i64 {
+    return self.cell.with_lock(|mut c: HolderCell| -> i64 { return c.wait_ms })
+}
+
+fn (self: FakeHolder) access_book() -> domain.AccessBook {
+    return self.cell.with_lock(|mut c: HolderCell| -> domain.AccessBook { return c.book })
+}
+
+fn (self: FakeHolder) put_access_book(book: domain.AccessBook) {
+    self.cell.with_lock(|mut c: HolderCell| { c.book = book })
+}
+
+fn (self: FakeHolder) access_clear() {
+    self.cell.with_lock(|mut c: HolderCell| { c.book = domain.empty_access_book() })
+}
+
+fn (self: FakeHolder) alerts() -> domain.AlertTarget {
+    return domain.alert_target(domain.default_settings())
+}
+
+fn (self: FakeHolder) attended(_now_ms: i64) -> bool {
+    return true
+}
+
+// HolderTime: the clock moves only when the holder sleeps or the test says so; a sleep
+// is when the owner answers.
+fn (self: FakeHolder) now_ms() -> i64 {
+    return self.cell.with_lock(|mut c: HolderCell| -> i64 { return c.now })
+}
+
+fn (self: FakeHolder) wall_ms() -> i64 {
+    return self.now_ms() + 1795689000000
+}
+
+fn (self: FakeHolder) unix_s() -> i64 {
+    return self.wall_ms() / 1000
+}
+
+fn (self: FakeHolder) sleep_ms(ms: i64) {
+    self.cell.with_lock(|mut c: HolderCell| {
+        c.now = c.now + ms
+        if c.answer == "lock" {
+            c.held = no_held()
+            c.book = domain.empty_access_book()
+            return
+        }
+        for i in 0..c.book.pending.len() {
+            ap := c.book.pending[i]
+            if ap.state != domain.APPROVAL_PENDING {
+                continue
+            }
+            if c.answer == "deny" {
+                c.book.pending[i].state = domain.APPROVAL_DENIED
+            } else if c.answer == "allow" {
+                g := domain.grant_from_approval(ap, "g-test", domain.AccessScope{ all: true, groups: [], hosts: [] }, false, true, false, "1h", c.now) or {
+                    continue
+                }
+                c.book.grants.push(g)
+                c.book.pending[i].state = domain.APPROVAL_ALLOWED
+            }
+        }
+    })
+}
+
+// OsLockEvents and Hints.
+fn (self: FakeHolder) os_lock_event_take() -> str {
+    return self.cell.with_lock(|mut c: HolderCell| -> str {
+        e := c.os_event
+        c.os_event = ""
+        return e
+    })
+}
+
+fn (self: FakeHolder) hint_send(h: str) {
+    self.cell.with_lock(|mut c: HolderCell| { c.hints.push(h) })
+}
+
+fn (self: FakeHolder) hint_wait(_ms: i64) -> str {
+    return self.cell.with_lock(|mut c: HolderCell| -> str {
+        if c.hints.len() == 0 {
+            return ""
+        }
+        h := c.hints[0]
+        mut rest: []str = []
+        for i in 1..c.hints.len() {
+            rest.push(c.hints[i])
+        }
+        c.hints = rest
+        return h
+    })
+}
+
+// What the front heard, one line per event.
+type FakeFront struct {
+    heard: []str
+    logged: []str
+}
+
+fn new_fake_front() -> FakeFront {
+    return FakeFront{ heard: [], logged: [] }
+}
+
+fn (self: FakeFront) count(prefix: str) -> i64 {
+    mut n: i64 = 0
+    for h in self.heard {
+        if h.starts_with(prefix) {
+            n += 1
+        }
+    }
+    return n
+}
+
+fn (mut self: FakeFront) vault_locked(e: domain.VaultLocked) { self.heard.push("vault_locked:{e.reason}") }
+fn (mut self: FakeFront) vault_changed(e: domain.VaultChanged) { self.heard.push("vault_changed:{e.name}") }
+fn (mut self: FakeFront) unlock_request(e: domain.UnlockRequest) { self.heard.push("unlock_request:{e.path}") }
+fn (mut self: FakeFront) access_request(ap: domain.Approval) { self.heard.push("access_request:{ap.label}") }
+fn (mut self: FakeFront) access_resolved(e: domain.ApprovalResolved) { self.heard.push("access_resolved:{e.state}") }
+fn (mut self: FakeFront) access_changed(e: domain.GrantsChanged) { self.heard.push("access_changed:{e.count}") }
+fn (mut self: FakeFront) activity_added(e: domain.ActivityAdded) { self.heard.push("activity_added:{e.outcome}:{e.state}") }
+fn (mut self: FakeFront) activity_finished(e: domain.ActivityFinished) { self.heard.push("activity_finished:{e.exit}") }
+fn (mut self: FakeFront) sync_state(e: domain.SyncEvent) { self.heard.push("sync_state:{e.state}") }
+fn (mut self: FakeFront) phone_presence(e: domain.PhonePresence) { self.heard.push("phone_presence:{e.approve}") }
+fn (mut self: FakeFront) rdp_open_request(e: domain.RdpOpenAsked) { self.heard.push("rdp_open_request:{e.alias}") }
+fn (mut self: FakeFront) show_window() { self.heard.push("show_window") }
+fn (mut self: FakeFront) holder_log(line: str) { self.logged.push(line) }
+
+// A client that waits, or hangs up.
+type FakeWaiter struct {
+    gone: bool
+    notices: sync.Mutex[i64]
+}
+
+fn new_fake_waiter(gone: bool) -> FakeWaiter {
+    return FakeWaiter{ gone: gone, notices: make(sync.Mutex[i64], i64(0)) }
+}
+
+fn (self: FakeWaiter) client_gone() -> bool {
+    return self.gone
+}
+
+fn (self: FakeWaiter) client_still_waiting(_notice: str, _deadline_ms: i64) {
+    self.notices.with_lock(|mut n: i64| { n = n + 1 })
+}
+
+
+// A token store every copy shares, as the real one is (the gate writes through copies).
+type SharedTokens struct {
+    inner: sync.Mutex[FakeTokenStore]
+}
+
+fn new_shared_tokens() -> SharedTokens {
+    return SharedTokens{ inner: make(sync.Mutex[FakeTokenStore], new_fake_token_store()) }
+}
+
+fn (self: SharedTokens) tokens_all() -> []domain.Token! {
+    return self.inner.with_lock(|mut t: FakeTokenStore| -> []domain.Token { return t.tokens })
+}
+
+fn (mut self: SharedTokens) token_put(tok: domain.Token) -> void! {
+    self.inner.with_lock(|mut t: FakeTokenStore| { t.token_put(tok) or {} })
+}
+
+fn (mut self: SharedTokens) activity_add(e: domain.ActivityEntry, keep: domain.ActivityKeep) -> i64! {
+    return self.inner.with_lock(|mut t: FakeTokenStore| -> i64 { return t.activity_add(e, keep) or 0 })
+}
+
+fn (mut self: SharedTokens) activity_finish(id: i64, end: domain.ActivityEnd) -> bool! {
+    return self.inner.with_lock(|mut t: FakeTokenStore| -> bool { return t.activity_finish(id, end) or false })
+}
+
+fn (self: SharedTokens) activity_page(before_id: i64, limit: i64) -> []domain.ActivityEntry! {
+    return self.inner.with_lock(|mut t: FakeTokenStore| -> []domain.ActivityEntry { return t.activity_page(before_id, limit) or [] })
+}
+
+fn (self: SharedTokens) activity_of_grant(grant_id: str, limit: i64) -> []domain.ActivityEntry! {
+    return self.inner.with_lock(|mut t: FakeTokenStore| -> []domain.ActivityEntry { return t.activity_of_grant(grant_id, limit) or [] })
+}
+
+fn (mut self: SharedTokens) activity_prune(keep: domain.ActivityKeep) -> i64! {
+    return self.inner.with_lock(|mut t: FakeTokenStore| -> i64 { return t.activity_prune(keep) or 0 })
+}
+
+fn (self: SharedTokens) activity_count_before(since_at: i64) -> i64! {
+    return self.inner.with_lock(|mut t: FakeTokenStore| -> i64 { return t.activity_count_before(since_at) or 0 })
+}
+
+fn (self: SharedTokens) activity_retention() -> i64! {
+    return self.inner.with_lock(|mut t: FakeTokenStore| -> i64 { return t.activity_retention() or 0 })
+}
+
+fn (mut self: SharedTokens) set_activity_retention(days: i64) -> void! {
+    self.inner.with_lock(|mut t: FakeTokenStore| { t.set_activity_retention(days) or {} })
+}
+
+fn (self: SharedTokens) activity_backup(dest: str) -> void! {
+    failed := self.inner.with_lock(|mut t: FakeTokenStore| -> bool {
+        mut bad := false
+        t.activity_backup(dest) or { bad = true }
+        return bad
+    })
+    if failed {
+        return error(domain.coded(domain.ERR_IO, "cannot write {dest}"))
+    }
+}
+
+// ---- The gate -------------------------------------------------------------------------
+
+// A caller with a process to anchor grants to (an empty chain anchors none).
+fn gate_caller() -> domain.Caller {
+    return domain.Caller{ uid: 501, chain: [domain.CallerProc{ pid: 4242, ppid: 1, started: 42420, exe: "/bin/zsh", argv0: "zsh" }] }
+}
+
+type GateWorld struct {
+    c: FakeCrypto
+    store: FakeStore
+    tokens: SharedTokens
+    runner: FakeRunner
+    h: FakeHolder
+    session: VaultSession
+}
+
+fn gate_world() -> GateWorld! {
+    c := FakeCrypto{ derive_calls: 0 }
+    mut store := new_fake_store()
+    s := try create_vault(c, mut store, new_fake_keychain(), new_fake_recents(), "/h/Lab.flint", "", STRONG_PW, false)
+    _ = try add_host(c, mut store, s, host_patch("web", "10.0.0.5"))
+    h := new_fake_holder()
+    holder_adopt(h, s, 1000)
+    return GateWorld{ c: c, store: store, tokens: new_shared_tokens(), runner: new_fake_runner(), h: h, session: s }
+}
+
+fn exec_input(w: GateWorld) -> GateInput {
+    return GateInput{ vault: w.session.path, token: "", cwd: "/", caller: gate_caller(), need: domain.AccessNeed{ action: domain.ACCESS_EXEC, host: "web", host2: "" }, summary: "flint exec web", words: "flint exec web -- uptime",
+        token_req: empty_token_request(), token_ask: domain.no_token_ask(), sudo_rest: [], tunnel: false, tunnel_verb: "", tunnel_ref: "", exec_argv: ["uptime"], copy_ok: false, copy: empty_copy_request() }
+}
+
+fn run_gate(mut w: GateWorld, mut ev: FakeFront, client: FakeWaiter, input: GateInput) -> GateOutcome {
+    return holder_gate(w.c, w.store, w.tokens, w.store, w.runner, w.h, mut ev, w.h, w.h, client, input)
+}
+
+test "an approval is asked in the window, answered, and its grant covers the next request" {
+    mut w := try gate_world()
+    mut ev := new_fake_front()
+    w.h.set_answer("allow")
+    out := run_gate(mut w, mut ev, new_fake_waiter(false), exec_input(w))
+    assert_eq(out.refusal, "")
+    assert_eq(out.grant_id, "g-test")
+    assert(out.entry_id > 0, "an exec is logged as running")
+    assert_eq(ev.count("access_request"), 1)
+    assert_eq(ev.count("show_window"), 1)
+    assert_eq(ev.count("access_resolved:allowed"), 1)
+    assert_eq(ev.count("activity_added:allowed:running"), 1)
+    assert_eq(w.h.access_book().pending.len(), usize(0), "the answered approval leaves the book")
+
+    // The grant covers the next request: no window.
+    w.h.set_answer("")
+    again := run_gate(mut w, mut ev, new_fake_waiter(false), exec_input(w))
+    assert_eq(again.refusal, "")
+    assert_eq(again.grant_id, "g-test")
+    assert_eq(ev.count("access_request"), 1)
+
+    // The command ends: its entry is completed and the front hears it.
+    holder_finish_logged(w.h, w.tokens, mut ev, w.h, w.session, again, w.h.now_ms(), 0, "")
+    assert_eq(ev.count("activity_finished:0"), 1)
+}
+
+test "a grant that expired sends the request to the window again, where it may be denied or time out" {
+    mut w := try gate_world()
+    mut ev := new_fake_front()
+    w.h.set_answer("allow")
+    _ = run_gate(mut w, mut ev, new_fake_waiter(false), exec_input(w))
+    w.h.advance(3600000 + 1000)
+    w.h.set_answer("deny")
+    denied := run_gate(mut w, mut ev, new_fake_waiter(false), exec_input(w))
+    assert_eq(domain.error_code_of(denied.refusal), domain.ERR_DENIED)
+    assert_eq(ev.count("access_request"), 2, "the expired grant covers nothing")
+    assert_eq(ev.count("activity_added:denied"), 1, "a refusal is logged")
+
+    w.h.set_answer("")
+    w.h.set_wait(1000)
+    late := run_gate(mut w, mut ev, new_fake_waiter(false), exec_input(w))
+    assert_eq(domain.error_code_of(late.refusal), domain.ERR_APPROVAL_TIMEOUT)
+    assert_eq(ev.count("access_resolved:expired"), 1)
+
+    // A client that hung up gets no answer.
+    w.h.set_wait(120000)
+    gone := run_gate(mut w, mut ev, new_fake_waiter(true), exec_input(w))
+    assert_eq(gone.refusal, "gone")
+}
+
+test "a lock while the gate waits refuses with locked, and a locked vault is refused at once" {
+    mut w := try gate_world()
+    mut ev := new_fake_front()
+    w.h.set_answer("lock")
+    out := run_gate(mut w, mut ev, new_fake_waiter(false), exec_input(w))
+    assert_eq(domain.error_code_of(out.refusal), domain.ERR_LOCKED)
+    again := run_gate(mut w, mut ev, new_fake_waiter(false), exec_input(w))
+    assert_eq(domain.error_code_of(again.refusal), domain.ERR_LOCKED)
+    assert_eq(ev.count("access_request"), 1)
+}
+
+test "a token alone decides, with no window, and cannot run sudo" {
+    mut w := try gate_world()
+    mut ev := new_fake_front()
+    mut input := exec_input(w)
+    input.token = "flint_t_unknown"
+    out := run_gate(mut w, mut ev, new_fake_waiter(false), input)
+    assert_eq(domain.error_code_of(out.refusal), domain.ERR_DENIED)
+    input.need = domain.AccessNeed{ action: domain.ACCESS_SUDO, host: "web", host2: "" }
+    sudo := run_gate(mut w, mut ev, new_fake_waiter(false), input)
+    assert(sudo.refusal.contains("cannot run commands as root"))
+    assert_eq(ev.count("access_request"), 0)
+    assert_eq(ev.count("activity_added:denied"), 2)
+}
+
+// ---- The owner's answers --------------------------------------------------------------
+
+test "the window's Allow proves presence first, then becomes a grant; Deny and Revoke change the book" {
+    mut w := try gate_world()
+    mut ev := new_fake_front()
+    ap := domain.new_approval("r1", w.session.id, gate_caller(), "flint exec web", domain.AccessNeed{ action: domain.ACCESS_EXEC, host: "web", host2: "" }, w.h.now_ms())
+    mut book := domain.empty_access_book()
+    book.pending = [ap]
+    w.h.put_access_book(book)
+    allow := AccessAnswer{ id: "r1", allow: true, scope: ScopeByName{ all: true, groups: [], hosts: [] }, read: false, exec: true, write: false, duration: "1h", password: "", sudo_password: "", save_sudo_password: false, notify: false, period: "" }
+    mut refused := false
+    holder_access_answer(w.c, w.store, FakePresence{ method: "touchid", answer: false }, w.h, mut ev, w.h, allow) or { refused = true }
+    assert(refused, "no presence, no grant")
+    assert_eq(w.h.access_book().grants.len(), usize(0))
+    try holder_access_answer(w.c, w.store, FakePresence{ method: "touchid", answer: true }, w.h, mut ev, w.h, allow)
+    assert_eq(w.h.access_book().grants.len(), usize(1))
+    assert_eq(ev.count("access_changed:1"), 1)
+    g := w.h.access_book().grants[0]
+    try holder_access_notify(w.h, mut ev, g.id, true)
+    assert(w.h.access_book().grants[0].notify)
+    try holder_access_revoke(w.h, mut ev, "")
+    assert_eq(w.h.access_book().grants.len(), usize(0))
+    assert_eq(ev.count("access_changed:0"), 1)
+    mut missing := false
+    holder_access_revoke(w.h, mut ev, "nope") or { missing = true }
+    assert(missing)
+}
+
+// ---- Auto-lock ------------------------------------------------------------------------
+
+test "the lock timer locks on the screen's lock and on idle time, and says why" {
+    mut w := try gate_world()
+    mut ev := new_fake_front()
+    w.h.set_os_event("screen")
+    assert_eq(holder_lock_tick(mut w.store, w.h, mut ev, w.h, w.h), "screen")
+    assert(!holder_unlocked(w.h))
+    assert(!w.store.attached, "the store is closed")
+    assert_eq(ev.count("vault_locked:screen"), 1)
+    // Locked already: nothing more.
+    w.h.set_os_event("sleep")
+    assert_eq(holder_lock_tick(mut w.store, w.h, mut ev, w.h, w.h), "")
+
+    holder_adopt(w.h, w.session, w.h.now_ms())
+    w.h.set_lock_after("1m")
+    assert_eq(holder_lock_tick(mut w.store, w.h, mut ev, w.h, w.h), "")
+    w.h.advance(60000)
+    assert_eq(holder_lock_tick(mut w.store, w.h, mut ev, w.h, w.h), "idle")
+    assert_eq(ev.count("vault_locked:idle"), 1)
+}
+
+// ---- Sync -----------------------------------------------------------------------------
+
+test "a sync tick runs only while unlocked and connected, and tells the front what it did" {
+    crypto := FakeCrypto{ derive_calls: 0 }
+    mut a := try machine_a(crypto)
+    remote := new_fake_remote()
+    _ = try connect_remote(crypto, mut a.store, a.links, remote, a.kc, a.kc, mut a.session, SERVER, "tok", STRONG_PW, "", 1000)
+    _ = try add_host(crypto, mut a.store, a.session, host_patch("db", "10.0.0.7"))
+    h := new_fake_holder()
+    mut ev := new_fake_front()
+    settings := FakeSettingsStore{ saved: domain.default_settings() }
+    mut clock := domain.new_sync_clock()
+
+    // Locked: nothing.
+    holder_sync_tick(crypto, mut a.store, a.links, remote, a.kc, settings, h, mut ev, h, mut clock, domain.SYNC_HINT_NOW, false)
+    assert_eq(ev.heard.len(), usize(0))
+
+    holder_adopt(h, a.session, 1000)
+    holder_sync_tick(crypto, mut a.store, a.links, remote, a.kc, settings, h, mut ev, h, mut clock, domain.SYNC_HINT_NOW, false)
+    assert_eq(ev.count("sync_state:{domain.SYNC_STATE_SYNCING}"), 1)
+    assert_eq(ev.count("sync_state:{SYNC_UPLOADED}"), 1)
+    assert_eq(remote.state().version, 2)
+
+    // A refused Sync now pauses the loop for that vault; a new token resumes it at once.
+    assert_eq(apply_sync_hint(mut clock, "{SYNC_HINT_REFUSED}:{a.session.path}"), "")
+    assert(domain.sync_refused(clock, a.session.path))
+    assert_eq(apply_sync_hint(mut clock, "{SYNC_HINT_TOKEN}:{a.session.path}"), domain.SYNC_HINT_NOW)
+    assert(!domain.sync_refused(clock, a.session.path))
+}
+
+// ---- The relay's states ---------------------------------------------------------------
+
+test "a waiting request reaches a phone that may answer, once, and is only counted for one that may not" {
+    mut w := pair_world()
+    pair_two_phones(mut w) or { assert(false) }
+    try desk_phone_approve(w.c, mut w.keys, w.files, PAIR_VAULT, "00ffee11d2e34f56a7b8c9d0e1f2a3b4", true)
+    book := try pair_book_load(w.c, w.keys, w.files, PAIR_VAULT)
+    // The vault held has the request's host, so it can be shown on a phone.
+    gw := try gate_world()
+    h := gw.h
+    mut ab := domain.empty_access_book()
+    mut ap := domain.new_approval("r1", gw.session.id, gate_caller(), "flint exec web", domain.AccessNeed{ action: domain.ACCESS_EXEC, host: "web", host2: "" }, 1000)
+    ap.deadline_ms = 121000
+    ap.argv = ["uptime"]
+    ab.pending = [ap]
+    h.put_access_book(ab)
+    target := PhoneTarget{ ok: true, vault_id: PAIR_VAULT, url: PAIR_URL, token: "tok", book: book }
+    mut cl := try relay_client(PAIR_URL, "tok", false, book.machine)
+    mut sock := script_socket()
+    mut desk := new_phone_desk(h.wall_ms() - h.now_ms())
+    mut ev := new_fake_front()
+    phone_push_states(FakeCrypto{ derive_calls: 0 }, w.c, w.c, gw.store, w.keys, w.files, h, mut ev, h, target, mut desk, false, mut cl, mut sock)
+    mut to_answer := 0
+    mut at_desk := 0
+    for line in ev.logged {
+        if line.contains(": 1 to answer, 0 at the desk") {
+            to_answer += 1
+        }
+        if line.contains(": 0 to answer, 1 at the desk") {
+            at_desk += 1
+        }
+    }
+    assert_eq(to_answer, 1, ev.logged.join(" | "))
+    assert_eq(at_desk, 1)
+    // Nothing changed: nothing is sent again.
+    before := ev.logged.len()
+    phone_push_states(FakeCrypto{ derive_calls: 0 }, w.c, w.c, gw.store, w.keys, w.files, h, mut ev, h, target, mut desk, false, mut cl, mut sock)
+    assert_eq(ev.logged.len(), before)
+}
