@@ -452,6 +452,17 @@ and paste with <kbd>⌘C</kbd> <kbd>⌘V</kbd> on macOS and <kbd>Ctrl+Shift+C</k
 selection, or pastes when nothing is selected. <kbd>⌘+</kbd> <kbd>⌘−</kbd> <kbd>⌘0</kbd> change the font size of
 open sessions. Its colours come from **Settings → Terminal → Colours**.
 
+**Open a link.** <kbd>⌘</kbd>-click a link in a terminal (<kbd>Ctrl</kbd>+click on
+Linux and Windows) and it opens in this computer's browser: a URL printed as text, or a
+link a program wrote with the OSC 8 sequence, as Claude Code does (its text need not be
+the URL). Point at a link to see the address it opens at the pane's edge. A plain click
+still selects. Only `http` and `https` links open, whatever the server printed: a
+`localhost:3000` address or an IP opens on the computer running Flint, not on the server
+(through a [tunnel](/guides/tunnels/) when the page is served there). Flint checks the
+address again before handing it to the browser, and never opens a `file:`, `javascript:`
+or any other kind of link. The same in every pane of a split, and under broadcast: a
+click sends nothing to any pane.
+
 **Copy from a remote program.** Neovim, tmux and Zellij can copy to your clipboard over
 SSH with the OSC 52 sequence: a yank in Neovim (with `clipboard=unnamedplus`, or its
 built-in OSC 52 provider), a copy-mode selection in tmux (`set -g set-clipboard on`) or

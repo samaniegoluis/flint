@@ -480,6 +480,15 @@ fn rpc_e2e_dialog_files(params: str) -> str! {
     return ok_json()
 }
 
+fn rpc_e2e_opened() -> str! {
+    seen := (os.getenv("FLINT_E2E_OPENED") or "")
+    mut urls: []str = []
+    if seen.len() > 0 {
+        urls = seen.split("\n")
+    }
+    return json.stringify(E2eDialogFilesReq{ paths: urls })
+}
+
 fn rpc_dialog_save(params: str, app: webui.App) -> str! {
     req := try parse_req[DialogReq](params)
     if uievents.native_file_dialogs() {

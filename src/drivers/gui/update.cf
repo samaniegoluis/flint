@@ -185,6 +185,24 @@ fn rpc_open_url(params: str, e2e: bool) -> str! {
     return ok_json()
 }
 
+// A link a terminal printed, ⌘-clicked (Ctrl+click elsewhere), milestone 104: any
+// http(s) URL (domain.link_open_allowed), in this machine's browser. The end-to-end run
+// names it and keeps it for `e2e_opened` instead of opening a browser.
+fn rpc_open_link(params: str, e2e: bool) -> str! {
+    req := try parse_req[OpenUrlReq](params)
+    if !domain.link_open_allowed(req.url) {
+        return error(domain.coded(domain.ERR_INVALID, "Flint opens only http and https links in the browser"))
+    }
+    if e2e {
+        process.write_stderr("flint-gui: e2e: would open {req.url}\n")
+        seen := (os.getenv("FLINT_E2E_OPENED") or "")
+        os.setenv("FLINT_E2E_OPENED", if seen.len() == 0 { req.url } else { seen + "\n" + req.url })
+        return ok_json()
+    }
+    try process.open_in_browser(req.url)
+    return ok_json()
+}
+
 // A check's outcome with what is on disk: the version found already unpacked is Ready;
 // a newer one than the unpacked replaces it (the staging folder goes).
 fn with_staged(s: domain.UpdateStatus, staged: str, mut files: process.OsUpdateFiles, p: domain.UpdatePaths) -> (domain.UpdateStatus, str) {

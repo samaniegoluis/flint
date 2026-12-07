@@ -85,6 +85,8 @@ export const api = {
   whatsNew: (launch: boolean) => call<WhatsNew>('whats_new', { launch }),
   /** Opens one of Flint's own pages (its repository, its site) in the browser. */
   openUrl: (url: string) => call('open_url', { url }),
+  // A terminal's http(s) link, ⌘/Ctrl-clicked (milestone 104).
+  openLink: (url: string) => call('open_link', { url }),
   /** Milestone 43: tells the app's sync loop to look at a connected vault's server. */
   syncHint: (reason: 'focus' | 'now') => call('vault_sync_hint', { reason }),
   /** Milestone 63 (D-136): whether the person is at the window (focus, a key or the mouse). */

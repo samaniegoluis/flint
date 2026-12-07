@@ -2440,5 +2440,8 @@
   "keys_page.kept_only_if_it_opens": "Kept only if it opens the key. It is never shown again.",
   "keys_page.removed_asked_at_connect": "If the key is encrypted, its passphrase is then asked at each connect.",
   "keys_page.saved_name": "Saved {name}",
-  "keys_page.saved_asks_at_connect": "Saved {name}: its passphrase is asked at each connect"
+  "keys_page.saved_asks_at_connect": "Saved {name}: its passphrase is asked at each connect",
+  "terminal_view.link_hint": "Ctrl+click to open",
+  "terminal_view.link_hint_mac": "⌘-click to open",
+  "terminal_view.link_open_failed_message": "Could not open the link: {message}"
 }

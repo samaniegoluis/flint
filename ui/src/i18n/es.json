@@ -2440,5 +2440,8 @@
   "keys_page.kept_only_if_it_opens": "Se guarda solo si abre la clave. No se vuelve a mostrar.",
   "keys_page.removed_asked_at_connect": "Si la clave está cifrada, su frase de contraseña se pedirá en cada conexión.",
   "keys_page.saved_name": "{name} guardada",
-  "keys_page.saved_asks_at_connect": "{name} guardada: su frase de contraseña se pedirá en cada conexión"
+  "keys_page.saved_asks_at_connect": "{name} guardada: su frase de contraseña se pedirá en cada conexión",
+  "terminal_view.link_hint": "Ctrl+clic para abrir",
+  "terminal_view.link_hint_mac": "⌘-clic para abrir",
+  "terminal_view.link_open_failed_message": "No se pudo abrir el enlace: {message}"
 }

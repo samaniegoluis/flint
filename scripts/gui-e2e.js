@@ -1746,6 +1746,81 @@
     }
 
     if (RUN === 'terminal') {
+      // Milestone 104: a link the shell printed opens in the browser on ⌘-click (Ctrl+click
+      // elsewhere): an OSC 8 one (Claude Code's) and a plain URL; a plain click opens
+      // nothing; an OSC 8 `file:` link is no link. The core names what it would open.
+      await setStep('terminal links');
+      {
+        const mac = (await window.backend.app_info({})).os === 'mac';
+        const opened = async () => (await window.backend.e2e_opened({})).paths;
+        // The output, not the command line: `$((…))` only adds up in the output.
+        // On a timeout, the terminal's last rows say what the shell made of the command.
+        const tail = () => termText().split('\n').filter((l) => l.trim()).slice(-4).join(' | ');
+        await runInTerminal("printf '\\033]8;;%s\\033\\\\%s\\033]8;;\\033\\\\ osc-end\\n' 'https://example.com/osc8?q=1' OSC8$((1+1))", 'OSC82 osc-end').catch((e) => { throw new Error(`${e.message} — terminal: ${tail()}`); });
+        await runInTerminal('echo "see http://localhost:4321/plain-$((2+2)) here"', 'plain-4 here');
+        await runInTerminal("printf '\\033]8;;file:///etc/passwd\\033\\\\%s\\033]8;;\\033\\\\\\n' FILE$((3+3))", 'FILE6');
+        const t = activeTerm();
+        const screen = t.element.querySelector('.xterm-screen');
+        // The middle of the cell where `text` starts, on the last row that shows it.
+        const cellOf = (text) => {
+          const b = t.buffer.active;
+          for (let i = b.length - 1; i >= 0; i--) {
+            const col = (b.getLine(i)?.translateToString(true) ?? '').indexOf(text);
+            if (col >= 0) {
+              const r = screen.getBoundingClientRect();
+              const w = r.width / t.cols;
+              const h = r.height / t.rows;
+              return { clientX: r.left + (col + 1.5) * w, clientY: r.top + (i - b.viewportY + 0.5) * h };
+            }
+          }
+          throw new Error(`"${text}" is not in the terminal`);
+        };
+        const mouse = (type, at, mods = {}) => screen.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, buttons: type === 'mousedown' ? 1 : 0, ...at, ...mods }));
+        const away = () => mouse('mousemove', cellOf('osc-end'));
+        const clickAt = async (text, mods) => {
+          const at = cellOf(text);
+          mouse('mousemove', at, mods);
+          await sleep(100);
+          mouse('mousedown', at, mods);
+          mouse('mouseup', at, mods);
+          mouse('click', at, mods);
+          await sleep(300);
+        };
+        const chord = mac ? { metaKey: true } : { ctrlKey: true };
+        const hover = () => q('[data-link-hover]');
+
+        away();
+        await sleep(100);
+        mouse('mousemove', cellOf('OSC82'));
+        await waitFor(() => hover()?.getAttribute('data-link-hover') === 'https://example.com/osc8?q=1', 'the OSC 8 link named on hover');
+        await check(hover().textContent.includes(mac ? '⌘-click' : 'Ctrl+click'), `the hover names the URL and ${mac ? '⌘-click' : 'Ctrl+click'}`);
+        await clickAt('OSC82', {});
+        await check((await opened()).length === 0, 'a plain click on a link opens nothing');
+        await clickAt('OSC82', chord);
+        await check((await opened()).join(' ') === 'https://example.com/osc8?q=1', `${mac ? '⌘' : 'Ctrl'}-click on an OSC 8 link opens it in the browser (got: ${(await opened()).join(' ')})`);
+        // The other system's chord does not open it (⌘ on Linux and Windows, Ctrl on macOS).
+        await clickAt('OSC82', mac ? { ctrlKey: true } : { metaKey: true });
+        await check((await opened()).length === 1, `${mac ? 'Ctrl' : '⌘'}-click opens nothing here`);
+
+        away();
+        await sleep(100);
+        mouse('mousemove', cellOf('http://localhost:4321/plain-4'));
+        await waitFor(() => hover()?.getAttribute('data-link-hover') === 'http://localhost:4321/plain-4', 'the plain URL named on hover');
+        await clickAt('http://localhost:4321/plain-4', chord);
+        await check((await opened())[1] === 'http://localhost:4321/plain-4', 'a plain URL opens on the same click, localhost and its port as printed');
+
+        away();
+        await sleep(100);
+        await clickAt('FILE6', chord);
+        await check((await opened()).length === 2 && !hover(), 'an OSC 8 file: link is no link: no hover, nothing opened');
+        away();
+        await waitFor(() => !hover(), 'the hover gone off the link');
+        // The core refuses any other scheme, whatever the page sends.
+        let refused = '';
+        await window.backend.open_link({ url: 'file:///etc/passwd' }).catch((e) => { refused = e.message ?? String(e); });
+        await check(/http and https/.test(refused) && (await opened()).length === 2, `the core refuses a file: link (${refused})`);
+      }
+
       // Milestone 55: the tab's server resources in the status bar, read over a second
       // channel of its own session. Only a Linux sshd (the Docker check) has them; the
       // Mac's and the Windows VM's show nothing, and say no error.

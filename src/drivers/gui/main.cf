@@ -217,6 +217,7 @@ fn main() {
     app.bind_raw("cli_running") |_params| { return rpc_cli_running() }
     app.bind_raw("whats_new") |params| { return rpc_whats_new(params, mut settings_store) }
     app.bind_raw("open_url") |params| { return rpc_open_url(params, e2e) }
+    app.bind_raw("open_link") |params| { return rpc_open_link(params, e2e) }
     app.bind_raw("cli_install") |params| { return rpc_cli_install(params) }
     app.bind_raw("cli_remove") |params| { return rpc_cli_remove(params) }
     app.bind_raw("vault_sync_hint") |params| { return rpc_vault_sync_hint(params, st) }
@@ -391,6 +392,8 @@ fn main() {
         app.bind_raw("e2e_clipboard_set") |params| { return rpc_e2e_clipboard_set(params, clipboard) }
         // Stands in for the Upload button's dialog (milestone 96).
         app.bind_raw("e2e_dialog_files") |params| { return rpc_e2e_dialog_files(params) }
+        // The links `open_link` would have opened, one per line (milestone 104).
+        app.bind_raw("e2e_opened") |_params| { return rpc_e2e_opened() }
         // Stands in for the window's close button with the tray (milestone 14).
         // Stands in for a desktop with no tray, or one again (milestone 65).
         app.bind_raw("e2e_set_tray") |params| {

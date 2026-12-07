@@ -35,6 +35,7 @@ speaks the Kitty keyboard protocol.
 | Quit Flint (closing the window only hides it in the menu bar or tray) | ⌘Q | Ctrl+Shift+Q |
 | Copy · paste in the terminal | ⌘C · ⌘V | Ctrl+Shift+C · Ctrl+Shift+V |
 | Terminal font size | ⌘+ ⌘− ⌘0 | Ctrl+Shift+= − 0 |
+| Open a link in the terminal (in this computer's browser) | ⌘-click | Ctrl+click |
 | Move between regions (leave the terminal; the toasts are one) | F6 · ⇧F6 | F6 · Shift+F6 |
 
 **Broadcast to all panes** and **Stop broadcast** have no shortcut on purpose: use a pane

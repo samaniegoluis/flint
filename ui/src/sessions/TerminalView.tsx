@@ -6,10 +6,11 @@
 // the WebGL renderer (the DOM renderer mis-sizes cells in this beta), dead-key and
 // dictation fixes, and app chords taken before they reach the shell.
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Terminal, type ITheme } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { WebglAddon } from '@xterm/addon-webgl';
+import { WebLinksAddon } from '@xterm/addon-web-links';
 import '@xterm/xterm/css/xterm.css';
 import { useApp } from '../state/app';
 import { actionFor } from '../lib/keymap';
@@ -24,6 +25,7 @@ import styles from './TerminalView.module.css';
 import { paletteVars, themePalette } from '../lib/terminalThemes';
 import { discardStaged, overLimit, pasteChoice, pasteStaged, readClipboard, uploadPaste } from './paste';
 import { t } from '../i18n';
+import { isWebLink, linkClickOpens, shortUrl } from '../lib/terminalLinks';
 
 
 function readVar(name: string, el: Element = document.documentElement): string {
@@ -115,6 +117,9 @@ export function TerminalView({ tabId, active, focus, fontSize }: { tabId: string
       webglRef.current = null;
     }
   };
+  // The link under the pointer (milestone 104): its URL, and whether it sits low in the
+  // pane, where the hover moves to the top so it does not cover it.
+  const [hoverLink, setHoverLink] = useState<{ url: string; low: boolean } | null>(null);
   const activeRef = useRef(active);
   activeRef.current = active;
   const osRef = useRef(os);
@@ -143,6 +148,29 @@ export function TerminalView({ tabId, active, focus, fontSize }: { tabId: string
       theme: terminalTheme(hostRef.current ?? undefined),
       vtExtensions: { kittyKeyboard: true },
     });
+    // Links (milestone 104): OSC 8 ones (Claude Code's) through the link handler, plain
+    // URLs through the web-links addon; both open on ⌘-click (Ctrl+click elsewhere) in
+    // this machine's browser, never in the webview. A plain click stays a selection.
+    const openLink = (e: MouseEvent, url: string) => {
+      if (!linkClickOpens(e, osRef.current) || !isWebLink(url)) return;
+      e.preventDefault();
+      api.openLink(url).catch((err: { message: string }) => pasteRef.current.notify(t('terminal_view.link_open_failed_message', { message: err.message }), 'error'));
+    };
+    const hoverAt = (url: string, row: number) => {
+      if (!isWebLink(url)) return;
+      const low = row - term.buffer.active.viewportY > term.rows * 0.6;
+      setHoverLink({ url, low });
+    };
+    const leaveLink = () => setHoverLink(null);
+    term.options.linkHandler = {
+      activate: (e, url) => openLink(e, url),
+      hover: (_e, url, range) => hoverAt(url, range.start.y - 1),
+      leave: leaveLink,
+    };
+    term.loadAddon(new WebLinksAddon((e, url) => openLink(e, url), {
+      hover: (_e, url, loc) => hoverAt(url, loc.start.y - 1),
+      leave: leaveLink,
+    }));
     const fit = new FitAddon();
     term.loadAddon(fit);
     term.open(screenRef.current!);
@@ -398,6 +426,12 @@ export function TerminalView({ tabId, active, focus, fontSize }: { tabId: string
   return (
     <div ref={hostRef} className={styles.term} data-tab={tabId} hidden={!active} style={paletteVars(themePalette(settings.term_theme, dark))}>
       <div ref={screenRef} className={styles.screen} />
+      {hoverLink && (
+        <div className={styles.linkHover} data-link-hover={hoverLink.url} data-low={hoverLink.low ? 'true' : undefined}>
+          <span className={styles.linkUrl}>{shortUrl(hoverLink.url)}</span>
+          <span className={styles.linkChord}>{t(os === 'mac' ? 'terminal_view.link_hint_mac' : 'terminal_view.link_hint')}</span>
+        </div>
+      )}
     </div>
   );
 }
