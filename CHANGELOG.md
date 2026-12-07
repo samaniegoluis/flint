@@ -4,6 +4,44 @@ What changed in each version of Flint, newest first. Versions follow
 [SemVer](https://semver.org): a release with a new feature bumps the minor version, one
 with only fixes the patch. Written by `scripts/release.sh` from the commit history.
 
+## 0.44.0 — 2026-12-07
+
+Daily use polish. A dropped connection now reconnects on its own, with a countdown, Reconnect now and Stop. No open sessions lists the hosts you used last, and the palette offers actions for what is in front of you. A key whose passphrase is not stored asks for it at connect, and Save to vault keeps what you typed. Keys gain an Edit drawer (rename; set, change or remove the passphrase, checked against the key) and `flint key edit`. A host's credential can be made from the host editor without leaving it. Upload picks several files and asks first before a large one. The forms explain their rules and show their errors in Spanish too. A password prompt no longer drops an answer typed the moment it shows.
+
+### Added
+
+- **mobile:** Scripts/mobile/testflight.sh builds, signs and uploads the app (milestone 98)
+- **mobile:** Testflight.sh signs from Infisical, as the Developer ID (milestone 98, D-187)
+- **core:** Recent hosts per vault in ui-state.json, ids and times only (milestone 93)
+- **ui:** Recent hosts on No open sessions, the picker and the palette; the palette in context; the selection follows the catalog (milestone 93)
+- **core:** An unattended session_open that asks nothing, and the auto_reconnect setting (milestone 92)
+- **ui:** A lost terminal session reconnects on its own, with a countdown, Reconnect now and Stop (design 11c, milestone 92)
+- **core:** A key whose passphrase is not stored asks for it at connect, and Save to vault keeps a typed passphrase or password (milestone 94)
+- **ui:** The key passphrase prompt (design 10b) and Save to vault on the password and passphrase prompts (design 10a), milestone 94
+- **core:** The forms' validation messages get ids, a name's rule one per kind, with their Spanish (milestone 95)
+- **ui:** Forms show the core's messages in the page's language; the new-credential drawer explains its name and user; a space in a name becomes a dash; Paste reads through the core; a new SSH host opens on Password (milestone 95)
+- **cli:** A form's error in --json carries its id, in the demo and the agent guide too; cli-e2e checks it and keeps a message with no id (milestone 95)
+- **files:** Upload picks several files, and a large upload asks first
+- **keys:** Edit_key renames a key and sets or removes its passphrase, checked against the key
+- **cli:** Flint key edit renames a key and sets, changes or removes its passphrase
+- **gui:** An Edit drawer on the Keys page, and a new credential from the host editor in a drawer above it
+
+### Fixed
+
+- **mobile:** Each app signs in its own keychain group only (milestone 98, CFI-011)
+- **ui:** The palette lists the Files view, so Open Files on <host> shows (milestone 93)
+- **core:** Recent hosts take the wall clock, not the monotonic one (milestone 93)
+- **ui:** The reconnect card keeps why the session was lost beside the last try's failure; the status bar counts panes reconnecting (milestone 92)
+- **ssh:** The OpenSSH key parser wipes the decoded file on every return (milestone 94)
+- **connect:** A write that meets a channel the remote just ended keeps the shell's exit status (milestone 90)
+- **ui:** The rail's workspaces are cleared at a lock and an unlock, so a click never opens the list from before the lock (milestone 90)
+- **ssh:** A private key read without its passphrase never lets OpenSSL ask on the terminal; the Windows console hung on it (milestone 90)
+- **ui:** The shell turns inert in the same commit that draws a lock, so the tabs are never in reach behind it; the automatic reconnect's hold stays a plain effect (milestone 90)
+- **ui:** The Credentials and Keys tables' header no longer shows {n}, a row's count is plural, the name's hint reads in words (milestone 95, owner's check)
+- **keys:** The Edit drawer's fingerprint wraps inside it; ROADMAP: ⌘K over an open drawer
+- **cli:** A secret prompt turns echo off before it shows, so a quick answer is not dropped
+
+
 ## 0.43.0 — 2026-12-03
 
 Flint for iPhone joins Flint. The desktop gains **Settings → Phone**: pair an iPhone through your vault server, compare a 12-digit code, and choose per phone whether it may approve what an agent asks for. An Allow from the phone needs Face ID and is signed in the iPhone's Secure Enclave; Flint checks the signature against what it asked before anything runs. `flint-vault-server` now carries the relay the phone and the desktop talk through (always on, sealed messages only; `relay devices` and `relay remove`). The iPhone app itself comes through TestFlight next. On Linux the relay needs a libcurl with WebSockets, which Ubuntu 24.04's lacks.
