@@ -362,12 +362,14 @@ inline bool has_tty() {
 }
 
 // Prompts on /dev/tty and reads one line with echo off. Returns -1 when there is no
-// terminal, 0 on success.
+// terminal, 0 on success. Echo goes off (TCSAFLUSH drops what was typed before) and
+// only then the prompt is written, as readpassphrase(3) does: the other way round, an
+// answer typed as soon as the prompt showed was dropped and the read waited for ever
+// (v20's whole set, cli-e2e's pty steps).
 inline int read_secret_tty(const std::string& prompt, std::string& out) {
     if (capturing()) return -1;
     int fd = open("/dev/tty", O_RDWR | O_NOCTTY);
     if (fd < 0) return -1;
-    (void)!write(fd, prompt.data(), prompt.size());
     termios old{};
     bool restore = tcgetattr(fd, &old) == 0;
     if (restore) {
@@ -376,6 +378,7 @@ inline int read_secret_tty(const std::string& prompt, std::string& out) {
         quiet.c_lflag |= ECHONL;
         tcsetattr(fd, TCSAFLUSH, &quiet);
     }
+    (void)!write(fd, prompt.data(), prompt.size());
     out.clear();
     char c;
     while (read(fd, &c, 1) == 1 && c != '\n') {

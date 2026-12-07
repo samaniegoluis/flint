@@ -502,7 +502,7 @@ while time.time() < end:
         p.write(master + b"\n")
     if typed and wait_for in buf and until not in buf and time.time() - last_typed > 1.5:
         p.write(typed + b"\n"); last_typed = time.time()
-code = p.wait()
+code = p.wait(10)
 print(json.dumps({"saw": wait_for in buf and until in buf, "code": code, "out": buf.decode(errors="replace")}))
 PY
 run_tty() {  # <description> <wait for> <typed line> <until> <flint args...>
@@ -609,7 +609,7 @@ p.write(b"stty size\n"); size1 = pump(b"24 80")
 p.resize(40, 100); time.sleep(0.5)
 p.write(b"stty size; exit 6\n"); size2 = pump(b"40 100")
 pump(None, 10)
-code = p.wait()
+code = p.wait(10)
 print(json.dumps({"prompted": prompted, "size1": size1, "size2": size2,
                   "code": code, "out": buf.decode(errors="replace")}))
 PY
@@ -673,7 +673,7 @@ while time.time() < deadline and not ready:
         ready = pump(b"READY42", 2)
 p.write(b"exit 5\n")
 pump(None, 10)
-code = p.wait()
+code = p.wait(10)
 out = buf.decode(errors="replace")
 print(json.dumps({"asked": asked, "retry": "Wrong passphrase" in out, "ready": ready, "code": code, "out": out}))
 PY
@@ -712,7 +712,7 @@ while time.time() < deadline:
         p.write(passphrase.encode() + b"\n")
     if not d and p.poll() is not None:
         break
-code = p.wait()
+code = p.wait(10)
 print(json.dumps({"asked": asked, "code": code, "out": buf.decode(errors="replace")}))
 PY
 checks=$((checks + 1))

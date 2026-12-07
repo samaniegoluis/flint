@@ -317,7 +317,7 @@ p.write(b"stty size\n"); size1 = pump(b"24 80")
 setsize(40, 100); time.sleep(0.5)
 p.write(b"stty size; exit 6\n"); size2 = pump(b"40 100")
 pump(None, 10)
-code = p.wait()
+code = p.wait(10)
 print(json.dumps({"prompted": prompted, "asked_master": asked_master, "size1": size1, "size2": size2,
                   "code": code, "out": buf.decode(errors="replace")}))
 PY

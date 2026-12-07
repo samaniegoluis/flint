@@ -2,7 +2,11 @@
 
     from ptyhost import spawn
     p = spawn(["build/flint", "connect", "local"], rows=24, cols=80)
-    p.write(b"echo hi\n"); data = p.read(0.5); p.resize(40, 100); code = p.wait()
+    p.write(b"echo hi\n"); data = p.read(0.5); p.resize(40, 100); code = p.wait(10)
+
+`wait(timeout)` kills a command still running after `timeout` seconds and gives
+KILLED, so a step that hangs fails instead of holding the whole run (v20's whole set:
+a prompt that never got its answer held the Mac's cli-e2e for 17 minutes).
 
 `read` gives b"" when nothing came and None once the terminal is closed; `poll` gives
 the exit code once the command ended (on Windows the terminal stays open until `wait`,
@@ -15,6 +19,8 @@ no pty, fcntl or termios, and Flint's terminal there is the console.
 import os
 import sys
 import time
+
+KILLED = -9  # wait()'s code for a command it killed at its timeout
 
 if sys.platform != "win32":
     import fcntl
@@ -56,7 +62,15 @@ if sys.platform != "win32":
                     self.code = os.waitstatus_to_exitcode(status)
             return self.code
 
-        def wait(self):
+        def wait(self, timeout=None):
+            if self.code is None and timeout is not None:
+                end = time.time() + timeout
+                while self.poll() is None and time.time() < end:
+                    time.sleep(0.05)
+                if self.code is None:
+                    os.kill(self.pid, 9)
+                    os.waitpid(self.pid, 0)
+                    self.code = KILLED
             if self.code is None:
                 _, status = os.waitpid(self.pid, 0)
                 self.code = os.waitstatus_to_exitcode(status)
@@ -111,6 +125,7 @@ else:
     k32.WaitForSingleObject.argtypes = [w.HANDLE, w.DWORD]
     k32.GetExitCodeProcess.argtypes = [w.HANDLE, ctypes.POINTER(w.DWORD)]
     k32.CloseHandle.argtypes = [w.HANDLE]
+    k32.TerminateProcess.argtypes = [w.HANDLE, w.UINT]
 
     EXTENDED_STARTUPINFO_PRESENT = 0x00080000
     PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE = 0x00020016
@@ -197,14 +212,18 @@ else:
             k32.GetExitCodeProcess(self.proc, ctypes.byref(code))
             return code.value
 
-        def wait(self):
-            k32.WaitForSingleObject(self.proc, 0xFFFFFFFF)
+        def wait(self, timeout=None):
+            ms = 0xFFFFFFFF if timeout is None else int(timeout * 1000)
+            killed = k32.WaitForSingleObject(self.proc, ms) != 0
+            if killed:
+                k32.TerminateProcess(self.proc, 1)
+                k32.WaitForSingleObject(self.proc, 0xFFFFFFFF)
             code = w.DWORD()
             k32.GetExitCodeProcess(self.proc, ctypes.byref(code))
             k32.ClosePseudoConsole(self.hpc)
             k32.CloseHandle(self.proc)
             k32.CloseHandle(self.inp)
-            return code.value
+            return KILLED if killed else code.value
 
     def spawn(argv, rows=24, cols=80):
         return _ConPty(argv, rows, cols)
