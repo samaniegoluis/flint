@@ -23,12 +23,12 @@ export function ConfirmDialog({ c, onClose }: { c: Confirm; onClose: () => void 
   return (
     <Modal label={c.title} onClose={onClose} width={440} top={140}>
       <div className="prompt" style={{ width: 'auto' }}>
-        <div className="prompt-h"><span className="prompt-ic danger"><Icon name="trash" /></span>
+        <div className="prompt-h"><span className={'prompt-ic ' + (c.tone ?? 'danger')}><Icon name={c.icon ?? 'trash'} /></span>
           <div className="col grow" style={{ gap: 4 }}><h2 className="prompt-t">{c.title}</h2><p className="muted" style={{ fontSize: 'var(--fs-sm)' }}>{c.body}</p></div></div>
         {error && <span className="hint err row" role="alert" style={{ gap: 6 }}><Icon name="alert" size="xs" />{error}</span>}
         <div className="row" style={{ justifyContent: 'flex-end', gap: 'var(--sp-2)' }}>
           <button className="btn btn-ghost" onClick={onClose} data-autofocus>{t('common.cancel')}<Key>esc</Key></button>
-          <button className="btn btn-danger" onClick={run} disabled={busy}>{c.action}</button>
+          <button className={c.tone === 'accent' ? 'btn btn-primary' : 'btn btn-danger'} onClick={run} disabled={busy} data-confirm-action>{c.action}</button>
         </div>
       </div>
     </Modal>

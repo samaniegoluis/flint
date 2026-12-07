@@ -68,6 +68,8 @@ export const api = {
   appInfo: () => call<AppInfo>('app_info'),
   windowTheme: (dark: boolean) => call('window_theme', { dark }),
   dialogOpen: (title: string) => call<{ path: string }>('dialog_open', { title, default_name: '' }),
+  /** Milestone 96: the open dialog that selects several files, each with its size; none when cancelled. */
+  dialogOpenFiles: (title: string) => call<{ files: FileEntry[] }>('dialog_open_files', { title, default_name: '' }),
   dialogSave: (title: string, defaultName: string) => call<{ path: string }>('dialog_save', { title, default_name: defaultName }),
   settingsGet: () => call<Settings>('settings_get'),
   settingsSet: (s: Settings) => call<Settings>('settings_set', s),

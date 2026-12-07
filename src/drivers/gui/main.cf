@@ -178,6 +178,7 @@ fn main() {
     app.bind_raw("rdp_type_info") |params| { return rpc_rdp_type_info(params, store, mut clipboard, presence, st) }
     app.bind_raw("window_theme") |params| { return rpc_window_theme(params, mut app) }
     app.bind_raw("dialog_open") |params| { return rpc_dialog_open(params, app) }
+    app.bind_raw("dialog_open_files") |params| { return rpc_dialog_open_files(params, e2e) }
     app.bind_raw("dialog_save") |params| { return rpc_dialog_save(params, app) }
     app.bind_raw("settings_get") |_params| { return rpc_settings_get(settings_store) }
     // Phone alerts (alerts.cf, milestone 63).
@@ -385,6 +386,8 @@ fn main() {
         app.bind_raw("e2e_clipboard") |_params| { return rpc_e2e_clipboard(clipboard) }
         app.bind_raw("e2e_clipboard_png") |params| { return rpc_e2e_clipboard_png(params, clipboard) }
         app.bind_raw("e2e_clipboard_set") |params| { return rpc_e2e_clipboard_set(params, clipboard) }
+        // Stands in for the Upload button's dialog (milestone 96).
+        app.bind_raw("e2e_dialog_files") |params| { return rpc_e2e_dialog_files(params) }
         // Stands in for the window's close button with the tray (milestone 14).
         // Stands in for a desktop with no tray, or one again (milestone 65).
         app.bind_raw("e2e_set_tray") |params| {

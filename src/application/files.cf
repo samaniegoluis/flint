@@ -506,6 +506,21 @@ pub fn relay_between_sessions[T: ports.SftpTransport + ports.LocalFiles, K: port
 // Appends a chunk of dropped file `rel` to drop `drop_id`, and returns where the
 // drop's top element (`rel`'s first part) is on this machine: what the upload
 // then copies.
+// The files the Upload button's dialog chose (milestone 96), each with its size so the
+// page can ask before a large upload; none when cancelled. A folder, or a path gone
+// since it was chosen, is left out: the button uploads files only (D-183).
+pub fn pick_upload_files[D: ports.FileDialogs, L: ports.LocalFiles](dialogs: D, local: L, title: str) -> []domain.FileEntry {
+    mut out: []domain.FileEntry = []
+    for path in dialogs.choose_files_to_open(title) {
+        entry := local.local_stat(path) or { continue }
+        if entry.is_dir() {
+            continue
+        }
+        out.push(entry)
+    }
+    return out
+}
+
 pub fn stage_dropped[D: ports.DropStage](mut stage: D, drop_id: str, rel: str, data: str) -> str! {
     if !domain.valid_drop_id(drop_id) {
         return error(domain.coded(domain.ERR_INVALID, "'{drop_id}' is not a drop id"))

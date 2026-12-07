@@ -1,0 +1,12 @@
+package uievents
+
+test "dialog_paths: none, one, several, blank lines left out" {
+    assert_eq(dialog_paths("").len(), 0)
+    one := dialog_paths("/w/a.txt")
+    assert_eq(one.len(), 1)
+    assert_eq(one[0], "/w/a.txt")
+    many := dialog_paths("/w/a b.txt\n\nC:/Users/x/c.bin\n")
+    assert_eq(many.len(), 2)
+    assert_eq(many[0], "/w/a b.txt")
+    assert_eq(many[1], "C:/Users/x/c.bin")
+}

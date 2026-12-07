@@ -21,6 +21,7 @@ import { ContextMenu, type MenuItem } from '../ui/ContextMenu';
 import type { TextAsk } from '../ui/Dialogs';
 import type { Confirm } from '../pages/KeysPage';
 import { crumbs, humanSize, validName } from './paths';
+import { uploadNeedsConfirm, uploadTotals } from './confirm';
 import { files, useFiles, type DroppedFile, type Transfer } from './store';
 import { livePair, pairs, paneKey, usePairs } from './pair';
 import { dropFolderAt, FileList, folderLabel, paneDrag, setPaneDrag } from './FileList';
@@ -175,10 +176,22 @@ export function FilesView({ tab, resizer, onReconnect, onGoToHost, onConfirm, on
       if (local) files.download(tabId, tab.session, tab.alias, e, local);
     } catch (err) { fail(err); }
   };
+  // Above 50 files or 1 GB in all, an upload asks first (D-183); it never refuses.
+  const confirmUpload = (count: number, bytes: number, go: () => void) => {
+    if (!uploadNeedsConfirm(count, bytes)) { go(); return; }
+    onConfirm({
+      title: t('files_view.upload_confirm_title', { count, n: fmtNumber(count) }),
+      body: t('files_view.upload_confirm_body', { size: humanSize(bytes), alias: tab.alias, path }),
+      action: t('files_view.upload_2'), tone: 'accent', icon: 'upload',
+      run: async () => go(),
+    });
+  };
   const upload = async () => {
     try {
-      const { path: local } = await api.dialogOpen(t('files_view.upload_title', { alias: tab.alias, path }));
-      if (local) files.upload(tabId, tab.session, tab.alias, [local], path);
+      const { files: picked } = await api.dialogOpenFiles(t('files_view.upload_title', { alias: tab.alias, path }));
+      if (picked.length === 0) return;
+      const { count, bytes } = uploadTotals(picked);
+      confirmUpload(count, bytes, () => files.upload(tabId, tab.session, tab.alias, picked.map((f) => ({ path: f.path, size: f.size })), path));
     } catch (err) { fail(err); }
   };
   const copyPath = (p: string) => {
@@ -222,7 +235,8 @@ export function FilesView({ tab, resizer, onReconnect, onGoToHost, onConfirm, on
     try {
       const dropped = await readDrop(e.dataTransfer);
       if (dropped.length === 0) return;
-      files.uploadDropped(tabId, tab.session, tab.alias, dropped, path);
+      const { count, bytes } = uploadTotals(dropped.map((f) => ({ size: f.file.size })));
+      confirmUpload(count, bytes, () => { files.uploadDropped(tabId, tab.session, tab.alias, dropped, path).catch((err) => fail(toFlintError(err))); });
     } catch (err) {
       fail(toFlintError(err));
     }

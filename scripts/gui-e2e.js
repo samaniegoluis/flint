@@ -1994,6 +1994,44 @@
         await check(/cancelled/.test(outcome), 'a running transfer reports progress and stops when cancelled: ' + outcome);
         await runInTerminal(`ls -a ${dir}/made | grep -c -e flint-part -e big-copy; echo cancel-check-$((6*7))`, 'cancel-check-42');
         await check(/\n0\n/.test(termText()), 'a cancelled download leaves no partial file');
+        // Upload picks several files (milestone 96): the e2e hook stands in for the
+        // dialog, which is never shown under gui-e2e; the paths are the app's own (local).
+        await runInTerminal(`mkdir -p ${dir}/pick/many && printf one > ${dir}/pick/p1.txt && printf two2 > ${dir}/pick/p2.txt && printf three > ${dir}/pick/p3.txt && for i in $(seq 1 51); do printf x > ${dir}/pick/many/m$i.txt; done; echo pick-made-$((6*7))`, 'pick-made-42');
+        await waitFor(() => aside()?.dataset.filesPath === dir, 'the scratch folder before Upload');
+        await window.backend.e2e_dialog_files({ paths: [] });
+        await click('[data-files-upload]');
+        await sleep(400);
+        await check(!q('[data-transfer]') && !q('.modal [data-confirm-action]'), 'a cancelled Upload dialog queues nothing');
+        await window.backend.e2e_dialog_files({ paths: ['p1.txt', 'p2.txt', 'p3.txt'].map((n) => `${local}/pick/${n}`).concat([`${local}/pick/many`]) });
+        await click('[data-files-upload]');
+        await waitFor(() => ['p1.txt', 'p2.txt', 'p3.txt'].every((n) => q(`[data-transfer="${n}"][data-state="done"]`)), 'the three picked files uploaded', 30000);
+        await check(qa('[data-transfer]').length === 3 && !q('[data-transfer="many"]') && !q('.modal [data-confirm-action]'), 'Upload takes several files from its dialog, under the threshold with no question, and leaves a folder out');
+        await runInTerminal(`cat ${dir}/p1.txt ${dir}/p2.txt ${dir}/p3.txt; echo; echo picked-check-$((6*7))`, 'picked-check-42');
+        await check(termText().includes('onetwo2three'), 'each picked file lands on the host byte for byte');
+        await click('[data-files-clear]');
+        const many = Array.from({ length: 51 }, (_, i) => `${local}/pick/many/m${i + 1}.txt`);
+        await window.backend.e2e_dialog_files({ paths: many });
+        await click('[data-files-upload]');
+        await waitFor(() => q('.modal [data-confirm-action]'), 'the upload question');
+        await check(hasText('Upload 51 files?') && q('.modal').textContent.includes(`local:${dir}`), 'above 50 files Upload asks first, with the count and the folder');
+        await click('.modal button', 'Cancel');
+        await sleep(300);
+        await check(!q('.modal [data-confirm-action]') && !q('[data-transfer]'), 'Cancel on the question queues nothing');
+        await click('[data-files-upload]');
+        await click('.modal [data-confirm-action]');
+        await waitFor(() => qa('[data-transfer][data-state="done"]').length === 51, 'the 51 files uploaded', 120000);
+        await check(true, 'Upload on the question queues every file');
+        await click('[data-files-clear]');
+        await window.backend.e2e_dialog_files({ paths: [] });
+        // A drop above the threshold asks too.
+        const dtMany = new DataTransfer();
+        for (let i = 1; i <= 51; i++) dtMany.items.add(new File(['d'], `drop${i}.txt`));
+        aside().dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dtMany }));
+        await waitFor(() => q('.modal [data-confirm-action]'), 'the drop question');
+        await check(hasText('Upload 51 files?'), 'a drop of more than 50 files asks first');
+        await click('.modal button', 'Cancel');
+        await sleep(300);
+        await check(!q('[data-transfer]'), 'Cancel on a drop\'s question queues nothing');
         // The terminal still works beside SFTP, and the Files button toggles the view.
         await runInTerminal('echo beside-sftp-$((6*7))', 'beside-sftp-42');
         await check(true, 'the terminal keeps working beside the Files view');

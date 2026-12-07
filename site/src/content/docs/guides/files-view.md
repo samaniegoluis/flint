@@ -1,6 +1,6 @@
 ---
 title: The Files view
-description: Browse a host's files beside its terminal, upload and download with a queue, drag files in from your computer, copy files between two servers, and jump to the terminal's folder.
+description: Browse a host's files beside its terminal, upload several files at once and download with a queue, drag files in from your computer, copy files between two servers, and jump to the terminal's folder.
 ---
 
 The **Files** view browses the host of the active tab, over that tab's own connection.
@@ -56,8 +56,19 @@ while the list has the focus:
 | **New folder…** | | Creates a folder in the current one |
 | **Delete…** | <kbd>⌘⌫</kbd> | Asks first, then deletes it. A folder is deleted with everything in it |
 
-**Upload** above the list picks a file on this computer and uploads it into the current
-folder. **New folder** creates one there.
+**Upload** above the list opens your system's file dialog, where you can pick one file or
+several (<kbd>⌘</kbd>-click or <kbd>Shift</kbd>-click on macOS, <kbd>Ctrl</kbd>-click or
+<kbd>Shift</kbd>-click on Linux and Windows), and uploads them into the current folder,
+each as its own row in the transfer queue. The dialog picks files only: to upload a
+folder, drag it in. **New folder** creates one there.
+
+## Large uploads ask first
+
+An upload of more than **50 files**, or of more than **1 GB** in all, asks before it
+starts: *Upload 340 files?*, with their total size and the folder they go to. **Upload**
+queues them all and **Cancel** queues nothing. It is only a question, never a limit: a
+single file of any size uploads once you confirm. The same question comes up for a drop,
+counting every file inside the folders you dropped.
 
 ## Dragging files in
 

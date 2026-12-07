@@ -662,3 +662,36 @@ test "the Files view's copy between sessions asks before replacing, and names th
     relay_between_sessions(mut db1, mut nas, mut sink, mut clock, copy_req(domain.COPY_UPLOAD, "/d/a", "/srv/", false, false)) or err { wrong = "{err.message()}" }
     assert_eq(err_code(wrong), domain.ERR_INTERNAL)
 }
+
+// The Upload button's dialog (milestone 96), answering what it was given.
+type FakeDialogs struct {
+    paths: []str
+}
+
+fn (self: FakeDialogs) choose_files_to_open(_title: str) -> []str {
+    return self.paths
+}
+
+test "pick_upload_files: a cancelled dialog picks nothing" {
+    here := FakeLocal{ tree: fake_tree([ffile("/w/a.txt", "a")]) }
+    got := pick_upload_files(FakeDialogs{ paths: [] }, here, "Upload")
+    assert_eq(got.len(), 0)
+}
+
+test "pick_upload_files: one file, with its name and size" {
+    here := FakeLocal{ tree: fake_tree([fdir("/w"), ffile("/w/a.txt", "hello")]) }
+    got := pick_upload_files(FakeDialogs{ paths: ["/w/a.txt"] }, here, "Upload")
+    assert_eq(got.len(), 1)
+    assert_eq(got[0].path, "/w/a.txt")
+    assert_eq(got[0].name, "a.txt")
+    assert_eq(got[0].size, 5)
+}
+
+test "pick_upload_files: several files keep the dialog's order; a folder and a vanished path are left out" {
+    here := FakeLocal{ tree: fake_tree([fdir("/w"), fdir("/w/sub"), ffile("/w/b.bin", "bbbb"), ffile("/w/a.txt", "a")]) }
+    got := pick_upload_files(FakeDialogs{ paths: ["/w/b.bin", "/w/sub", "/w/gone.txt", "/w/a.txt"] }, here, "Upload")
+    assert_eq(got.len(), 2)
+    assert_eq(got[0].name, "b.bin")
+    assert_eq(got[0].size, 4)
+    assert_eq(got[1].name, "a.txt")
+}

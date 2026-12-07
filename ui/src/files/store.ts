@@ -326,12 +326,12 @@ class FilesStore {
     });
   }
 
-  /** Uploads files on this machine (from the open dialog) into `folder` on the host. */
-  upload(tabId: string, session: string, alias: string, locals: string[], folder: string) {
+  /** Uploads files on this machine (from the open dialog, one or several) into `folder` on the host, in order. */
+  upload(tabId: string, session: string, alias: string, locals: { path: string; size: number }[], folder: string) {
     for (const local of locals) {
       this.queue({
-        tabId, session, alias, direction: 'upload', name: baseName(local), local, remote: folder + (folder.endsWith('/') ? '' : '/'),
-        recursive: false, force: false, total: 0, folder, drop: '',
+        tabId, session, alias, direction: 'upload', name: baseName(local.path), local: local.path, remote: folder + (folder.endsWith('/') ? '' : '/'),
+        recursive: false, force: false, total: Math.max(0, local.size), folder, drop: '',
       });
     }
   }

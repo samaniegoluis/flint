@@ -410,6 +410,12 @@ pub type LocalFiles interface {
     mut local_mkdir(path: str) -> void!
 }
 
+// The open dialog that selects several files (milestone 96, CF-241;
+// adapters/uievents/dialogs.cf): their absolute paths, none when cancelled.
+pub type FileDialogs interface {
+    choose_files_to_open(title: str) -> []str
+}
+
 // Files dragged into the window from the OS (milestone 17): the webview hands the
 // page their bytes, not their paths (CF-004), so the page sends them here in chunks
 // and the upload reads them from this machine. One folder per drop, readable only

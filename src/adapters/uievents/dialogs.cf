@@ -2,6 +2,7 @@ package uievents
 
 // Open and save file dialogs where ext:webui has none: on Linux, a GTK file chooser
 // (native/flint_dialog.hpp, CF-077). On macOS the GUI driver keeps webui's own panels.
+// The open dialog that selects several files is this shim's on every system (CF-241).
 
 import cpp "flint_dialog.hpp"
 
@@ -33,4 +34,34 @@ pub fn choose_file_to_save(title: str, default_name: str) -> str {
         path = flint_dialog::choose(true, title, default_name);
     }
     return path
+}
+
+// The FileDialogs port over the shim (milestone 96): several files to open, none when
+// cancelled.
+pub type OsFileDialogs struct {
+    unused: i64
+}
+
+pub fn new_os_file_dialogs() -> OsFileDialogs {
+    return OsFileDialogs{ unused: 0 }
+}
+
+fn (self: OsFileDialogs) choose_files_to_open(title: str) -> []str {
+    mut text := ""
+    // CFIRE-UPSTREAM: CF-241
+    cpp {
+        text = flint_dialog::choose_many_text(title);
+    }
+    return dialog_paths(text)
+}
+
+// The shim's lines as paths, blank ones left out.
+fn dialog_paths(text: str) -> []str {
+    mut out: []str = []
+    for line in text.split("\n") {
+        if line.len() > 0 {
+            out.push(line)
+        }
+    }
+    return out
 }

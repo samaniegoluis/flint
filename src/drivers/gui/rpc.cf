@@ -261,6 +261,15 @@ type PathReply struct {
     path: str `json:"path"`
 }
 
+// The files the Upload button's dialog chose (milestone 96), each with its size.
+type FilesPicked struct {
+    files: []domain.FileEntry `json:"files"`
+}
+
+type E2eDialogFilesReq struct {
+    paths: []str `json:"paths"`
+}
+
 type RememberedReply struct {
     remembered: bool `json:"remembered"`
     // Its key is behind Touch ID, so a vault locked in this run may offer *Unlock with
@@ -432,6 +441,51 @@ fn rpc_dialog_open(params: str, app: webui.App) -> str! {
         return json.stringify(PathReply{ path: process.local_slashes(uievents.choose_file_to_open(req.title)) })
     }
     return json.stringify(PathReply{ path: process.local_slashes(app.open_file_dialog(req.title)) })
+}
+
+// The open dialog that selects several files, for Upload (milestone 96, CF-241).
+fn rpc_dialog_open_files(params: str, e2e: bool) -> str! {
+    req := try parse_req[DialogReq](params)
+    local := process.new_local_fs()
+    if e2e {
+        return json.stringify(FilesPicked{ files: application.pick_upload_files(E2eFileDialogs{ unused: 0 }, local, req.title) })
+    }
+    return json.stringify(FilesPicked{ files: application.pick_upload_files(GuiFileDialogs{ os: uievents.new_os_file_dialogs() }, local, req.title) })
+}
+
+// The OS dialog, its paths as the rest of the app spells them (`C:/…` on Windows).
+type GuiFileDialogs struct {
+    os: uievents.OsFileDialogs
+}
+
+fn (self: GuiFileDialogs) choose_files_to_open(title: str) -> []str {
+    mut out: []str = []
+    for p in self.os.choose_files_to_open(title) {
+        out.push(process.local_slashes(p))
+    }
+    return out
+}
+
+// Under gui-e2e no dialog is ever shown: it answers what `e2e_dialog_files` last set
+// (FLINT_E2E_OPEN_FILES, one path per line), none being a cancel.
+type E2eFileDialogs struct {
+    unused: i64
+}
+
+fn (self: E2eFileDialogs) choose_files_to_open(_title: str) -> []str {
+    mut out: []str = []
+    for p in (os.getenv("FLINT_E2E_OPEN_FILES") or "").split("\n") {
+        if p.len() > 0 {
+            out.push(process.local_slashes(p))
+        }
+    }
+    return out
+}
+
+fn rpc_e2e_dialog_files(params: str) -> str! {
+    req := try parse_req[E2eDialogFilesReq](params)
+    os.setenv("FLINT_E2E_OPEN_FILES", req.paths.join("\n"))
+    return ok_json()
 }
 
 fn rpc_dialog_save(params: str, app: webui.App) -> str! {

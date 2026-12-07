@@ -4602,7 +4602,7 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
 ### CF-241 · missing · `confirmed`: `ext:webui`'s open dialog selects one file only
 - **Seen (2026-12-02, planning spec v20's milestone 96) [read, `v0.13.3`]:** `App.open_file_dialog(title) -> std::string` (`runtime/core/webui.hpp:607`) returns one path on every system (`NSOpenPanel`, `win32_open_file_dialog` in `windows_webview2.hpp:112`, GTK), with no option for several, so Flint's Upload button cannot pick several files though a drop can.
 - **Repro:** read `runtime/core/webui.hpp:607` and `runtime/core/webui/windows_webview2.hpp:112` at `v0.13.3`: no `allowsMultipleSelection`, no `OFN_ALLOWMULTISELECT` / `FOS_ALLOWMULTISELECT`, a `std::string` result.
-- **Workaround (milestone 96):** Flint's own dialog shims in `src/adapters/uievents/native/` (GTK's `flint_dialog.hpp`, CF-077, plus macOS and Windows), tagged `CF-241`.
+- **Workaround (milestone 96, in place):** `flint_dialog::choose_many` in `src/adapters/uievents/native/flint_dialog.hpp`, tagged `CF-241`: an `NSOpenPanel` with `allowsMultipleSelection` on macOS, CF-077's GTK chooser with `set_select_multiple` on Linux, an `IFileOpenDialog` with `FOS_ALLOWMULTISELECT` on Windows (no 32K path buffer, unlike `GetOpenFileNameW`; `-luuid` in `flint-native-gui.pc`), behind the `FileDialogs` port (`uievents.OsFileDialogs`). The paths cross to cfire one per line, so a name holding a newline is left out. The one-file dialogs (a vault, a key) stay webui's.
 - **Ideal:** `open_files_dialog(title) -> []str` (empty when cancelled), and an error for "no dialog on this platform" (CF-077's ideal).
 
 

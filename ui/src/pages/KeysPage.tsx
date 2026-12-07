@@ -5,7 +5,7 @@
 import { useMemo, useState } from 'react';
 import { api, errorText } from '../api/backend';
 import { useApp } from '../state/app';
-import { Icon } from '../ui/Icon';
+import { Icon, type IconName } from '../ui/Icon';
 import { Kbd, Key } from '../ui/Kbd';
 import { useTrapFocus } from '../ui/Modal';
 import { ContextMenu, type MenuItem } from '../ui/ContextMenu';
@@ -124,6 +124,9 @@ export interface Confirm {
   body: string;
   action: string;
   run: () => Promise<void>;
+  /** A question that is not a deletion (an upload's, milestone 96): its icon and an accent button. */
+  tone?: 'danger' | 'accent';
+  icon?: IconName;
 }
 
 function AddKeyDrawer({ onClose }: { onClose: () => void }) {

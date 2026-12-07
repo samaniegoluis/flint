@@ -6,16 +6,29 @@
 // the app window, the way NSOpenPanel/NSSavePanel run on macOS. Called from a webui
 // binding, which runs on the GTK main thread.
 //
-// Windows (windows-port branch): nothing here. cfire's Windows backend has its own
-// dialogs (GetOpenFileNameW / GetSaveFileNameW, owned by the app window), so native()
-// stays false and the GUI driver calls ext:webui's, as on macOS.
+// Windows: cfire's Windows backend has its own one-file dialogs (GetOpenFileNameW /
+// GetSaveFileNameW, owned by the app window), so native() stays false there and the GUI
+// driver calls ext:webui's, as on macOS.
+//
+// CFIRE-UPSTREAM: CF-241
+// choose_many() is the open dialog that selects several files (milestone 96), on every
+// system: ext:webui's open_file_dialog returns one path. macOS runs an NSOpenPanel with
+// allowsMultipleSelection, Linux the GTK chooser with select_multiple, Windows an
+// IFileOpenDialog with FOS_ALLOWMULTISELECT (no path buffer to outgrow, unlike
+// GetOpenFileNameW's). Called from a webui binding, on the UI thread.
 #pragma once
 
 #include <cstdlib>
 #include <string>
+#include <vector>
 
 #if defined(__linux__)
 #include <gtk/gtk.h>
+#elif defined(__APPLE__) && defined(__OBJC__)
+#import <AppKit/AppKit.h>
+#elif defined(_WIN32)
+#include <windows.h>
+#include <shobjidl.h>
 #endif
 
 namespace flint_dialog {
@@ -29,11 +42,9 @@ inline bool native() {
 #endif
 }
 
-// `save` picks a file to create (with `default_name` filled in), otherwise an existing
-// file to open. Returns the chosen path, or "" when cancelled.
-inline std::string choose(bool save, const std::string& title, const std::string& default_name) {
 #if defined(__linux__)
-    if (const char* h = std::getenv("CFIRE_HEADLESS_TEST"); h && std::string(h) == "1") return "";
+// The active app window, for a modal chooser.
+inline GtkWindow* gtk_parent() {
     GtkWindow* parent = nullptr;
     GList* tops = gtk_window_list_toplevels();
     for (GList* l = tops; l; l = l->next) {
@@ -44,7 +55,21 @@ inline std::string choose(bool save, const std::string& title, const std::string
     }
     if (!parent && tops) parent = GTK_WINDOW(tops->data);
     g_list_free(tops);
+    return parent;
+}
+#endif
 
+inline bool headless() {
+    const char* h = std::getenv("CFIRE_HEADLESS_TEST");
+    return h && std::string(h) == "1";
+}
+
+// `save` picks a file to create (with `default_name` filled in), otherwise an existing
+// file to open. Returns the chosen path, or "" when cancelled.
+inline std::string choose(bool save, const std::string& title, const std::string& default_name) {
+#if defined(__linux__)
+    if (headless()) return "";
+    GtkWindow* parent = gtk_parent();
     GtkWidget* d = gtk_file_chooser_dialog_new(
         title.c_str(), parent, save ? GTK_FILE_CHOOSER_ACTION_SAVE : GTK_FILE_CHOOSER_ACTION_OPEN,
         "_Cancel", GTK_RESPONSE_CANCEL, save ? "_Save" : "_Open", GTK_RESPONSE_ACCEPT, nullptr);
@@ -71,6 +96,109 @@ inline std::string choose(bool save, const std::string& title, const std::string
     (void)default_name;
     return "";
 #endif
+}
+
+#if defined(_WIN32)
+inline std::string win_utf8(const wchar_t* w) {
+    int n = ::WideCharToMultiByte(CP_UTF8, 0, w, -1, nullptr, 0, nullptr, nullptr);
+    if (n <= 1) return "";
+    std::string out(static_cast<size_t>(n - 1), '\0');
+    ::WideCharToMultiByte(CP_UTF8, 0, w, -1, out.data(), n, nullptr, nullptr);
+    return out;
+}
+
+inline std::wstring win_wide(const std::string& s) {
+    int n = ::MultiByteToWideChar(CP_UTF8, 0, s.c_str(), -1, nullptr, 0);
+    if (n <= 1) return L"";
+    std::wstring out(static_cast<size_t>(n - 1), L'\0');
+    ::MultiByteToWideChar(CP_UTF8, 0, s.c_str(), -1, out.data(), n);
+    return out;
+}
+#endif
+
+// Files to open, several allowed (CF-241); none when cancelled. Folders are not offered.
+inline std::vector<std::string> choose_many(const std::string& title) {
+    std::vector<std::string> out;
+    if (headless()) return out;
+#if defined(__linux__)
+    GtkWidget* d = gtk_file_chooser_dialog_new(
+        title.c_str(), gtk_parent(), GTK_FILE_CHOOSER_ACTION_OPEN,
+        "_Cancel", GTK_RESPONSE_CANCEL, "_Open", GTK_RESPONSE_ACCEPT, nullptr);
+    GtkFileChooser* fc = GTK_FILE_CHOOSER(d);
+    gtk_window_set_modal(GTK_WINDOW(d), TRUE);
+    gtk_file_chooser_set_local_only(fc, TRUE);
+    gtk_file_chooser_set_select_multiple(fc, TRUE);
+    if (gtk_dialog_run(GTK_DIALOG(d)) == GTK_RESPONSE_ACCEPT) {
+        GSList* names = gtk_file_chooser_get_filenames(fc);
+        for (GSList* l = names; l; l = l->next) {
+            out.emplace_back(static_cast<char*>(l->data));
+            g_free(l->data);
+        }
+        g_slist_free(names);
+    }
+    gtk_widget_destroy(d);
+#elif defined(__APPLE__) && defined(__OBJC__)
+    @autoreleasepool {
+        NSOpenPanel* panel = [NSOpenPanel openPanel];
+        NSString* t = [NSString stringWithUTF8String:title.c_str()];
+        [panel setTitle:t];
+        [panel setMessage:t];
+        [panel setCanChooseFiles:YES];
+        [panel setCanChooseDirectories:NO];
+        [panel setAllowsMultipleSelection:YES];
+        if ([panel runModal] == NSModalResponseOK) {
+            for (NSURL* url in [panel URLs]) {
+                if (url && url.path) out.emplace_back([url.path UTF8String]);
+            }
+        }
+    }
+#elif defined(_WIN32)
+    // The UI thread already holds an apartment (WebView2's); a second init only counts.
+    HRESULT init = ::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+    IFileOpenDialog* d = nullptr;
+    if (SUCCEEDED(::CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&d)))) {
+        FILEOPENDIALOGOPTIONS opts = 0;
+        d->GetOptions(&opts);
+        d->SetOptions(opts | FOS_ALLOWMULTISELECT | FOS_FILEMUSTEXIST | FOS_FORCEFILESYSTEM | FOS_NOCHANGEDIR);
+        std::wstring wt = win_wide(title);
+        d->SetTitle(wt.c_str());
+        if (SUCCEEDED(d->Show(::GetActiveWindow()))) {
+            IShellItemArray* items = nullptr;
+            if (SUCCEEDED(d->GetResults(&items)) && items) {
+                DWORD n = 0;
+                items->GetCount(&n);
+                for (DWORD i = 0; i < n; i++) {
+                    IShellItem* it = nullptr;
+                    if (FAILED(items->GetItemAt(i, &it)) || !it) continue;
+                    PWSTR p = nullptr;
+                    if (SUCCEEDED(it->GetDisplayName(SIGDN_FILESYSPATH, &p)) && p) {
+                        out.push_back(win_utf8(p));
+                        ::CoTaskMemFree(p);
+                    }
+                    it->Release();
+                }
+                items->Release();
+            }
+        }
+        d->Release();
+    }
+    if (SUCCEEDED(init)) ::CoUninitialize();
+#else
+    (void)title;
+#endif
+    return out;
+}
+
+// choose_many()'s paths one per line, for the cfire side; a name holding a newline
+// (legal on Linux and macOS, never a real upload) is left out rather than split.
+inline std::string choose_many_text(const std::string& title) {
+    std::string out;
+    for (const auto& p : choose_many(title)) {
+        if (p.empty() || p.find('\n') != std::string::npos) continue;
+        if (!out.empty()) out += '\n';
+        out += p;
+    }
+    return out;
 }
 
 }  // namespace flint_dialog
