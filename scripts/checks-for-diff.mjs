@@ -608,6 +608,14 @@ export function analyze({ root, base = 'main', head = null }) {
         if (removedDecls.length && suite) { add(`suite:${suite}`, 'mac', `${c.path}: ${removedDecls.length} declaration(s) removed`); any = true; }
         if (old && neu && old.header !== neu.header && suite) { add(`suite:${suite}`, 'mac', `${c.path}: its imports`); any = true; }
         if (c.isDeleted && suite) { add(`suite:${suite}`, 'mac', `${c.path} deleted`); any = true; }
+        // A driver has no suite of its own: a declaration it lost (a file deleted, its
+        // code moved elsewhere) runs that file's checks and the build (milestone 100).
+        if ((c.isDeleted || removedDecls.length) && DRIVERS.has(dir) && !c.path.endsWith('_test.cf')) {
+          const why = c.isDeleted ? `${c.path} deleted` : `${c.path}: ${removedDecls.length} declaration(s) removed`;
+          for (const k of driverChecks(dir, c.path)) add(k, 'mac', why);
+          add('build', 'mac', why);
+          any = true;
+        }
         const docLines = [...c.added].some((ln) => neu?.lines[ln - 1]?.doc) || [...c.removed].some((ln) => old?.lines[ln - 1]?.doc);
         if (docLines && suite) { add(`suite:${suite}`, 'mac', `${c.path}: a doc comment (doc-tests)`); any = true; }
         if (!any) notes.push(`${c.path}: comments or blank lines only, no check`);
@@ -870,6 +878,7 @@ const FIXTURE = {
   'src/drivers/gui/remote.cf': 'package main\n\nfn rpc_sync_now() -> str {\n    return "synced"\n}\n',
   'src/drivers/clicmd/serve_holder.cf': 'package clicmd\n\nfn holder_serve() -> str {\n    return "served"\n}\n',
   'src/application/holder_gate.cf': 'package application\n\nfn holder_gate() -> str {\n    return "asked"\n}\n',
+  'src/drivers/gui/access.cf': 'package main\n\nfn rpc_access_old() -> str {\n    return "old"\n}\n',
   'src/drivers/gui/window_frame.cf': 'package main\n\nfn rpc_window_plan() -> str {\n    return "frame"\n}\n',
   'src/drivers/gui/tunnels.cf': 'package main\n\nimport "../../application"\n\nfn rpc_tunnel_label(h: str) -> str {\n    return "tunnel"\n}\n',
   'src/drivers/gui/main.cf': 'package main\n\nimport "../../application"\nimport "../../adapters/ssh" as flint_ssh\n\nfn main() {\n    _ = rpc_tunnel_label("x")\n    _ = flint_ssh.new_link()\n}\n',
@@ -1052,6 +1061,12 @@ const CASES = [
     not: { mac: ['whole'] },
   },
   {
+    // Milestone 100: gui/serve.cf and gui/sync.cf deleted read as "comments only".
+    name: "a deleted driver file runs that file's checks and the build",
+    change: { 'src/drivers/gui/access.cf': null },
+    want: { mac: ['build', 'e2e:serve', 'gui:vault'] },
+  },
+  {
     name: 'build.cf runs the whole set',
     change: { 'build.cf': 'package build\n\n// more\n' },
     want: { mac: ['whole'], linux: ['whole'], windows: ['whole'] },
@@ -1122,7 +1137,11 @@ function selfTest() {
     g('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'base');
     for (const c of CASES) {
       g('checkout', '-q', '-B', 'case', 'main');
-      for (const [p, ch] of Object.entries(c.change)) write(p, typeof ch === 'function' ? ch(fs.readFileSync(path.join(dir, p), 'utf8')) : ch);
+      // A change of `null` deletes the file.
+      for (const [p, ch] of Object.entries(c.change)) {
+        if (ch === null) fs.rmSync(path.join(dir, p));
+        else write(p, typeof ch === 'function' ? ch(fs.readFileSync(path.join(dir, p), 'utf8')) : ch);
+      }
       g('add', '-A');
       g('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', c.name);
       const r = analyze({ root: dir, base: 'main', head: 'HEAD' });
