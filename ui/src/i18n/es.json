@@ -2391,6 +2391,8 @@
   "core.key.exists": "ya existe una clave llamada '{name}'",
   "core.key.used_by_host": "el host '{alias}' usa la clave '{key}'",
   "core.key.used_by_credential": "la credencial '{name}' usa la clave '{key}'",
+  "core.key.not_encrypted": "la clave '{name}' no está cifrada, así que no lleva frase de contraseña",
+  "core.key.wrong_passphrase": "esa frase de contraseña no abre la clave '{name}'",
   "core.credential.not_found": "no existe la credencial '{name}'",
   "core.credential.exists": "ya existe una credencial llamada '{name}'",
   "core.credential.needs_user": "una credencial necesita un usuario",

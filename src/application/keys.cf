@@ -93,6 +93,77 @@ pub fn set_key_passphrase[C: ports.Crypto, S: ports.VaultStore](crypto: C, mut s
     return key_view(k)
 }
 
+// What `edit_key` changes (milestone 99, D-194): a new name, and the passphrase
+// set (`set_passphrase` with a value) or removed (`set_passphrase` with "").
+pub type KeyPatch struct {
+    name: str `json:"name"`
+    set_name: bool `json:"set_name"`
+    passphrase: str `json:"passphrase"`
+    set_passphrase: bool `json:"set_passphrase"`
+}
+
+pub fn empty_key_patch() -> KeyPatch {
+    return KeyPatch{ name: "", set_name: false, passphrase: "", set_passphrase: false }
+}
+
+// A key just edited, and whether its passphrase is now asked at each connect: an
+// encrypted key whose stored passphrase was removed.
+pub type EditedKey struct {
+    view: KeyView
+    asks_passphrase: bool
+}
+
+// Whether a stored private key is encrypted: an OpenSSH key says so from its public
+// half, an encrypted PEM key cannot be read at all without its passphrase.
+fn key_is_encrypted[I: ports.KeyInspector](inspector: I, private_key: str) -> bool {
+    info := inspector.inspect_private_key(private_key, "") or {
+        return true
+    }
+    return info.encrypted
+}
+
+// Renames a key and sets or removes its passphrase in one write (milestone 99,
+// D-194). A passphrase is kept only if it opens the key, and only on a key that is
+// encrypted: Flint never encrypts a key itself. A removal is always allowed; on an
+// encrypted key (OpenSSH or PEM) the passphrase is then asked at each connect.
+// Nothing is written when any part is refused.
+pub fn edit_key[C: ports.Crypto, S: ports.VaultStore, I: ports.KeyInspector](crypto: C, mut store: S, inspector: I, session: VaultSession, name: str, p: KeyPatch) -> EditedKey! {
+    keys := try store.keys_all()
+    mut k := try require_key(keys, name)
+    if p.set_name {
+        try domain.check_name("key name", p.name)
+        other := key_index_by_name(keys, p.name)
+        if other >= 0 && keys[usize(other)].id != k.id {
+            return error(domain.core_msg(domain.MSG_KEY_EXISTS, ["{p.name}"]))
+        }
+        k.name = p.name
+    }
+    mut asks := false
+    if p.set_passphrase {
+        private_key := try open_secret(crypto, session, "ssh_keys", k.id, "private_key", k.private_key)
+        defer crypto.wipe_text(private_key)
+        encrypted := key_is_encrypted(inspector, private_key)
+        if p.passphrase.len() > 0 {
+            if !encrypted {
+                return error(domain.core_msg(domain.MSG_KEY_NOT_ENCRYPTED, ["{name}"]))
+            }
+            mut opens := false
+            match inspector.inspect_private_key(private_key, p.passphrase) {
+                Ok(info) => { opens = info.fingerprint == k.fingerprint },
+                Err(_) => { opens = false },
+            }
+            if !opens {
+                return error(domain.core_msg(domain.MSG_KEY_WRONG_PASSPHRASE, ["{name}"]))
+            }
+        } else {
+            asks = encrypted
+        }
+        k.passphrase = try seal_secret(crypto, session, "ssh_keys", k.id, "passphrase", p.passphrase)
+    }
+    try store.key_put(k)
+    return EditedKey{ view: key_view(k), asks_passphrase: asks }
+}
+
 pub fn list_keys[S: ports.VaultStore](store: S) -> []KeyView! {
     mut views: []KeyView = []
     for k in try store.keys_all() {

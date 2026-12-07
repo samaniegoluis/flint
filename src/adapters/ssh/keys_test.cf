@@ -83,6 +83,33 @@ test "inspects plain and passphrase-protected keys and rejects bad input" {
     try fs.remove(dir)
 }
 
+// Milestone 99 (D-194): what `edit_key` reads from the inspector. A key that is
+// not encrypted, OpenSSH or PEM, reads with no passphrase and says it is not
+// encrypted, and reads with any passphrase too (so a passphrase cannot be checked
+// on it: edit_key refuses one); the same key's fingerprint either way.
+test "a key that is not encrypted reads with or without a passphrase" {
+    mut base := (os.getenv("TMPDIR") or "")
+    if base.len() == 0 {
+        base = "/tmp"
+    }
+    dir := base + "/flint-keys-plain-" + (os.getenv("USER") or "test")
+    _ = fs.remove(dir)
+    try fs.mkdir_all(dir)
+    plain := try fs.read_text(try keygen(dir, "plain", ""))
+    pem_path := dir + "/pem-plain"
+    r := try os.command("ssh-keygen", ["-q", "-t", "rsa", "-b", "2048", "-m", "PEM", "-N", "", "-C", "flint-test", "-f", pem_path])
+    assert_eq(r.exit_code, 0)
+    pem := try fs.read_text(pem_path)
+    ki := new_libssh_key_inspector()
+    for text in [plain, pem] {
+        bare := try ki.inspect_private_key(text, "")
+        assert(!bare.encrypted)
+        given := try ki.inspect_private_key(text, "anything")
+        assert_eq(given.fingerprint, bare.fingerprint)
+    }
+    try fs.remove(dir)
+}
+
 test "LibsshKeyInspector satisfies the KeyInspector port" {
     assert(inspector_port_check(new_libssh_key_inspector()))
 }

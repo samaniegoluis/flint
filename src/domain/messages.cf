@@ -148,6 +148,8 @@ pub MSG_KEY_NOT_FOUND: str = "key.not_found"
 pub MSG_KEY_EXISTS: str = "key.exists"
 pub MSG_KEY_USED_BY_HOST: str = "key.used_by_host"
 pub MSG_KEY_USED_BY_CREDENTIAL: str = "key.used_by_credential"
+pub MSG_KEY_NOT_ENCRYPTED: str = "key.not_encrypted"
+pub MSG_KEY_WRONG_PASSPHRASE: str = "key.wrong_passphrase"
 pub MSG_CREDENTIAL_NOT_FOUND: str = "credential.not_found"
 pub MSG_CREDENTIAL_EXISTS: str = "credential.exists"
 pub MSG_CREDENTIAL_NEEDS_USER: str = "credential.needs_user"
@@ -293,6 +295,8 @@ pub fn message_defs() -> []MessageDef {
         MessageDef{ id: MSG_KEY_EXISTS, code: ERR_CONFLICT, text: "a key named '\{name}' already exists" },
         MessageDef{ id: MSG_KEY_USED_BY_HOST, code: ERR_CONFLICT, text: "host '\{alias}' uses key '\{key}'" },
         MessageDef{ id: MSG_KEY_USED_BY_CREDENTIAL, code: ERR_CONFLICT, text: "credential '\{name}' uses key '\{key}'" },
+        MessageDef{ id: MSG_KEY_NOT_ENCRYPTED, code: ERR_INVALID, text: "key '\{name}' is not encrypted, so it takes no passphrase" },
+        MessageDef{ id: MSG_KEY_WRONG_PASSPHRASE, code: ERR_INVALID, text: "that passphrase does not open key '\{name}'" },
         MessageDef{ id: MSG_CREDENTIAL_NOT_FOUND, code: ERR_NOT_FOUND, text: "no credential '\{name}'" },
         MessageDef{ id: MSG_CREDENTIAL_EXISTS, code: ERR_CONFLICT, text: "a credential named '\{name}' already exists" },
         MessageDef{ id: MSG_CREDENTIAL_NEEDS_USER, code: ERR_INVALID, text: "a credential needs a user" },

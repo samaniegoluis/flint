@@ -64,6 +64,8 @@ export const CORE_FORM_MESSAGES: CoreMessageDef[] = [
 	{ id: "key.exists", code: "conflict", text: "a key named '{name}' already exists" },
 	{ id: "key.used_by_host", code: "conflict", text: "host '{alias}' uses key '{key}'" },
 	{ id: "key.used_by_credential", code: "conflict", text: "credential '{name}' uses key '{key}'" },
+	{ id: "key.not_encrypted", code: "invalid", text: "key '{name}' is not encrypted, so it takes no passphrase" },
+	{ id: "key.wrong_passphrase", code: "invalid", text: "that passphrase does not open key '{name}'" },
 	{ id: "credential.not_found", code: "not_found", text: "no credential '{name}'" },
 	{ id: "credential.exists", code: "conflict", text: "a credential named '{name}' already exists" },
 	{ id: "credential.needs_user", code: "invalid", text: "a credential needs a user" },

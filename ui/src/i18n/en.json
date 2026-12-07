@@ -2391,6 +2391,8 @@
   "core.key.exists": "a key named '{name}' already exists",
   "core.key.used_by_host": "host '{alias}' uses key '{key}'",
   "core.key.used_by_credential": "credential '{name}' uses key '{key}'",
+  "core.key.not_encrypted": "key '{name}' is not encrypted, so it takes no passphrase",
+  "core.key.wrong_passphrase": "that passphrase does not open key '{name}'",
   "core.credential.not_found": "no credential '{name}'",
   "core.credential.exists": "a credential named '{name}' already exists",
   "core.credential.needs_user": "a credential needs a user",

@@ -315,3 +315,69 @@ test "RDP hosts: type, default port, fixed type, password-only logins, refused f
     edit_host(crypto, mut store, s, "web", jump) or err { got_code = domain.error_code_of("{err.message()}") }
     assert_eq(got_code, "wrong_host_type")
 }
+
+// Milestone 99 (D-194): a key's name and passphrase edited in one write.
+test "edit_key keeps a passphrase only if it opens an encrypted key" {
+    crypto := FakeCrypto{ derive_calls: 0 }
+    mut store := new_fake_store()
+    s := fresh_session(crypto, mut store)
+    ins := FakeInspector{ strict: true }
+    _ = try add_key(crypto, mut store, ins, s, "pem", "PRIVATE PEM ENCRYPTED", "pp")
+    _ = try add_key(crypto, mut store, ins, s, "oss", "PRIVATE OPENSSH-ENCRYPTED", "")
+    _ = try add_key(crypto, mut store, ins, s, "plain", "PRIVATE plain", "")
+
+    // A wrong passphrase is refused and nothing is written.
+    mut p := empty_key_patch()
+    p.name = "oss-2"
+    p.set_name = true
+    p.passphrase = "nope"
+    p.set_passphrase = true
+    mut got := "ok"
+    edit_key(crypto, mut store, ins, s, "oss", p) or err { got = "{err.message()}" }
+    assert_eq(got, domain.core_msg(domain.MSG_KEY_WRONG_PASSPHRASE, ["oss"]))
+    assert(!(try show_key(store, "oss")).has_passphrase)
+    assert_eq(key_index_by_name(try store.keys_all(), "oss-2"), -1)
+
+    // The right one is kept, with the rename, in one write.
+    p.passphrase = "pp"
+    e := try edit_key(crypto, mut store, ins, s, "oss", p)
+    assert_eq(e.view.name, "oss-2")
+    assert(e.view.has_passphrase)
+    assert(!e.asks_passphrase)
+    keys := try store.keys_all()
+    k := keys[usize(key_index_by_name(keys, "oss-2"))]
+    assert_eq(try open_secret(crypto, s, "ssh_keys", k.id, "passphrase", k.passphrase), "pp")
+
+    // Removed: an encrypted key, OpenSSH or PEM, is then asked at connect.
+    mut r := empty_key_patch()
+    r.set_passphrase = true
+    removed := try edit_key(crypto, mut store, ins, s, "oss-2", r)
+    assert(!removed.view.has_passphrase)
+    assert(removed.asks_passphrase)
+    pem := try edit_key(crypto, mut store, ins, s, "pem", r)
+    assert(!pem.view.has_passphrase)
+    assert(pem.asks_passphrase)
+    // And set again on the PEM key, which cannot be read without it.
+    mut again := empty_key_patch()
+    again.passphrase = "pp"
+    again.set_passphrase = true
+    assert((try edit_key(crypto, mut store, ins, s, "pem", again)).view.has_passphrase)
+
+    // A key that is not encrypted takes none; removing one is allowed.
+    got = "ok"
+    edit_key(crypto, mut store, ins, s, "plain", again) or err { got = "{err.message()}" }
+    assert_eq(got, domain.core_msg(domain.MSG_KEY_NOT_ENCRYPTED, ["plain"]))
+    plain := try edit_key(crypto, mut store, ins, s, "plain", r)
+    assert(!plain.asks_passphrase)
+
+    // A missing key, and a name taken.
+    got = "ok"
+    edit_key(crypto, mut store, ins, s, "ghost", r) or err { got = domain.error_code_of("{err.message()}") }
+    assert_eq(got, "not_found")
+    mut taken := empty_key_patch()
+    taken.name = "plain"
+    taken.set_name = true
+    got = "ok"
+    edit_key(crypto, mut store, ins, s, "pem", taken) or err { got = domain.error_code_of("{err.message()}") }
+    assert_eq(got, "conflict")
+}
