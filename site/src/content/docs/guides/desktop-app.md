@@ -157,7 +157,10 @@ in a key's or a credential's name. Authentication is one of (a new host starts o
 **Password**):
 
 - **Credential**: a saved login shared by many hosts. The host's **User** field, when
-  set, overrides the credential's user.
+  set, overrides the credential's user. **New credential…** at the foot of the picker
+  opens the credential drawer above the editor, which stays open behind it with what you
+  typed: **Add credential** saves it and chooses it for the host; **Cancel** or
+  <kbd>Esc</kbd> closes the drawer alone.
 - **Key**: a key stored in the vault.
 - **Password**: saved in the vault, sealed. It stays hidden; leave the field empty to
   keep it. The eye button shows it for 10 seconds, read-only, and the copy button puts
@@ -196,7 +199,8 @@ empty), folder, **User**, an optional **Domain** (`DOMAIN\user` and `user@domain
 User too), the login, tags, colour and notes. The login is the host's **Own password**,
 saved in the vault like an SSH host's, or a **Credential** that has a password: a
 credential with only an SSH key is listed but cannot be chosen, since RDP signs in with a
-password. Its **Audio** section sets where the remote's sound plays (**On this
+password. **New credential with a password…** opens the credential drawer above the
+editor, with a password only. Its **Audio** section sets where the remote's sound plays (**On this
 computer**, **On the remote computer** or **Off**) and the **Microphone** switch (off);
 see [Sound and the microphone](/guides/remote-desktop/#sound-and-the-microphone). There
 is no jump host, command on connect, sudo password or tunnels, and no **Test
@@ -208,8 +212,12 @@ hosts](/guides/hosts/#remote-desktop-rdp-hosts) for the CLI.
 
 **Keys** lists the vault's SSH keys with their type, fingerprint and how many hosts or
 credentials use them. **Add key** takes a pasted private key or a file, plus its
-passphrase if it has one. **Copy** puts the public key on the clipboard. A key or a
-credential that is in use cannot be deleted.
+passphrase if it has one. **Copy** puts the public key on the clipboard. **Edit**, in a
+key's row menu, opens a drawer with its type and fingerprint, its name, and its
+passphrase: **Set** (or **Change**) types one, kept only if it opens the key, and
+**Remove** forgets it, so an encrypted key asks for it at each connect. The passphrase is
+never shown back; see [Change a key's passphrase](/guides/keys/#change-a-keys-passphrase).
+A key or a credential that is in use cannot be deleted.
 
 **Credentials** lists your shared logins. Each one is a username plus a password, a key,
 or the agent. A saved password can be shown or copied the same way as a host's. A

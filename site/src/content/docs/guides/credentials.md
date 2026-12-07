@@ -29,6 +29,11 @@ flint host add dc1 --hostname dc1.corp.example --cred domain
 flint host edit web-01 --cred domain
 ```
 
+In the desktop app, the host editor's credential picker ends with **New credential…**
+(**New credential with a password…** for an RDP host): the credential drawer opens above
+the editor, and saving it chooses the new credential for the host you are editing. See
+[Hosts, keys and credentials](/guides/desktop-app/#hosts-keys-and-credentials).
+
 ## Change or remove a credential
 
 ```sh
