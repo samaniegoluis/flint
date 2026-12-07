@@ -2543,6 +2543,9 @@
         }
         await dctl('up');
         await waitFor(() => toolbarIs('ready'), 'the pane reconnected on its own', 20000);
+        // The line is written as the pane turns ready, but xterm parses a write later:
+        // a loaded Zorin looked before it landed (v20's whole set). Wait for it.
+        await waitFor(() => termText().includes('Reconnected on its own'), 'the line saying it reconnected on its own', 5000);
         await check(termText().includes('Reconnected on its own'), 'the terminal says it reconnected on its own');
         await check(!flakyTab()?.textContent.includes('reconnecting'), 'the tab no longer says reconnecting');
         await runInTerminal('echo after-$((40+3))', 'after-43');
