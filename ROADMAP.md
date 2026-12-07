@@ -766,6 +766,16 @@ is `docs/mobile/protocol.md`; `DM-NNN` are `docs/mobile/decisions.md`.
   request does not reach it; this would change that rule, not the switch's authority. Reviewed at
   milestone 17's plan and not built: with the switch off the phone is sent nothing to
   answer and the requests are counted in `desk_waits` (*waiting at the computer*).
+- **What a phone may approve, shown and chosen per kind** (owner, 2026-12-07, after a
+  `flint cp` during v20's whole set reached the iPhone as *waiting at the computer* with
+  *Approve from this phone* on, and it was not clear why): the phone's row in *Settings →
+  Phone* expands to list every kind of approval (an exec, a read, a sudo with its password
+  in the vault, and the desk-only ones today: a copy, a tunnel, a token, a sudo with no
+  password, a command too long to show whole) with what the phone can do with each; the
+  person chooses whether that phone answers all the kinds it may or only some. The
+  desk-only kinds stay so unless a threat-model pass says otherwise; the switch to
+  narrow is the new part. The phone's ticket for a desk-only request names its kind and
+  why it waits at the computer (with the design gap above).
 - **Scanning the pairing QR with the camera** (DM-034): spec 3 takes the payload pasted,
   which the simulator needs anyway. Scanning needs an AVFoundation shim (a CFI entry) and
   `NSCameraUsageDescription`, or a QR decoder bundled in the page (Principle 7). Read
