@@ -470,6 +470,8 @@
   "core.rdp.refused": "the server refused the connection ({detail})",
   "core.rdp.session_closed": "the session is closed",
   "core.rdp.setup_closed": "the server closed the connection during setup ({detail})",
+  "core.rdp.share_folder": "the shared folder must be a folder of this computer, other than a whole drive or your home folder",
+  "core.rdp.no_remote_files": "the remote computer's clipboard holds no files: copy them there first",
   "core.rdp.standard_security": "the server offers only Standard RDP Security, where no certificate protects the password; Flint refuses it. Set the server to require SSL (TLS) or Network Level Authentication",
   "core.rdp.timeout": "the server did not answer in time",
   "core.rdp.tls_failed": "the secure connection failed ({detail})",

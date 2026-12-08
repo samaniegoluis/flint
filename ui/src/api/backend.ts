@@ -3,7 +3,7 @@
 // FlintError so the UI can branch on stable codes (D-018, D-019).
 
 import type {
-  AccessAnswer, AccessState, ActivityEntry, AppInfo, CliLinkStatus, RdpStats, RdpTypeInfo, RetentionDays, Catalog, CredPatch, CredView, GroupView, HostPatch, HostView, KeyView, KeyPatch, EditedKey,
+  AccessAnswer, AccessState, ActivityEntry, AppInfo, CliLinkStatus, RdpSaveStarted, RdpStats, RdpTypeInfo, RetentionDays, Catalog, CredPatch, CredView, GroupView, HostPatch, HostView, KeyView, KeyPatch, EditedKey,
   CopyResult, DesktopSpan, OpenTabsView, RecentHostsView, RemoteLinkView, RemoteProbe, RemoteStatus, SyncOutcome, FileEntry, MonitorPick, MonitorsView, PasswordStrength, RdpPointer, TunnelSave, TunnelView, WorkspaceSave, WorkspaceView, KnownHostView, RecentView, Settings, AlertStatus, UiStateView, TokensState, TouchIdState, UnlockRequest, VaultInfo, VaultStatus, WindowState, WhatsNew, PhoneStatus, PhonePairView,
 } from './types';
 import { coreText } from '../i18n/core';
@@ -257,6 +257,14 @@ export const api = {
   rdpTypeInfo: (tab: string, alias: string) => call<RdpTypeInfo>('rdp_type_info', { tab, alias, what: '' }),
   /** Types the clipboard or the host's password; "rdp:typed" says how it went. */
   rdpType: (tab: string, alias: string, what: 'clipboard' | 'password', password = '') => call('rdp_type', { tab, alias, what, password }),
+  /** Milestone 102: Save copied files… asks for a folder here, then saves what the remote copied; "rdp:save" follows. */
+  rdpSaveFiles: (tab: string, title: string) => call<RdpSaveStarted>('rdp_save_files', { tab, title }),
+  rdpSaveCancel: (tab: string) => call('rdp_save_cancel', { tab }),
+  /** The shared folder: Choose… (a folder dialog) or Stop sharing (`clear`); the settings as saved. */
+  rdpShareFolder: (clear: boolean, title: string) => call<Settings>('rdp_share_folder', { clear, title }),
+  /** Whether this machine shares its folder with an RDP host, and turning it on or off. */
+  rdpShareHostGet: (alias: string) => call<{ on: boolean }>('rdp_share_host_get', { alias, on: false }),
+  rdpShareHostSet: (alias: string, on: boolean) => call<{ on: boolean }>('rdp_share_host_set', { alias, on }),
 
   /** The Files view (milestone 17): SFTP over a tab's own session (D-053). */
   filesHome: (session: string) => call<{ path: string }>('files_home', { session, path: '' }),

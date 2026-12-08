@@ -259,6 +259,8 @@ export interface Settings {
   language: 'system' | 'en' | 'es';
   /** Milestone 81: Touch ID to open a vault. The app's: changed by `touch_id_set`, never by this form. */
   touch_id_open: boolean;
+  /** Milestone 102: the folder shared as \\tsclient\Flint ('' none). The app's: changed by `rdp_share_folder`, never by this form. */
+  rdp_shared_folder: string;
 }
 
 /** Milestone 81 (D-171): whether this Mac can offer Touch ID to open a vault, and whether it is on. */
@@ -438,6 +440,33 @@ export interface RdpTyped {
   count: number;
   code: string;
   message: string;
+}
+
+/** "rdp:remote_files" (milestone 102): the remote's clipboard holds files, or no longer. */
+export interface RdpRemoteFiles {
+  tab: string;
+  has: boolean;
+}
+
+/** "rdp:save" (milestone 102): a save's progress; `status` '' while it runs, else how it ended. */
+export interface RdpSave {
+  tab: string;
+  files_done: number;
+  files_total: number;
+  bytes_done: number;
+  bytes_total: number;
+  failed: number;
+  status: '' | 'done' | 'cancelled' | 'changed' | 'timeout' | 'closed';
+}
+
+/** Save copied files… as it started (`cancelled`: the folder dialog was). */
+export interface RdpSaveStarted {
+  cancelled: boolean;
+  files: number;
+  folders: number;
+  bytes: number;
+  left_out: number;
+  dest: string;
 }
 
 export interface RdpStats {
