@@ -39,6 +39,16 @@
 //                <hex name>|<d or f>|<size listed>|<size asked>|<fnv-1a 64 of what
 //                was read, hex>|<bytes read>, then "bad=<refused>,<refused>" (ok or
 //                served, for the index past the list and the folder)
+//   copyfiles    (milestone 102) the server's clipboard now holds files (a format list
+//                with FileGroupDescriptorW): Report ✓.txt (3 MB + 5 bytes), Folder,
+//                Folder\inner.txt (1000 bytes), and three names that must never be
+//                saved: ..\evil.txt, C:\abs.txt, Folder\..\..\up.txt. Byte `o` of
+//                entry `i` is (o*31 + i*7) & 0xff.
+//   served       the contents requests answered since `copyfiles`: "<sizes>,<ranges>"
+//   drive        the drive the client redirected (rdpdr), its name, "-" for none
+//                (`clear` forgets it)
+//   drivewrite <hex name>  writes "hello from the remote\n" to that file on it
+//   driveread <hex name>   that file's first 4 KB, hex, or "fail"
 // Unicode key events are in `keys` as "d:U+e9 u:U+e9".
 
 #if defined(_WIN32)
@@ -61,6 +71,8 @@
 #include <freerdp/channels/wtsvc.h>
 #include <freerdp/channels/cliprdr.h>
 #include <freerdp/server/cliprdr.h>
+#include <freerdp/server/rdpdr.h>
+#include <freerdp/channels/rdpdr.h>
 #include <freerdp/utils/cliprdr_utils.h>
 #include <freerdp/crypto/certificate.h>
 #include <freerdp/crypto/privatekey.h>
@@ -129,10 +141,29 @@ std::atomic<int> g_setups{0};
 const char* g_cert = nullptr;
 const char* g_key = nullptr;
 
+// Milestone 102: the server's own file list (`copyfiles`), and the requests it served.
+constexpr UINT32 SERVER_FILES_ID = 0xC0A0;
+bool g_server_files = false;
+std::atomic<int> g_served_sizes{0};
+std::atomic<int> g_served_ranges{0};
+// The client's redirected drive (rdpdr): its id and name, and one drive operation's
+// outcome waited for under its own lock (the channel's thread completes it).
+std::mutex g_drive_mu;
+std::condition_variable g_drive_cv;
+UINT32 g_drive_id = 0;
+std::string g_drive_name = "-";
+bool g_drive_done = false;
+UINT32 g_drive_status = 0;
+UINT32 g_drive_file = 0;
+std::string g_drive_data;
+// FreeRDP's drive calls want a callback pointer (WINPR_ASSERT): this one, unused.
+int g_drive_tag = 0;
+
 struct PeerContext {
     rdpContext base;  // first: FreeRDP allocates ContextSize bytes
     HANDLE vcm;
     CliprdrServerContext* cliprdr;
+    RdpdrServerContext* rdpdr;
     Peer* peer;
 };
 
@@ -194,10 +225,177 @@ UINT on_client_format_list(CliprdrServerContext* c, const CLIPRDR_FORMAT_LIST* l
 
 UINT on_client_format_list_response(CliprdrServerContext*, const CLIPRDR_FORMAT_LIST_RESPONSE*) { return CHANNEL_RC_OK; }
 
+// Milestone 102: the server's file list, `copyfiles`.
+struct ServerFile {
+    const char* name;
+    bool dir;
+    uint64_t size;
+};
+const ServerFile SERVER_FILES[] = {
+    {"Report \xe2\x9c\x93.txt", false, (3ull << 20) + 5},
+    {"Folder", true, 0},
+    {"Folder\\inner.txt", false, 1000},
+    {"..\\evil.txt", false, 10},
+    {"C:\\abs.txt", false, 10},
+    {"Folder\\..\\..\\up.txt", false, 10},
+};
+constexpr size_t SERVER_FILE_COUNT = sizeof(SERVER_FILES) / sizeof(SERVER_FILES[0]);
+
+UINT announce_files(CliprdrServerContext* c) {
+    CLIPRDR_FORMAT f{};
+    f.formatId = SERVER_FILES_ID;
+    f.formatName = const_cast<char*>("FileGroupDescriptorW");
+    CLIPRDR_FORMAT_LIST list{};
+    list.common.msgType = CB_FORMAT_LIST;
+    list.numFormats = 1;
+    list.formats = &f;
+    return c->ServerFormatList(c, &list);
+}
+
+UINT send_server_file_list(CliprdrServerContext* c) {
+    std::vector<FILEDESCRIPTORW> d(SERVER_FILE_COUNT);
+    for (size_t i = 0; i < SERVER_FILE_COUNT; i++) {
+        std::memset(&d[i], 0, sizeof(d[i]));
+        d[i].dwFlags = FD_ATTRIBUTES | FD_FILESIZE;
+        d[i].dwFileAttributes = SERVER_FILES[i].dir ? FILE_ATTRIBUTE_DIRECTORY : FILE_ATTRIBUTE_NORMAL;
+        d[i].nFileSizeLow = static_cast<DWORD>(SERVER_FILES[i].size & 0xffffffffu);
+        d[i].nFileSizeHigh = static_cast<DWORD>(SERVER_FILES[i].size >> 32);
+        (void)ConvertUtf8ToWChar(SERVER_FILES[i].name, d[i].cFileName, ARRAYSIZE(d[i].cFileName));
+    }
+    BYTE* data = nullptr;
+    UINT32 len = 0;
+    CLIPRDR_FORMAT_DATA_RESPONSE r{};
+    r.common.msgType = CB_FORMAT_DATA_RESPONSE;
+    if (cliprdr_serialize_file_list_ex(CB_STREAM_FILECLIP_ENABLED | CB_HUGE_FILE_SUPPORT_ENABLED, d.data(),
+                                       static_cast<UINT32>(d.size()), &data, &len) != CHANNEL_RC_OK) {
+        r.common.msgFlags = CB_RESPONSE_FAIL;
+        return c->ServerFormatDataResponse(c, &r);
+    }
+    r.common.msgFlags = CB_RESPONSE_OK;
+    r.common.dataLen = len;
+    r.requestedFormatData = data;
+    UINT rc = c->ServerFormatDataResponse(c, &r);
+    free(data);
+    return rc;
+}
+
+// The client saves the server's files: each one's size, then its contents in ranges.
+UINT on_client_file_contents_request(CliprdrServerContext* c, const CLIPRDR_FILE_CONTENTS_REQUEST* req) {
+    CLIPRDR_FILE_CONTENTS_RESPONSE r{};
+    r.common.msgType = CB_FILECONTENTS_RESPONSE;
+    r.streamId = req->streamId;
+    std::vector<BYTE> out;
+    bool ok = false;
+    bool listed;
+    { std::lock_guard<std::mutex> g(g_mu); listed = g_server_files; }
+    if (listed && req->listIndex < SERVER_FILE_COUNT && !SERVER_FILES[req->listIndex].dir) {
+        const uint64_t size = SERVER_FILES[req->listIndex].size;
+        if (req->dwFlags & FILECONTENTS_SIZE) {
+            out.resize(8);
+            for (int b = 0; b < 8; b++) out[b] = static_cast<BYTE>(size >> (8 * b));
+            ok = true;
+            g_served_sizes.fetch_add(1);
+        } else if (req->dwFlags & FILECONTENTS_RANGE) {
+            const uint64_t at = (static_cast<uint64_t>(req->nPositionHigh) << 32) | req->nPositionLow;
+            const uint64_t n = at >= size ? 0 : std::min<uint64_t>(req->cbRequested, size - at);
+            out.resize(static_cast<size_t>(n));
+            for (uint64_t k = 0; k < n; k++) out[k] = static_cast<BYTE>(((at + k) * 31 + req->listIndex * 7) & 0xff);
+            ok = true;
+            g_served_ranges.fetch_add(1);
+        }
+    }
+    r.common.msgFlags = ok ? CB_RESPONSE_OK : CB_RESPONSE_FAIL;
+    r.cbRequested = ok ? static_cast<UINT32>(out.size()) : 0;
+    r.requestedData = ok && !out.empty() ? out.data() : nullptr;
+    return c->ServerFileContentsResponse(c, &r);
+}
+
+// ---- The client's drive (milestone 102) --------------------------------------------
+
+UINT on_drive_create(RdpdrServerContext*, const RdpdrDevice* dev) {
+    std::lock_guard<std::mutex> g(g_drive_mu);
+    g_drive_id = dev->DeviceId;
+    g_drive_name = std::string(dev->PreferredDosName, strnlen(dev->PreferredDosName, sizeof(dev->PreferredDosName)));
+    return CHANNEL_RC_OK;
+}
+
+UINT on_drive_delete(RdpdrServerContext*, UINT32) {
+    std::lock_guard<std::mutex> g(g_drive_mu);
+    g_drive_id = 0;
+    g_drive_name = "-";
+    return CHANNEL_RC_OK;
+}
+
+void drive_done(UINT32 status, UINT32 file, const char* data, UINT32 len) {
+    std::lock_guard<std::mutex> g(g_drive_mu);
+    g_drive_status = status;
+    g_drive_file = file;
+    if (data) g_drive_data.assign(data, len);
+    g_drive_done = true;
+    g_drive_cv.notify_all();
+}
+
+void on_open_done(RdpdrServerContext*, void*, UINT32 status, UINT32, UINT32 file) { drive_done(status, file, nullptr, 0); }
+void on_read_done(RdpdrServerContext*, void*, UINT32 status, const char* buf, UINT32 len) { drive_done(status, 0, buf, len); }
+void on_write_done(RdpdrServerContext*, void*, UINT32 status, UINT32) { drive_done(status, 0, nullptr, 0); }
+void on_close_done(RdpdrServerContext*, void*, UINT32 status) { drive_done(status, 0, nullptr, 0); }
+
+// Runs one drive operation and waits for its completion (5 s). Its status, 0 for success,
+// 0xFFFFFFFF when it was never answered.
+template <typename F>
+UINT32 drive_op(F start) {
+    {
+        std::lock_guard<std::mutex> g(g_drive_mu);
+        g_drive_done = false;
+        g_drive_data.clear();
+    }
+    if (start() != CHANNEL_RC_OK) return 0xFFFFFFFEu;
+    std::unique_lock<std::mutex> g(g_drive_mu);
+    if (!g_drive_cv.wait_for(g, std::chrono::seconds(5), [] { return g_drive_done; })) return 0xFFFFFFFFu;
+    return g_drive_status;
+}
+
+// `drivewrite` and `driveread` on the first peer's drive. Path: "\" + name.
+std::string drive_command(RdpdrServerContext* d, bool write, const std::string& name) {
+    UINT32 dev;
+    { std::lock_guard<std::mutex> g(g_drive_mu); dev = g_drive_id; }
+    if (!d || !dev) return "nodrive";
+    const std::string path = "\\" + name;
+    const UINT32 access = write ? 0x40000000u : 0x80000000u;  // GENERIC_WRITE / GENERIC_READ
+    const UINT32 disposition = write ? 5u : 1u;               // FILE_OVERWRITE_IF / FILE_OPEN
+    UINT32 st = drive_op([&] { return d->DriveOpenFile(d, &g_drive_tag, dev, path.c_str(), access, disposition); });
+    if (st != 0) return "fail:" + std::to_string(st);
+    UINT32 file;
+    { std::lock_guard<std::mutex> g(g_drive_mu); file = g_drive_file; }
+    std::string out = "ok";
+    if (write) {
+        static const char text[] = "hello from the remote\n";
+        st = drive_op([&] { return d->DriveWriteFile(d, &g_drive_tag, dev, file, text, sizeof(text) - 1, 0); });
+        if (st != 0) out = "fail:" + std::to_string(st);
+    } else {
+        st = drive_op([&] { return d->DriveReadFile(d, &g_drive_tag, dev, file, 4096, 0); });
+        if (st != 0) {
+            out = "fail:" + std::to_string(st);
+        } else {
+            std::lock_guard<std::mutex> g(g_drive_mu);
+            out = hex(g_drive_data);
+        }
+    }
+    (void)drive_op([&] { return d->DriveCloseFile(d, &g_drive_tag, dev, file); });
+    return out;
+}
+
 // The client pastes the server's text: UTF-16LE with its terminator.
 UINT on_client_data_request(CliprdrServerContext* c, const CLIPRDR_FORMAT_DATA_REQUEST* req) {
     CLIPRDR_FORMAT_DATA_RESPONSE r{};
     r.common.msgType = CB_FORMAT_DATA_RESPONSE;
+    if (req->requestedFormatId == SERVER_FILES_ID) {
+        bool listed;
+        { std::lock_guard<std::mutex> g(g_mu); listed = g_server_files; }
+        if (listed) return send_server_file_list(c);
+        r.common.msgFlags = CB_RESPONSE_FAIL;
+        return c->ServerFormatDataResponse(c, &r);
+    }
     std::string text;
     { std::lock_guard<std::mutex> g(g_mu); text = g_clip; }
     if (req->requestedFormatId != CF_UNICODE) {
@@ -476,7 +674,22 @@ BOOL on_post_connect(freerdp_peer* client) {
         c->cliprdr->ClientFormatDataRequest = on_client_data_request;
         c->cliprdr->ClientFormatDataResponse = on_client_data_response;
         c->cliprdr->ClientFileContentsResponse = on_client_file_contents;
+        c->cliprdr->ClientFileContentsRequest = on_client_file_contents_request;
         if (c->cliprdr->Start(c->cliprdr) != CHANNEL_RC_OK) return FALSE;
+    }
+    // Milestone 102: a client's redirected drive (the shared folder).
+    if (WTSVirtualChannelManagerIsChannelJoined(c->vcm, RDPDR_SVC_CHANNEL_NAME)) {
+        c->rdpdr = rdpdr_server_context_new(c->vcm);
+        if (!c->rdpdr) return FALSE;
+        c->rdpdr->rdpcontext = client->context;
+        c->rdpdr->supported = RDPDR_DTYP_FILESYSTEM;
+        c->rdpdr->OnDriveCreate = on_drive_create;
+        c->rdpdr->OnDriveDelete = on_drive_delete;
+        c->rdpdr->OnDriveOpenFileComplete = on_open_done;
+        c->rdpdr->OnDriveReadFileComplete = on_read_done;
+        c->rdpdr->OnDriveWriteFileComplete = on_write_done;
+        c->rdpdr->OnDriveCloseFileComplete = on_close_done;
+        if (c->rdpdr->Start(c->rdpdr) != CHANNEL_RC_OK) return FALSE;
     }
     return TRUE;
 }
@@ -486,6 +699,7 @@ BOOL on_activate(freerdp_peer* client) { return draw(client); }
 BOOL context_new(freerdp_peer* client, rdpContext* ctx) {
     PeerContext* c = pctx(ctx);
     c->cliprdr = nullptr;
+    c->rdpdr = nullptr;
     c->vcm = WTSOpenServerA(reinterpret_cast<LPSTR>(client->context));
     return c->vcm && c->vcm != INVALID_HANDLE_VALUE;
 }
@@ -495,6 +709,10 @@ void context_free(freerdp_peer*, rdpContext* ctx) {
     if (c->cliprdr) {
         c->cliprdr->Stop(c->cliprdr);
         cliprdr_server_context_free(c->cliprdr);
+    }
+    if (c->rdpdr) {
+        c->rdpdr->Stop(c->rdpdr);
+        rdpdr_server_context_free(c->rdpdr);
     }
     if (c->vcm) WTSCloseServer(c->vcm);
 }
@@ -581,8 +799,38 @@ BOOL on_accepted(freerdp_listener*, freerdp_peer* client) {
 std::string run(const std::string& line) {
     std::string cmd = line.substr(0, line.find(' '));
     std::string arg = line.size() > cmd.size() ? line.substr(cmd.size() + 1) : "";
+    if (cmd == "drivewrite" || cmd == "driveread") {
+        // The drive's operations complete on the channel's thread, which may need g_mu.
+        RdpdrServerContext* d = nullptr;
+        {
+            std::lock_guard<std::mutex> g(g_mu);
+            if (!g_peers.empty()) d = pctx((*g_peers.begin())->client->context)->rdpdr;
+        }
+        return drive_command(d, cmd == "drivewrite", unhex(arg));
+    }
+    if (cmd == "drive") {
+        std::lock_guard<std::mutex> g(g_drive_mu);
+        return g_drive_name;
+    }
+    if (cmd == "clear") {
+        std::lock_guard<std::mutex> g(g_drive_mu);
+        g_drive_name = "-";
+        g_drive_id = 0;
+    }
     std::lock_guard<std::mutex> g(g_mu);
+    if (cmd == "copyfiles") {
+        g_server_files = true;
+        g_served_sizes.store(0);
+        g_served_ranges.store(0);
+        for (Peer* p : g_peers) {
+            auto* c = pctx(p->client->context)->cliprdr;
+            if (c) (void)announce_files(c);
+        }
+        return "ok";
+    }
+    if (cmd == "served") return std::to_string(g_served_sizes.load()) + "," + std::to_string(g_served_ranges.load());
     if (cmd == "copy") {
+        g_server_files = false;
         g_clip = unhex(arg);
         for (Peer* p : g_peers) {
             auto* c = pctx(p->client->context)->cliprdr;

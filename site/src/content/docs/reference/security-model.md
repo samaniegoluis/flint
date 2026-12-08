@@ -66,6 +66,14 @@ them there, and only those: the server is told the list when it asks for it (the
 and Flint serves the contents of the entries on that list and nothing else. While Flint's
 window is locked, the server gets no list. No file name or path is written to a log.
 
+Files a remote desktop copied come to this computer only with **Save copied files…**,
+into the folder you choose then: each name the server sends is checked, one that would
+leave that folder (`..`, a drive, an absolute path) is never written, and no file there
+is replaced. A folder of this computer is shared with a remote desktop
+(`\\tsclient\Flint`) only once you choose it in Settings and turn it on for a host;
+that server can then read, change and delete what is in it, and nothing outside it. Your
+home folder and a whole drive cannot be shared.
+
 ## What Flint runs on a server
 
 Flint never leaves a process of its own running on a server. The one thing it starts there

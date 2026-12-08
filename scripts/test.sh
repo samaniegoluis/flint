@@ -54,12 +54,14 @@ cleanup() {
   # The run's own status, kept through the cleanup.
   local st=$?
   for f in "$tmp"/sshd*.pid; do [[ -f "$f" ]] && kill "$(cat "$f")" 2>/dev/null; done
-  # `|| true`: under set -e, the stopped server's status would end the cleanup here.
-  [[ -n "${rdp_pid:-}" ]] && { kill "$rdp_pid" 2>/dev/null; wait "$rdp_pid" 2>/dev/null || true; }
-  [[ -n "${clip_pid:-}" ]] && { kill "$clip_pid" 2>/dev/null; wait "$clip_pid" 2>/dev/null || true; }
+  # `|| true`: under set -e, the stopped server's status would end the cleanup here, and
+  # so would a kill of a server that already died (milestone 102: a crashed RDP test
+  # server left the vault server running, and every later run failed on its port).
+  [[ -n "${rdp_pid:-}" ]] && { kill "$rdp_pid" 2>/dev/null || true; wait "$rdp_pid" 2>/dev/null || true; }
+  [[ -n "${clip_pid:-}" ]] && { kill "$clip_pid" 2>/dev/null || true; wait "$clip_pid" 2>/dev/null || true; }
   # CF-245's pin (below), if the run stopped while the suites ran.
-  [[ -n "${pin_pid:-}" ]] && { kill "$pin_pid" 2>/dev/null; wait "$pin_pid" 2>/dev/null || true; rm -f "$pin_file" "$pin_file.tmp"; }
-  [[ -n "${vault_pid:-}" ]] && { kill "$vault_pid" 2>/dev/null; wait "$vault_pid" 2>/dev/null || true; }
+  [[ -n "${pin_pid:-}" ]] && { kill "$pin_pid" 2>/dev/null || true; wait "$pin_pid" 2>/dev/null || true; rm -f "$pin_file" "$pin_file.tmp"; }
+  [[ -n "${vault_pid:-}" ]] && { kill "$vault_pid" 2>/dev/null || true; wait "$vault_pid" 2>/dev/null || true; }
   [[ -n "${SSH_AGENT_PID:-}" ]] && kill "$SSH_AGENT_PID" 2>/dev/null
   rm -rf "$tmp"
   exit "$st"

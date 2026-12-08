@@ -425,6 +425,31 @@ fn (mut self: GuiDesktopSink) desktop_cursor(tab: str, c: domain.RdpCursor) {
     self.app.emit("rdp:cursor", DesktopCursor{ tab: tab, action: c.action, id: c.id, width: c.width, height: c.height, hot_x: c.hot_x, hot_y: c.hot_y, rgba: c.rgba })
 }
 
+// Milestone 102: whether the remote's clipboard holds files, as "rdp:remote_files",
+// and a save's progress or end, as "rdp:save" (`status` "" while it runs).
+type DesktopRemoteFiles struct {
+    tab: str  `json:"tab"`
+    has: bool `json:"has"`
+}
+
+type DesktopSave struct {
+    tab:         str `json:"tab"`
+    files_done:  i64 `json:"files_done"`
+    files_total: i64 `json:"files_total"`
+    bytes_done:  i64 `json:"bytes_done"`
+    bytes_total: i64 `json:"bytes_total"`
+    failed:      i64 `json:"failed"`
+    status:      str `json:"status"`
+}
+
+fn (mut self: GuiDesktopSink) desktop_remote_files(tab: str, has: bool) {
+    self.app.emit("rdp:remote_files", DesktopRemoteFiles{ tab: tab, has: has })
+}
+
+fn (mut self: GuiDesktopSink) desktop_save(tab: str, p: domain.RdpSaveProgress) {
+    self.app.emit("rdp:save", DesktopSave{ tab: tab, files_done: p.files_done, files_total: p.files_total, bytes_done: p.bytes_done, bytes_total: p.bytes_total, failed: p.failed, status: p.status })
+}
+
 fn (mut self: GuiDesktopSink) desktop_graphics(tab: str, graphics: str, sw: domain.RdpModeSwitch) {
     self.app.emit("rdp:graphics", DesktopGraphics{ tab: tab, graphics: graphics, engine: sw.graphics, rtt_ms: sw.rtt_ms, message: sw.why })
 }

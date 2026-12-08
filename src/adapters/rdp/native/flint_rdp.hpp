@@ -3312,6 +3312,19 @@ inline int save_ask(Tab& t, const std::shared_ptr<Conn>& c, UINT32 index, UINT32
     return t.save.ok ? 0 : 1;
 }
 
+// Removes a file named in UTF-8 (winpr_DeleteFile is FreeRDP 3.16's; Linux's may be older).
+inline void remove_utf8(const std::string& path) {
+#if defined(_WIN32)
+    WCHAR* w = ConvertUtf8ToWCharAlloc(path.c_str(), nullptr);
+    if (w) {
+        (void)_wremove(w);
+        free(w);
+    }
+#else
+    (void)std::remove(path.c_str());
+#endif
+}
+
 // The worker: every file of the plan, in order (its folders exist already).
 inline void save_run(std::shared_ptr<Tab> t, std::shared_ptr<Conn> c, std::vector<SaveItem> items) {
     uint64_t bytes = 0, total_bytes = 0;
@@ -3367,7 +3380,7 @@ inline void save_run(std::shared_ptr<Tab> t, std::shared_ptr<Conn> c, std::vecto
         }
         if (fclose(f) != 0) ok = false;
         if (!ok) {
-            (void)winpr_DeleteFile(it.path.c_str());
+            remove_utf8(it.path);
             bytes -= at;
             if (r == 2) {
                 status = "timeout";

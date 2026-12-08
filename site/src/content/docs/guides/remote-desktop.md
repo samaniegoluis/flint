@@ -268,8 +268,9 @@ so the case comes out as written, and put back after. There is no shortcut: on a
 
 ## Copy and paste
 
-Text goes both ways between the desktop and this computer, and files and folders go from
-this computer to the desktop:
+Text goes both ways between the desktop and this computer. Files and folders go to the
+desktop by paste, and come back with **Save copied files…**; a [shared
+folder](#a-shared-folder) carries them both ways:
 
 - **Copied in Windows**, it is on this computer's clipboard at once: paste it in any app.
 - **Copied here**, it is pasted in Windows as usual (<kbd>⌘V</kbd> with the Mac preset,
@@ -298,8 +299,42 @@ them.
 - The remote must support files over the clipboard: Windows, xrdp and GNOME Remote
   Desktop do.
 
-Files copied in Windows do not come back to this computer over the clipboard; only text
-does. Images are not exchanged either way.
+### Files and folders from the desktop
+
+Copy files or folders in Windows (in Explorer, <kbd>Ctrl+C</kbd>): the toolbar's **Save
+copied files…** turns on. Choose a folder on this computer and Flint saves them there, a
+folder with everything inside it, with the progress in a notice you can cancel. They do
+not go through this computer's clipboard: paste in Finder or Explorer still pastes text.
+
+- Nothing here is replaced: a name already taken in the folder you chose is saved as
+  `name (2)`.
+- A name that would leave that folder (`..`, a drive such as `C:\`, an absolute path) is
+  never saved, and neither is one this computer cannot create (with `: * ? " < > |` or
+  a control character); the notice says how many were left out.
+- A file the desktop stops sending is removed, not left half written. A copy of
+  something else in Windows while it saves stops the save.
+- While Flint's window is locked, nothing is saved.
+
+Images are not exchanged either way.
+
+## A shared folder
+
+A folder on this computer can be shared with the desktop: Windows shows it as
+`\\tsclient\Flint` (in Explorer, under *This PC* → *Redirected drives and folders*). Files
+go both ways through it: Windows can open, change, add and delete files inside it, and
+nothing outside it.
+
+1. In **Settings → Remote desktop → Shared folder**, **Choose…** the folder. It is this
+   computer's setting: a vault synced to another computer does not carry it.
+2. In the host's editor, under *Remote desktop*, turn on **Share the shared folder with
+   this host**, for each host that should see it. This choice is this computer's too.
+3. Connect, or reconnect a tab already open: the folder is shared from the next
+   connection.
+
+**Stop sharing** in Settings, or turning the host's switch off, takes effect at the next
+connection. Your home folder and a whole drive cannot be shared; choose a folder made for
+it. A link you put inside the shared folder is followed by Windows like any file, so keep
+links out of it.
 
 A remote desktop tab has no split panes, and the Files view, tunnels and **Open in a new
 pane** are for SSH hosts: the palette shows them greyed with *SSH hosts only*.
@@ -391,6 +426,13 @@ What Flint does with your password and the connection, and what it leaves as it 
   and gets their list when you paste; Flint then serves the contents of those files and
   folders alone, from disk, and refuses any other. A locked window sends no list, and no
   file name is written to a log.
+- **Files from Windows are saved only where you say.** **Save copied files…** writes into
+  the folder you choose and nowhere else: every name Windows sends is checked, one that
+  would climb out of that folder is never saved, and no file is replaced.
+- **The shared folder is off until you choose one,** and then shared only with the hosts
+  you turn it on for. Windows can read, change and delete what is in it, and reach
+  nothing outside it: FreeRDP refuses a path that climbs out (`..`). Your home folder and a
+  whole drive cannot be chosen.
 - **Frames stay on this computer.** The desktop reaches Flint's window over `127.0.0.1`,
   through a channel that answers only a request carrying the tab's 256-bit random token,
   addressed to that port by its number (not by a name a web page could point there), and
@@ -398,6 +440,7 @@ What Flint does with your password and the connection, and what it leaves as it 
 
 ## Not yet
 
-Alt+Tab and the Windows key in full screen, files from Windows to this computer and images over the clipboard, a
-choice of sound device, drive and printer redirection, more than two monitors, an RDP tab in a window of its own,
+Alt+Tab and the Windows key in full screen, files from Windows on this computer's clipboard
+(paste in Finder), images over the clipboard, a read-only shared folder, a choice of sound
+device, printer redirection, more than two monitors, an RDP tab in a window of its own,
 RD Gateway and RDP through an SSH tunnel are planned for later.

@@ -4,9 +4,11 @@
 #
 #   scripts/deps-macos.sh            # → build/deps/macos-arm64/{lib,include,lib/pkgconfig}
 #
-# OpenSSL, libsodium, libssh, SQLCipher and a reduced FreeRDP 3 (no FFmpeg, X11, SDL, USB,
-# FIDO, audio or device redirection, which Flint turns off anyway: Homebrew's FreeRDP pulls in ~40 libraries built for the newest macOS, FFmpeg
-# among them under the GPL). zlib, libcurl and the frameworks come from macOS itself.
+# OpenSSL, libsodium, libssh, SQLCipher and a reduced FreeRDP 3: no FFmpeg, X11, SDL, USB,
+# FIDO, printers or smartcards, which Flint turns off anyway (audio since milestone 60,
+# the drive channel for the shared folder since milestone 102). Homebrew's FreeRDP pulls
+# in ~40 libraries built for the newest macOS, FFmpeg among them under the GPL. zlib,
+# libcurl and the frameworks come from macOS itself.
 # Each source's SHA-256 is checked; a library already built at its pinned version is kept.
 # scripts/package.sh macos puts the prefix first on PKG_CONFIG_PATH, so `cfire build
 # --portable` links these archives instead of Homebrew's dylibs. Development builds keep
@@ -69,8 +71,9 @@ fetch() {
 }
 
 # FreeRDP's stamp also names its channel set: milestone 60 turned on the sound
-# (rdpsnd, with rdpdr beside it) and the microphone (audin), so an older build is redone.
-stamp() { local rev=""; [[ $1 == freerdp ]] && rev="-audio"; echo "$prefix/.built-$1-$2$rev"; }
+# (rdpsnd, with rdpdr beside it) and the microphone (audin), milestone 102 the drive
+# channel (the shared folder), so an older build is redone.
+stamp() { local rev=""; [[ $1 == freerdp ]] && rev="-audio-drive"; echo "$prefix/.built-$1-$2$rev"; }
 
 build_openssl() {
   local d; d=$(fetch "$@")
@@ -131,7 +134,7 @@ build_freerdp() {
     -DWITH_CJSON_REQUIRED=OFF -DWITH_JSONC_REQUIRED=OFF -DWITH_URIPARSER=OFF \
     -DCHANNEL_URBDRC=OFF -DCHANNEL_RDPEWA=OFF -DCHANNEL_AUDIN=ON -DCHANNEL_RDPSND=ON \
     -DWITH_MACAUDIO=ON -DCHANNEL_RDPECAM=OFF -DCHANNEL_TSMF=OFF -DCHANNEL_RDPDR=ON -DCHANNEL_SMARTCARD=OFF \
-    -DCHANNEL_PRINTER=OFF -DCHANNEL_DRIVE=OFF -DCHANNEL_SERIAL=OFF -DCHANNEL_PARALLEL=OFF -DWITH_FIDO2=OFF -DWITH_LIBSYSTEMD=OFF \
+    -DCHANNEL_PRINTER=OFF -DCHANNEL_DRIVE=ON -DCHANNEL_SERIAL=OFF -DCHANNEL_PARALLEL=OFF -DWITH_FIDO2=OFF -DWITH_LIBSYSTEMD=OFF \
     -DWITH_TIMEZONE_ICU=OFF -DWITH_INTERNAL_MD4=ON -DWITH_INTERNAL_RC4=ON \
     -DWITH_OPENH264=OFF -DWITH_SIMD=ON -DBUILD_TESTING=OFF -DWITH_BINARY_VERSIONING=ON \
     -DOPENSSL_ROOT_DIR="$prefix" -DOPENSSL_USE_STATIC_LIBS=ON >/dev/null

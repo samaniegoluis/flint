@@ -1,0 +1,158 @@
+package rdp
+
+// Milestone 102: the shared folder (the drive channel) and the remote's files saved
+// here, against Flint's own test server (native/testserver: `drive`, `drivewrite`,
+// `driveread`, `copyfiles`, `served`).
+
+import "core:fs"
+import "core:time"
+
+// Whether `data` is the test server's entry `i` whole: `n` bytes, byte `o` being
+// (o*31 + i*7) & 0xff (copyfiles).
+fn is_served(data: str, i: i64, n: i64) -> bool {
+    if i64(data.len()) != n {
+        return false
+    }
+    mut o: i64 = 0
+    for b in data.bytes() {
+        if i64(u8(b)) != ((o * 31 + i * 7) & 0xff) {
+            return false
+        }
+        o += 1
+    }
+    return true
+}
+
+// Waits for the save's end on the tab; its progress is skipped.
+fn wait_save_end(rd: FreeRdpDesktop, tab: str) -> domain.RdpSaveProgress {
+    for _ in 0..150 {
+        ev := rd.rd_wait(tab, 200)
+        if ev.kind == domain.RDP_EVENT_SAVE && ev.save.status.len() > 0 {
+            return ev.save
+        }
+        if ev.kind == "ended" {
+            break
+        }
+    }
+    return domain.RdpSaveProgress{ files_done: 0, files_total: 0, bytes_done: 0, bytes_total: 0, failed: 0, status: "none" }
+}
+
+test "the shared folder is the remote's tsclient Flint both ways, and nothing outside it is reached" {
+    if clip_target("").port == 0 {
+        return
+    }
+    dir := try fs.mkdtemp("flint-m102-share-")
+    defer { fs.remove(dir) or {} }
+    try fs.mkdir_all("{dir}/shared")
+    try fs.write_text("{dir}/shared/here.txt", "from here")
+    try fs.write_text("{dir}/outside.txt", "secret")
+    rd := new_freerdp_desktop()
+    assert_eq(ctl("clear"), "ok")
+    // Without a folder, no drive.
+    _ = try open_clip(rd, "t-share-off")
+    time.sleep_ms(500)
+    assert_eq(ctl("drive"), "-")
+    rd.rd_close("t-share-off")
+    fp := first_fingerprint(rd, "t-share", clip_target(""))
+    mut t := clip_target(fp)
+    t.shared_folder = "{dir}/shared"
+    _ = try rd.rd_open("t-share", t, 15000)
+    defer rd.rd_close("t-share")
+    assert_eq(ctl_until("drive", "Flint"), "Flint")
+    assert_eq(ctl("drivewrite {to_hex("from-remote.txt")}"), "ok")
+    assert_eq(try fs.read_text("{dir}/shared/from-remote.txt"), "hello from the remote\n")
+    assert_eq(ctl("driveread {to_hex("here.txt")}"), to_hex("from here"))
+    // A path that climbs out of the folder is refused by the drive channel.
+    assert(ctl("driveread {to_hex("..\\outside.txt")}").starts_with("fail"))
+    assert(ctl("drivewrite {to_hex("..\\planted.txt")}").starts_with("fail"))
+    assert(!fs.exists("{dir}/planted.txt"))
+}
+
+// rd_remote_files' error, "" when it listed.
+fn remote_files_err(rd: FreeRdpDesktop, tab: str) -> str {
+    rd.rd_remote_files(tab, 3000) or err {
+        return "{err.message()}"
+    }
+    return ""
+}
+
+test "the remote's copied files are listed, then saved here in ranges, never over a file" {
+    if clip_target("").port == 0 {
+        return
+    }
+    dir := try fs.mkdtemp("flint-m102-save-")
+    defer { fs.remove(dir) or {} }
+    rd := new_freerdp_desktop()
+    _ = try open_clip(rd, "t-save")
+    defer rd.rd_close("t-save")
+    // Nothing copied there yet.
+    assert_eq(domain.error_code_of(remote_files_err(rd, "t-save")), domain.ERR_NOT_FOUND)
+    assert_eq(ctl("copyfiles"), "ok")
+    ev := wait_kind(rd, "t-save", domain.RDP_EVENT_REMOTE_FILES)
+    assert_eq(ev.message, "1")
+    list := try rd.rd_remote_files("t-save", 10000)
+    mut names: []str = []
+    for e in list {
+        mut k := "f"
+        if e.dir {
+            k = "d"
+        }
+        names.push("{k}:{e.size}:{e.name}")
+    }
+    big: i64 = 3 * 1024 * 1024 + 5
+    // The three hostile names arrive as sent, or blank where FreeRDP's own parser
+    // refuses one: either way the core's plan never saves them (rdp_save_parts).
+    assert_eq(i64(names.len()), 6)
+    assert_eq(names[0], "f:{big}:Report ✓.txt")
+    assert_eq(names[1], "d:0:Folder")
+    assert_eq(names[2], "f:1000:Folder\\inner.txt")
+    for k in 3..6 {
+        assert(i64(domain.rdp_save_parts(list[k].name).len()) == 0, list[k].name)
+    }
+    // The core's plan for the safe ones (its folders made), and one file already there.
+    try fs.mkdir_all("{dir}/Folder")
+    try fs.write_text("{dir}/taken.txt", "mine")
+    items := [
+        domain.RdpSaveItem{ index: 0, path: "{dir}/Report ✓.txt", dir: false, size: big },
+        domain.RdpSaveItem{ index: 1, path: "{dir}/Folder", dir: true, size: 0 },
+        domain.RdpSaveItem{ index: 2, path: "{dir}/Folder/inner.txt", dir: false, size: 1000 },
+        domain.RdpSaveItem{ index: 2, path: "{dir}/taken.txt", dir: false, size: 1000 },
+    ]
+    try rd.rd_save_start("t-save", items)
+    end := wait_save_end(rd, "t-save")
+    assert_eq(end.status, domain.RDP_SAVE_DONE)
+    assert_eq(end.files_done, 2)
+    assert_eq(end.failed, 1)
+    assert_eq(end.files_total, 3)
+    assert_eq(end.bytes_done, big + 1000)
+    assert(is_served(try fs.read_text("{dir}/Report ✓.txt"), 0, big))
+    assert(is_served(try fs.read_text("{dir}/Folder/inner.txt"), 2, 1000))
+    assert_eq(try fs.read_text("{dir}/taken.txt"), "mine")
+    // Two sizes asked, then 2 MB ranges: two for the big file, one for the small one.
+    assert_eq(ctl("served"), "2,3")
+    // The remote copies text: its files are gone, and so is the toolbar's action.
+    assert_eq(ctl("copy {to_hex("text")}"), "ok")
+    assert_eq(wait_kind(rd, "t-save", domain.RDP_EVENT_REMOTE_FILES).message, "0")
+}
+
+test "the save line reads its progress and its end" {
+    p := parse_save_event("progress 10 20 1 3 0")
+    assert_eq(p.bytes_done, 10)
+    assert_eq(p.bytes_total, 20)
+    assert_eq(p.files_done, 1)
+    assert_eq(p.files_total, 3)
+    assert_eq(p.status, "")
+    e := parse_save_event("end cancelled 10 20 1 3 2")
+    assert_eq(e.status, domain.RDP_SAVE_CANCELLED)
+    assert_eq(e.failed, 2)
+    assert_eq(parse_save_event("end").status, domain.RDP_SAVE_CLOSED)
+    got := parse_remote_files("f|12|a|b.txt\nd|-1|Dir\nbad\nf|x|y\n")
+    assert_eq(i64(got.len()), 2)
+    assert_eq(got[0].name, "a|b.txt")
+    assert_eq(got[1].size, -1)
+}
+
+test "this build of FreeRDP carries the drive channel the shared folder needs" {
+    assert(rdp_has_channel("rdpdr", ""))
+    assert(rdp_has_channel("drive", ""))
+}

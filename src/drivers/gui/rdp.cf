@@ -146,15 +146,25 @@ fn (mut self: RdpTabSink) desktop_cursor(tab: str, c: domain.RdpCursor) {
     self.events.desktop_cursor(tab, c)
 }
 
+fn (mut self: RdpTabSink) desktop_remote_files(tab: str, has: bool) {
+    self.events.desktop_remote_files(tab, has)
+}
+
+fn (mut self: RdpTabSink) desktop_save(tab: str, p: domain.RdpSaveProgress) {
+    self.events.desktop_save(tab, p)
+}
+
 // The connection, on a worker, until the tab ends.
-fn run_gui_rdp(mut app: webui.App, c: flint_crypto.Sodium, mut store: vault.LockedVaultStore, vs: application.VaultSession, holder: vault.SessionHolder, board: uievents.OsClipboard, ui_store: config.JsonUiStateStore, req: RdpOpenReq) {
+fn run_gui_rdp(mut app: webui.App, c: flint_crypto.Sodium, mut store: vault.LockedVaultStore, vs: application.VaultSession, holder: vault.SessionHolder, board: uievents.OsClipboard, ui_store: config.JsonUiStateStore, settings: config.JsonSettingsStore, req: RdpOpenReq) {
     mut rd := rdp.new_freerdp_desktop()
     prompter := uievents.new_gui_prompter(app, req.tab)
     mut sink := RdpTabSink{ events: uievents.new_gui_desktop_sink(app), holder: holder }
     mut clip := board
     mut ui := ui_store
     local := process.new_local_fs()
-    open := application.RdpOpenRequest{ tab: req.tab, alias: req.alias, width: req.width, height: req.height, timeout_ms: application.RDP_CONNECT_TIMEOUT_MS, graphics: req.graphics }
+    // The shared folder is this machine's setting, never the page's (milestone 102).
+    s := application.load_settings(settings) or domain.default_settings()
+    open := application.RdpOpenRequest{ tab: req.tab, alias: req.alias, width: req.width, height: req.height, timeout_ms: application.RDP_CONNECT_TIMEOUT_MS, graphics: req.graphics, shared_folder: s.rdp_shared_folder }
     application.run_remote_desktop(c, mut store, vs, mut rd, prompter, mut sink, mut clip, local, mut ui, open) or err {
         msg := "{err.message()}"
         emit_rdp_state(mut app, req.tab, "ended", domain.error_code_of(msg), domain.error_text_of(msg))
@@ -307,4 +317,109 @@ fn run_gui_rdp_type(mut app: webui.App, c: flint_crypto.Sodium, store: vault.Loc
         }
     }
     app.emit("rdp:typed", out)
+}
+
+// ---- Milestone 102: Save copied files… and the shared folder ------------------------
+
+// Save copied files…: the folder is asked for here (a dialog the page cannot answer),
+// then the save starts; its progress arrives as "rdp:save". `title` is the dialog's.
+type RdpSaveReq struct {
+    tab:   str `json:"tab"`
+    title: str `json:"title" default:"Save copied files"`
+}
+
+// The save as it started, or `cancelled` when the dialog was.
+type RdpSaveReply struct {
+    cancelled: bool `json:"cancelled"`
+    files:     i64  `json:"files"`
+    folders:   i64  `json:"folders"`
+    bytes:     i64  `json:"bytes"`
+    left_out:  i64  `json:"left_out"`
+    dest:      str  `json:"dest"`
+}
+
+fn rpc_rdp_save_files(params: str, st: GuiState, dialogs: GuiOrE2eDialogs) -> str! {
+    try st.require_open_window()
+    req := try parse_req[RdpSaveReq](params)
+    dest := dialogs.folder(req.title)
+    if dest.len() == 0 {
+        return json.stringify(RdpSaveReply{ cancelled: true, files: 0, folders: 0, bytes: 0, left_out: 0, dest: "" })
+    }
+    mut rd := rdp.new_freerdp_desktop()
+    mut local := process.new_local_fs()
+    r := try application.save_remote_files(mut rd, mut local, req.tab, dest, !st.holder.window_locked())
+    return json.stringify(RdpSaveReply{ cancelled: false, files: r.files, folders: r.folders, bytes: r.bytes, left_out: r.left_out, dest: r.dest })
+}
+
+fn rpc_rdp_save_cancel(params: str) -> str! {
+    req := try parse_req[RdpTabReq](params)
+    mut rd := rdp.new_freerdp_desktop()
+    try application.cancel_remote_save(mut rd, req.tab)
+    return ok_json()
+}
+
+// Settings → Remote desktop → Shared folder: Choose… (`clear` false) asks for a folder
+// here; Stop sharing clears it. The settings as saved.
+type RdpShareFolderReq struct {
+    clear: bool `json:"clear" default:"false"`
+    title: str  `json:"title" default:"Choose the shared folder"`
+}
+
+fn rpc_rdp_share_folder(params: str, mut settings: config.JsonSettingsStore, st: GuiState, dialogs: GuiOrE2eDialogs) -> str! {
+    try st.require_open_window()
+    req := try parse_req[RdpShareFolderReq](params)
+    mut path := ""
+    if !req.clear {
+        path = dialogs.folder(req.title)
+        if path.len() == 0 {
+            return json.stringify(try application.load_settings(settings))
+        }
+    }
+    local := process.new_local_fs()
+    return json.stringify(try application.set_rdp_shared_folder(mut settings, local, path, gui_home()))
+}
+
+// The host editor's *Share the shared folder with this host* (this machine's choice).
+type RdpShareHostReq struct {
+    alias: str  `json:"alias"`
+    on:    bool `json:"on" default:"false"`
+}
+
+type RdpShareHostReply struct {
+    on: bool `json:"on"`
+}
+
+fn rpc_rdp_share_host_get(params: str, store: vault.LockedVaultStore, ui: config.JsonUiStateStore, st: GuiState) -> str! {
+    try st.require_unlocked()
+    req := try parse_req[RdpShareHostReq](params)
+    return json.stringify(RdpShareHostReply{ on: try application.rdp_host_shares(store, ui, req.alias) })
+}
+
+fn rpc_rdp_share_host_set(params: str, store: vault.LockedVaultStore, mut ui: config.JsonUiStateStore, st: GuiState) -> str! {
+    try st.require_open_window()
+    try st.require_unlocked()
+    req := try parse_req[RdpShareHostReq](params)
+    try application.set_rdp_host_shares(store, mut ui, req.alias, req.on)
+    return json.stringify(RdpShareHostReply{ on: req.on })
+}
+
+// This person's home folder, which is never shared whole.
+fn gui_home() -> str {
+    h := (os.getenv("HOME") or "")
+    if h.len() > 0 {
+        return h
+    }
+    return process.local_slashes((os.getenv("USERPROFILE") or ""))
+}
+
+// The folder dialog: the OS's, or under gui-e2e the path `e2e_dialog_files` set.
+type GuiOrE2eDialogs struct {
+    e2e: bool
+}
+
+fn (self: GuiOrE2eDialogs) folder(title: str) -> str {
+    if self.e2e {
+        return E2eFileDialogs{ unused: 0 }.choose_folder(title)
+    }
+    return GuiFileDialogs{ os: uievents.new_os_file_dialogs() }.choose_folder(title)
 }
