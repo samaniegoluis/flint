@@ -4,6 +4,29 @@ What changed in each version of Flint, newest first. Versions follow
 [SemVer](https://semver.org): a release with a new feature bumps the minor version, one
 with only fixes the patch. Written by `scripts/release.sh` from the commit history.
 
+## 0.45.0 — 2026-12-08
+
+Files in RDP. Copy files and folders on this computer and paste them on the remote desktop, and save what the remote copied into a folder here with Save copied files… (big files and folders of thousands of entries, in ranges, never over a file already there). A folder of this computer can be shared with a host as \\tsclient\Flint, from Settings → Remote desktop. A changed RDP certificate is replaced from its card, and Known hosts gains a filter. In a terminal, ⌘-click (Ctrl+click on Windows and Linux) opens a link in this computer's browser. Under the hood, the vault holder (the key, the socket, grants, auto-lock, sync and the phone's relay) no longer depends on the window, the first step toward Flint on a headless machine. On Windows, file names outside ASCII are now written as named.
+
+### Added
+
+- **rdp:** Replace a changed certificate from its card; filter Known hosts (milestone 103)
+- **terminal:** Open a link with ⌘-click, Ctrl+click elsewhere (milestone 104)
+- **rdp:** Paste files and folders copied here onto the remote desktop (milestone 101)
+- **rdp:** Plan and start a save of the remote's files, the shared folder's settings (milestone 102)
+- **rdp:** Share a folder as \\tsclient\Flint and save the remote's copied files, core to shim (milestone 102)
+- **ui:** The page's calls and events for the shared folder and Save copied files (milestone 102)
+- **rdp:** Save copied files… and the shared folder in the page, from design 30 (milestone 102)
+
+### Fixed
+
+- **checks:** A deleted driver file runs its own checks and the build (milestone 100)
+- **checks:** Test.sh pins the shared shard objects while suites run (milestone 100, CF-245)
+- **known-hosts:** An RDP host's alias forgets its certificate (milestone 103)
+- **rdp:** The file list's descriptors in Flint's own layout, so the shim builds on Windows
+- **windows:** Every executable and test binary runs with a UTF-8 code page, so file names outside ASCII are written as named (CF-246)
+
+
 ## 0.44.0 — 2026-12-07
 
 Daily use polish. A dropped connection now reconnects on its own, with a countdown, Reconnect now and Stop. No open sessions lists the hosts you used last, and the palette offers actions for what is in front of you. A key whose passphrase is not stored asks for it at connect, and Save to vault keeps what you typed. Keys gain an Edit drawer (rename; set, change or remove the passphrase, checked against the key) and `flint key edit`. A host's credential can be made from the host editor without leaving it. Upload picks several files and asks first before a large one. The forms explain their rules and show their errors in Spanish too. A password prompt no longer drops an answer typed the moment it shows.
