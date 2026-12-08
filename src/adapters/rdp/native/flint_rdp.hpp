@@ -1148,17 +1148,43 @@ inline uint64_t unix_to_filetime(int64_t secs) {
     return (static_cast<uint64_t>(secs) + 11644473600ull) * 10000000ull;
 }
 
+// FILEDESCRIPTORW's layout, Flint's own (the whole set at spec v21's close): on Windows
+// the shim skips winpr/shell.h and <shlobj.h> (above), so FreeRDP's type is only declared
+// there, and its FD_ flags are winpr's (FD_SHOWPROGRESSUI is not Windows'). The fields
+// and flags are Windows' own, the wire's 592 bytes; FreeRDP's calls take the pointer cast.
+struct flint_fdw {
+    DWORD dwFlags;
+    GUID clsid;
+    LONG sizel_cx, sizel_cy;
+    LONG pointl_x, pointl_y;
+    DWORD dwFileAttributes;
+    FILETIME ftCreationTime;
+    FILETIME ftLastAccessTime;
+    FILETIME ftLastWriteTime;
+    DWORD nFileSizeHigh;
+    DWORD nFileSizeLow;
+    WCHAR cFileName[260];
+};
+static_assert(sizeof(flint_fdw) == 592, "FILEDESCRIPTORW is 592 bytes");
+#if !defined(_WIN32)
+static_assert(sizeof(FILEDESCRIPTORW) == sizeof(flint_fdw), "winpr's FILEDESCRIPTORW is Windows' layout");
+#endif
+constexpr DWORD FLINT_FD_ATTRIBUTES = 0x00000004;
+constexpr DWORD FLINT_FD_WRITESTIME = 0x00000020;
+constexpr DWORD FLINT_FD_FILESIZE = 0x00000040;
+constexpr DWORD FLINT_FD_PROGRESSUI = 0x00004000;
+
 // The list's wire form: CLIPRDR_FILELIST, a count and one FILEDESCRIPTORW per entry.
 // False when a name does not fit 259 UTF-16 units or a size needs huge-file support
 // the server lacks; the core keeps names within the limit.
 inline bool encode_files(const std::vector<ClipFile>& list, bool huge, std::vector<BYTE>& out) {
     out.clear();
-    std::vector<FILEDESCRIPTORW> d(list.size());
+    std::vector<flint_fdw> d(list.size());
     for (size_t i = 0; i < list.size(); i++) {
         const ClipFile& f = list[i];
-        FILEDESCRIPTORW& w = d[i];
+        flint_fdw& w = d[i];
         std::memset(&w, 0, sizeof(w));
-        w.dwFlags = FD_ATTRIBUTES | FD_FILESIZE | FD_WRITESTIME | FD_SHOWPROGRESSUI;
+        w.dwFlags = FLINT_FD_ATTRIBUTES | FLINT_FD_FILESIZE | FLINT_FD_WRITESTIME | FLINT_FD_PROGRESSUI;
         w.dwFileAttributes = f.dir ? FILE_ATTRIBUTE_DIRECTORY : FILE_ATTRIBUTE_NORMAL;
         const uint64_t ft = unix_to_filetime(f.mtime);
         w.ftLastWriteTime.dwLowDateTime = static_cast<DWORD>(ft & 0xffffffffu);
@@ -1172,7 +1198,8 @@ inline bool encode_files(const std::vector<ClipFile>& list, bool huge, std::vect
     }
     BYTE* data = nullptr;
     UINT32 len = 0;
-    const UINT rc = cliprdr_serialize_file_list_ex(CB_STREAM_FILECLIP_ENABLED | (huge ? CB_HUGE_FILE_SUPPORT_ENABLED : 0), d.data(),
+    const UINT rc = cliprdr_serialize_file_list_ex(CB_STREAM_FILECLIP_ENABLED | (huge ? CB_HUGE_FILE_SUPPORT_ENABLED : 0),
+                                                   reinterpret_cast<const FILEDESCRIPTORW*>(d.data()),
                                                    static_cast<UINT32>(d.size()), &data, &len);
     if (rc != CHANNEL_RC_OK || !data) {
         free(data);
@@ -1186,9 +1213,10 @@ inline bool encode_files(const std::vector<ClipFile>& list, bool huge, std::vect
 // For the tests: a list as `encode_files` writes it, read back with FreeRDP's own
 // parser, one line per entry: name|d or f|size|mtime (seconds). "" when it fails.
 inline std::string decode_files(const std::vector<BYTE>& data) {
-    FILEDESCRIPTORW* d = nullptr;
+    FILEDESCRIPTORW* raw = nullptr;
     UINT32 n = 0;
-    if (cliprdr_parse_file_list(data.data(), static_cast<UINT32>(data.size()), &d, &n) != CHANNEL_RC_OK) return "";
+    if (cliprdr_parse_file_list(data.data(), static_cast<UINT32>(data.size()), &raw, &n) != CHANNEL_RC_OK) return "";
+    flint_fdw* d = reinterpret_cast<flint_fdw*>(raw);
     std::string out;
     for (UINT32 i = 0; i < n; i++) {
         char name[MAX_PATH * 4] = {};
@@ -3232,9 +3260,10 @@ inline int remote_files_list(const std::string& id, int64_t timeout_ms, std::str
         t->save.list_data.clear();
     }
     if (!ok) return RDP_ERR_NO_FILES;
-    FILEDESCRIPTORW* d = nullptr;
+    FILEDESCRIPTORW* raw = nullptr;
     UINT32 n = 0;
-    if (cliprdr_parse_file_list(data.data(), static_cast<UINT32>(data.size()), &d, &n) != CHANNEL_RC_OK) return RDP_ERR_NO_FILES;
+    if (cliprdr_parse_file_list(data.data(), static_cast<UINT32>(data.size()), &raw, &n) != CHANNEL_RC_OK) return RDP_ERR_NO_FILES;
+    flint_fdw* d = reinterpret_cast<flint_fdw*>(raw);
     for (UINT32 i = 0; i < n; i++) {
         char name[MAX_PATH * 4] = {};
         (void)ConvertWCharNToUtf8(d[i].cFileName, ARRAYSIZE(d[i].cFileName), name, sizeof(name));
@@ -3244,7 +3273,7 @@ inline int remote_files_list(const std::string& id, int64_t timeout_ms, std::str
         }
         const bool dir = (d[i].dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
         int64_t size = -1;
-        if (d[i].dwFlags & FD_FILESIZE) {
+        if (d[i].dwFlags & FLINT_FD_FILESIZE) {
             size = static_cast<int64_t>((static_cast<uint64_t>(d[i].nFileSizeHigh) << 32) | d[i].nFileSizeLow);
         }
         out += std::string(dir ? "d" : "f") + "|" + std::to_string(size) + "|" + nm + "\n";
