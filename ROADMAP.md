@@ -727,6 +727,11 @@ is `docs/mobile/protocol.md`; `DM-NNN` are `docs/mobile/decisions.md`.
   coreauthd stream then held only the scan lines; it now takes all of coreauthd's and
   the prompt's, and a failure prints coreauthd's errors, so the next one says which
   (rule 9).
+  **Milestone 102 (2026-12-08):** `sim.sh --check signer` failed twice on a freshly
+  booted simulator with coreauthd's `UI activation timed out` (-1000) on the first
+  prompt, the case the flow checks already take once. Owner: give signer the same single
+  retry: on that line only, the check is launched again, once; any other refusal, or a
+  second time out, still fails.
 - **The status bar's ink on iOS 17–25** (milestone 8): on iOS 27 the status bar turns its
   ink to the content under it by itself (white over root's hatch in both themes, dark on
   a light home), so the app sets nothing. Earlier iOS follows the system's appearance

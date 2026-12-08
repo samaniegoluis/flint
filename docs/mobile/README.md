@@ -188,8 +188,12 @@ build does not contain (DM-020). Its signatures are raw `r ‖ s` with a low `s`
   shows a matching face to the first prompt and verifies the signature with openssl
   (`scripts/mobile/verify-signature.sh`: verifies, fails over a changed byte, low `s`),
   then a face not recognised to the second, taps the alert's *Cancel* (AXe, milestone 8)
-  and checks nothing was signed and the refusal is `signer_cancelled`. Screenshots:
-  `build/mobile/sim/faceid.{asking,refused}.png`.
+  and checks nothing was signed and the refusal is `signer_cancelled`. A first prompt
+  that iOS fails to bring up within its own 5 s after a cold boot (coreauthd's `UI
+  activation timed out`, refused `signer_unavailable`) is named from
+  `signer.coreauthd.log` and the check is launched again, once, as the flow checks tap
+  Allow again (milestone 102; the first run's log kept as `signer.first.log`).
+  Screenshots: `build/mobile/sim/faceid.{asking,refused}.png`.
 - `scripts/mobile/device.sh [--check signer]`: the app on the owner's iPhone with
   `cfire run --ios-device`, signed with what `~/.config/flint-mobile/signing.env` holds
   (identity, provisioning profile, optionally bundle id and device; DM-004, the script's
