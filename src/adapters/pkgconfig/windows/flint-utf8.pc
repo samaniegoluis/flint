@@ -1,0 +1,10 @@
+# CFIRE-UPSTREAM: CF-246
+# Every Flint executable on Windows, and every `cfire test` binary (it links the union of
+# build.cf's lists), carries windows/manifest/flint-utf8.manifest: the process's ANSI code
+# page is UTF-8, so cfire's char* paths (core:fs) reach Windows as the UTF-8 they are.
+# windows/bin/env.sh compiles it (windows/manifest/build.sh). Listed once per executable:
+# a second manifest resource would not link.
+Name: flint-utf8
+Description: Flint's application manifest, a UTF-8 code page (Windows)
+Version: 1
+Libs: ${pcfiledir}/../../../../build/windows/flint-utf8.o

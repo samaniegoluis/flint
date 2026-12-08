@@ -1,0 +1,5 @@
+# See ../windows/flint-utf8.pc: Windows only. Here it adds nothing, so build.cf can list
+# it on every executable (it takes literals only and has no per-OS fields, CF-031).
+Name: flint-utf8
+Description: Flint's application manifest (Windows only; empty here)
+Version: 1

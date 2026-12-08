@@ -14,8 +14,10 @@ Version := build.Command("sh", {
 // flint-* are Flint's own pkg-config files, one folder per OS (src/adapters/pkgconfig/<os>,
 // put on PKG_CONFIG_PATH by scripts/env.sh), because build.cf takes literals only and has
 // no per-OS fields: Linux needs libsecret-1 and gtk+-3.0, the Mac its frameworks.
-// `cfire test` links the union of all three lists.
-// CFIRE-UPSTREAM: CF-031
+// `cfire test` links the union of all three lists. flint-utf8 is on every executable:
+// on Windows it links the manifest that makes the code page UTF-8 (CF-246), elsewhere
+// it is empty.
+// CFIRE-UPSTREAM: CF-031, CF-246
 
 // The `flint` CLI.
 Flint := build.Executable("flint", {
@@ -23,7 +25,7 @@ Flint := build.Executable("flint", {
     Subsystem: "console",
     OutDir:    "build",
     MacosMin:  "13.3",
-    PkgConfig: ["flint-native", "flint-remote", "libsodium", "libssh", "sqlcipher"],
+    PkgConfig: ["flint-native", "flint-remote", "flint-utf8", "libsodium", "libssh", "sqlcipher"],
 })
 
 // The desktop app. scripts/build-gui.sh builds the page (ui/) and copies it into the
@@ -42,7 +44,7 @@ FlintGui := build.Executable("Flint", {
     // id, so it does not change again. The CLI in Helpers is signed as `<id>.cli`.
     BundleId:  "engineer.samaniego.flint.desktop",
     MacosMin:  "13.3",
-    PkgConfig: ["flint-native", "flint-native-gui", "flint-p256", "flint-rdp", "flint-remote", "libsodium", "libssh", "sqlcipher"],
+    PkgConfig: ["flint-native", "flint-native-gui", "flint-p256", "flint-rdp", "flint-remote", "flint-utf8", "libsodium", "libssh", "sqlcipher"],
 })
 
 // The remote vault server (milestone 42, D-092): a third binary that links libsodium
@@ -51,7 +53,7 @@ FlintVaultServer := build.Executable("flint-vault-server", {
     Entry:     "src/drivers/vault-server/main.cf",
     Subsystem: "console",
     OutDir:    "build",
-    PkgConfig: ["flint-server-native", "libsodium"],
+    PkgConfig: ["flint-server-native", "flint-utf8", "libsodium"],
 })
 
 // The Linux self-update's root helper (milestone 54, D-124, Principle 17): run by the
@@ -62,6 +64,6 @@ FlintUpdateRoot := build.Executable("flint-update-root", {
     Entry:     "src/drivers/update-root/main.cf",
     Subsystem: "console",
     OutDir:    "build",
-    PkgConfig: ["flint-root-native", "libsodium"],
+    PkgConfig: ["flint-root-native", "flint-utf8", "libsodium"],
 })
 

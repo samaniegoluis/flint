@@ -39,6 +39,12 @@ echo "package: Flint $version"
 # install-kind in build/gui, so it is written here only.
 scripts/build-gui.sh >/dev/null
 cfire build flint >/dev/null
+# Each .exe carries the UTF-8 code page manifest (flint-utf8.pc, CF-246): without it a
+# file name outside ASCII is written garbled, so a package without it is never made.
+for exe in build/gui/Flint.exe build/flint.exe; do
+  llvm-readobj --coff-resources "$exe" | grep -q 'Type: MANIFEST' \
+    || { echo "package: $exe has no application manifest (windows/manifest, CF-246)" >&2; exit 1; }
+done
 [[ -f "${FLINT_WV2:-}/WebView2Loader.dll" ]] || { echo "package: no WebView2Loader.dll in FLINT_WV2 (${FLINT_WV2:-unset})" >&2; exit 1; }
 
 rm -rf "$work" "$root/dist/$name.zip"

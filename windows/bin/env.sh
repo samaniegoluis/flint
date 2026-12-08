@@ -36,4 +36,6 @@ mkdir -p "$TMPDIR" "$FLINT_WIN_HOME/cache/cfire"
 # FreeRDP's. CLANG64's system .pc folder stays pkg-config's default.
 . "$_root/scripts/env.sh"
 export PKG_CONFIG_PATH="$PKG_CONFIG_PATH:$FLINT_WIN_OPT/freerdp/lib/pkgconfig"
+# The UTF-8 code page manifest every executable links (flint-utf8.pc, CF-246).
+. "$_root/windows/manifest/build.sh"
 unset _d _root
