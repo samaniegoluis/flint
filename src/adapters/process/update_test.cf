@@ -161,7 +161,9 @@ test "Windows: a folder with a file held open, or a program running from it, can
     assert_eq(seen[0], pid)
     mut held_why := ""
     files.upd_rename(dir + "/Flint", dir + "/Flint-old") or err { held_why = err.message() }
-    assert(held_why.starts_with("io:"))
+    // The reason on failure: the VM's battery saw it fail once under the suite pool
+    // (v21 close, ROADMAP), and passed alone.
+    assert(held_why.starts_with("io:"), "held_why=[{held_why}]")
     procs.proc_stop(pid)
     assert(!procs.proc_alive(pid))
     // Let go once it ends; Windows may take a moment to close the process's handles.
