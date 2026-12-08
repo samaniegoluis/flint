@@ -1,0 +1,221 @@
+package domain
+
+// Milestone 102: the files the remote desktop copied, saved here (*Save copied files…*),
+// and the folder of this machine shared with it (`\\tsclient\Flint`).
+//
+// The remote's file list (cliprdr's FileGroupDescriptorW) names each entry by its path
+// relative to what was copied, `\` between folders, as Windows writes it. Every name
+// comes from the remote, so each one is checked before anything is written: it must
+// stay inside the folder chosen here (no `..`, no absolute path, no drive, nothing
+// empty between separators), and a name this machine cannot create is left out.
+
+// The remote's clipboard holds files now, or no longer (`message` "1" or "0"): the
+// toolbar's *Save copied files…* follows it.
+pub RDP_EVENT_REMOTE_FILES: str = "remote_files"
+// A save's progress or its end (RdpSaveProgress in the event's `save`).
+pub RDP_EVENT_SAVE: str = "save"
+
+// How a save ended (RdpSaveProgress.status; "" while it runs).
+pub RDP_SAVE_DONE: str = "done"
+pub RDP_SAVE_CANCELLED: str = "cancelled"
+// The remote copied something else while it ran.
+pub RDP_SAVE_CHANGED: str = "changed"
+// The remote stopped answering (Principle 8), or the session ended.
+pub RDP_SAVE_TIMEOUT: str = "timeout"
+pub RDP_SAVE_CLOSED: str = "closed"
+
+// The device name the shared folder takes on the remote: `\\tsclient\Flint`.
+pub RDP_SHARE_NAME: str = "Flint"
+
+// One entry of the remote's list, as it came: `name` relative, `\` between folders.
+pub type RdpRemoteFile struct {
+    name: str
+    dir: bool
+    size: i64
+}
+
+// One entry to write here: its index in the remote's list (what the contents are asked
+// by), where it goes (absolute) and its size.
+pub type RdpSaveItem struct {
+    index: i64
+    path: str
+    dir: bool
+    size: i64
+}
+
+// What a save will write, in the remote's list order (a folder before what it holds);
+// how many entries were left out (a name that would leave the folder, or that this
+// machine cannot create, or past the limits); and the files and bytes in all.
+pub type RdpSavePlan struct {
+    items: []RdpSaveItem
+    left_out: i64
+    files: i64
+    bytes: i64
+    // Over RDP_CLIP_MAX_ENTRIES: nothing is saved.
+    over: bool
+}
+
+// A save's progress, as the page shows it.
+pub type RdpSaveProgress struct {
+    files_done: i64
+    files_total: i64
+    bytes_done: i64
+    bytes_total: i64
+    // Files that could not be read from the remote or written here.
+    failed: i64
+    // "" while it runs, else RDP_SAVE_*.
+    status: str
+}
+
+/// ```cf
+/// assert_eq(rdp_save_parts("Report.pdf"), ["Report.pdf"])
+/// assert_eq(rdp_save_parts("Photos\\2026\\a.jpg"), ["Photos", "2026", "a.jpg"])
+/// assert_eq(i64(rdp_save_parts("..\\evil.txt").len()), 0)
+/// assert_eq(i64(rdp_save_parts("C:\\Windows\\x").len()), 0)
+/// ```
+// A name of the remote's list as the folders and name it is made of, each one a name
+// this machine can create; none when the name would leave the folder it is saved in
+// or holds an element that cannot be created here: empty (a leading, trailing or
+// doubled separator: an absolute or UNC path), `.` or `..`, a `:` (a drive, an
+// alternate stream), `/` (a separator here), a control character, or one Windows
+// refuses in a name (`* ? " < > |`). Deeper than RDP_CLIP_MAX_DEPTH: none.
+pub fn rdp_save_parts(name: str) -> []str {
+    mut out: []str = []
+    if name.len() == 0 {
+        return out
+    }
+    for part in name.split("\\") {
+        if !rdp_save_element_ok(part) {
+            return []
+        }
+        out.push(str(part))
+    }
+    if i64(out.len()) > RDP_CLIP_MAX_DEPTH + 1 {
+        return []
+    }
+    return out
+}
+
+/// ```cf
+/// assert(rdp_save_element_ok("café ✓.txt"))
+/// assert(!rdp_save_element_ok(".."))
+/// assert(!rdp_save_element_ok("a:b"))
+/// assert(!rdp_save_element_ok("a/b"))
+/// ```
+// Whether one folder or file name of the remote's list may be created here as it is.
+pub fn rdp_save_element_ok(part: str) -> bool {
+    if part.len() == 0 || part == "." || part == ".." {
+        return false
+    }
+    if rdp_clip_units(part) > RDP_CLIP_MAX_NAME_UNITS {
+        return false
+    }
+    for i in 0..part.len() {
+        c := part[i]
+        if c < 0x20 || c == 0x7f || c == '/' || c == ':' || c == '*' || c == '?' || c == '"' || c == '<' || c == '>' || c == '|' {
+            return false
+        }
+    }
+    return true
+}
+
+/// ```cf
+/// assert_eq(rdp_save_numbered("report.pdf", 2), "report (2).pdf")
+/// assert_eq(rdp_save_numbered("Photos", 3), "Photos (3)")
+/// assert_eq(rdp_save_numbered(".bashrc", 2), ".bashrc (2)")
+/// assert_eq(rdp_save_numbered("a.tar.gz", 2), "a.tar (2).gz")
+/// ```
+// The `n`th name for an entry whose name is taken here: " (n)" before its extension,
+// as browsers and Finder name a second download.
+pub fn rdp_save_numbered(name: str, n: i64) -> str {
+    dot := name.last_index_of(".") or {
+        return "{name} ({n})"
+    }
+    if dot == 0 {
+        return "{name} ({n})"
+    }
+    return "{str(name[..dot])} ({n}){str(name[dot..])}"
+}
+
+/// ```cf
+/// assert_eq(rdp_local_join("/Users/me/Downloads", "a.txt"), "/Users/me/Downloads/a.txt")
+/// assert_eq(rdp_local_join("C:\\Users\\me\\", "a.txt"), "C:\\Users\\me\\a.txt")
+/// assert_eq(rdp_local_join("/", "a.txt"), "/a.txt")
+/// ```
+// A name inside a folder of this machine (`/` between them, which Windows takes too).
+pub fn rdp_local_join(dir: str, name: str) -> str {
+    if dir.ends_with("/") || dir.ends_with("\\") {
+        return dir + name
+    }
+    return dir + "/" + name
+}
+
+/// ```cf
+/// assert(rdp_share_folder_ok("/Users/me/Shared"))
+/// assert(rdp_share_folder_ok("C:\\Users\\me\\Shared"))
+/// assert(!rdp_share_folder_ok("/"))
+/// assert(!rdp_share_folder_ok("C:\\"))
+/// assert(!rdp_share_folder_ok("*"))
+/// assert(!rdp_share_folder_ok("relative/path"))
+/// assert(!rdp_share_folder_ok("/Users/me/../.."))
+/// ```
+// Whether a path may be shared with the remote as it is written: absolute (`/…` or a
+// drive's `C:\…`), not a whole drive or `/`, with no `.` or `..` element, no control
+// character and no wildcard FreeRDP reads as "every drive" (`*`, `%`). Whether it is
+// a folder that exists, and not the home folder, is the core's check (it stats it).
+pub fn rdp_share_folder_ok(path: str) -> bool {
+    if path.len() == 0 || path.len() > 4096 {
+        return false
+    }
+    for i in 0..path.len() {
+        c := path[i]
+        if c < 0x20 || c == 0x7f || c == '*' || c == '%' || c == '?' {
+            return false
+        }
+    }
+    mut rest := ""
+    if path[0] == '/' {
+        rest = str(path[1..])
+    } else if path.len() >= 3 && rdp_is_drive_letter(path[0]) && path[1] == ':' && (path[2] == '\\' || path[2] == '/') {
+        rest = str(path[3..])
+    } else {
+        return false
+    }
+    mut parts: i64 = 0
+    for raw in rest.replace_all("\\", "/").split("/") {
+        if raw.len() == 0 {
+            continue
+        }
+        if raw == "." || raw == ".." {
+            return false
+        }
+        parts += 1
+    }
+    return parts > 0
+}
+
+fn rdp_is_drive_letter(c: u8) -> bool {
+    return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')
+}
+
+/// ```cf
+/// assert(rdp_same_folder("/Users/me/", "/Users/me"))
+/// assert(rdp_same_folder("C:\\Users\\Me", "c:/users/me"))
+/// assert(!rdp_same_folder("/Users/me/Shared", "/Users/me"))
+/// ```
+// Whether two absolute paths name the same folder, written apart by a trailing
+// separator, `\` for `/`, or (a drive's) case: the home folder is refused this way.
+pub fn rdp_same_folder(a: str, b: str) -> bool {
+    return rdp_folder_key(a) == rdp_folder_key(b)
+}
+
+fn rdp_folder_key(p: str) -> str {
+    mut s := p.replace_all("\\", "/")
+    for s.len() > 1 && s.ends_with("/") {
+        s = str(s[..s.len() - 1])
+    }
+    if s.len() >= 2 && s[1] == ':' {
+        return s.to_lower()
+    }
+    return s
+}

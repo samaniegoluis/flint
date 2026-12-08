@@ -76,6 +76,8 @@ pub MSG_RDP_LOST: str = "rdp.lost"
 pub MSG_RDP_ENDED: str = "rdp.ended"
 pub MSG_RDP_STANDARD_SECURITY: str = "rdp.standard_security"
 pub MSG_RDP_SETUP_CLOSED: str = "rdp.setup_closed"
+// Milestone 102: Save copied files… with nothing copied on the remote.
+pub MSG_RDP_NO_REMOTE_FILES: str = "rdp.no_remote_files"
 pub MSG_RDP_FAILED: str = "rdp.failed"
 pub MSG_RDP_NO_SAVED_PASSWORD: str = "rdp.no_saved_password"
 pub MSG_RDP_NO_PASSWORD_GIVEN: str = "rdp.no_password_given"
@@ -227,6 +229,7 @@ pub fn message_defs() -> []MessageDef {
         MessageDef{ id: MSG_RDP_ENDED, code: ERR_REFUSED, text: "the server ended the session: \{detail}" },
         MessageDef{ id: MSG_RDP_STANDARD_SECURITY, code: ERR_REFUSED, text: "the server offers only Standard RDP Security, where no certificate protects the password; Flint refuses it. Set the server to require SSL (TLS) or Network Level Authentication" },
         MessageDef{ id: MSG_RDP_SETUP_CLOSED, code: ERR_REFUSED, text: RDP_SERVER_CLOSED_SETUP + " (\{detail})" },
+        MessageDef{ id: MSG_RDP_NO_REMOTE_FILES, code: ERR_NOT_FOUND, text: "the remote computer's clipboard holds no files: copy them there first" },
         MessageDef{ id: MSG_RDP_FAILED, code: ERR_INTERNAL, text: "RDP failed (\{detail})" },
         MessageDef{ id: MSG_RDP_NO_SAVED_PASSWORD, code: ERR_AUTH, text: "'\{alias}' has no saved password" },
         MessageDef{ id: MSG_RDP_NO_PASSWORD_GIVEN, code: ERR_AUTH, text: "no password was given for '\{alias}'" },

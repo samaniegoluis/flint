@@ -62,6 +62,12 @@ fn rdp_error(code: i64, detail: str) -> str {
     if code == 14 {
         return domain.core_msg(domain.MSG_RDP_SETUP_CLOSED, [detail])
     }
+    if code == 15 {
+        return domain.core_msg(domain.MSG_RDP_NO_REMOTE_FILES, [])
+    }
+    if code == 16 {
+        return domain.coded(domain.ERR_CONFLICT, "a save is already running in this tab")
+    }
     return domain.core_msg(domain.MSG_RDP_FAILED, [detail])
 }
 
@@ -88,11 +94,12 @@ fn (self: FreeRdpDesktop) rd_open(tab: str, t: domain.RdpTarget, timeout_ms: i64
     playback := sound.playback
     remote_audio := sound.remote_console
     capture := sound.capture
+    share := t.shared_folder
     // The password goes to the shim straight from the target, never through a local
     // copy here (milestone 36): the caller wipes the target's once this returns.
     // CFIRE-UPSTREAM: CF-119
     cpp {
-        rc = flint_rdp::open(tab, host, rport, user, dom, t.password, rw, rh, trusted, graphics, layout, playback, remote_audio, capture, timeout_ms, w, h, port, token, detail);
+        rc = flint_rdp::open(tab, host, rport, user, dom, t.password, rw, rh, trusted, graphics, layout, playback, remote_audio, capture, share, timeout_ms, w, h, port, token, detail);
     }
     // From open, "closed" only ever means the tab's own close cancelled it.
     if rc == 7 {
@@ -216,6 +223,12 @@ fn (self: FreeRdpDesktop) rd_wait(tab: str, wait_ms: i64) -> domain.RdpEvent {
     if kind == 7 {
         return domain.RdpEvent{ kind: domain.RDP_EVENT_CLIP_FILES, message: "", width: 0, height: 0 }
     }
+    if kind == 8 {
+        return domain.RdpEvent{ kind: domain.RDP_EVENT_REMOTE_FILES, message: detail, width: 0, height: 0 }
+    }
+    if kind == 9 {
+        return domain.RdpEvent{ kind: domain.RDP_EVENT_SAVE, message: "", width: 0, height: 0, save: parse_save_event(detail) }
+    }
     return domain.RdpEvent{ kind: domain.RDP_EVENT_RUNNING, message: "", width: 0, height: 0 }
 }
 
@@ -271,6 +284,102 @@ fn stage_clip_files(key: str, files: []domain.RdpClipFile) {
         cpp {
             flint_rdp::clip_files_add(key, path, name, dir, size, mtime);
         }
+    }
+}
+
+// Milestone 102: the shim's save line (flint_rdp.hpp, Saving): "progress <bytes done>
+// <bytes in all> <files done> <files in all> <failed>", or "end <status>" and the same.
+fn parse_save_event(line: str) -> domain.RdpSaveProgress {
+    f := line.split(" ")
+    mut p := domain.RdpSaveProgress{ files_done: 0, files_total: 0, bytes_done: 0, bytes_total: 0, failed: 0, status: "" }
+    mut at: usize = 1
+    if f.len() > 0 && f[0] == "end" {
+        if f.len() < 2 {
+            p.status = domain.RDP_SAVE_CLOSED
+            return p
+        }
+        p.status = f[1]
+        at = 2
+    }
+    if f.len() < at + 5 {
+        return p
+    }
+    p.bytes_done = i64.parse(f[at]) or 0
+    p.bytes_total = i64.parse(f[at + 1]) or 0
+    p.files_done = i64.parse(f[at + 2]) or 0
+    p.files_total = i64.parse(f[at + 3]) or 0
+    p.failed = i64.parse(f[at + 4]) or 0
+    return p
+}
+
+// The remote's file list (milestone 102), asked for now: each entry as the remote
+// named it. Fails `not_found` when its clipboard holds no files.
+fn (self: FreeRdpDesktop) rd_remote_files(tab: str, timeout_ms: i64) -> []domain.RdpRemoteFile! {
+    mut rc: i32 = 0
+    mut text := ""
+    // CFIRE-UPSTREAM: CF-119
+    cpp {
+        rc = flint_rdp::remote_files_list(tab, timeout_ms, text);
+    }
+    if rc != 0 {
+        return error(rdp_error(i64(rc), "clipboard"))
+    }
+    return parse_remote_files(text)
+}
+
+// The shim's list lines, "<d or f>|<size>|<name>"; a line that does not read is left out.
+fn parse_remote_files(text: str) -> []domain.RdpRemoteFile {
+    mut out: []domain.RdpRemoteFile = []
+    for line in text.split("\n") {
+        if line.len() < 4 || line[1] != '|' {
+            continue
+        }
+        rest := str(line[2..])
+        bar := rest.index_of("|") or {
+            continue
+        }
+        size := i64.parse(str(rest[..bar])) or {
+            continue
+        }
+        out.push(domain.RdpRemoteFile{ name: str(rest[bar + 1..]), dir: line[0] == 'd', size: size })
+    }
+    return out
+}
+
+// Milestone 102: the plan is handed to the shim entry by entry, then its worker starts.
+fn (self: FreeRdpDesktop) rd_save_start(tab: str, items: []domain.RdpSaveItem) -> void! {
+    // CFIRE-UPSTREAM: CF-119
+    cpp {
+        flint_rdp::save_begin(tab);
+    }
+    for it in items {
+        index := it.index
+        path := it.path
+        dir := it.dir
+        size := it.size
+        // CFIRE-UPSTREAM: CF-119
+        cpp {
+            flint_rdp::save_add(tab, index, path, dir, size);
+        }
+    }
+    mut rc: i32 = 0
+    // CFIRE-UPSTREAM: CF-119
+    cpp {
+        rc = flint_rdp::save_start(tab);
+    }
+    if rc != 0 {
+        return error(rdp_error(i64(rc), "save"))
+    }
+}
+
+fn (self: FreeRdpDesktop) rd_save_cancel(tab: str) -> void! {
+    mut rc: i32 = 0
+    // CFIRE-UPSTREAM: CF-119
+    cpp {
+        rc = flint_rdp::save_cancel(tab);
+    }
+    if rc != 0 {
+        return error(rdp_error(i64(rc), "save"))
     }
 }
 

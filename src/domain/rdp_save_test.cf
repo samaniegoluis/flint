@@ -1,0 +1,35 @@
+package domain
+
+test "a remote's names that would leave the save folder are refused" {
+    for bad in ["..", "..\\x", "a\\..\\b", "a\\.", "\\x", "\\\\server\\share\\x", "a\\\\b", "a\\", "C:\\x", "C:x", "a:stream", "a/b", "../x", "a\u{1}b", "a|b", "a*b", "a?b", "a\"b", "a<b", "a>b", ""] {
+        assert_eq(i64(rdp_save_parts(bad).len()), 0)
+    }
+}
+
+test "a remote's names in folders split into what is created" {
+    assert_eq(rdp_save_parts("Fotos ✓\\2026\\día 1.jpg"), ["Fotos ✓", "2026", "día 1.jpg"])
+    assert_eq(rdp_save_parts("..hidden"), ["..hidden"])
+    assert_eq(rdp_save_parts("a..b\\c..."), ["a..b", "c..."])
+}
+
+test "a name too long or a folder too deep is refused" {
+    mut long := ""
+    for _ in 0..260 {
+        long += "a"
+    }
+    assert_eq(i64(rdp_save_parts(long).len()), 0)
+    mut deep := "a"
+    for _ in 0..RDP_CLIP_MAX_DEPTH {
+        deep += "\\a"
+    }
+    assert_eq(i64(rdp_save_parts(deep).len()), RDP_CLIP_MAX_DEPTH + 1)
+    assert_eq(i64(rdp_save_parts(deep + "\\a").len()), 0)
+}
+
+test "the shared folder must be a folder below a root, written as is" {
+    assert(rdp_share_folder_ok("/home/me/Flint share"))
+    assert(rdp_share_folder_ok("D:/Shared"))
+    for bad in ["", "/", "//", "C:", "C:\\", "C:/", "~/Shared", "Shared", "%", "*", "home", "/a/./b", "/a/../b", "C:\\a\\..", "/a\nb"] {
+        assert(!rdp_share_folder_ok(bad))
+    }
+}

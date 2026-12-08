@@ -141,6 +141,7 @@ typedef struct _FILEDESCRIPTORW FILEDESCRIPTORW;
 #include <freerdp/error.h>
 #include <freerdp/transport_io.h>
 #include <winpr/string.h>
+#include <winpr/file.h>
 #include <winpr/synch.h>
 #include <winpr/wlog.h>
 #pragma GCC diagnostic pop
@@ -174,6 +175,7 @@ typedef struct _FILEDESCRIPTORW FILEDESCRIPTORW;
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
+#include <deque>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -276,6 +278,10 @@ inline constexpr int RDP_ERR_LEGACY_SECURITY = 13;
 // answered, took the credentials and closed during setup (GNOME Remote Desktop does so in
 // the capability exchange when the client offers no graphics pipeline), not "no route".
 inline constexpr int RDP_ERR_SERVER_CLOSED_SETUP = 14;
+// Milestone 102: the remote's clipboard holds no files (Save copied files…), or a save
+// is already running in the tab.
+inline constexpr int RDP_ERR_NO_FILES = 15;
+inline constexpr int RDP_ERR_BUSY = 16;
 
 // Events of `wait`.
 inline constexpr int EV_RUNNING = 0;
@@ -286,6 +292,8 @@ inline constexpr int EV_CLIP_REQUEST = 4;  // the remote pastes: it wants this m
 inline constexpr int EV_GRAPHICS = 5;      // reconnect in the mode in `detail`, at w x h
 inline constexpr int EV_POINTER = 6;       // the remote pointer changed (`detail`, see Pointers)
 inline constexpr int EV_CLIP_FILES = 7;    // the remote pastes files: it wants this machine's file list
+inline constexpr int EV_REMOTE_FILES = 8;  // the remote's clipboard holds files ("1") or no longer ("0")
+inline constexpr int EV_SAVE = 9;          // a save's progress or end (`detail`, see Saving)
 
 // A quiet second with no update, after some, before the whole desktop is read again.
 inline constexpr int64_t REREAD_QUIET_MS = 1000;
@@ -304,6 +312,12 @@ inline constexpr UINT32 CLIP_FILES_MAX_READ = 8u << 20;
 // sizes and offsets past 4 GB. No locking (CB_CAN_LOCK_CLIPDATA): the list stays until
 // the next one.
 inline constexpr UINT32 CLIP_FILE_FLAGS = CB_STREAM_FILECLIP_ENABLED | CB_FILECLIP_NO_FILE_PATHS | CB_HUGE_FILE_SUPPORT_ENABLED;
+// Milestone 102: a save asks for each file's contents in ranges of this size, and waits
+// this long at most for each answer, or for the remote's file list (Principle 8).
+inline constexpr UINT32 SAVE_RANGE = 2u << 20;
+inline constexpr int64_t SAVE_ANSWER_MS = 30000;
+// How often a running save reports its progress.
+inline constexpr int64_t SAVE_PROGRESS_MS = 200;
 
 // ---- Lock watch (milestone 58, CLAUDE.md rule 9) ------------------------------------
 //
@@ -513,6 +527,37 @@ struct ClipFile {
     int64_t mtime = 0;  // seconds since 1970
 };
 
+// Milestone 102: one entry of a save, as the core planned it: the index in the remote's
+// list its contents are asked by, the path it is written to here (created, never
+// replaced) and the size the list gave (-1: not given).
+struct SaveItem {
+    int64_t index = 0;
+    std::string path;
+    bool dir = false;
+    int64_t size = -1;
+};
+
+// The remote's file list asked for, and a save of it running, with its own lock (the
+// clipboard channel's thread answers here, outside the tab's `mu`). The server answers
+// format data requests in the order they were sent: `asked` keeps that order, so an
+// answer is known for text or for the file list.
+struct RemoteSave {
+    std::mutex mu;
+    std::condition_variable cv;
+    std::deque<UINT32> asked;
+    bool list_waiting = false, list_ready = false, list_ok = false;
+    std::vector<BYTE> list_data;
+    // The contents answer the save waits for (`stream`).
+    UINT32 stream = 0;
+    bool waiting = false, ready = false, ok = false;
+    std::vector<BYTE> data;
+    std::thread worker;
+    std::atomic<bool> cancel{false};
+    // Why it stopped early (RDP_SAVE_* of the core): "changed" or "closed"; "" for a
+    // cancel by the person.
+    std::string abort;
+};
+
 // The file list the server was given last, served from disk in ranges. Its own lock:
 // reads run on the clipboard channel's thread, outside the tab's `mu`. One file kept
 // open between ranges.
@@ -569,6 +614,17 @@ struct Tab {
     bool local_files = false;
     bool request_files = false;
     ClipFiles files;
+    // Milestone 102: the id the remote's file list has in its format list (0: its
+    // clipboard holds no files), and whether `wait` still has to report a change of it.
+    // A save's event for `wait` ("": none); once its end is there, no progress
+    // replaces it. Under `mu`.
+    UINT32 remote_files_fmt = 0;
+    bool remote_files_changed = false;
+    std::string save_event;
+    bool save_final = false;
+    RemoteSave save;
+    // The save's worker has returned (it is still joined before another starts).
+    std::atomic<bool> save_done_flag{true};
     // Statistics (milestone 34): counters only, never an address or a name
     // (Principle 5). Read by `stats`; they outlive a reconnect.
     bool want_gfx = true;
@@ -939,7 +995,9 @@ inline UINT on_clip_server_caps(CliprdrClientContext* clip, const CLIPRDR_CAPABI
     return CHANNEL_RC_OK;
 }
 
-// The remote copied something: text is fetched now, anything else is ignored.
+// The remote copied something: text is fetched now; a file list is only noted (its
+// id), for Save copied files… (milestone 102); anything else is ignored. A save
+// running from the remote's last copy stops: what it asks for is no longer there.
 inline UINT on_clip_server_format_list(CliprdrClientContext* clip, const CLIPRDR_FORMAT_LIST* list) {
     Conn* c = clip_conn(clip);
     CLIPRDR_FORMAT_LIST_RESPONSE r{};
@@ -947,16 +1005,32 @@ inline UINT on_clip_server_format_list(CliprdrClientContext* clip, const CLIPRDR
     r.common.msgFlags = CB_RESPONSE_OK;
     UINT rc = clip->ClientFormatListResponse(clip, &r);
     if (rc != CHANNEL_RC_OK || !c) return rc;
-    {
-        // The server's clipboard is the remote's own now; ours is no longer offered.
-        std::lock_guard<std::mutex> g(c->tab->mu);
-        c->tab->local_text = false;
-        c->tab->local_files = false;
-    }
     bool text = false;
+    UINT32 files = 0;
     for (UINT32 i = 0; list && i < list->numFormats; i++) {
         if (list->formats[i].formatId == CLIP_UNICODE) text = true;
+        const char* name = list->formats[i].formatName;
+        if (name && std::strcmp(name, CLIP_FILES_NAME) == 0) files = list->formats[i].formatId;
     }
+    Tab* t = c->tab;
+    {
+        // The server's clipboard is the remote's own now; ours is no longer offered.
+        std::lock_guard<std::mutex> g(t->mu);
+        t->local_text = false;
+        t->local_files = false;
+        if ((t->remote_files_fmt != 0) != (files != 0)) t->remote_files_changed = true;
+        t->remote_files_fmt = files;
+    }
+    {
+        std::lock_guard<std::mutex> g(t->save.mu);
+        if (t->save.worker.joinable() && !t->save.cancel.load()) {
+            t->save.abort = "changed";
+            t->save.cancel.store(true);
+        }
+        if (text) t->save.asked.push_back(CLIP_UNICODE);
+    }
+    t->save.cv.notify_all();
+    t->cv.notify_all();
     if (!text) return CHANNEL_RC_OK;
     CLIPRDR_FORMAT_DATA_REQUEST req{};
     req.common.msgType = CB_FORMAT_DATA_REQUEST;
@@ -964,10 +1038,54 @@ inline UINT on_clip_server_format_list(CliprdrClientContext* clip, const CLIPRDR
     return clip->ClientFormatDataRequest(clip, &req);
 }
 
+// Milestone 102: an answer to the file list asked for (remote_files_list): kept for it.
+// True when the answer was the list's (the oldest request asked for it).
+inline bool take_list_answer(Tab* t, const CLIPRDR_FORMAT_DATA_RESPONSE* r) {
+    {
+        std::lock_guard<std::mutex> g(t->save.mu);
+        if (t->save.asked.empty()) return false;
+        const UINT32 what = t->save.asked.front();
+        t->save.asked.pop_front();
+        if (what == CLIP_UNICODE) return false;
+        if (t->save.list_waiting) {
+            t->save.list_ok = r && (r->common.msgFlags & CB_RESPONSE_OK) && r->requestedFormatData;
+            if (t->save.list_ok) {
+                t->save.list_data.assign(r->requestedFormatData, r->requestedFormatData + r->common.dataLen);
+            } else {
+                t->save.list_data.clear();
+            }
+            t->save.list_ready = true;
+        }
+    }
+    t->save.cv.notify_all();
+    return true;
+}
+
+// Milestone 102: the contents a save asked for.
+inline UINT on_clip_server_file_contents_response(CliprdrClientContext* clip, const CLIPRDR_FILE_CONTENTS_RESPONSE* r) {
+    Conn* c = clip_conn(clip);
+    if (!c || !r) return CHANNEL_RC_OK;
+    RemoteSave& sv = c->tab->save;
+    {
+        std::lock_guard<std::mutex> g(sv.mu);
+        if (!sv.waiting || r->streamId != sv.stream) return CHANNEL_RC_OK;
+        sv.ok = (r->common.msgFlags & CB_RESPONSE_OK) != 0;
+        if (sv.ok && r->requestedData) {
+            sv.data.assign(r->requestedData, r->requestedData + r->cbRequested);
+        } else {
+            sv.data.clear();
+        }
+        sv.ready = true;
+    }
+    sv.cv.notify_all();
+    return CHANNEL_RC_OK;
+}
+
 inline UINT on_clip_server_format_list_response(CliprdrClientContext*, const CLIPRDR_FORMAT_LIST_RESPONSE*) { return CHANNEL_RC_OK; }
 
 inline UINT on_clip_server_data_response(CliprdrClientContext* clip, const CLIPRDR_FORMAT_DATA_RESPONSE* r) {
     Conn* c = clip_conn(clip);
+    if (c && take_list_answer(c->tab, r)) return CHANNEL_RC_OK;
     if (!c || !r || !(r->common.msgFlags & CB_RESPONSE_OK) || !r->requestedFormatData) return CHANNEL_RC_OK;
     size_t wlen = r->common.dataLen / sizeof(WCHAR);
     if (wlen * 3 > CLIP_MAX_BYTES) return CHANNEL_RC_OK;
@@ -1252,6 +1370,7 @@ inline void on_channel_connected(void* context, const ChannelConnectedEventArgs*
         clip->ServerFormatDataResponse = on_clip_server_data_response;
         clip->ServerFormatDataRequest = on_clip_server_data_request;
         clip->ServerFileContentsRequest = on_clip_server_file_contents;
+        clip->ServerFileContentsResponse = on_clip_server_file_contents_response;
         c->clip = clip;
     } else if (std::strcmp(e->name, RDPGFX_DVC_CHANNEL_NAME) == 0) {
         auto* gfx = static_cast<RdpgfxClientContext*>(e->pInterface);
@@ -1343,10 +1462,13 @@ inline BOOL add_audio_channels(rdpContext* ctx) {
     return TRUE;
 }
 
+// Device redirection (`rdpdr`) for the sound channel and, since milestone 102, the
+// shared folder (a drive device added at open).
 inline BOOL load_audio_channels(rdpContext* ctx) {
     rdpSettings* st = ctx->settings;
-    if (!freerdp_settings_get_bool(st, FreeRDP_AudioPlayback)) return TRUE;
+    if (!freerdp_settings_get_bool(st, FreeRDP_DeviceRedirection)) return TRUE;
     if (!load_static_channel(ctx, RDPDR_SVC_CHANNEL_NAME, st)) return FALSE;
+    if (!freerdp_settings_get_bool(st, FreeRDP_AudioPlayback)) return TRUE;
     ADDIN_ARGV* snd = freerdp_static_channel_collection_find(st, RDPSND_CHANNEL_NAME);
     if (!snd) return FALSE;
     return load_static_channel(ctx, RDPSND_CHANNEL_NAME, snd);
@@ -1867,6 +1989,43 @@ inline void install_tcp_hook(rdpContext* ctx) {
 }
 
 // Connects tab `id` (creating it, or replacing its connection), logs in and starts
+// ---- Saving what the remote copied (milestone 102) ---------------------------------
+//
+// *Save copied files…*: the core asks for the remote's file list (remote_files_list),
+// checks every name and plans where each entry goes in the folder chosen here (the
+// folders already made), then hands the plan over (save_begin, save_add, save_start).
+// A worker asks for each file's size and its contents in ranges, writes them to a file
+// it creates (never one that exists), and reports through `wait`:
+//   "progress <bytes done> <bytes in all> <files done> <files in all> <failed>"
+//   "end <status> <the same five>"     status: done, cancelled, changed, timeout, closed
+// (bytes in all: the sizes the list gave).
+// A file that cannot be read or written whole is removed and counted as failed. No
+// name or path reaches a log.
+
+// Posts a save's event for `wait`. An end is kept until `wait` takes it.
+inline void post_save(Tab& t, const std::string& ev, bool final) {
+    {
+        LockWatch g(t.mu, __LINE__);
+        if (!final && t.save_final) return;
+        t.save_event = ev;
+        if (final) t.save_final = true;
+    }
+    t.cv.notify_all();
+}
+
+// Stops the tab's save, if one runs, and waits for its worker. `why` says what ended
+// it ("closed": the connection goes away). Never with `mu` or `save.mu` held.
+inline void stop_save(Tab& t, const char* why) {
+    {
+        std::lock_guard<std::mutex> g(t.save.mu);
+        if (!t.save.worker.joinable()) return;
+        if (!t.save.cancel.load() && why) t.save.abort = why;
+        t.save.cancel.store(true);
+    }
+    t.save.cv.notify_all();
+    t.save.worker.join();
+}
+
 // the connection's loop. `layout` (milestone 38) spans the desktop over several
 // monitors ("x,y,w,h,p;...", the primary first at 0,0), `width` x `height` its box;
 // empty for one monitor. Returns RDP_OK and the desktop's size and frame channel, or
@@ -1874,8 +2033,8 @@ inline void install_tcp_hook(rdpContext* ctx) {
 inline int open(const std::string& id, const std::string& host, int32_t port, const std::string& user,
                 const std::string& domain, const std::string& password, int32_t width, int32_t height,
                 const std::string& trusted, const std::string& graphics, const std::string& layout_s,
-                bool audio_playback, bool audio_remote, bool audio_capture, int64_t timeout_ms, int32_t& out_w, int32_t& out_h, int32_t& out_port,
-                std::string& out_token, std::string& detail) {
+                bool audio_playback, bool audio_remote, bool audio_capture, const std::string& share, int64_t timeout_ms,
+                int32_t& out_w, int32_t& out_h, int32_t& out_port, std::string& out_token, std::string& detail) {
     quiet_freerdp_log();
     // Winsock before FreeRDP resolves the host: FreeRDP does not start it, and in a
     // process where nothing else did (the adapter's tests on Windows) every name failed
@@ -1905,9 +2064,19 @@ inline int open(const std::string& id, const std::string& host, int32_t port, co
         t->want_gfx = graphics != "compatible";
         t->want_graphics.clear();
         t->reread_due = false;
+        // The remote's clipboard is told again by the new connection (milestone 102).
+        if (t->remote_files_fmt != 0) t->remote_files_changed = true;
+        t->remote_files_fmt = 0;
     }
     t->st_gfx.store(false);
     t->st_codecs.store(0);
+    // A save asks the old connection: it ends with it (milestone 102).
+    stop_save(*t, "closed");
+    {
+        std::lock_guard<std::mutex> g(t->save.mu);
+        t->save.asked.clear();
+        t->save.list_waiting = false;
+    }
     end_conn(old);
 
     auto c = std::make_shared<Conn>();
@@ -1977,6 +2146,18 @@ inline int open(const std::string& id, const std::string& host, int32_t port, co
     freerdp_settings_set_bool(st, FreeRDP_AudioPlayback, audio_playback ? TRUE : FALSE);
     freerdp_settings_set_bool(st, FreeRDP_RemoteConsoleAudio, audio_remote ? TRUE : FALSE);
     freerdp_settings_set_bool(st, FreeRDP_AudioCapture, audio_capture ? TRUE : FALSE);
+    // Milestone 102: the folder the core checked, shared as \\tsclient\Flint through
+    // the drive channel over device redirection (rdpdr); none unless one was chosen.
+    // FreeRDP's drive refuses a path from the server that climbs out (`..`).
+    if (!share.empty()) {
+        const char* const drive[] = { "drive", "Flint", share.c_str() };
+        if (!freerdp_client_add_device_channel(st, ARRAYSIZE(drive), drive)) {
+            freerdp_context_free(inst);
+            freerdp_free(inst);
+            detail = "the shared folder could not be set up";
+            return RDP_ERR_OTHER;
+        }
+    }
     freerdp_settings_set_uint32(st, FreeRDP_KeyboardLayout, local_keyboard_layout());
     freerdp_settings_set_uint32(st, FreeRDP_TcpConnectTimeout, static_cast<UINT32>(timeout_ms));
     freerdp_settings_set_bool(st, FreeRDP_ExternalCertificateManagement, TRUE);
@@ -2283,7 +2464,8 @@ inline int wait(const std::string& id, int64_t wait_ms, int32_t& code, std::stri
     watch_wait_end(&t->mu, 0);
     auto pending = [&] {
         return t->closed.load() || !t->conn || t->conn->ended.load() || t->want_w != 0 || t->remote_pending || t->request_pending ||
-               !t->want_graphics.empty() || !t->pointer_images.empty() || !t->pointer_active.empty();
+               !t->want_graphics.empty() || !t->pointer_images.empty() || !t->pointer_active.empty() ||
+               t->remote_files_changed || !t->save_event.empty();
     };
     t->cv.wait_for(g, std::chrono::milliseconds(wait_ms), pending);
     if (t->closed.load()) return EV_ENDED;
@@ -2312,6 +2494,17 @@ inline int wait(const std::string& id, int64_t wait_ms, int32_t& code, std::stri
     }
     if (t->request_pending) {
         return t->request_files ? EV_CLIP_FILES : EV_CLIP_REQUEST;
+    }
+    if (t->remote_files_changed) {
+        t->remote_files_changed = false;
+        detail = t->remote_files_fmt != 0 ? "1" : "0";
+        return EV_REMOTE_FILES;
+    }
+    if (!t->save_event.empty()) {
+        detail = std::move(t->save_event);
+        t->save_event.clear();
+        t->save_final = false;
+        return EV_SAVE;
     }
     if (!t->want_graphics.empty()) {
         detail = std::move(t->want_graphics);
@@ -2969,8 +3162,280 @@ inline void close(const std::string& id) {
         sock_close(t->listen_fd);
     }
     if (t->server.joinable()) t->server.join();
+    stop_save(*t, "closed");
     end_conn(c);
     if (!t->token.empty()) sodium_memzero(t->token.data(), t->token.size());
+}
+
+// ---- Saving what the remote copied (milestone 102), the calls ----------------------
+
+// The tab's connection if it is up with its clipboard channel ready, else null.
+inline std::shared_ptr<Conn> clip_conn_of(Tab& t) {
+    LockWatch g(t.mu, __LINE__);
+    std::shared_ptr<Conn> c = t.conn;
+    if (!c || c->ended.load() || !c->clip_ready.load() || !c->clip) return nullptr;
+    return c;
+}
+
+// The remote's file list, asked for now and waited for (`timeout_ms` at most): one
+// line per entry, "<d or f>|<size, -1 when not given>|<name>", the name as the remote
+// wrote it (relative, `\` between folders; a line break in it as \x01, which the core
+// refuses). RDP_ERR_NO_FILES when the remote's clipboard holds none.
+inline int remote_files_list(const std::string& id, int64_t timeout_ms, std::string& out) {
+    out.clear();
+    auto t = find(id);
+    if (!t || t->closed.load()) return RDP_ERR_CLOSED;
+    std::shared_ptr<Conn> c = clip_conn_of(*t);
+    if (!c) return RDP_ERR_CLOSED;
+    UINT32 fmt;
+    {
+        LockWatch g(t->mu, __LINE__);
+        fmt = t->remote_files_fmt;
+    }
+    if (fmt == 0) return RDP_ERR_NO_FILES;
+    {
+        std::lock_guard<std::mutex> g(t->save.mu);
+        if (t->save.list_waiting) return RDP_ERR_BUSY;
+        t->save.list_waiting = true;
+        t->save.list_ready = false;
+        t->save.list_data.clear();
+        t->save.asked.push_back(fmt);
+    }
+    UINT rc;
+    {
+        LockWatch g(t->input_mu, __LINE__);
+        CLIPRDR_FORMAT_DATA_REQUEST req{};
+        req.common.msgType = CB_FORMAT_DATA_REQUEST;
+        req.requestedFormatId = fmt;
+        rc = c->clip->ClientFormatDataRequest(c->clip, &req);
+    }
+    std::vector<BYTE> data;
+    bool ok = false;
+    {
+        std::unique_lock<std::mutex> g(t->save.mu);
+        if (rc != CHANNEL_RC_OK) {
+            t->save.asked.pop_back();
+            t->save.list_waiting = false;
+            return RDP_ERR_OTHER;
+        }
+        const bool got = t->save.cv.wait_for(g, std::chrono::milliseconds(timeout_ms),
+                                             [&] { return t->save.list_ready || t->closed.load() || c->ended.load(); });
+        t->save.list_waiting = false;
+        if (!got || !t->save.list_ready) return t->closed.load() || c->ended.load() ? RDP_ERR_CLOSED : RDP_ERR_TIMEOUT;
+        ok = t->save.list_ok;
+        data = std::move(t->save.list_data);
+        t->save.list_data.clear();
+    }
+    if (!ok) return RDP_ERR_NO_FILES;
+    FILEDESCRIPTORW* d = nullptr;
+    UINT32 n = 0;
+    if (cliprdr_parse_file_list(data.data(), static_cast<UINT32>(data.size()), &d, &n) != CHANNEL_RC_OK) return RDP_ERR_NO_FILES;
+    for (UINT32 i = 0; i < n; i++) {
+        char name[MAX_PATH * 4] = {};
+        (void)ConvertWCharNToUtf8(d[i].cFileName, ARRAYSIZE(d[i].cFileName), name, sizeof(name));
+        std::string nm(name);
+        for (auto& ch : nm) {
+            if (ch == '\n' || ch == '\r') ch = '\x01';
+        }
+        const bool dir = (d[i].dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
+        int64_t size = -1;
+        if (d[i].dwFlags & FD_FILESIZE) {
+            size = static_cast<int64_t>((static_cast<uint64_t>(d[i].nFileSizeHigh) << 32) | d[i].nFileSizeLow);
+        }
+        out += std::string(dir ? "d" : "f") + "|" + std::to_string(size) + "|" + nm + "\n";
+    }
+    free(d);
+    return RDP_OK;
+}
+
+// A save's plan, handed over entry by entry under the tab's id before save_start.
+inline std::mutex& save_staging_mu() { static std::mutex m; return m; }
+inline std::map<std::string, std::vector<SaveItem>>& save_staging() {
+    static std::map<std::string, std::vector<SaveItem>> s;
+    return s;
+}
+
+inline void save_begin(const std::string& id) {
+    std::lock_guard<std::mutex> g(save_staging_mu());
+    save_staging()[id].clear();
+}
+
+inline void save_add(const std::string& id, int64_t index, const std::string& path, bool dir, int64_t size) {
+    std::lock_guard<std::mutex> g(save_staging_mu());
+    save_staging()[id].push_back(SaveItem{index, path, dir, size});
+}
+
+// One contents request of a save, waited for: 0 answered (`out`), 1 refused, 2 no
+// answer in time, 3 stopped (a cancel, the remote copied something else, the tab
+// closed or the connection changed).
+inline int save_ask(Tab& t, const std::shared_ptr<Conn>& c, UINT32 index, UINT32 flags, uint64_t offset, UINT32 len,
+                    std::vector<BYTE>& out) {
+    static std::atomic<UINT32> streams{1};
+    const UINT32 stream = streams.fetch_add(1);
+    {
+        std::lock_guard<std::mutex> g(t.save.mu);
+        if (t.save.cancel.load()) return 3;
+        t.save.stream = stream;
+        t.save.waiting = true;
+        t.save.ready = false;
+    }
+    {
+        LockWatch g(t.mu, __LINE__);
+        if (t.conn != c || c->ended.load()) return 3;
+    }
+    UINT rc;
+    {
+        LockWatch g(t.input_mu, __LINE__);
+        CLIPRDR_FILE_CONTENTS_REQUEST req{};
+        req.common.msgType = CB_FILECONTENTS_REQUEST;
+        req.streamId = stream;
+        req.listIndex = index;
+        req.dwFlags = flags;
+        req.nPositionLow = static_cast<UINT32>(offset & 0xffffffffu);
+        req.nPositionHigh = static_cast<UINT32>(offset >> 32);
+        req.cbRequested = len;
+        req.haveClipDataId = FALSE;
+        rc = c->clip->ClientFileContentsRequest(c->clip, &req);
+    }
+    std::unique_lock<std::mutex> g(t.save.mu);
+    if (rc != CHANNEL_RC_OK) {
+        t.save.waiting = false;
+        return 3;
+    }
+    const bool got = t.save.cv.wait_for(g, std::chrono::milliseconds(SAVE_ANSWER_MS),
+                                        [&] { return t.save.ready || t.save.cancel.load() || c->ended.load(); });
+    t.save.waiting = false;
+    if (t.save.cancel.load() || c->ended.load()) return 3;
+    if (!got || !t.save.ready) return 2;
+    out = std::move(t.save.data);
+    t.save.data.clear();
+    return t.save.ok ? 0 : 1;
+}
+
+// The worker: every file of the plan, in order (its folders exist already).
+inline void save_run(std::shared_ptr<Tab> t, std::shared_ptr<Conn> c, std::vector<SaveItem> items) {
+    uint64_t bytes = 0, total_bytes = 0;
+    int64_t done = 0, failed = 0, total_files = 0;
+    for (const SaveItem& it : items) {
+        if (it.dir) continue;
+        total_files++;
+        if (it.size > 0) total_bytes += static_cast<uint64_t>(it.size);
+    }
+    auto counts = [&] {
+        return std::to_string(bytes) + " " + std::to_string(total_bytes) + " " + std::to_string(done) + " " +
+               std::to_string(total_files) + " " + std::to_string(failed);
+    };
+    std::string status = "done";
+    auto last = std::chrono::steady_clock::now();
+    auto progress = [&](bool force) {
+        auto now = std::chrono::steady_clock::now();
+        if (!force && now - last < std::chrono::milliseconds(SAVE_PROGRESS_MS)) return;
+        last = now;
+        post_save(*t, "progress " + counts(), false);
+    };
+    std::vector<BYTE> got;
+    for (const SaveItem& it : items) {
+        if (it.dir) continue;
+        if (it.index < 0 || it.index > static_cast<int64_t>(UINT32_MAX)) {
+            failed++;
+            continue;
+        }
+        const UINT32 index = static_cast<UINT32>(it.index);
+        FILE* f = winpr_fopen(it.path.c_str(), "wbx");
+        if (!f) {
+            failed++;
+            progress(true);
+            continue;
+        }
+        int r = save_ask(*t, c, index, FILECONTENTS_SIZE, 0, 8, got);
+        uint64_t size = 0;
+        bool ok = r == 0 && got.size() == 8;
+        if (ok) {
+            for (int b = 0; b < 8; b++) size |= static_cast<uint64_t>(got[b]) << (8 * b);
+        }
+        uint64_t at = 0;
+        while (ok && at < size) {
+            const UINT32 want = static_cast<UINT32>(std::min<uint64_t>(SAVE_RANGE, size - at));
+            r = save_ask(*t, c, index, FILECONTENTS_RANGE, at, want, got);
+            if (r != 0 || got.empty() || got.size() > want || fwrite(got.data(), 1, got.size(), f) != got.size()) {
+                ok = false;
+                break;
+            }
+            at += got.size();
+            bytes += got.size();
+            progress(false);
+        }
+        if (fclose(f) != 0) ok = false;
+        if (!ok) {
+            (void)winpr_DeleteFile(it.path.c_str());
+            bytes -= at;
+            if (r == 2) {
+                status = "timeout";
+                break;
+            }
+            if (r == 3) {
+                std::lock_guard<std::mutex> g(t->save.mu);
+                status = t->save.abort.empty() ? "cancelled" : t->save.abort;
+                break;
+            }
+            failed++;
+        } else {
+            done++;
+        }
+        progress(true);
+    }
+    post_save(*t, "end " + status + " " + counts(), true);
+}
+
+// Starts the save of the plan staged under the tab's id. RDP_ERR_BUSY while another
+// runs in the tab.
+inline int save_start(const std::string& id) {
+    std::vector<SaveItem> items;
+    {
+        std::lock_guard<std::mutex> g(save_staging_mu());
+        auto it = save_staging().find(id);
+        if (it != save_staging().end()) {
+            items = std::move(it->second);
+            save_staging().erase(it);
+        }
+    }
+    auto t = find(id);
+    if (!t || t->closed.load()) return RDP_ERR_CLOSED;
+    std::shared_ptr<Conn> c = clip_conn_of(*t);
+    if (!c) return RDP_ERR_CLOSED;
+    std::thread old;
+    {
+        std::lock_guard<std::mutex> g(t->save.mu);
+        if (t->save.worker.joinable()) {
+            // One that ended already is only waited for here; one running is refused.
+            if (!t->save_done_flag.load()) return RDP_ERR_BUSY;
+            old = std::move(t->save.worker);
+        }
+    }
+    if (old.joinable()) old.join();
+    {
+        LockWatch g(t->mu, __LINE__);
+        t->save_event.clear();
+        t->save_final = false;
+    }
+    std::lock_guard<std::mutex> g(t->save.mu);
+    t->save.cancel.store(false);
+    t->save.abort.clear();
+    t->save_done_flag.store(false);
+    t->save.worker = std::thread([t, c, items = std::move(items)]() mutable {
+        save_run(t, c, std::move(items));
+        t->save_done_flag.store(true);
+    });
+    return RDP_OK;
+}
+
+// The person cancels the tab's save; its end arrives through `wait` as "cancelled".
+inline int save_cancel(const std::string& id) {
+    auto t = find(id);
+    if (!t || t->closed.load()) return RDP_ERR_CLOSED;
+    t->save.cancel.store(true);
+    t->save.cv.notify_all();
+    return RDP_OK;
 }
 
 // ---- For the tests (milestone 36) ---------------------------------------------------

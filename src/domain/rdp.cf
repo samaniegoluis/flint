@@ -204,6 +204,9 @@ pub type RdpTarget struct {
     // whether the microphone goes to the remote computer (rdp_audio_settings).
     audio: str
     microphone: bool
+    // Milestone 102: the folder of this machine shared as `\\tsclient\Flint`, checked
+    // (rdp_share_folder_ok, a folder that exists); "" shares none.
+    shared_folder: str
 }
 
 // A switch's outcome (milestone 35): `why` is "" when the tab reconnected, in `graphics`
@@ -411,6 +414,8 @@ pub type RdpEvent struct {
     monitors: []RdpMonitor
     // Milestone 58: with `pointer`, the pointer's change.
     cursor: RdpCursor
+    // Milestone 102: with `save`, a save's progress or its end.
+    save: RdpSaveProgress
 }
 
 // The question for a certificate, the RDP twin of an SSH host key's (design 22d1,
