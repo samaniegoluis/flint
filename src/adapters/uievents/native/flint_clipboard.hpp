@@ -30,6 +30,7 @@ extern "C" void* objc_autoreleasePoolPush(void);
 extern "C" void objc_autoreleasePoolPop(void*);
 #elif defined(_WIN32)
 #include <windows.h>
+#include <shlobj.h>  // DROPFILES (milestone 101); a struct only, nothing linked
 #include <mutex>
 #include <unordered_map>
 #elif defined(__linux__)
@@ -152,6 +153,56 @@ inline int read_paste(const std::string& name, std::string& text, std::string& m
         mime = "image/png";
     }
     return 0;
+}
+
+// Milestone 101: the files and folders on the board (copied in Finder), as absolute
+// paths joined by "\n" ("" for none). A path holding a newline is left out.
+inline std::string read_files(const std::string& name) {
+    Pool pool;
+    id pb = board(name);
+    if (!pb) return "";
+    id url_class = cls("NSURL");
+    id classes = reinterpret_cast<id (*)(id, SEL, id)>(objc_msgSend)(cls("NSArray"), sel("arrayWithObject:"), url_class);
+    id yes = reinterpret_cast<id (*)(id, SEL, signed char)>(objc_msgSend)(cls("NSNumber"), sel("numberWithBool:"), 1);
+    id opts = reinterpret_cast<id (*)(id, SEL, id, id)>(objc_msgSend)(cls("NSDictionary"), sel("dictionaryWithObject:forKey:"), yes,
+                                                                     ns_string("NSPasteboardURLReadingFileURLsOnlyKey"));
+    id urls = reinterpret_cast<id (*)(id, SEL, id, id)>(objc_msgSend)(pb, sel("readObjectsForClasses:options:"), classes, opts);
+    if (!urls) return "";
+    unsigned long n = reinterpret_cast<unsigned long (*)(id, SEL)>(objc_msgSend)(urls, sel("count"));
+    std::string out;
+    for (unsigned long i = 0; i < n; i++) {
+        id u = reinterpret_cast<id (*)(id, SEL, unsigned long)>(objc_msgSend)(urls, sel("objectAtIndex:"), i);
+        // The path precomposed (NFC), as Windows names files: the file system's own
+        // form is decomposed, and macOS' file systems open either.
+        id path = u ? reinterpret_cast<id (*)(id, SEL)>(objc_msgSend)(u, sel("path")) : nullptr;
+        id nfc = path ? reinterpret_cast<id (*)(id, SEL)>(objc_msgSend)(path, sel("precomposedStringWithCanonicalMapping")) : nullptr;
+        const char* p = nfc ? reinterpret_cast<const char* (*)(id, SEL)>(objc_msgSend)(nfc, sel("UTF8String")) : nullptr;
+        if (!p || !*p || std::strchr(p, '\n')) continue;
+        if (!out.empty()) out += "\n";
+        out += p;
+    }
+    return out;
+}
+
+// For the tests: puts these files ("\n" between paths) alone on the board, as Finder.
+inline int copy_files(const std::string& name, const std::string& paths) {
+    Pool pool;
+    id pb = board(name);
+    if (!pb) return 2;
+    id arr = reinterpret_cast<id (*)(id, SEL)>(objc_msgSend)(cls("NSMutableArray"), sel("array"));
+    size_t start = 0;
+    while (start <= paths.size()) {
+        size_t end = paths.find('\n', start);
+        if (end == std::string::npos) end = paths.size();
+        if (end > start) {
+            id u = reinterpret_cast<id (*)(id, SEL, id)>(objc_msgSend)(cls("NSURL"), sel("fileURLWithPath:"),
+                                                                    ns_string(paths.substr(start, end - start)));
+            reinterpret_cast<void (*)(id, SEL, id)>(objc_msgSend)(arr, sel("addObject:"), u);
+        }
+        start = end + 1;
+    }
+    reinterpret_cast<long (*)(id, SEL)>(objc_msgSend)(pb, sel("clearContents"));
+    return reinterpret_cast<signed char (*)(id, SEL, id)>(objc_msgSend)(pb, sel("writeObjects:"), arr) ? 0 : 1;
 }
 
 // For the tests: puts PNG bytes alone on the board.
@@ -327,6 +378,98 @@ inline int read_paste(const std::string& name, std::string& text, std::string& m
     }
     ::CloseClipboard();
     return 0;
+}
+
+inline std::string narrow(const wchar_t* w, size_t n) {
+    if (n == 0) return "";
+    int len = ::WideCharToMultiByte(CP_UTF8, 0, w, static_cast<int>(n), nullptr, 0, nullptr, nullptr);
+    if (len <= 0) return "";
+    std::string out(static_cast<size_t>(len), '\0');
+    ::WideCharToMultiByte(CP_UTF8, 0, w, static_cast<int>(n), out.data(), len, nullptr, nullptr);
+    return out;
+}
+
+// Milestone 101: the files and folders on the clipboard (copied in Explorer, CF_HDROP),
+// as absolute paths joined by "\n" ("" for none). The DROPFILES block is read here
+// rather than through shell32's DragQueryFileW, which the app does not link.
+inline std::string read_files(const std::string&) {
+    if (!::IsClipboardFormatAvailable(CF_HDROP) || !open_board()) return "";
+    std::string out;
+    if (HANDLE h = ::GetClipboardData(CF_HDROP)) {
+        if (const BYTE* p = static_cast<const BYTE*>(::GlobalLock(h))) {
+            const SIZE_T size = ::GlobalSize(h);
+            const auto* df = reinterpret_cast<const DROPFILES*>(p);
+            if (size >= sizeof(DROPFILES) && df->pFiles < size) {
+                if (df->fWide) {
+                    const wchar_t* w = reinterpret_cast<const wchar_t*>(p + df->pFiles);
+                    const size_t max = (size - df->pFiles) / sizeof(wchar_t);
+                    size_t i = 0;
+                    while (i < max && w[i] != 0) {
+                        size_t j = i;
+                        while (j < max && w[j] != 0) j++;
+                        if (!out.empty()) out += "\n";
+                        out += narrow(w + i, j - i);
+                        i = j + 1;
+                    }
+                } else {
+                    const char* a = reinterpret_cast<const char*>(p + df->pFiles);
+                    const size_t max = size - df->pFiles;
+                    size_t i = 0;
+                    while (i < max && a[i] != 0) {
+                        size_t j = i;
+                        while (j < max && a[j] != 0) j++;
+                        std::wstring w(j - i, L'\0');
+                        int n = ::MultiByteToWideChar(CP_ACP, 0, a + i, static_cast<int>(j - i), w.data(), static_cast<int>(w.size()));
+                        if (!out.empty()) out += "\n";
+                        out += narrow(w.data(), n > 0 ? static_cast<size_t>(n) : 0);
+                        i = j + 1;
+                    }
+                }
+            }
+            ::GlobalUnlock(h);
+        }
+    }
+    ::CloseClipboard();
+    return out;
+}
+
+// For the tests: puts these files ("\n" between paths) alone on the clipboard, as
+// Explorer does (CF_HDROP, wide).
+inline int copy_files(const std::string&, const std::string& paths) {
+    std::wstring list;
+    size_t start = 0;
+    while (start <= paths.size()) {
+        size_t end = paths.find('\n', start);
+        if (end == std::string::npos) end = paths.size();
+        if (end > start) {
+            list += widen(paths.substr(start, end - start));
+            list += L'\0';
+        }
+        start = end + 1;
+    }
+    list += L'\0';
+    if (!open_board()) return 2;
+    int rc = 1;
+    if (::EmptyClipboard()) {
+        const SIZE_T bytes = sizeof(DROPFILES) + list.size() * sizeof(wchar_t);
+        HGLOBAL g = ::GlobalAlloc(GMEM_MOVEABLE | GMEM_ZEROINIT, bytes);
+        if (g) {
+            if (BYTE* p = static_cast<BYTE*>(::GlobalLock(g))) {
+                auto* df = reinterpret_cast<DROPFILES*>(p);
+                df->pFiles = sizeof(DROPFILES);
+                df->fWide = TRUE;
+                std::memcpy(p + sizeof(DROPFILES), list.data(), list.size() * sizeof(wchar_t));
+                ::GlobalUnlock(g);
+                if (::SetClipboardData(CF_HDROP, g)) {
+                    rc = 0;
+                    g = nullptr;
+                }
+            }
+            if (g) ::GlobalFree(g);
+        }
+    }
+    ::CloseClipboard();
+    return rc;
 }
 
 // For the tests: puts PNG bytes alone on the clipboard, as the "PNG" format.
@@ -526,6 +669,86 @@ inline int read_paste_gtk(const std::string&, std::string& text, std::string& mi
     return 0;
 }
 
+// Milestone 101: the files and folders on the clipboard (copied in Nautilus or another
+// file manager): `text/uri-list`, else GNOME's `x-special/gnome-copied-files` ("copy" or
+// "cut", then one URI per line). Local files only, as paths joined by "\n".
+inline void add_uri(std::string& out, const char* uri) {
+    if (!uri || !*uri) return;
+    gchar* path = g_filename_from_uri(uri, nullptr, nullptr);
+    if (!path) return;
+    if (*path && !std::strchr(path, '\n')) {
+        if (!out.empty()) out += "\n";
+        out += path;
+    }
+    g_free(path);
+}
+
+inline std::string read_files_gtk(const std::string&) {
+    if (!gdk_display_get_default()) return "";
+    GtkClipboard* cb = gtk_clipboard_get(GDK_SELECTION_CLIPBOARD);
+    std::string out;
+    if (gchar** uris = gtk_clipboard_wait_for_uris(cb)) {
+        for (gchar** u = uris; *u; u++) add_uri(out, *u);
+        g_strfreev(uris);
+        return out;
+    }
+    GtkSelectionData* sd = gtk_clipboard_wait_for_contents(cb, gdk_atom_intern_static_string("x-special/gnome-copied-files"));
+    if (!sd) return out;
+    const guchar* d = gtk_selection_data_get_data(sd);
+    const gint n = gtk_selection_data_get_length(sd);
+    if (d && n > 0) {
+        std::string text(reinterpret_cast<const char*>(d), static_cast<size_t>(n));
+        size_t start = text.find('\n');
+        while (start != std::string::npos && start < text.size()) {
+            size_t end = text.find('\n', start + 1);
+            std::string line = text.substr(start + 1, end == std::string::npos ? std::string::npos : end - start - 1);
+            while (!line.empty() && (line.back() == '\r' || line.back() == '\0')) line.pop_back();
+            add_uri(out, line.c_str());
+            start = end;
+        }
+    }
+    gtk_selection_data_free(sd);
+    return out;
+}
+
+// For the tests: puts these files ("\n" between paths) alone on the clipboard, as
+// `text/uri-list`.
+struct UriData {
+    std::string uris;
+};
+
+inline void uri_get_cb(GtkClipboard*, GtkSelectionData* sd, guint, gpointer p) {
+    auto* d = static_cast<UriData*>(p);
+    gtk_selection_data_set(sd, gtk_selection_data_get_target(sd), 8, reinterpret_cast<const guchar*>(d->uris.data()),
+                           static_cast<gint>(d->uris.size()));
+}
+inline void uri_clear_cb(GtkClipboard*, gpointer p) { delete static_cast<UriData*>(p); }
+
+inline int copy_files_gtk(const std::string&, const std::string& paths) {
+    if (!gdk_display_get_default()) return 2;
+    auto* d = new UriData;
+    size_t start = 0;
+    while (start <= paths.size()) {
+        size_t end = paths.find('\n', start);
+        if (end == std::string::npos) end = paths.size();
+        if (end > start) {
+            gchar* uri = g_filename_to_uri(paths.substr(start, end - start).c_str(), nullptr, nullptr);
+            if (uri) {
+                d->uris += uri;
+                d->uris += "\r\n";
+                g_free(uri);
+            }
+        }
+        start = end + 1;
+    }
+    GtkTargetEntry t{const_cast<gchar*>("text/uri-list"), 0, 0};
+    if (!gtk_clipboard_set_with_data(gtk_clipboard_get(GDK_SELECTION_CLIPBOARD), &t, 1, uri_get_cb, uri_clear_cb, d)) {
+        delete d;
+        return 1;
+    }
+    return 0;
+}
+
 // For the tests: puts PNG bytes alone on the clipboard.
 struct PngData {
     std::string png;
@@ -600,6 +823,16 @@ inline int copy_png(const std::string& name, const std::string& png) {
     std::string n = name, b = png;
     return on_gtk<int>([n, b] { return copy_png_gtk(n, b); }).value_or(1);
 }
+
+inline std::string read_files(const std::string& name) {
+    std::string n = name;
+    return on_gtk<std::string>([n] { return read_files_gtk(n); }).value_or("");
+}
+
+inline int copy_files(const std::string& name, const std::string& paths) {
+    std::string n = name, p = paths;
+    return on_gtk<int>([n, p] { return copy_files_gtk(n, p); }).value_or(1);
+}
 #else
 
 inline long change_count(const std::string&) { return -1; }
@@ -609,6 +842,8 @@ inline std::string read_text(const std::string&) { return ""; }
 inline bool is_concealed(const std::string&) { return false; }
 inline int read_paste(const std::string&, std::string&, std::string&, std::string&) { return 2; }
 inline int copy_png(const std::string&, const std::string&) { return 2; }
+inline std::string read_files(const std::string&) { return ""; }
+inline int copy_files(const std::string&, const std::string&) { return 2; }
 inline void release_board(const std::string&) {}
 
 #endif

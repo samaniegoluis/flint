@@ -13,6 +13,7 @@ package main
 
 import "ext:webui"
 import "core:json"
+import "../../adapters/process"
 import "../../adapters/rdp"
 import "../../adapters/uievents"
 import "../../adapters/vault"
@@ -152,8 +153,9 @@ fn run_gui_rdp(mut app: webui.App, c: flint_crypto.Sodium, mut store: vault.Lock
     mut sink := RdpTabSink{ events: uievents.new_gui_desktop_sink(app), holder: holder }
     mut clip := board
     mut ui := ui_store
+    local := process.new_local_fs()
     open := application.RdpOpenRequest{ tab: req.tab, alias: req.alias, width: req.width, height: req.height, timeout_ms: application.RDP_CONNECT_TIMEOUT_MS, graphics: req.graphics }
-    application.run_remote_desktop(c, mut store, vs, mut rd, prompter, mut sink, mut clip, mut ui, open) or err {
+    application.run_remote_desktop(c, mut store, vs, mut rd, prompter, mut sink, mut clip, local, mut ui, open) or err {
         msg := "{err.message()}"
         emit_rdp_state(mut app, req.tab, "ended", domain.error_code_of(msg), domain.error_text_of(msg))
         uievents.gui_session_drop(req.tab)

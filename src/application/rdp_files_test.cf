@@ -1,0 +1,139 @@
+package application
+
+// Files onto the remote desktop (milestone 101): the list a paste asks for, walked
+// over an in-memory tree (files_test.cf's FakeLocal).
+
+import "../domain"
+
+fn no_local() -> FakeLocal {
+    return FakeLocal{ tree: fake_tree([]) }
+}
+
+// A clipboard holding files (`files`) and maybe text.
+type FilesClipboard struct {
+    files: []str
+    text: str
+    copies: i64
+}
+
+fn (mut self: FilesClipboard) clipboard_copy_secret(text: str, _clear_after_ms: i64) -> void! {
+    self.text = text
+    self.copies += 1
+}
+fn (mut self: FilesClipboard) clipboard_copy_text(text: str) -> void! {
+    self.text = text
+    self.copies += 1
+}
+fn (mut self: FilesClipboard) clipboard_read() -> domain.ClipboardContent! {
+    return domain.ClipboardContent{ text: self.text, mime: "", image: "" }
+}
+fn (self: FilesClipboard) clipboard_change_count() -> i64 {
+    return self.copies
+}
+fn (self: FilesClipboard) clipboard_holds_secret() -> bool {
+    return false
+}
+fn (self: FilesClipboard) clipboard_files() -> []str! {
+    return self.files
+}
+
+fn photos_tree() -> FakeLocal {
+    mut t := fake_tree([
+        fdir("/home"),
+        fdir("/home/me"),
+        ffile("/home/me/notes.txt", "hello"),
+        fdir("/home/me/Photos"),
+        ffile("/home/me/Photos/a:b.jpg", "jpeg!"),
+        fdir("/home/me/Photos/2026"),
+        ffile("/home/me/Photos/2026/año ✓.png", "png"),
+        FakeNode{ path: "/home/me/Photos/link", kind: domain.FILE_KIND_LINK, data: "", mode: 511, mtime: 0 },
+    ])
+    t.nodes[3].mtime = 1700000000  // notes.txt ("/" comes first)
+    return FakeLocal{ tree: t }
+}
+
+fn names_of(l: domain.RdpClipList) -> str {
+    mut names: []str = []
+    for f in l.files {
+        mut kind := "f"
+        if f.dir {
+            kind = "d"
+        }
+        names.push("{f.name}:{kind}:{f.size}")
+    }
+    return names.join(",")
+}
+
+test "a file list names each entry from what was copied, a folder's entries after it" {
+    l := rdp_clip_list(photos_tree(), ["/home/me/notes.txt", "/home/me/Photos/"])
+    assert_eq(names_of(l), "notes.txt:f:5,Photos:d:0,Photos\\a_b.jpg:f:5,Photos\\2026:d:0,Photos\\2026\\año ✓.png:f:3")
+    // The link inside the folder is not followed: left out.
+    assert_eq(l.left_out, 1)
+    assert(!l.over)
+    assert_eq(l.files[0].path, "/home/me/notes.txt")
+    assert_eq(l.files[0].mtime, 1700000000)
+    assert_eq(l.files[4].path, "/home/me/Photos/2026/año ✓.png")
+}
+
+test "a path that is gone or a name that does not fit is left out" {
+    mut long := ""
+    for _ in 0..260 {
+        long += "x"
+    }
+    t := fake_tree([fdir("/d"), ffile("/d/ok.txt", "1"), ffile("/d/{long}", "2")])
+    l := rdp_clip_list(FakeLocal{ tree: t }, ["/gone.txt", "/d"])
+    assert_eq(names_of(l), "d:d:0,d\\ok.txt:f:1")
+    assert_eq(l.left_out, 2)
+}
+
+test "a list over the entry cap is refused whole" {
+    mut nodes: []FakeNode = [fdir("/many")]
+    for i in 0..10 {
+        nodes.push(ffile("/many/f{i}", "x"))
+    }
+    local := FakeLocal{ tree: fake_tree(nodes) }
+    assert(!rdp_clip_list_capped(local, ["/many"], 11).over)
+    assert(rdp_clip_list_capped(local, ["/many"], 10).over)
+    // A paste over the cap is refused: nothing of the folder reaches the remote.
+    assert_eq(rdp_clip_list(local, ["/many"]).files.len(), 11)
+}
+
+test "a paste of files gets the list read then; a locked window or no files gets a refusal" {
+    mut rd := new_fake_desktop("", "")
+    mut clip := FilesClipboard{ files: ["/home/me/notes.txt"], text: "notes.txt", copies: 0 }
+    local := photos_tree()
+    answer_remote_files(mut rd, mut clip, local, "t1", true)
+    answer_remote_files(mut rd, mut clip, local, "t1", false)
+    mut nothing := FilesClipboard{ files: [], text: "just text", copies: 0 }
+    answer_remote_files(mut rd, mut nothing, local, "t1", true)
+    mut gone := FilesClipboard{ files: ["/nowhere"], text: "", copies: 0 }
+    answer_remote_files(mut rd, mut gone, local, "t1", true)
+    assert_eq(rd.file_answers.join(","), "ok notes.txt,fail,fail,fail")
+}
+
+test "the announce offers files when the clipboard holds them" {
+    mut rd := new_fake_desktop("", "")
+    mut clip := FilesClipboard{ files: ["/home/me/notes.txt"], text: "notes.txt", copies: 0 }
+    try announce_desktop_clipboard(mut rd, mut clip, "t1")
+    mut text := FilesClipboard{ files: [], text: "words", copies: 0 }
+    try announce_desktop_clipboard(mut rd, mut text, "t1")
+    assert_eq(rd.file_announces.len(), 2)
+    assert(rd.file_announces[0])
+    assert(!rd.file_announces[1])
+    assert(rd.announces[0])
+}
+
+test "a running desktop answers the remote's paste of files" {
+    mut ui0 := no_ui()
+    crypto := FakeCrypto{ derive_calls: 0 }
+    mut store := new_fake_store()
+    s := fresh_session(crypto, mut store)
+    try rdp_fake(crypto, mut store, s, "s3cret")
+    try store.known_host_put(domain.KnownHost{ addr: "rdp://win11.lan:3389", key_type: "x509", fingerprint: "ab:cd", host_id: "", added_at: "" })
+    mut rd := new_fake_desktop("ab:cd", "s3cret")
+    rd.events = [domain.RdpEvent{ kind: domain.RDP_EVENT_CLIP_FILES, message: "", width: 0, height: 0 }]
+    mut sink := FakeDesktopSink{ ready: [], locked: false, cursors: [], graphics: [] }
+    mut clip := FilesClipboard{ files: ["/home/me/Photos/2026"], text: "", copies: 0 }
+    try run_remote_desktop(crypto, mut store, s, mut rd, no_prompter(), mut sink, mut clip, photos_tree(), mut ui0, rdp_req("win"))
+    assert_eq(rd.file_answers.join(","), "ok 2026,2026\\año ✓.png")
+}

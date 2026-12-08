@@ -331,6 +331,10 @@ pub type Clipboard interface {
     // Whether the clipboard still holds the secret Flint copied last (milestone 64):
     // a paste through the core refuses it, so it never returns to the page.
     mut clipboard_holds_secret() -> bool
+    // Milestone 101: the files and folders the clipboard holds (copied in Finder,
+    // Explorer or Nautilus), as absolute paths on this machine; none when it holds
+    // something else.
+    mut clipboard_files() -> []str!
 }
 
 // A presence check before the owner's Allow takes effect (adapters/uievents,
@@ -507,8 +511,14 @@ pub type RemoteDesktop interface {
     // an `rd_wait` event of kind `clip_request`, answered with `rd_clip_answer` (the
     // text, or a refusal when `ok` is false). The remote's copies arrive as
     // `clip_text` events.
-    mut rd_clip_announce(tab: str, has_text: bool) -> void!
+    // Milestone 101: `has_files` offers a file list too (only to a server that takes
+    // files); a paste of it arrives as a `clip_files` event, answered with
+    // `rd_clip_answer_files`: the list, which from then on is the only one whose
+    // contents the adapter serves (from disk, in the ranges the server asks for), or a
+    // refusal when `ok` is false.
+    mut rd_clip_announce(tab: str, has_text: bool, has_files: bool) -> void!
     mut rd_clip_answer(tab: str, ok: bool, text: str) -> void!
+    mut rd_clip_answer_files(tab: str, ok: bool, files: []domain.RdpClipFile) -> void!
     // Milestone 34: the tab's counters since it opened (RdpStats); fails `network`
     // when the tab is closed.
     rd_stats(tab: str) -> domain.RdpStats!

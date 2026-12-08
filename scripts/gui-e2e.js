@@ -23,6 +23,8 @@
   // The version the build was made from (scripts/version.sh, milestone 32).
   const VERSION = '@@VERSION@@';
   const CCTL = '@@CCTL@@';
+  // Milestone 101: a folder holding report.txt and Folder/inner ✓.txt, for the rdp run.
+  const RFILES = '@@RFILES@@';
   const USER = '@@USER@@';
   const KEY = `@@KEY@@`;
   // Milestone 94: the test key encrypted with LPASS (gui-e2e.sh), stored without it.
@@ -3200,6 +3202,24 @@
         await ctl('paste');
         const second = await waitForAsync(async () => ((await ctl('pasted')) === hex('second copy') ? true : null), 'the second text at the server', 15000);
         await check(second, 'the next paste on the remote gets the new text, not the old one');
+
+        await setStep('rdp: files copied here are pasted on the remote (milestone 101)');
+        await ctl('clear');
+        await window.backend.e2e_clipboard_files({ name: `${RFILES}/report.txt\n${RFILES}/Folder` });
+        const cvf = canvas();
+        cvf.blur();
+        cvf.focus();
+        const offered = await waitForAsync(async () => ((await ctl('formats')).includes('49393:files') ? true : null), 'the file list announced', 15000);
+        await check(offered, 'files on the clipboard are offered to the remote as a file list');
+        await check((await ctl('files')) === '-', 'nothing is sent before the remote pastes');
+        await ctl('pastefiles');
+        const served = await waitForAsync(async () => { const r = await ctl('files'); return r !== '-' ? r : null; }, 'the files at the server', 20000);
+        const parts = served.split(';');
+        await check(parts.length === 4 && parts[0].startsWith(`${hex('report.txt')}|f|17|17|`) && parts[0].endsWith('|17'),
+          `a pasted file reaches the remote whole (${served.slice(0, 80)})`);
+        await check(parts[1] === `${hex('Folder')}|d|0|-|-|0` && parts[2]?.startsWith(`${hex('Folder\\inner ✓.txt')}|f|6|6|`),
+          'a pasted folder reaches the remote with what it holds');
+        await check(parts[3] === 'bad=ok,ok', 'nothing outside the list is served');
 
         await setStep('rdp: modifier keys follow the preset');
         const press = async (code) => {

@@ -20,6 +20,9 @@ type FakeDesktop struct {
     // Whether each announce said this machine's clipboard holds text.
     announces: []bool
     answers: []str
+    // Milestone 101: whether each announce offered files, and each file-list answer.
+    file_announces: []bool
+    file_answers: []str
     modes: []str
     // From this connection on (1-based; 0: never) the server cannot be reached.
     fail_from: i64
@@ -41,11 +44,25 @@ type FakeDesktop struct {
 }
 
 fn new_fake_desktop(fp: str, password: str) -> FakeDesktop {
-    return FakeDesktop{ fp: fp, password: password, opens: [], closed: 0, events: [], waits: 0, keys: [], pointers: [], resizes: [], announces: [], answers: [], modes: [], fail_from: 0, closed_from: 0, rtt: 20, probes: 0, syncs: [], typed: [], klid: 0x0409, address: "rdp://win11.lan:3389", setup_closes: "" }
+    return FakeDesktop{ fp: fp, password: password, opens: [], closed: 0, events: [], waits: 0, keys: [], pointers: [], resizes: [], announces: [], answers: [], file_announces: [], file_answers: [], modes: [], fail_from: 0, closed_from: 0, rtt: 20, probes: 0, syncs: [], typed: [], klid: 0x0409, address: "rdp://win11.lan:3389", setup_closes: "" }
 }
 
-fn (mut self: FakeDesktop) rd_clip_announce(_tab: str, has_text: bool) -> void! {
+fn (mut self: FakeDesktop) rd_clip_announce(_tab: str, has_text: bool, has_files: bool) -> void! {
     self.announces.push(has_text)
+    self.file_announces.push(has_files)
+}
+
+// Each file-list answer as "ok <name>,<name>…" or "fail".
+fn (mut self: FakeDesktop) rd_clip_answer_files(_tab: str, ok: bool, files: []domain.RdpClipFile) -> void! {
+    if !ok {
+        self.file_answers.push("fail")
+        return
+    }
+    mut names: []str = []
+    for f in files {
+        names.push(f.name)
+    }
+    self.file_answers.push("ok " + names.join(","))
 }
 
 // Each answer as "ok <text>" or "fail".
@@ -449,6 +466,7 @@ test "only an RDP host opens a remote desktop" {
 
 test "a watched desktop reconnects at a new size without Display Control and reports how it ended" {
     mut ui0 := no_ui()
+    local0 := no_local()
     crypto := FakeCrypto{ derive_calls: 0 }
     mut store := new_fake_store()
     s := fresh_session(crypto, mut store)
@@ -463,7 +481,7 @@ test "a watched desktop reconnects at a new size without Display Control and rep
     mut sink := FakeDesktopSink{ ready: [], locked: false, cursors: [], graphics: [] }
     mut clip0 := no_clipboard()
     mut msg := ""
-    run_remote_desktop(crypto, mut store, s, mut rd, no_prompter(), mut sink, mut clip0, mut ui0, rdp_req("win")) or err { msg = "{err.message()}" }
+    run_remote_desktop(crypto, mut store, s, mut rd, no_prompter(), mut sink, mut clip0, local0, mut ui0, rdp_req("win")) or err { msg = "{err.message()}" }
     assert_eq(msg, "network: the connection was lost")
     assert_eq(sink.ready.len(), 1)
     assert_eq(rd.opens.len(), 2)
@@ -475,19 +493,20 @@ test "a watched desktop reconnects at a new size without Display Control and rep
     // Closed on purpose: no error.
     mut quiet := new_fake_desktop("ab:cd", "s3cret")
     mut sink2 := FakeDesktopSink{ ready: [], locked: false, cursors: [], graphics: [] }
-    try run_remote_desktop(crypto, mut store, s, mut quiet, no_prompter(), mut sink2, mut clip0, mut ui0, rdp_req("win"))
+    try run_remote_desktop(crypto, mut store, s, mut quiet, no_prompter(), mut sink2, mut clip0, local0, mut ui0, rdp_req("win"))
     assert_eq(quiet.closed, 1)
 
     // A failed open closes the tab and reports why.
     mut bad := new_fake_desktop("ab:cd", "other")
     msg = ""
-    run_remote_desktop(crypto, mut store, s, mut bad, no_prompter(), mut sink2, mut clip0, mut ui0, rdp_req("win")) or err { msg = "{err.message()}" }
+    run_remote_desktop(crypto, mut store, s, mut bad, no_prompter(), mut sink2, mut clip0, local0, mut ui0, rdp_req("win")) or err { msg = "{err.message()}" }
     assert_eq(domain.error_code_of(msg), "auth")
     assert_eq(bad.closed, 1)
 }
 
 test "a tab closed while it connects or reconnects ends on purpose, not as a lost connection" {
     mut ui0 := no_ui()
+    local0 := no_local()
     crypto := FakeCrypto{ derive_calls: 0 }
     mut store := new_fake_store()
     s := fresh_session(crypto, mut store)
@@ -501,7 +520,7 @@ test "a tab closed while it connects or reconnects ends on purpose, not as a los
     sized.events = [domain.RdpEvent{ kind: domain.RDP_EVENT_RESIZE, message: "", width: 1025, height: 700 }]
     sized.closed_from = 2
     mut sink := FakeDesktopSink{ ready: [], locked: false, cursors: [], graphics: [] }
-    try run_remote_desktop(crypto, mut store, s, mut sized, no_prompter(), mut sink, mut clip0, mut ui0, rdp_req("win"))
+    try run_remote_desktop(crypto, mut store, s, mut sized, no_prompter(), mut sink, mut clip0, local0, mut ui0, rdp_req("win"))
     assert_eq(sized.opens.len(), 2)
     assert(sized.closed >= 1)
 
@@ -510,14 +529,14 @@ test "a tab closed while it connects or reconnects ends on purpose, not as a los
     moded.events = [domain.RdpEvent{ kind: domain.RDP_EVENT_GRAPHICS, message: "compatible", width: 1600, height: 900 }]
     moded.closed_from = 2
     mut sink2 := FakeDesktopSink{ ready: [], locked: false, cursors: [], graphics: [] }
-    try run_remote_desktop(crypto, mut store, s, mut moded, no_prompter(), mut sink2, mut clip0, mut ui0, rdp_req("win"))
+    try run_remote_desktop(crypto, mut store, s, mut moded, no_prompter(), mut sink2, mut clip0, local0, mut ui0, rdp_req("win"))
     assert_eq(sink2.graphics.len(), 0)
 
     // Closed during the first connection.
     mut first := new_fake_desktop("ab:cd", "s3cret")
     first.closed_from = 1
     mut sink3 := FakeDesktopSink{ ready: [], locked: false, cursors: [], graphics: [] }
-    try run_remote_desktop(crypto, mut store, s, mut first, no_prompter(), mut sink3, mut clip0, mut ui0, rdp_req("win"))
+    try run_remote_desktop(crypto, mut store, s, mut first, no_prompter(), mut sink3, mut clip0, local0, mut ui0, rdp_req("win"))
     assert_eq(sink3.ready.len(), 0)
     assert_eq(first.closed, 1)
 
@@ -527,12 +546,13 @@ test "a tab closed while it connects or reconnects ends on purpose, not as a los
     lost.fail_from = 2
     mut sink4 := FakeDesktopSink{ ready: [], locked: false, cursors: [], graphics: [] }
     mut msg := ""
-    run_remote_desktop(crypto, mut store, s, mut lost, no_prompter(), mut sink4, mut clip0, mut ui0, rdp_req("win")) or err { msg = "{err.message()}" }
+    run_remote_desktop(crypto, mut store, s, mut lost, no_prompter(), mut sink4, mut clip0, local0, mut ui0, rdp_req("win")) or err { msg = "{err.message()}" }
     assert_eq(msg, "network: could not reach the server")
 }
 
 test "a reconnect for a new size is skipped when the vault cannot give the password" {
     mut ui0 := no_ui()
+    local0 := no_local()
     crypto := FakeCrypto{ derive_calls: 0 }
     mut store := new_fake_store()
     s := fresh_session(crypto, mut store)
@@ -542,7 +562,7 @@ test "a reconnect for a new size is skipped when the vault cannot give the passw
     rd.events = [domain.RdpEvent{ kind: domain.RDP_EVENT_RESIZE, message: "", width: 800, height: 600 }]
     mut sink := FakeDesktopSink{ ready: [], locked: false, cursors: [], graphics: [] }
     mut clip0 := no_clipboard()
-    try run_remote_desktop(crypto, mut store, s, mut rd, trusting(), mut sink, mut clip0, mut ui0, rdp_req("win"))
+    try run_remote_desktop(crypto, mut store, s, mut rd, trusting(), mut sink, mut clip0, local0, mut ui0, rdp_req("win"))
     // The typed password is not kept for a reconnect.
     assert_eq(rd.opens.len(), 1)
 }
@@ -568,6 +588,7 @@ test "input and resizes reach the engine once checked" {
 
 test "the remote's copies reach this machine's clipboard and its pastes get this machine's text" {
     mut ui0 := no_ui()
+    local0 := no_local()
     crypto := FakeCrypto{ derive_calls: 0 }
     mut store := new_fake_store()
     s := fresh_session(crypto, mut store)
@@ -581,7 +602,7 @@ test "the remote's copies reach this machine's clipboard and its pastes get this
     ]
     mut sink := FakeDesktopSink{ ready: [], locked: false, cursors: [], graphics: [] }
     mut clip := no_clipboard()
-    try run_remote_desktop(crypto, mut store, s, mut rd, no_prompter(), mut sink, mut clip, mut ui0, rdp_req("win"))
+    try run_remote_desktop(crypto, mut store, s, mut rd, no_prompter(), mut sink, mut clip, local0, mut ui0, rdp_req("win"))
     // The empty copy left the first one in place, and the paste got it back.
     assert_eq(clip.text, "from windows\nline 2")
     assert_eq(clip.copies, 1)
@@ -619,6 +640,7 @@ test "the tab announces whether this machine's clipboard holds text, never the t
 // wait bumps the fake clipboard, as a person copying in another app.
 test "a copy on this machine is announced to the server, and the remote's own copy is not echoed back" {
     mut ui0 := no_ui()
+    local0 := no_local()
     crypto := FakeCrypto{ derive_calls: 0 }
     mut store := new_fake_store()
     s := fresh_session(crypto, mut store)
@@ -632,7 +654,7 @@ test "a copy on this machine is announced to the server, and the remote's own co
     ]
     mut sink := FakeDesktopSink{ ready: [], locked: false, cursors: [], graphics: [] }
     mut clip := no_clipboard()
-    try run_remote_desktop(crypto, mut store, s, mut rd, no_prompter(), mut sink, mut clip, mut ui0, rdp_req("win"))
+    try run_remote_desktop(crypto, mut store, s, mut rd, no_prompter(), mut sink, mut clip, local0, mut ui0, rdp_req("win"))
     assert_eq(rd.announces.len(), 0)
 
     // A copy made here before the session opened is not new; one made after is.
@@ -645,7 +667,7 @@ test "a copy on this machine is announced to the server, and the remote's own co
     clip2.text = "old"
     clip2.copies = 5
     mut ticking := TickingClipboard{ inner: clip2, at_wait: 1, reads: 0 }
-    try run_remote_desktop(crypto, mut store, s, mut rd2, no_prompter(), mut sink, mut ticking, mut ui0, rdp_req("win"))
+    try run_remote_desktop(crypto, mut store, s, mut rd2, no_prompter(), mut sink, mut ticking, local0, mut ui0, rdp_req("win"))
     assert_eq(rd2.announces.len(), 1)
     assert(rd2.announces[0])
     assert_eq(rd2.answers.len(), 0)
@@ -671,6 +693,11 @@ fn (mut self: TickingClipboard) clipboard_read() -> domain.ClipboardContent! {
     return try self.inner.clipboard_read()
 }
 
+fn (self: TickingClipboard) clipboard_files() -> []str! {
+    mut empty: []str = []
+    return empty
+}
+
 fn (self: TickingClipboard) clipboard_holds_secret() -> bool {
     return self.inner.clipboard_holds_secret()
 }
@@ -685,6 +712,7 @@ fn (mut self: TickingClipboard) clipboard_change_count() -> i64 {
 
 test "a graphics switch reconnects the tab in the new mode and later reconnects keep it" {
     mut ui0 := no_ui()
+    local0 := no_local()
     crypto := FakeCrypto{ derive_calls: 0 }
     mut store := new_fake_store()
     s := fresh_session(crypto, mut store)
@@ -697,7 +725,7 @@ test "a graphics switch reconnects the tab in the new mode and later reconnects 
     ]
     mut sink := FakeDesktopSink{ ready: [], locked: false, cursors: [], graphics: [] }
     mut clip0 := no_clipboard()
-    try run_remote_desktop(crypto, mut store, s, mut rd, no_prompter(), mut sink, mut clip0, mut ui0, rdp_req("win"))
+    try run_remote_desktop(crypto, mut store, s, mut rd, no_prompter(), mut sink, mut clip0, local0, mut ui0, rdp_req("win"))
     assert_eq(rd.opens.len(), 3)
     assert_eq(rd.opens[0].graphics, "pipeline")
     assert_eq(rd.opens[1].graphics, "compatible")
@@ -716,6 +744,7 @@ test "a graphics switch reconnects the tab in the new mode and later reconnects 
 // back to one monitor, and each reconnect carries the layout of its moment.
 test "Automatic takes the pipeline across monitors and bitmaps again on one" {
     mut ui0 := no_ui()
+    local0 := no_local()
     crypto := FakeCrypto{ derive_calls: 0 }
     mut store := new_fake_store()
     s := fresh_session(crypto, mut store)
@@ -735,7 +764,7 @@ test "Automatic takes the pipeline across monitors and bitmaps again on one" {
     mut clip0 := no_clipboard()
     mut req := rdp_req("win")
     req.graphics = "auto"
-    try run_remote_desktop(crypto, mut store, s, mut rd, no_prompter(), mut sink, mut clip0, mut ui0, req)
+    try run_remote_desktop(crypto, mut store, s, mut rd, no_prompter(), mut sink, mut clip0, local0, mut ui0, req)
     assert_eq(rd.opens.len(), 3)
     assert_eq(rd.opens[0].graphics, "compatible")
     assert_eq(rd.opens[1].graphics, "pipeline")
@@ -749,6 +778,7 @@ test "Automatic takes the pipeline across monitors and bitmaps again on one" {
 
 test "a graphics switch is refused, the mode kept, when the vault has no saved password" {
     mut ui0 := no_ui()
+    local0 := no_local()
     crypto := FakeCrypto{ derive_calls: 0 }
     mut store := new_fake_store()
     s := fresh_session(crypto, mut store)
@@ -758,7 +788,7 @@ test "a graphics switch is refused, the mode kept, when the vault has no saved p
     rd.events = [domain.RdpEvent{ kind: domain.RDP_EVENT_GRAPHICS, message: "compatible", width: 1600, height: 900 }]
     mut sink := FakeDesktopSink{ ready: [], locked: false, cursors: [], graphics: [] }
     mut clip0 := no_clipboard()
-    try run_remote_desktop(crypto, mut store, s, mut rd, trusting(), mut sink, mut clip0, mut ui0, rdp_req("win"))
+    try run_remote_desktop(crypto, mut store, s, mut rd, trusting(), mut sink, mut clip0, local0, mut ui0, rdp_req("win"))
     assert_eq(rd.opens.len(), 1)
     assert_eq(sink.graphics.len(), 1)
     assert(sink.graphics[0].starts_with("auto: the password is not saved"))
@@ -766,6 +796,7 @@ test "a graphics switch is refused, the mode kept, when the vault has no saved p
 
 test "a graphics switch whose reconnect fails closes the tab with the reason" {
     mut ui0 := no_ui()
+    local0 := no_local()
     crypto := FakeCrypto{ derive_calls: 0 }
     mut store := new_fake_store()
     s := fresh_session(crypto, mut store)
@@ -778,7 +809,7 @@ test "a graphics switch whose reconnect fails closes the tab with the reason" {
     mut sink := FakeDesktopSink{ ready: [], locked: false, cursors: [], graphics: [] }
     mut clip0 := no_clipboard()
     mut msg := ""
-    run_remote_desktop(crypto, mut store, s, mut rd, no_prompter(), mut sink, mut clip0, mut ui0, rdp_req("win")) or err { msg = "{err.message()}" }
+    run_remote_desktop(crypto, mut store, s, mut rd, no_prompter(), mut sink, mut clip0, local0, mut ui0, rdp_req("win")) or err { msg = "{err.message()}" }
     assert_eq(domain.error_code_of(msg), "network")
     assert(rd.closed >= 1)
     assert_eq(sink.graphics.len(), 0)
@@ -797,6 +828,7 @@ test "switching graphics checks the mode before it reaches the engine" {
 
 test "auto picks bitmaps on a local network, keeps its choice on a resize and measures again when chosen" {
     mut ui0 := no_ui()
+    local0 := no_local()
     crypto := FakeCrypto{ derive_calls: 0 }
     mut store := new_fake_store()
     s := fresh_session(crypto, mut store)
@@ -811,7 +843,7 @@ test "auto picks bitmaps on a local network, keeps its choice on a resize and me
     ]
     mut sink := FakeDesktopSink{ ready: [], locked: false, cursors: [], graphics: [] }
     mut clip0 := no_clipboard()
-    try run_remote_desktop(crypto, mut store, s, mut rd, no_prompter(), mut sink, mut clip0, mut ui0, rdp_req("win"))
+    try run_remote_desktop(crypto, mut store, s, mut rd, no_prompter(), mut sink, mut clip0, local0, mut ui0, rdp_req("win"))
     assert_eq(rd.opens.len(), 4)
     assert_eq(rd.opens[0].graphics, "compatible")
     assert_eq(rd.ready_rtt(sink), 1)
@@ -827,6 +859,7 @@ test "auto picks bitmaps on a local network, keeps its choice on a resize and me
 
 test "the vault's password is wiped once the engine has it, on a first connection and a reconnect (milestone 36)" {
     mut ui0 := no_ui()
+    local0 := no_local()
     crypto := FakeCrypto{ derive_calls: 0 }
     mut store := new_fake_store()
     s := fresh_session(crypto, mut store)
@@ -852,7 +885,7 @@ test "the vault's password is wiped once the engine has it, on a first connectio
     ]
     mut sink := FakeDesktopSink{ ready: [], locked: false, cursors: [], graphics: [] }
     mut clip0 := no_clipboard()
-    try run_remote_desktop(crypto, mut store, s, mut again, no_prompter(), mut sink, mut clip0, mut ui0, rdp_req("win"))
+    try run_remote_desktop(crypto, mut store, s, mut again, no_prompter(), mut sink, mut clip0, local0, mut ui0, rdp_req("win"))
     assert_eq(again.opens.len(), 2)
     assert_eq(WIPED_TEXTS.len(), 2)
     assert(was_wiped("s3cret"))
@@ -871,6 +904,7 @@ fn typed_text(evs: []domain.RdpKeyEvent) -> str {
 
 test "a pointer change reaches the page" {
     mut ui0 := no_ui()
+    local0 := no_local()
     crypto := FakeCrypto{ derive_calls: 0 }
     mut store := new_fake_store()
     s := fresh_session(crypto, mut store)
@@ -884,7 +918,7 @@ test "a pointer change reaches the page" {
     ]
     mut sink := FakeDesktopSink{ ready: [], locked: false, cursors: [], graphics: [] }
     mut clip := no_clipboard()
-    try run_remote_desktop(crypto, mut store, s, mut rd, no_prompter(), mut sink, mut clip, mut ui0, rdp_req("win"))
+    try run_remote_desktop(crypto, mut store, s, mut rd, no_prompter(), mut sink, mut clip, local0, mut ui0, rdp_req("win"))
     assert_eq(sink.cursors, ["image 3", "set 3", "hidden 0"])
 }
 

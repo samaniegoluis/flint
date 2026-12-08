@@ -1,0 +1,226 @@
+package rdp
+
+// Files onto the remote desktop (milestone 101): the file list as the server receives
+// it, and the contents it asks for, served against Flint's own test server
+// (native/testserver: `pastefiles`, `files`).
+
+import "core:fs"
+import "core:time"
+
+// For the tests: a list as the server receives it, read back with FreeRDP's parser,
+// one line per entry ("name|d or f|size|mtime"); "" when it does not encode.
+fn clip_files_encoded(key: str, files: []domain.RdpClipFile, huge: bool) -> str {
+    stage_clip_files(key, files)
+    mut out := ""
+    // CFIRE-UPSTREAM: CF-119
+    cpp {
+        out = flint_rdp::clip_files_encoded(key, huge);
+    }
+    return out
+}
+
+// For the tests: whether the tab's server takes files (1), not (0), or not known yet.
+fn clip_server_takes_files(tab: str) -> i32 {
+    mut n: i32 = 0
+    // CFIRE-UPSTREAM: CF-119
+    cpp {
+        n = flint_rdp::clip_server_takes_files(tab);
+    }
+    return n
+}
+
+fn clip_file(path: str, name: str, dir: bool, size: i64, mtime: i64) -> domain.RdpClipFile {
+    return domain.RdpClipFile{ path: path, name: name, dir: dir, size: size, mtime: mtime }
+}
+
+// FNV-1a 64 of `s`, as the test server reports what it read.
+fn fnv_hex(s: str) -> str {
+    mut h: u64 = 0xcbf29ce484222325
+    for b in s.bytes() {
+        h = h ^ u64(u8(b))
+        h = h.wrapping_mul(0x100000001b3)
+    }
+    return "{h:016x}"
+}
+
+fn on_windows() -> bool {
+    mut windows := false
+    // CFIRE-UPSTREAM: CF-119
+    cpp {
+        #if defined(_WIN32)
+        windows = true;
+        #endif
+    }
+    return windows
+}
+
+test "a file list reaches the server as FILEDESCRIPTORWs: names in Unicode, folders, sizes past 4 GB" {
+    big: i64 = 5 * 1024 * 1024 * 1024 + 7
+    files := [
+        clip_file("/x/Docs", "Docs", true, 0, 1700000000),
+        clip_file("/x/Docs/año ✓ 日本.md", "Docs\\año ✓ 日本.md", false, 12, 1700000100),
+        clip_file("/x/big.iso", "big.iso", false, big, 0),
+    ]
+    got := clip_files_encoded("enc-1", files, true)
+    assert_eq(got, "Docs|d|0|1700000000\nDocs\\año ✓ 日本.md|f|12|1700000100\nbig.iso|f|{big}|0\n")
+    // Without huge-file support a size past 4 GB cannot be told: the list is refused.
+    assert_eq(clip_files_encoded("enc-2", files, false), "")
+    // A name over 259 UTF-16 units does not fit a descriptor.
+    mut long := ""
+    for _ in 0..260 {
+        long += "x"
+    }
+    assert_eq(clip_files_encoded("enc-3", [clip_file("/x/a", long, false, 1, 0)], true), "")
+}
+
+// Waits until the test server's `files` holds a result (not "-").
+fn files_result(max_ms: i64) -> str {
+    started := time.now_ms()
+    mut got := "-"
+    for time.now_ms() - started < max_ms {
+        got = ctl("files")
+        if got != "-" {
+            return got
+        }
+        time.sleep_ms(50)
+    }
+    return got
+}
+
+// Offers files to the server, has it paste them, answers with `files`, and returns
+// what it read.
+fn paste_files(rd: FreeRdpDesktop, tab: str, files: []domain.RdpClipFile, max_ms: i64) -> str! {
+    try rd.rd_clip_announce(tab, false, true)
+    _ = ctl_until("formats", "49393:files")
+    assert_eq(ctl("pastefiles"), "ok")
+    ev := wait_kind(rd, tab, "clip_files")
+    assert_eq(ev.kind, "clip_files")
+    try rd.rd_clip_answer_files(tab, true, files)
+    return files_result(max_ms)
+}
+
+test "files copied here are pasted on the remote: each file's size and contents, in ranges" {
+    if clip_target("").port == 0 {
+        return
+    }
+    dir := try fs.mkdtemp("flint-m101-")
+    defer { fs.remove(dir) or {} }
+    // A file of a few 1 MB ranges, a folder with a Unicode name inside, an empty file.
+    mut block := ""
+    for i in 0..1000 {
+        block += "line {i} of a file that crosses several ranges\n"
+    }
+    mut data := ""
+    for _ in 0..75 {
+        data += block
+    }
+    try fs.write_text("{dir}/a.txt", data)
+    try fs.mkdir_all("{dir}/Docs")
+    try fs.write_text("{dir}/Docs/año ✓.md", "# hola\n")
+    try fs.write_text("{dir}/Docs/empty.txt", "")
+    files := [
+        clip_file("{dir}/a.txt", "a.txt", false, i64(data.len()), 0),
+        clip_file("{dir}/Docs", "Docs", true, 0, 0),
+        clip_file("{dir}/Docs/año ✓.md", "Docs\\año ✓.md", false, 7, 0),
+        clip_file("{dir}/Docs/empty.txt", "Docs\\empty.txt", false, 0, 0),
+    ]
+    rd := new_freerdp_desktop()
+    _ = try open_clip(rd, "t-files")
+    defer rd.rd_close("t-files")
+    assert_eq(clip_server_takes_files("t-files"), 1)
+    got := try paste_files(rd, "t-files", files, 20000)
+    n := data.len()
+    want := [
+        "{to_hex("a.txt")}|f|{n}|{n}|{fnv_hex(data)}|{n}",
+        "{to_hex("Docs")}|d|0|-|-|0",
+        "{to_hex("Docs\\año ✓.md")}|f|7|7|{fnv_hex("# hola\n")}|7",
+        "{to_hex("Docs\\empty.txt")}|f|0|0|{fnv_hex("")}|0",
+        // An index past the list and a folder's contents are refused.
+        "bad=ok,ok",
+    ]
+    assert_eq(got, want.join(";"))
+}
+
+test "a refused paste of files serves nothing, and text paste is unchanged beside a file list" {
+    if clip_target("").port == 0 {
+        return
+    }
+    rd := new_freerdp_desktop()
+    _ = try open_clip(rd, "t-files-no")
+    defer rd.rd_close("t-files-no")
+    try rd.rd_clip_announce("t-files-no", true, true)
+    assert_eq(ctl_until("formats", "13,49393:files"), "13,49393:files")
+    assert_eq(ctl("pastefiles"), "ok")
+    assert_eq(wait_kind(rd, "t-files-no", "clip_files").kind, "clip_files")
+    mut none_files: []domain.RdpClipFile = []
+    try rd.rd_clip_answer_files("t-files-no", false, none_files)
+    assert_eq(files_result(5000), "fail")
+    // Text, offered beside the files, is still asked for and answered as before.
+    assert_eq(ctl("paste"), "ok")
+    assert_eq(wait_kind(rd, "t-files-no", "clip_request").kind, "clip_request")
+    try rd.rd_clip_answer("t-files-no", true, "still text")
+    assert_eq(ctl_until("pasted", to_hex("still text")), to_hex("still text"))
+    // Nothing offered: the server sees no file list.
+    try rd.rd_clip_announce("t-files-no", false, false)
+    assert_eq(ctl_until("formats", "-"), "-")
+    assert_eq(ctl("pastefiles"), "nofiles")
+}
+
+test "a folder of thousands of entries is listed and served" {
+    if clip_target("").port == 0 {
+        return
+    }
+    dir := try fs.mkdtemp("flint-m101-many-")
+    defer { fs.remove(dir) or {} }
+    try fs.mkdir_all("{dir}/many")
+    mut files: []domain.RdpClipFile = [clip_file("{dir}/many", "many", true, 0, 0)]
+    for i in 0..3000 {
+        try fs.write_text("{dir}/many/f{i}.txt", "{i}")
+        files.push(clip_file("{dir}/many/f{i}.txt", "many\\f{i}.txt", false, i64("{i}".len()), 0))
+    }
+    rd := new_freerdp_desktop()
+    _ = try open_clip(rd, "t-files-many")
+    defer rd.rd_close("t-files-many")
+    started := time.now_ms()
+    got := try paste_files(rd, "t-files-many", files, 120000)
+    took := time.now_ms() - started
+    println("diag: 3001 entries listed and served in {took} ms")
+    parts := got.split(";")
+    assert_eq(parts.len(), 3002)
+    assert_eq(str(parts[3000]), "{to_hex("many\\f2999.txt")}|f|4|4|{fnv_hex("2999")}|4")
+    assert_eq(str(parts[3001]), "bad=ok,ok")
+}
+
+test "a file of several GB is served at offsets past 4 GB" {
+    if clip_target("").port == 0 || on_windows() {
+        // NTFS writes the zeros of a file extended by a seek: no sparse 5 GB file there.
+        return
+    }
+    dir := try fs.mkdtemp("flint-m101-big-")
+    defer { fs.remove(dir) or {} }
+    size: i64 = 5 * 1024 * 1024 * 1024 + 16
+    marker := "flint-tail-check"
+    mut f := try fs.open("{dir}/big.bin", fs.OpenMode::Write)
+    _ = try f.seek(size - i64(marker.len()))
+    _ = try f.write_text(marker)
+    f.close()
+    rd := new_freerdp_desktop()
+    _ = try open_clip(rd, "t-files-big")
+    defer rd.rd_close("t-files-big")
+    got := try paste_files(rd, "t-files-big", [clip_file("{dir}/big.bin", "big.bin", false, size, 0)], 30000)
+    // The server reads a file over 64 MB at its last 1 MB only: zeros, then the marker.
+    mut tail := ""
+    zeros := 1024 * 1024 - marker.len()
+    mut chunk := ""
+    for _ in 0..1024 {
+        chunk += "\0"
+    }
+    for _ in 0..(zeros / 1024) {
+        tail += chunk
+    }
+    for _ in 0..(zeros % 1024) {
+        tail += "\0"
+    }
+    tail += marker
+    assert_eq(got, "{to_hex("big.bin")}|f|{size}|{size}|{fnv_hex(tail)}|{(1024 * 1024)};bad=ok")
+}

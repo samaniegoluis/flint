@@ -1088,6 +1088,22 @@ fn rpc_e2e_clipboard_set(params: str, clip: uievents.OsClipboard) -> str! {
     return ok_json()
 }
 
+// Puts files (absolute paths, "\n" between them, in `name`) alone on the run's
+// clipboard, as a copy in Finder, Explorer or Nautilus does (milestone 101).
+fn rpc_e2e_clipboard_files(params: str, clip: uievents.OsClipboard) -> str! {
+    req := try parse_req[NameReq](params)
+    mut paths: []str = []
+    for p in req.name.split("\n") {
+        if p.len() > 0 {
+            paths.push(str(p))
+        }
+    }
+    if uievents.clipboard_copy_files(clip.board, paths) != 0 {
+        return error(domain.coded(domain.ERR_IO, "the clipboard refused the files"))
+    }
+    return ok_json()
+}
+
 fn rpc_e2e_log(params: str, mut app: webui.App) -> str! {
     req := try parse_req[NameReq](params)
     process.write_stderr("[page] {req.name}\n")

@@ -1,5 +1,6 @@
 package uievents
 
+import "core:fs"
 import "core:os"
 import "../../ports"
 import "../../domain"
@@ -100,4 +101,32 @@ test "a paste reads the clipboard's text, else its image as PNG" {
     assert_eq(after.text, "text wins")
     assert_eq(after.image, "")
     clipboard_release(board)
+}
+
+// Milestone 101: files copied in a file manager are read back as their paths, and a
+// clipboard holding only text holds no files. On Windows and Linux the system clipboard
+// is the one (no private board there); without a display the copy fails and the test
+// skips.
+test "files copied in a file manager read back as their paths" {
+    tag := os.getpid()
+    board := "net.flint.test.clipboard.files.{tag}"
+    dir := try fs.mkdtemp("flint-clip-files-")
+    defer { fs.remove(dir) or {} }
+    try fs.write_text("{dir}/año ✓.txt", "x")
+    try fs.mkdir_all("{dir}/Folder")
+    mut c := OsClipboard{ board: board }
+    defer clipboard_release(board)
+    if clipboard_copy_files(board, ["{dir}/año ✓.txt", "{dir}/Folder"]) != 0 {
+        println("SKIP: no clipboard here (no display)")
+        return
+    }
+    got := try c.clipboard_files()
+    assert_eq(got.len(), 2)
+    // macOS hands back the folder's path as the file system names it (/private/var
+    // for /var): compared by name.
+    assert(str(got[0]).ends_with("/año ✓.txt") || str(got[0]).ends_with("\\año ✓.txt"), str(got[0]))
+    assert(str(got[1]).ends_with("Folder") || str(got[1]).ends_with("Folder/"), str(got[1]))
+    try c.clipboard_copy_text("only words")
+    none_now := try c.clipboard_files()
+    assert_eq(none_now.len(), 0)
 }

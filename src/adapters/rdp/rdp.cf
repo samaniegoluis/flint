@@ -213,14 +213,17 @@ fn (self: FreeRdpDesktop) rd_wait(tab: str, wait_ms: i64) -> domain.RdpEvent {
     if kind == 6 {
         return domain.RdpEvent{ kind: domain.RDP_EVENT_POINTER, message: "", width: 0, height: 0, cursor: parse_cursor(detail) }
     }
+    if kind == 7 {
+        return domain.RdpEvent{ kind: domain.RDP_EVENT_CLIP_FILES, message: "", width: 0, height: 0 }
+    }
     return domain.RdpEvent{ kind: domain.RDP_EVENT_RUNNING, message: "", width: 0, height: 0 }
 }
 
-fn (self: FreeRdpDesktop) rd_clip_announce(tab: str, has_text: bool) -> void! {
+fn (self: FreeRdpDesktop) rd_clip_announce(tab: str, has_text: bool, has_files: bool) -> void! {
     mut rc: i32 = 0
     // CFIRE-UPSTREAM: CF-119
     cpp {
-        rc = flint_rdp::clip_announce(tab, has_text);
+        rc = flint_rdp::clip_announce(tab, has_text, has_files);
     }
     if rc != 0 {
         return error(rdp_error(i64(rc), "clipboard"))
@@ -235,6 +238,39 @@ fn (self: FreeRdpDesktop) rd_clip_answer(tab: str, ok: bool, text: str) -> void!
     }
     if rc != 0 {
         return error(rdp_error(i64(rc), "clipboard"))
+    }
+}
+
+// Milestone 101: the list is handed to the shim entry by entry, then sent; from then
+// on the shim serves the contents of those entries only.
+fn (self: FreeRdpDesktop) rd_clip_answer_files(tab: str, ok: bool, files: []domain.RdpClipFile) -> void! {
+    stage_clip_files(tab, files)
+    mut rc: i32 = 0
+    // CFIRE-UPSTREAM: CF-119
+    cpp {
+        rc = flint_rdp::clip_answer_files(tab, ok);
+    }
+    if rc != 0 {
+        return error(rdp_error(i64(rc), "clipboard"))
+    }
+}
+
+// Stages a file list under `key` (a tab's id) for clip_answer_files.
+fn stage_clip_files(key: str, files: []domain.RdpClipFile) {
+    // CFIRE-UPSTREAM: CF-119
+    cpp {
+        flint_rdp::clip_files_begin(key);
+    }
+    for f in files {
+        path := f.path
+        name := f.name
+        dir := f.dir
+        size := f.size
+        mtime := f.mtime
+        // CFIRE-UPSTREAM: CF-119
+        cpp {
+            flint_rdp::clip_files_add(key, path, name, dir, size, mtime);
+        }
     }
 }
 

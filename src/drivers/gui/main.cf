@@ -390,6 +390,8 @@ fn main() {
         app.bind_raw("e2e_clipboard") |_params| { return rpc_e2e_clipboard(clipboard) }
         app.bind_raw("e2e_clipboard_png") |params| { return rpc_e2e_clipboard_png(params, clipboard) }
         app.bind_raw("e2e_clipboard_set") |params| { return rpc_e2e_clipboard_set(params, clipboard) }
+        // Files on the run's clipboard, as a copy in a file manager (milestone 101).
+        app.bind_raw("e2e_clipboard_files") |params| { return rpc_e2e_clipboard_files(params, clipboard) }
         // Stands in for the Upload button's dialog (milestone 96).
         app.bind_raw("e2e_dialog_files") |params| { return rpc_e2e_dialog_files(params) }
         // The links `open_link` would have opened, one per line (milestone 104).

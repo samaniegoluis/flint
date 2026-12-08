@@ -198,8 +198,9 @@ fn open_remote_desktop[C: ports.Crypto, S: ports.VaultStore, R: ports.RemoteDesk
 // password opened again from the vault; when that is not possible now (the vault is
 // locked, the password is not saved) the session keeps its size. The clipboard goes
 // both ways meanwhile (milestone 31, D-074): text the remote copies is written to this
-// machine's clipboard, and this machine's text is sent when the remote pastes.
-pub fn run_remote_desktop[C: ports.Crypto, S: ports.VaultStore, R: ports.RemoteDesktop, P: ports.Prompter, K: ports.DesktopSink, L: ports.Clipboard, U: ports.UiStateStore](crypto: C, mut store: S, session: VaultSession, mut rd: R, prompter: P, mut sink: K, mut clip: L, mut ui: U, req: RdpOpenRequest) -> void! {
+// machine's clipboard, and this machine's text is sent when the remote pastes; so are
+// the files and folders copied here (milestone 101), walked through `local`.
+pub fn run_remote_desktop[C: ports.Crypto, S: ports.VaultStore, R: ports.RemoteDesktop, P: ports.Prompter, K: ports.DesktopSink, L: ports.Clipboard, F: ports.LocalFiles, U: ports.UiStateStore](crypto: C, mut store: S, session: VaultSession, mut rd: R, prompter: P, mut sink: K, mut clip: L, local: F, mut ui: U, req: RdpOpenRequest) -> void! {
     d := open_remote_desktop(crypto, mut store, session, mut rd, prompter, mut ui, req) or err {
         rd.rd_close(req.tab)
         msg := "{err.message()}"
@@ -274,6 +275,9 @@ pub fn run_remote_desktop[C: ports.Crypto, S: ports.VaultStore, R: ports.RemoteD
         if ev.kind == domain.RDP_EVENT_CLIP_REQUEST {
             answer_remote_paste(mut rd, mut clip, req.tab, sink.desktop_window_open())
         }
+        if ev.kind == domain.RDP_EVENT_CLIP_FILES {
+            answer_remote_files(mut rd, mut clip, local, req.tab, sink.desktop_window_open())
+        }
         if ev.kind == domain.RDP_EVENT_POINTER {
             sink.desktop_cursor(req.tab, ev.cursor)
         }
@@ -307,10 +311,11 @@ fn answer_remote_paste[R: ports.RemoteDesktop, L: ports.Clipboard](mut rd: R, mu
 }
 
 // The tab took the focus: the server learns whether this machine's clipboard holds
-// text now, so a paste there can ask for it. The text itself is not sent (D-074).
+// text or files now, so a paste there can ask for them. Neither is sent (D-074).
 pub fn announce_desktop_clipboard[R: ports.RemoteDesktop, L: ports.Clipboard](mut rd: R, mut clip: L, tab: str) -> void! {
     got := clip.clipboard_read() or domain.ClipboardContent{ text: "", mime: "", image: "" }
-    try rd.rd_clip_announce(tab, got.text.len() > 0)
+    files := clip.clipboard_files() or []
+    try rd.rd_clip_announce(tab, got.text.len() > 0, files.len() > 0)
 }
 
 // A reconnect keeps the monitors the desktop spans (milestone 38): the target takes the

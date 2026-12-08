@@ -61,6 +61,11 @@ the page over a channel on `127.0.0.1` that answers only requests carrying a 256
 token, made per tab, sent to that port by number, and readable by no other web page. See
 [Remote desktop → Security](/guides/remote-desktop/#security).
 
+Files and folders you copy on this computer reach a remote desktop only when you paste
+them there, and only those: the server is told the list when it asks for it (the paste),
+and Flint serves the contents of the entries on that list and nothing else. While Flint's
+window is locked, the server gets no list. No file name or path is written to a log.
+
 ## What Flint runs on a server
 
 Flint never leaves a process of its own running on a server. The one thing it starts there

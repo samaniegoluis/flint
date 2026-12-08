@@ -249,9 +249,18 @@ E2E_LPASS="e2e-locked-pass-94"
 cp "$FLINT_TEST_SSH_KEY" "$tmp/id_locked"; chmod 600 "$tmp/id_locked"
 ssh-keygen -q -p -P "" -N "$E2E_LPASS" -f "$tmp/id_locked" >/dev/null
 
+# The rdp run's files to paste on the remote (milestone 101): a file and a folder with
+# one inside, as the app sees them (a Windows path on MSYS2).
+rfiles="$tmp/rdp-files"
+mkdir -p "$rfiles/Folder"
+printf 'hello from flint\n' >"$rfiles/report.txt"
+printf 'inner\n' >"$rfiles/Folder/inner ✓.txt"
+rfiles_app="$rfiles"
+command -v cygpath >/dev/null 2>&1 && rfiles_app="$(cygpath -m "$rfiles")"
+
 # Writes the page script for one run: $1 vault file, $2 the run's name, $3 output.
 make_script() {
-  E2E_LKEY="$tmp/id_locked" E2E_LPASS="$E2E_LPASS" E2E_VERSION="$("$root/scripts/version.sh")" E2E_VAULT="$1" E2E_PORT3="$port3" E2E_DPORT="$dport" E2E_DCTL="$dctl" E2E_TPORT="$tport" E2E_RPORT="$rport" E2E_RPORT_FWD="$rport_fwd" E2E_RUN="$2" python3 -I - "$root/scripts/gui-e2e.js" "$3" <<'PY'
+  E2E_RFILES="$rfiles_app" E2E_LKEY="$tmp/id_locked" E2E_LPASS="$E2E_LPASS" E2E_VERSION="$("$root/scripts/version.sh")" E2E_VAULT="$1" E2E_PORT3="$port3" E2E_DPORT="$dport" E2E_DCTL="$dctl" E2E_TPORT="$tport" E2E_RPORT="$rport" E2E_RPORT_FWD="$rport_fwd" E2E_RUN="$2" python3 -I - "$root/scripts/gui-e2e.js" "$3" <<'PY'
 import os, sys
 src = open(sys.argv[1], encoding="utf-8").read()
 key = open(os.environ["FLINT_TEST_SSH_KEY"]).read().replace("\\", "\\\\").replace("`", "\\`")
@@ -261,6 +270,7 @@ values = {"VAULT": os.environ["E2E_VAULT"], "PORT": os.environ["FLINT_TEST_SSH_P
           "DPORT": os.environ["E2E_DPORT"], "DCTL": os.environ["E2E_DCTL"],
           "RPORT": os.environ["E2E_RPORT"], "RPORT_FWD": os.environ["E2E_RPORT_FWD"],
           "CPORT": os.environ.get("FLINT_RDP_CLIP_PORT", "0"), "CCTL": os.environ.get("FLINT_RDP_CLIP_CONTROL", "0"),
+          "RFILES": os.environ["E2E_RFILES"],
           "VERSION": os.environ["E2E_VERSION"], "USER": os.environ["USER"], "KEY": key,
           "LKEY": lkey, "LPASS": os.environ["E2E_LPASS"],
           "RUN": os.environ["E2E_RUN"], "PHASE": os.environ.get("E2E_PHASE", ""), "HOLD": os.environ.get("FLINT_E2E_WINDOW_HOLD_MS", "0"), "COVER": os.environ.get("FLINT_E2E_WEBGL_COVER", "0"), "NATIVEFS": os.environ.get("FLINT_E2E_NATIVE_FS", "0"),

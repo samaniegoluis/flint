@@ -1,0 +1,120 @@
+package domain
+
+// Files onto the remote desktop (milestone 101). Files and folders copied on this
+// machine are offered to an RDP server as a file list (cliprdr's FileGroupDescriptorW):
+// one entry per file and folder, a folder's entries after it, each named by its path
+// relative to what was copied, `\` between folders, as Windows creates them. The
+// server then asks for the contents of the entries it was given, in ranges.
+
+// The remote pastes and asks for this machine's file list, which the core answers
+// (rd_clip_answer_files): the list is what the person copied, read at that moment.
+pub RDP_EVENT_CLIP_FILES: str = "clip_files"
+
+// A list with more entries than this is refused whole: the paste fails on the remote
+// rather than hand it part of a folder.
+pub RDP_CLIP_MAX_ENTRIES: i64 = 100000
+// Folders deeper than this below what was copied are left out.
+pub RDP_CLIP_MAX_DEPTH: i64 = 64
+// A FILEDESCRIPTORW holds a name of at most 259 UTF-16 units (MAX_PATH less its NUL).
+pub RDP_CLIP_MAX_NAME_UNITS: i64 = 259
+
+// One entry of the list: where it is on this machine (`path`), and what the server is
+// told (`name`, relative, `\` between folders).
+pub type RdpClipFile struct {
+    path: str
+    name: str
+    dir: bool
+    size: i64
+    mtime: i64
+}
+
+// The list for one paste, and how many entries were left out of it (a link, something
+// that is neither file nor folder, a name too long, a folder too deep, or one that
+// could not be read).
+pub type RdpClipList struct {
+    files: []RdpClipFile
+    left_out: i64
+    // More than RDP_CLIP_MAX_ENTRIES: the paste is refused.
+    over: bool
+}
+
+/// ```cf
+/// assert_eq(rdp_clip_units("añ✓"), 3)
+/// assert_eq(rdp_clip_units("😀"), 2)
+/// ```
+// The UTF-16 units a UTF-8 string takes: one per code point, two above U+FFFF.
+pub fn rdp_clip_units(s: str) -> i64 {
+    mut n: i64 = 0
+    for i in 0..s.len() {
+        b := s[i]
+        if (b & 0xC0) != 0x80 {
+            n += 1
+        }
+        if b >= 0xF0 {
+            n += 1
+        }
+    }
+    return n
+}
+
+/// ```cf
+/// assert_eq(rdp_clip_safe_name("report.pdf"), "report.pdf")
+/// assert_eq(rdp_clip_safe_name("a\\b:c*?\"<>|d"), "a_b_c______d")
+/// assert_eq(rdp_clip_safe_name("café ✓"), "café ✓")
+/// ```
+// One name as Windows can create it: `\` (a folder separator there) and the characters
+// Windows refuses in a name (`: * ? " < > |`) become `_`. A name from this machine may
+// hold any of them; none may climb out of the folder the remote pastes into.
+pub fn rdp_clip_safe_name(name: str) -> str {
+    mut out := ""
+    mut start: usize = 0
+    for i in 0..name.len() {
+        c := name[i]
+        if c == '\\' || c == ':' || c == '*' || c == '?' || c == '"' || c == '<' || c == '>' || c == '|' || c < 0x20 {
+            out += str(name[start..i]) + "_"
+            start = i + 1
+        }
+    }
+    return out + str(name[start..])
+}
+
+/// ```cf
+/// assert_eq(rdp_clip_local_base("/Users/me/Documents/"), "Documents")
+/// assert_eq(rdp_clip_local_base("C:\\Users\\me\\notes.txt"), "notes.txt")
+/// assert_eq(rdp_clip_local_base("/"), "")
+/// ```
+// The last element of a path on this machine, `/` or `\` between folders.
+pub fn rdp_clip_local_base(path: str) -> str {
+    mut end := path.len()
+    for end > 0 && (path[end - 1] == '/' || path[end - 1] == '\\') {
+        end -= 1
+    }
+    mut start := end
+    for start > 0 && path[start - 1] != '/' && path[start - 1] != '\\' {
+        start -= 1
+    }
+    return str(path[start..end])
+}
+
+/// ```cf
+/// assert_eq(rdp_clip_child_name("", "a.txt"), "a.txt")
+/// assert_eq(rdp_clip_child_name("Photos\\2026", "a:b.jpg"), "Photos\\2026\\a_b.jpg")
+/// ```
+// The name of an entry inside folder `parent` (its own list name, "" for none).
+pub fn rdp_clip_child_name(parent: str, name: str) -> str {
+    safe := rdp_clip_safe_name(name)
+    if parent.len() == 0 {
+        return safe
+    }
+    return parent + "\\" + safe
+}
+
+/// ```cf
+/// assert(rdp_clip_name_fits("a\\b.txt"))
+/// assert(!rdp_clip_name_fits(""))
+/// ```
+// Whether a list name fits a FILEDESCRIPTORW.
+pub fn rdp_clip_name_fits(name: str) -> bool {
+    n := rdp_clip_units(name)
+    return n > 0 && n <= RDP_CLIP_MAX_NAME_UNITS
+}

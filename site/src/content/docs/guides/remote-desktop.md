@@ -268,7 +268,8 @@ so the case comes out as written, and put back after. There is no shortcut: on a
 
 ## Copy and paste
 
-Text goes both ways between the desktop and this computer:
+Text goes both ways between the desktop and this computer, and files and folders go from
+this computer to the desktop:
 
 - **Copied in Windows**, it is on this computer's clipboard at once: paste it in any app.
 - **Copied here**, it is pasted in Windows as usual (<kbd>⌘V</kbd> with the Mac preset,
@@ -278,8 +279,26 @@ Text goes both ways between the desktop and this computer:
   paste it there.
 
 While Flint's window is locked, a paste in Windows gets nothing from this computer.
-Line breaks are converted both ways (Windows keeps CRLF). Only text is exchanged: files
-and images are not, yet.
+Line breaks are converted both ways (Windows keeps CRLF).
+
+### Files and folders onto the desktop
+
+Copy files or folders in Finder, Explorer or Nautilus, then paste in Windows (in Explorer,
+on the desktop, in a folder): they are copied there, a folder with everything inside it,
+with Windows' own progress. As with text, Windows only learns that there are files to
+paste; nothing leaves this computer until you paste, and then only the files and folders
+you copied. Files of any size go, several GB included, read from disk as Windows asks for
+them.
+
+- Inside a copied folder, links are not followed and are left out.
+- A name Windows cannot take (with `\ : * ? " < > |`) arrives with `_` in their place;
+  a name over 259 characters, or a folder more than 64 levels deep, is left out.
+- A copy of more than 100,000 files and folders is refused: Windows says the paste
+  failed. Copy fewer at a time.
+- The remote must support files over the clipboard: Windows and xrdp do.
+
+Files copied in Windows do not come back to this computer over the clipboard; only text
+does. Images are not exchanged either way.
 
 A remote desktop tab has no split panes, and the Files view, tunnels and **Open in a new
 pane** are for SSH hosts: the palette shows them greyed with *SSH hosts only*.
@@ -367,6 +386,10 @@ What Flint does with your password and the connection, and what it leaves as it 
   that a host has a saved password; after your presence check (Touch ID, the system's
   password, or the master password) the core opens it and types it into the session of
   that host alone, and the notice says how many characters went, never which.
+- **Files cross only when you paste them.** Windows learns that there are files to paste,
+  and gets their list when you paste; Flint then serves the contents of those files and
+  folders alone, from disk, and refuses any other. A locked window sends no list, and no
+  file name is written to a log.
 - **Frames stay on this computer.** The desktop reaches Flint's window over `127.0.0.1`,
   through a channel that answers only a request carrying the tab's 256-bit random token,
   addressed to that port by its number (not by a name a web page could point there), and
@@ -374,6 +397,6 @@ What Flint does with your password and the connection, and what it leaves as it 
 
 ## Not yet
 
-Alt+Tab and the Windows key in full screen, files and images over the clipboard, a
+Alt+Tab and the Windows key in full screen, files from Windows to this computer and images over the clipboard, a
 choice of sound device, drive and printer redirection, more than two monitors, an RDP tab in a window of its own,
 RD Gateway and RDP through an SSH tunnel are planned for later.

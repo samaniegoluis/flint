@@ -134,6 +134,7 @@ typedef struct _FILEDESCRIPTORW FILEDESCRIPTORW;
 #include <freerdp/event.h>
 #include <freerdp/gdi/gdi.h>
 #include <freerdp/gdi/gfx.h>
+#include <freerdp/utils/cliprdr_utils.h>
 #include <freerdp/input.h>
 #include <freerdp/locale/keyboard.h>
 #include <freerdp/settings.h>
@@ -284,6 +285,7 @@ inline constexpr int EV_CLIP_TEXT = 3;     // the remote copied text (in `detail
 inline constexpr int EV_CLIP_REQUEST = 4;  // the remote pastes: it wants this machine's text
 inline constexpr int EV_GRAPHICS = 5;      // reconnect in the mode in `detail`, at w x h
 inline constexpr int EV_POINTER = 6;       // the remote pointer changed (`detail`, see Pointers)
+inline constexpr int EV_CLIP_FILES = 7;    // the remote pastes files: it wants this machine's file list
 
 // A quiet second with no update, after some, before the whole desktop is read again.
 inline constexpr int64_t REREAD_QUIET_MS = 1000;
@@ -292,6 +294,16 @@ inline constexpr int64_t REREAD_QUIET_MS = 1000;
 inline constexpr UINT32 CLIP_UNICODE = 13;
 // Text larger than this is not exchanged (either way).
 inline constexpr size_t CLIP_MAX_BYTES = 16u << 20;
+// Milestone 101: files copied here, offered as a file list (MS-RDPECLIP's
+// FileGroupDescriptorW, a format registered by name; the id is this client's own).
+inline constexpr UINT32 CLIP_FILES = 0xC0F1;
+inline constexpr const char* CLIP_FILES_NAME = "FileGroupDescriptorW";
+// One range the server asks for is served up to this size (it asks again for the rest).
+inline constexpr UINT32 CLIP_FILES_MAX_READ = 8u << 20;
+// The file-list flags Flint takes part in: contents streamed by the client, no paths,
+// sizes and offsets past 4 GB. No locking (CB_CAN_LOCK_CLIPDATA): the list stays until
+// the next one.
+inline constexpr UINT32 CLIP_FILE_FLAGS = CB_STREAM_FILECLIP_ENABLED | CB_FILECLIP_NO_FILE_PATHS | CB_HUGE_FILE_SUPPORT_ENABLED;
 
 // ---- Lock watch (milestone 58, CLAUDE.md rule 9) ------------------------------------
 //
@@ -392,6 +404,8 @@ struct Conn {
     // The clipboard channel, once the server said it is ready (Monitor Ready).
     CliprdrClientContext* clip = nullptr;
     std::atomic<bool> clip_ready{false};
+    // The server's clipboard capability flags (CB_*), 0 until it sent them.
+    std::atomic<uint32_t> clip_server_flags{0};
     // The graphics pipeline, once its channel is open, and the GDI's own surface
     // command, which Flint's wraps to count and time it.
     RdpgfxClientContext* gfx = nullptr;
@@ -489,6 +503,31 @@ inline std::vector<View> views_for(const std::vector<Mon>& layout) {
     return v;
 }
 
+// One entry of a file list handed to the server (milestone 101): where it is on this
+// machine, and what the server was told. Never logged (Principle 5).
+struct ClipFile {
+    std::string path;   // absolute, on this machine
+    std::string name;   // relative, `\` between folders, as the remote creates it
+    bool dir = false;
+    int64_t size = 0;
+    int64_t mtime = 0;  // seconds since 1970
+};
+
+// The file list the server was given last, served from disk in ranges. Its own lock:
+// reads run on the clipboard channel's thread, outside the tab's `mu`. One file kept
+// open between ranges.
+struct ClipFiles {
+    std::mutex mu;
+    std::vector<ClipFile> list;
+    FILE* fp = nullptr;
+    size_t fp_index = 0;
+    void close_file() {
+        if (fp) fclose(fp);
+        fp = nullptr;
+    }
+    ~ClipFiles() { close_file(); }
+};
+
 struct Tab {
     std::string id;
     std::mutex mu;               // frames, size, the current connection, events
@@ -525,6 +564,11 @@ struct Tab {
     bool remote_pending = false;
     std::string remote_text;
     bool request_pending = false;
+    // Milestone 101: this machine's clipboard holds files, announced as a file list;
+    // the pending request asks for that list (not text).
+    bool local_files = false;
+    bool request_files = false;
+    ClipFiles files;
     // Statistics (milestone 34): counters only, never an address or a name
     // (Principle 5). Read by `stats`; they outlive a reconnect.
     bool want_gfx = true;
@@ -799,14 +843,30 @@ inline std::string lf_to_crlf(const std::string& s) {
     return out;
 }
 
-inline UINT clip_send_format_list(CliprdrClientContext* clip, bool has_text) {
-    CLIPRDR_FORMAT f{};
-    f.formatId = CLIP_UNICODE;
-    f.formatName = nullptr;
+// Whether the server takes files from this client (its capability flags, milestone 101).
+inline bool server_takes_files(uint32_t flags) {
+    return (flags & CB_STREAM_FILECLIP_ENABLED) != 0 && (flags & CB_FILECLIP_NO_FILE_PATHS) != 0;
+}
+
+// The formats this machine's clipboard offers: text, and a file list (milestone 101),
+// each only when it holds one. A file list goes only to a server that takes files.
+inline UINT clip_send_format_list(CliprdrClientContext* clip, bool has_text, bool has_files) {
+    CLIPRDR_FORMAT f[2]{};
+    UINT32 n = 0;
+    if (has_text) {
+        f[n].formatId = CLIP_UNICODE;
+        f[n].formatName = nullptr;
+        n++;
+    }
+    if (has_files) {
+        f[n].formatId = CLIP_FILES;
+        f[n].formatName = const_cast<char*>(CLIP_FILES_NAME);
+        n++;
+    }
     CLIPRDR_FORMAT_LIST list{};
     list.common.msgType = CB_FORMAT_LIST;
-    list.numFormats = has_text ? 1 : 0;
-    list.formats = has_text ? &f : nullptr;
+    list.numFormats = n;
+    list.formats = n ? f : nullptr;
     return clip->ClientFormatList(clip, &list);
 }
 
@@ -846,25 +906,38 @@ inline UINT on_clip_monitor_ready(CliprdrClientContext* clip, const CLIPRDR_MONI
     general.capabilitySetType = CB_CAPSTYPE_GENERAL;
     general.capabilitySetLength = CB_CAPSTYPE_GENERAL_LEN;
     general.version = CB_CAPS_VERSION_2;
-    general.generalFlags = CB_USE_LONG_FORMAT_NAMES;
+    // FreeRDP keeps only the flags the server sent too (cliprdr_main.c).
+    general.generalFlags = CB_USE_LONG_FORMAT_NAMES | CLIP_FILE_FLAGS;
     CLIPRDR_CAPABILITIES caps{};
     caps.common.msgType = CB_CLIP_CAPS;
     caps.cCapabilitiesSets = 1;
     caps.capabilitySets = reinterpret_cast<CLIPRDR_CAPABILITY_SET*>(&general);
     UINT rc = clip->ClientCapabilities(clip, &caps);
     if (rc != CHANNEL_RC_OK) return rc;
-    bool has_text;
+    bool has_text, has_files;
     {
         std::lock_guard<std::mutex> g(c->tab->mu);
         has_text = c->tab->local_text;
+        has_files = c->tab->local_files;
     }
+    has_files = has_files && server_takes_files(c->clip_server_flags.load());
     // A format list is required here, empty or not, for the server to send its own.
-    rc = clip_send_format_list(clip, has_text);
+    rc = clip_send_format_list(clip, has_text, has_files);
     c->clip_ready.store(true);
     return rc;
 }
 
-inline UINT on_clip_server_caps(CliprdrClientContext*, const CLIPRDR_CAPABILITIES*) { return CHANNEL_RC_OK; }
+// The server's capabilities come before Monitor Ready: whether it takes files is kept.
+inline UINT on_clip_server_caps(CliprdrClientContext* clip, const CLIPRDR_CAPABILITIES* caps) {
+    Conn* c = clip_conn(clip);
+    if (!c || !caps || !caps->capabilitySets) return CHANNEL_RC_OK;
+    // FreeRDP hands the one general set it read (cliprdr_main.c).
+    const auto* set = caps->capabilitySets;
+    if (caps->cCapabilitiesSets >= 1 && set->capabilitySetType == CB_CAPSTYPE_GENERAL) {
+        c->clip_server_flags.store(reinterpret_cast<const CLIPRDR_GENERAL_CAPABILITY_SET*>(set)->generalFlags);
+    }
+    return CHANNEL_RC_OK;
+}
 
 // The remote copied something: text is fetched now, anything else is ignored.
 inline UINT on_clip_server_format_list(CliprdrClientContext* clip, const CLIPRDR_FORMAT_LIST* list) {
@@ -878,6 +951,7 @@ inline UINT on_clip_server_format_list(CliprdrClientContext* clip, const CLIPRDR
         // The server's clipboard is the remote's own now; ours is no longer offered.
         std::lock_guard<std::mutex> g(c->tab->mu);
         c->tab->local_text = false;
+        c->tab->local_files = false;
     }
     bool text = false;
     for (UINT32 i = 0; list && i < list->numFormats; i++) {
@@ -920,23 +994,208 @@ inline UINT on_clip_server_data_response(CliprdrClientContext* clip, const CLIPR
     return CHANNEL_RC_OK;
 }
 
-// The remote pastes. Only text announced from here is answered, by the core; anything
-// else is refused at once.
+// The remote pastes. Only text or a file list announced from here is answered, by the
+// core; anything else is refused at once.
 inline UINT on_clip_server_data_request(CliprdrClientContext* clip, const CLIPRDR_FORMAT_DATA_REQUEST* req) {
     Conn* c = clip_conn(clip);
     if (!c) return clip_send_data(clip, false, "");
     Tab* t = c->tab;
     {
         LockWatch g(t->mu, __LINE__);
-        if (!req || req->requestedFormatId != CLIP_UNICODE || !t->local_text) {
-            // falls through to the refusal below, outside the lock
-        } else {
+        const bool text = req && req->requestedFormatId == CLIP_UNICODE && t->local_text;
+        const bool files = req && req->requestedFormatId == CLIP_FILES && t->local_files;
+        if (text || files) {
             t->request_pending = true;
+            t->request_files = files;
             t->cv.notify_all();
             return CHANNEL_RC_OK;
         }
     }
     return clip_send_data(clip, false, "");
+}
+
+// ---- Files onto the remote (milestone 101) -----------------------------------------
+//
+// The server asks for the file list when someone pastes there; the core walks what this
+// machine's clipboard holds and hands it over (`clip_files_*`), and the list is encoded
+// as FILEDESCRIPTORWs. The server then asks for each file's size and contents in
+// ranges, answered here on the channel's thread, from disk, only for entries of that
+// list. No path or name reaches a log.
+
+// 100-ns intervals since 1601, as FILETIME counts.
+inline uint64_t unix_to_filetime(int64_t secs) {
+    if (secs < 0) secs = 0;
+    return (static_cast<uint64_t>(secs) + 11644473600ull) * 10000000ull;
+}
+
+// The list's wire form: CLIPRDR_FILELIST, a count and one FILEDESCRIPTORW per entry.
+// False when a name does not fit 259 UTF-16 units or a size needs huge-file support
+// the server lacks; the core keeps names within the limit.
+inline bool encode_files(const std::vector<ClipFile>& list, bool huge, std::vector<BYTE>& out) {
+    out.clear();
+    std::vector<FILEDESCRIPTORW> d(list.size());
+    for (size_t i = 0; i < list.size(); i++) {
+        const ClipFile& f = list[i];
+        FILEDESCRIPTORW& w = d[i];
+        std::memset(&w, 0, sizeof(w));
+        w.dwFlags = FD_ATTRIBUTES | FD_FILESIZE | FD_WRITESTIME | FD_SHOWPROGRESSUI;
+        w.dwFileAttributes = f.dir ? FILE_ATTRIBUTE_DIRECTORY : FILE_ATTRIBUTE_NORMAL;
+        const uint64_t ft = unix_to_filetime(f.mtime);
+        w.ftLastWriteTime.dwLowDateTime = static_cast<DWORD>(ft & 0xffffffffu);
+        w.ftLastWriteTime.dwHighDateTime = static_cast<DWORD>(ft >> 32);
+        const uint64_t size = f.dir || f.size < 0 ? 0 : static_cast<uint64_t>(f.size);
+        w.nFileSizeLow = static_cast<DWORD>(size & 0xffffffffu);
+        w.nFileSizeHigh = static_cast<DWORD>(size >> 32);
+        if (f.name.empty()) return false;
+        const SSIZE_T n = ConvertUtf8NToWChar(f.name.data(), f.name.size(), w.cFileName, ARRAYSIZE(w.cFileName));
+        if (n <= 0 || static_cast<size_t>(n) >= ARRAYSIZE(w.cFileName)) return false;
+    }
+    BYTE* data = nullptr;
+    UINT32 len = 0;
+    const UINT rc = cliprdr_serialize_file_list_ex(CB_STREAM_FILECLIP_ENABLED | (huge ? CB_HUGE_FILE_SUPPORT_ENABLED : 0), d.data(),
+                                                   static_cast<UINT32>(d.size()), &data, &len);
+    if (rc != CHANNEL_RC_OK || !data) {
+        free(data);
+        return false;
+    }
+    out.assign(data, data + len);
+    free(data);
+    return true;
+}
+
+// For the tests: a list as `encode_files` writes it, read back with FreeRDP's own
+// parser, one line per entry: name|d or f|size|mtime (seconds). "" when it fails.
+inline std::string decode_files(const std::vector<BYTE>& data) {
+    FILEDESCRIPTORW* d = nullptr;
+    UINT32 n = 0;
+    if (cliprdr_parse_file_list(data.data(), static_cast<UINT32>(data.size()), &d, &n) != CHANNEL_RC_OK) return "";
+    std::string out;
+    for (UINT32 i = 0; i < n; i++) {
+        char name[MAX_PATH * 4] = {};
+        (void)ConvertWCharNToUtf8(d[i].cFileName, ARRAYSIZE(d[i].cFileName), name, sizeof(name));
+        const uint64_t size = (static_cast<uint64_t>(d[i].nFileSizeHigh) << 32) | d[i].nFileSizeLow;
+        const uint64_t ft = (static_cast<uint64_t>(d[i].ftLastWriteTime.dwHighDateTime) << 32) | d[i].ftLastWriteTime.dwLowDateTime;
+        const int64_t secs = static_cast<int64_t>(ft / 10000000ull) - 11644473600ll;
+        out += std::string(name) + "|" + ((d[i].dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) ? "d" : "f") + "|" +
+               std::to_string(size) + "|" + std::to_string(secs) + "\n";
+    }
+    free(d);
+    return out;
+}
+
+inline UINT clip_send_bytes(CliprdrClientContext* clip, bool ok, const std::vector<BYTE>& data) {
+    CLIPRDR_FORMAT_DATA_RESPONSE r{};
+    r.common.msgType = CB_FORMAT_DATA_RESPONSE;
+    r.common.msgFlags = ok ? CB_RESPONSE_OK : CB_RESPONSE_FAIL;
+    r.common.dataLen = ok ? static_cast<UINT32>(data.size()) : 0;
+    r.requestedFormatData = ok ? data.data() : nullptr;
+    return clip->ClientFormatDataResponse(clip, &r);
+}
+
+inline UINT file_contents_reply(CliprdrClientContext* clip, const CLIPRDR_FILE_CONTENTS_REQUEST* req, bool ok,
+                                const BYTE* data, UINT32 len) {
+    CLIPRDR_FILE_CONTENTS_RESPONSE r{};
+    r.common.msgType = CB_FILECONTENTS_RESPONSE;
+    r.common.msgFlags = ok ? CB_RESPONSE_OK : CB_RESPONSE_FAIL;
+    r.streamId = req->streamId;
+    r.cbRequested = ok ? len : 0;
+    r.requestedData = ok ? data : nullptr;
+    return clip->ClientFileContentsResponse(clip, &r);
+}
+
+// The file at `index` of the list, opened (kept open for the next range). Null for a
+// folder, an index outside the list or a file that cannot be read. `files.mu` held.
+inline FILE* open_listed(ClipFiles& files, UINT32 index) {
+    if (index >= files.list.size() || files.list[index].dir) return nullptr;
+    if (files.fp && files.fp_index == index) return files.fp;
+    files.close_file();
+    files.fp = winpr_fopen(files.list[index].path.c_str(), "rb");
+    files.fp_index = index;
+    return files.fp;
+}
+
+// Serves one size or range request from the list (SIZE: 8 bytes; RANGE: what the file
+// holds from the offset, at most CLIP_FILES_MAX_READ). Anything else is refused.
+inline UINT serve_file_contents(CliprdrClientContext* clip, ClipFiles& files, const CLIPRDR_FILE_CONTENTS_REQUEST* req) {
+    const bool want_size = (req->dwFlags & FILECONTENTS_SIZE) != 0;
+    const bool want_range = (req->dwFlags & FILECONTENTS_RANGE) != 0;
+    if (want_size == want_range) return file_contents_reply(clip, req, false, nullptr, 0);
+    std::vector<BYTE> buf;
+    bool ok = false;
+    {
+        std::lock_guard<std::mutex> g(files.mu);
+        FILE* fp = open_listed(files, req->listIndex);
+        if (fp && want_size) {
+            if (_fseeki64(fp, 0, SEEK_END) == 0) {
+                const INT64 size = _ftelli64(fp);
+                if (size >= 0) {
+                    const uint64_t v = static_cast<uint64_t>(size);
+                    buf.resize(8);
+                    for (int i = 0; i < 8; i++) buf[i] = static_cast<BYTE>(v >> (8 * i));
+                    ok = true;
+                }
+            }
+        } else if (fp) {
+            const uint64_t offset = (static_cast<uint64_t>(req->nPositionHigh) << 32) | req->nPositionLow;
+            const UINT32 want = std::min(req->cbRequested, CLIP_FILES_MAX_READ);
+            if (offset <= static_cast<uint64_t>(INT64_MAX) && _fseeki64(fp, static_cast<INT64>(offset), SEEK_SET) == 0) {
+                buf.resize(want);
+                const size_t got = want ? fread(buf.data(), 1, want, fp) : 0;
+                if (!ferror(fp)) {
+                    buf.resize(got);
+                    ok = true;
+                }
+                clearerr(fp);
+            }
+        }
+        if (!ok) files.close_file();
+    }
+    return file_contents_reply(clip, req, ok, buf.data(), static_cast<UINT32>(buf.size()));
+}
+
+inline UINT on_clip_server_file_contents(CliprdrClientContext* clip, const CLIPRDR_FILE_CONTENTS_REQUEST* req) {
+    Conn* c = clip_conn(clip);
+    if (!req) return CHANNEL_RC_OK;
+    if (!c) return file_contents_reply(clip, req, false, nullptr, 0);
+    return serve_file_contents(clip, c->tab->files, req);
+}
+
+// A list the core is handing over, entry by entry, keyed by the tab's id (or a test's
+// name), before `clip_files_send` or `clip_files_encoded`.
+inline std::mutex& staging_mu() { static std::mutex m; return m; }
+inline std::map<std::string, std::vector<ClipFile>>& staging() {
+    static std::map<std::string, std::vector<ClipFile>> s;
+    return s;
+}
+
+inline void clip_files_begin(const std::string& id) {
+    std::lock_guard<std::mutex> g(staging_mu());
+    staging()[id].clear();
+}
+
+inline void clip_files_add(const std::string& id, const std::string& path, const std::string& name, bool dir,
+                           int64_t size, int64_t mtime) {
+    std::lock_guard<std::mutex> g(staging_mu());
+    staging()[id].push_back(ClipFile{path, name, dir, size, mtime});
+}
+
+inline std::vector<ClipFile> take_staged(const std::string& id) {
+    std::lock_guard<std::mutex> g(staging_mu());
+    std::vector<ClipFile> out;
+    auto it = staging().find(id);
+    if (it != staging().end()) {
+        out = std::move(it->second);
+        staging().erase(it);
+    }
+    return out;
+}
+
+// For the tests: the staged list encoded and read back (decode_files), "" when it
+// does not encode.
+inline std::string clip_files_encoded(const std::string& id, bool huge) {
+    std::vector<BYTE> data;
+    if (!encode_files(take_staged(id), huge, data)) return "";
+    return decode_files(data);
 }
 
 // ---- Graphics pipeline (milestone 34) ------------------------------------------------
@@ -992,6 +1251,7 @@ inline void on_channel_connected(void* context, const ChannelConnectedEventArgs*
         clip->ServerFormatListResponse = on_clip_server_format_list_response;
         clip->ServerFormatDataResponse = on_clip_server_data_response;
         clip->ServerFormatDataRequest = on_clip_server_data_request;
+        clip->ServerFileContentsRequest = on_clip_server_file_contents;
         c->clip = clip;
     } else if (std::strcmp(e->name, RDPGFX_DVC_CHANNEL_NAME) == 0) {
         auto* gfx = static_cast<RdpgfxClientContext*>(e->pInterface);
@@ -2051,7 +2311,7 @@ inline int wait(const std::string& id, int64_t wait_ms, int32_t& code, std::stri
         return EV_CLIP_TEXT;
     }
     if (t->request_pending) {
-        return EV_CLIP_REQUEST;
+        return t->request_files ? EV_CLIP_FILES : EV_CLIP_REQUEST;
     }
     if (!t->want_graphics.empty()) {
         detail = std::move(t->want_graphics);
@@ -2088,20 +2348,64 @@ inline int set_graphics(const std::string& id, const std::string& mode) {
     return RDP_OK;
 }
 
-// This machine's clipboard holds text (or not): told to the server as a format list,
-// now if its clipboard channel is up, else when it is.
-inline int clip_announce(const std::string& id, bool has_text) {
+// This machine's clipboard holds text and files (or not): told to the server as a
+// format list, now if its clipboard channel is up, else when it is. Files are offered
+// only to a server that takes them (milestone 101).
+inline int clip_announce(const std::string& id, bool has_text, bool has_files) {
     auto t = find(id);
     if (!t || t->closed.load()) return RDP_ERR_CLOSED;
     std::shared_ptr<Conn> c;
     {
         LockWatch g(t->mu, __LINE__);
         t->local_text = has_text;
+        t->local_files = has_files;
         c = t->conn;
     }
     if (!c || c->ended.load() || !c->clip_ready.load() || !c->clip) return RDP_OK;
+    const bool files = has_files && server_takes_files(c->clip_server_flags.load());
     LockWatch g(t->input_mu, __LINE__);
-    return clip_send_format_list(c->clip, has_text) == CHANNEL_RC_OK ? RDP_OK : RDP_ERR_OTHER;
+    return clip_send_format_list(c->clip, has_text, files) == CHANNEL_RC_OK ? RDP_OK : RDP_ERR_OTHER;
+}
+
+// Whether the tab's server takes files over the clipboard: 1 yes, 0 no, -1 not known
+// yet (no clipboard channel). For the tests.
+inline int clip_server_takes_files(const std::string& id) {
+    auto t = find(id);
+    if (!t || t->closed.load()) return -1;
+    std::shared_ptr<Conn> c;
+    {
+        LockWatch g(t->mu, __LINE__);
+        c = t->conn;
+    }
+    if (!c || !c->clip_ready.load()) return -1;
+    return server_takes_files(c->clip_server_flags.load()) ? 1 : 0;
+}
+
+// Answers the server's pending file-list request with the list staged under the tab's
+// id (`clip_files_add`), which from now on is the only one served; or a refusal when
+// `ok` is false or the list does not encode.
+inline int clip_answer_files(const std::string& id, bool ok) {
+    std::vector<ClipFile> list = take_staged(id);
+    auto t = find(id);
+    if (!t || t->closed.load()) return RDP_ERR_CLOSED;
+    std::shared_ptr<Conn> c;
+    {
+        LockWatch g(t->mu, __LINE__);
+        if (!t->request_pending || !t->request_files) return RDP_OK;
+        t->request_pending = false;
+        t->request_files = false;
+        c = t->conn;
+    }
+    if (!c || c->ended.load() || !c->clip) return RDP_ERR_CLOSED;
+    std::vector<BYTE> data;
+    if (ok) ok = !list.empty() && encode_files(list, (c->clip_server_flags.load() & CB_HUGE_FILE_SUPPORT_ENABLED) != 0, data);
+    {
+        std::lock_guard<std::mutex> g(t->files.mu);
+        t->files.close_file();
+        t->files.list = ok ? std::move(list) : std::vector<ClipFile>();
+    }
+    LockWatch g(t->input_mu, __LINE__);
+    return clip_send_bytes(c->clip, ok, data) == CHANNEL_RC_OK ? RDP_OK : RDP_ERR_OTHER;
 }
 
 // Answers the server's pending request: the text, or a refusal when `ok` is false.
@@ -2111,7 +2415,7 @@ inline int clip_answer(const std::string& id, bool ok, const std::string& text) 
     std::shared_ptr<Conn> c;
     {
         LockWatch g(t->mu, __LINE__);
-        if (!t->request_pending) return RDP_OK;
+        if (!t->request_pending || t->request_files) return RDP_OK;
         t->request_pending = false;
         c = t->conn;
     }

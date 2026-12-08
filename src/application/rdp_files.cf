@@ -1,0 +1,78 @@
+package application
+
+// Files onto the remote desktop (milestone 101): the file list a paste on the remote
+// asks for, walked from what this machine's clipboard holds at that moment.
+
+import "../domain"
+import "../ports"
+
+// The list for the paths a clipboard holds: each path an entry named by its last
+// element, and a folder's files and folders after it, walked through `local` (links
+// inside a folder are not followed, and left out with anything that is neither file
+// nor folder, a name that does not fit, a folder too deep or one that cannot be read).
+pub fn rdp_clip_list[F: ports.LocalFiles](local: F, roots: []str) -> domain.RdpClipList {
+    return rdp_clip_list_capped(local, roots, domain.RDP_CLIP_MAX_ENTRIES)
+}
+
+// rdp_clip_list with `max` entries at most (over it: `over`).
+fn rdp_clip_list_capped[F: ports.LocalFiles](local: F, roots: []str, max: i64) -> domain.RdpClipList {
+    mut out := domain.RdpClipList{ files: [], left_out: 0, over: false }
+    for p in roots {
+        e := local.local_stat(p) or {
+            out.left_out += 1
+            continue
+        }
+        add_clip_entry(local, e, p, domain.rdp_clip_safe_name(domain.rdp_clip_local_base(p)), 0, max, mut out)
+        if out.over {
+            break
+        }
+    }
+    return out
+}
+
+fn add_clip_entry[F: ports.LocalFiles](local: F, e: domain.FileEntry, path: str, name: str, depth: i64, max: i64, mut out: domain.RdpClipList) {
+    if out.over {
+        return
+    }
+    if !(e.is_dir() || e.is_file()) || !domain.rdp_clip_name_fits(name) || depth > domain.RDP_CLIP_MAX_DEPTH {
+        out.left_out += 1
+        return
+    }
+    if i64(out.files.len()) >= max {
+        out.over = true
+        return
+    }
+    out.files.push(domain.RdpClipFile{ path: path, name: name, dir: e.is_dir(), size: e.size, mtime: e.mtime })
+    if !e.is_dir() {
+        return
+    }
+    children := local.local_list(path) or {
+        out.left_out += 1
+        return
+    }
+    for c in children {
+        add_clip_entry(local, c, c.path, domain.rdp_clip_child_name(name, c.name), depth + 1, max, mut out)
+        if out.over {
+            return
+        }
+    }
+}
+
+// The remote pastes files: this machine's file list is read now, so it is what the
+// person copied last. A locked window sends nothing (nobody may act through it), nor
+// does a clipboard with no files or a list over RDP_CLIP_MAX_ENTRIES: the paste fails
+// on the remote.
+fn answer_remote_files[R: ports.RemoteDesktop, L: ports.Clipboard, F: ports.LocalFiles](mut rd: R, mut clip: L, local: F, tab: str, window_open: bool) {
+    mut list := domain.RdpClipList{ files: [], left_out: 0, over: false }
+    if window_open {
+        paths := clip.clipboard_files() or []
+        list = rdp_clip_list(local, paths)
+    }
+    ok := list.files.len() > 0 && !list.over
+    if !ok {
+        list.files = []
+    }
+    rd.rd_clip_answer_files(tab, ok, list.files) or {
+        return
+    }
+}

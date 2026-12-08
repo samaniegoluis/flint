@@ -1108,6 +1108,12 @@ fn (self: FakeClipboard) clipboard_change_count() -> i64 {
     return self.copies
 }
 
+// A FakeClipboard never holds files (rdp_files_test.cf's FilesClipboard does).
+fn (self: FakeClipboard) clipboard_files() -> []str! {
+    mut empty: []str = []
+    return empty
+}
+
 // The last copy was a secret: only a secret's copy asks for a clear delay.
 fn (self: FakeClipboard) clipboard_holds_secret() -> bool {
     return self.clear_after_ms > 0

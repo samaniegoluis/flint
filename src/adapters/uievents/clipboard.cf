@@ -84,6 +84,27 @@ fn (self: OsClipboard) clipboard_holds_secret() -> bool {
     return held
 }
 
+// Milestone 101: the files and folders copied in Finder, Explorer or Nautilus, as
+// absolute paths; none when the clipboard holds something else.
+fn (mut self: OsClipboard) clipboard_files() -> []str! {
+    mut joined := ""
+    name := self.board
+    // CFIRE-UPSTREAM: CF-053
+    cpp {
+        joined = flint_clip::read_files(name);
+    }
+    mut out: []str = []
+    if joined.len() == 0 {
+        return out
+    }
+    for p in joined.split("\n") {
+        if p.len() > 0 {
+            out.push(str(p))
+        }
+    }
+    return out
+}
+
 // ---- For the tests -----------------------------------------------------------------
 
 pub fn clipboard_copy_png(board: str, png: str) -> i32 {
@@ -91,6 +112,17 @@ pub fn clipboard_copy_png(board: str, png: str) -> i32 {
     // CFIRE-UPSTREAM: CF-053
     cpp {
         rc = flint_clip::copy_png(board, png);
+    }
+    return rc
+}
+
+// Puts these files alone on the board ("\n" between paths), as a file manager does.
+pub fn clipboard_copy_files(board: str, paths: []str) -> i32 {
+    joined := paths.join("\n")
+    mut rc: i32 = 0
+    // CFIRE-UPSTREAM: CF-053
+    cpp {
+        rc = flint_clip::copy_files(board, joined);
     }
     return rc
 }

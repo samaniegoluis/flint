@@ -30,6 +30,15 @@
 //   gfxonly <on|off>  (milestone 59) as GNOME Remote Desktop: close in the capability
 //                exchange a client that offers no graphics pipeline; resets `setups`
 //   setups       how many connections reached the capability exchange since then
+//   pastefiles   (milestone 101) the server pastes the client's files: asks for its
+//                file list (FileGroupDescriptorW), then each file's size and contents
+//                in 1 MB ranges (a file over 64 MB: its last 1 MB only), then an index
+//                past the list and a folder's contents, which must be refused
+//   files        what `pastefiles` found, "-" while it runs, "fail" when the list was
+//                refused, else one entry per line joined by ";":
+//                <hex name>|<d or f>|<size listed>|<size asked>|<fnv-1a 64 of what
+//                was read, hex>|<bytes read>, then "bad=<refused>,<refused>" (ok or
+//                served, for the index past the list and the folder)
 // Unicode key events are in `keys` as "d:U+e9 u:U+e9".
 
 #if defined(_WIN32)
@@ -52,6 +61,7 @@
 #include <freerdp/channels/wtsvc.h>
 #include <freerdp/channels/cliprdr.h>
 #include <freerdp/server/cliprdr.h>
+#include <freerdp/utils/cliprdr_utils.h>
 #include <freerdp/crypto/certificate.h>
 #include <freerdp/crypto/privatekey.h>
 
@@ -76,6 +86,8 @@ inline std::string sock_error() { return std::strerror(errno); }
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
+#include <condition_variable>
 #include <cerrno>
 #include <cstdio>
 #include <cstdlib>
@@ -103,6 +115,16 @@ std::vector<std::string> g_mice;
 std::string g_sync = "-";
 std::string g_audio = "-";   // milestone 60: what the last client asked for audio
 std::atomic<bool> g_gfx_only{false};
+// Milestone 101: the id the client gave its file list (0: none offered), whether the
+// pending data request is for it, what `pastefiles` found, and the contents response
+// it waits for.
+UINT32 g_files_id = 0;
+bool g_files_pending = false;
+std::string g_files = "-";
+std::condition_variable g_cv;
+bool g_contents_ready = false;
+bool g_contents_ok = false;
+std::vector<BYTE> g_contents;
 std::atomic<int> g_setups{0};
 const char* g_cert = nullptr;
 const char* g_key = nullptr;
@@ -153,11 +175,17 @@ UINT on_client_caps(CliprdrServerContext*, const CLIPRDR_CAPABILITIES*) { return
 
 UINT on_client_format_list(CliprdrServerContext* c, const CLIPRDR_FORMAT_LIST* list) {
     std::string ids;
+    UINT32 files = 0;
     for (UINT32 i = 0; i < list->numFormats; i++) {
         if (!ids.empty()) ids += ",";
         ids += std::to_string(list->formats[i].formatId);
+        const char* name = list->formats[i].formatName;
+        if (name && std::strcmp(name, "FileGroupDescriptorW") == 0) {
+            files = list->formats[i].formatId;
+            ids += ":files";
+        }
     }
-    { std::lock_guard<std::mutex> g(g_mu); g_formats = ids; }
+    { std::lock_guard<std::mutex> g(g_mu); g_formats = ids; g_files_id = files; }
     CLIPRDR_FORMAT_LIST_RESPONSE r{};
     r.common.msgType = CB_FORMAT_LIST_RESPONSE;
     r.common.msgFlags = CB_RESPONSE_OK;
@@ -187,7 +215,26 @@ UINT on_client_data_request(CliprdrServerContext* c, const CLIPRDR_FORMAT_DATA_R
     return c->ServerFormatDataResponse(c, &r);
 }
 
-UINT on_client_data_response(CliprdrServerContext*, const CLIPRDR_FORMAT_DATA_RESPONSE* r) {
+void read_files(CliprdrServerContext* c, std::vector<FILEDESCRIPTORW> list);
+
+UINT on_client_data_response(CliprdrServerContext* c, const CLIPRDR_FORMAT_DATA_RESPONSE* r) {
+    bool files;
+    { std::lock_guard<std::mutex> g(g_mu); files = g_files_pending; g_files_pending = false; }
+    if (files) {
+        FILEDESCRIPTORW* d = nullptr;
+        UINT32 n = 0;
+        if (!(r->common.msgFlags & CB_RESPONSE_OK) ||
+            cliprdr_parse_file_list(r->requestedFormatData, r->common.dataLen, &d, &n) != CHANNEL_RC_OK) {
+            std::lock_guard<std::mutex> g(g_mu);
+            g_files = "fail";
+            return CHANNEL_RC_OK;
+        }
+        std::vector<FILEDESCRIPTORW> list(d, d + n);
+        free(d);
+        // The contents are asked for off the channel's thread, which delivers them.
+        std::thread(read_files, c, std::move(list)).detach();
+        return CHANNEL_RC_OK;
+    }
     std::string text = "fail";
     if (r->common.msgFlags & CB_RESPONSE_OK) {
         size_t wlen = r->common.dataLen / sizeof(WCHAR);
@@ -201,6 +248,92 @@ UINT on_client_data_response(CliprdrServerContext*, const CLIPRDR_FORMAT_DATA_RE
     std::lock_guard<std::mutex> g(g_mu);
     g_pasted = text;
     return CHANNEL_RC_OK;
+}
+
+UINT on_client_file_contents(CliprdrServerContext*, const CLIPRDR_FILE_CONTENTS_RESPONSE* r) {
+    std::lock_guard<std::mutex> g(g_mu);
+    g_contents_ok = (r->common.msgFlags & CB_RESPONSE_OK) != 0;
+    g_contents.assign(r->requestedData, r->requestedData + (g_contents_ok ? r->cbRequested : 0));
+    g_contents_ready = true;
+    g_cv.notify_all();
+    return CHANNEL_RC_OK;
+}
+
+// One contents request, waited for (10 s at most). False when refused or unanswered.
+bool ask_contents(CliprdrServerContext* c, UINT32 index, UINT32 flags, uint64_t offset, UINT32 len, std::vector<BYTE>& out) {
+    {
+        std::lock_guard<std::mutex> g(g_mu);
+        g_contents_ready = false;
+    }
+    CLIPRDR_FILE_CONTENTS_REQUEST req{};
+    req.common.msgType = CB_FILECONTENTS_REQUEST;
+    req.streamId = 7;
+    req.listIndex = index;
+    req.dwFlags = flags;
+    req.nPositionLow = static_cast<UINT32>(offset & 0xffffffffu);
+    req.nPositionHigh = static_cast<UINT32>(offset >> 32);
+    req.cbRequested = len;
+    if (c->ServerFileContentsRequest(c, &req) != CHANNEL_RC_OK) return false;
+    std::unique_lock<std::mutex> g(g_mu);
+    if (!g_cv.wait_for(g, std::chrono::seconds(10), [] { return g_contents_ready; })) return false;
+    out = std::move(g_contents);
+    return g_contents_ok;
+}
+
+void read_files(CliprdrServerContext* c, std::vector<FILEDESCRIPTORW> list) {
+    constexpr UINT32 CHUNK = 1u << 20;
+    constexpr uint64_t WHOLE = 64ull << 20;
+    std::string out;
+    std::vector<BYTE> got;
+    int folder = -1;
+    for (size_t i = 0; i < list.size(); i++) {
+        const FILEDESCRIPTORW& d = list[i];
+        char name[MAX_PATH * 4] = {};
+        (void)ConvertWCharNToUtf8(d.cFileName, ARRAYSIZE(d.cFileName), name, sizeof(name));
+        const bool dir = (d.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
+        const uint64_t listed = (static_cast<uint64_t>(d.nFileSizeHigh) << 32) | d.nFileSizeLow;
+        if (!out.empty()) out += ";";
+        out += hex(name) + "|" + (dir ? "d" : "f") + "|" + std::to_string(listed);
+        if (dir) {
+            if (folder < 0) folder = static_cast<int>(i);
+            out += "|-|-|0";
+            continue;
+        }
+        uint64_t size = 0;
+        if (!ask_contents(c, static_cast<UINT32>(i), FILECONTENTS_SIZE, 0, 8, got) || got.size() != 8) {
+            out += "|fail|-|0";
+            continue;
+        }
+        for (int b = 0; b < 8; b++) size |= static_cast<uint64_t>(got[b]) << (8 * b);
+        uint64_t h = 0xcbf29ce484222325ull, read = 0;
+        uint64_t at = size > WHOLE ? size - CHUNK : 0;
+        bool ok = true;
+        while (at < size) {
+            const UINT32 want = static_cast<UINT32>(std::min<uint64_t>(CHUNK, size - at));
+            if (!ask_contents(c, static_cast<UINT32>(i), FILECONTENTS_RANGE, at, want, got) || got.empty()) {
+                ok = false;
+                break;
+            }
+            for (BYTE b : got) {
+                h ^= b;
+                h *= 0x100000001b3ull;
+            }
+            at += got.size();
+            read += got.size();
+        }
+        char hx[17];
+        std::snprintf(hx, sizeof hx, "%016llx", static_cast<unsigned long long>(h));
+        out += "|" + std::to_string(size) + "|" + (ok ? std::string(hx) : std::string("fail")) + "|" + std::to_string(read);
+    }
+    const bool past = ask_contents(c, static_cast<UINT32>(list.size()), FILECONTENTS_RANGE, 0, 16, got);
+    std::string bad = std::string("bad=") + (past ? "served" : "ok");
+    if (folder >= 0) {
+        const bool f = ask_contents(c, static_cast<UINT32>(folder), FILECONTENTS_RANGE, 0, 16, got);
+        bad += std::string(",") + (f ? "served" : "ok");
+    }
+    out += (out.empty() ? "" : ";") + bad;
+    std::lock_guard<std::mutex> g(g_mu);
+    g_files = out;
 }
 
 // ---- Drawing and input -------------------------------------------------------------
@@ -332,12 +465,17 @@ BOOL on_post_connect(freerdp_peer* client) {
         if (!c->cliprdr) return FALSE;
         c->cliprdr->rdpcontext = client->context;
         c->cliprdr->useLongFormatNames = TRUE;
+        // Milestone 101: files from the client, streamed, past 4 GB, no locking.
+        c->cliprdr->streamFileClipEnabled = TRUE;
+        c->cliprdr->fileClipNoFilePaths = TRUE;
+        c->cliprdr->hasHugeFileSupport = TRUE;
         c->cliprdr->autoInitializationSequence = TRUE;
         c->cliprdr->ClientCapabilities = on_client_caps;
         c->cliprdr->ClientFormatList = on_client_format_list;
         c->cliprdr->ClientFormatListResponse = on_client_format_list_response;
         c->cliprdr->ClientFormatDataRequest = on_client_data_request;
         c->cliprdr->ClientFormatDataResponse = on_client_data_response;
+        c->cliprdr->ClientFileContentsResponse = on_client_file_contents;
         if (c->cliprdr->Start(c->cliprdr) != CHANNEL_RC_OK) return FALSE;
     }
     return TRUE;
@@ -464,6 +602,21 @@ std::string run(const std::string& line) {
         }
         return "ok";
     }
+    if (cmd == "pastefiles") {
+        if (!g_files_id) return "nofiles";
+        g_files = "-";
+        g_files_pending = true;
+        for (Peer* p : g_peers) {
+            auto* c = pctx(p->client->context)->cliprdr;
+            if (!c) continue;
+            CLIPRDR_FORMAT_DATA_REQUEST r{};
+            r.common.msgType = CB_FORMAT_DATA_REQUEST;
+            r.requestedFormatId = g_files_id;
+            (void)c->ServerFormatDataRequest(c, &r);
+        }
+        return "ok";
+    }
+    if (cmd == "files") return g_files;
     if (cmd == "pasted") return g_pasted == "-" || g_pasted == "fail" ? g_pasted : hex(g_pasted);
     if (cmd == "formats") return g_formats.empty() ? "-" : g_formats;
     if (cmd == "keys") {
@@ -471,7 +624,7 @@ std::string run(const std::string& line) {
         for (auto& k : g_keys) { if (!out.empty()) out += " "; out += k; }
         return out.empty() ? "-" : out;
     }
-    if (cmd == "clear") { g_pasted = "-"; g_formats.clear(); g_keys.clear(); g_pointer = "-"; g_mice.clear(); g_sync = "-"; g_audio = "-"; return "ok"; }
+    if (cmd == "clear") { g_pasted = "-"; g_files = "-"; g_formats.clear(); g_keys.clear(); g_pointer = "-"; g_mice.clear(); g_sync = "-"; g_audio = "-"; return "ok"; }
     if (cmd == "mice") {
         std::string out;
         for (auto& m : g_mice) { if (!out.empty()) out += " "; out += m; }
