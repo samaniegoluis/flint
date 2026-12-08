@@ -335,6 +335,7 @@ type RdpSaveReply struct {
     folders:   i64  `json:"folders"`
     bytes:     i64  `json:"bytes"`
     left_out:  i64  `json:"left_out"`
+    left_out_names: []str `json:"left_out_names"`
     dest:      str  `json:"dest"`
 }
 
@@ -343,12 +344,12 @@ fn rpc_rdp_save_files(params: str, st: GuiState, dialogs: GuiOrE2eDialogs) -> st
     req := try parse_req[RdpSaveReq](params)
     dest := dialogs.folder(req.title)
     if dest.len() == 0 {
-        return json.stringify(RdpSaveReply{ cancelled: true, files: 0, folders: 0, bytes: 0, left_out: 0, dest: "" })
+        return json.stringify(RdpSaveReply{ cancelled: true, files: 0, folders: 0, bytes: 0, left_out: 0, left_out_names: [], dest: "" })
     }
     mut rd := rdp.new_freerdp_desktop()
     mut local := process.new_local_fs()
     r := try application.save_remote_files(mut rd, mut local, req.tab, dest, !st.holder.window_locked())
-    return json.stringify(RdpSaveReply{ cancelled: false, files: r.files, folders: r.folders, bytes: r.bytes, left_out: r.left_out, dest: r.dest })
+    return json.stringify(RdpSaveReply{ cancelled: false, files: r.files, folders: r.folders, bytes: r.bytes, left_out: r.left_out, left_out_names: r.left_out_names, dest: r.dest })
 }
 
 fn rpc_rdp_save_cancel(params: str) -> str! {
@@ -356,6 +357,45 @@ fn rpc_rdp_save_cancel(params: str) -> str! {
     mut rd := rdp.new_freerdp_desktop()
     try application.cancel_remote_save(mut rd, req.tab)
     return ok_json()
+}
+
+// A save's Show in Finder (Explorer, Files): the folder it saved into, opened in the
+// file manager. Only an absolute path that is a folder now; under gui-e2e it is named
+// and kept for `e2e_opened` instead.
+type RdpShowFolderReq struct {
+    path: str `json:"path"`
+}
+
+fn rpc_rdp_show_folder(params: str, e2e: bool) -> str! {
+    req := try parse_req[RdpShowFolderReq](params)
+    if !domain.rdp_share_folder_ok(req.path) && !domain.rdp_same_folder(req.path, gui_home()) {
+        return error(domain.coded(domain.ERR_INVALID, "only a folder of this computer can be shown"))
+    }
+    local := process.new_local_fs()
+    e := local.local_stat(req.path) or {
+        return error(domain.coded(domain.ERR_NOT_FOUND, "the folder is not there any more"))
+    }
+    if !e.is_dir() {
+        return error(domain.coded(domain.ERR_NOT_DIR, "only a folder can be shown"))
+    }
+    if e2e {
+        process.write_stderr("flint-gui: e2e: would show a folder\n")
+        seen := (os.getenv("FLINT_E2E_OPENED") or "")
+        os.setenv("FLINT_E2E_OPENED", if seen.len() == 0 { req.path } else { seen + "\n" + req.path })
+        return ok_json()
+    }
+    try process.show_folder(req.path)
+    return ok_json()
+}
+
+// Settings → Remote desktop → Shared folder: the hosts that share it, here.
+type RdpSharingHostsReply struct {
+    aliases: []str `json:"aliases"`
+}
+
+fn rpc_rdp_sharing_hosts(store: vault.LockedVaultStore, ui: config.JsonUiStateStore, st: GuiState) -> str! {
+    try st.require_unlocked()
+    return json.stringify(RdpSharingHostsReply{ aliases: try application.rdp_sharing_hosts(store, ui) })
 }
 
 // Settings → Remote desktop → Shared folder: Choose… (`clear` false) asks for a folder

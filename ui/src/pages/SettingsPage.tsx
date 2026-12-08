@@ -4,7 +4,7 @@
 // (milestone 31, D-074; no design screen, built from these sections' parts).
 
 import { useEffect, useRef, useState } from 'react';
-import { api } from '../api/backend';
+import { api, errorText } from '../api/backend';
 import { PASTE_LIMITS, TOAST_CORNERS, type CliLinkSpot, type CliLinkStatus, type LockAfter, type Settings, type ToastCorner, type TouchIdState, type VaultStatus } from '../api/types';
 import { CLI_TOAST_KEY, cliActionLabel, cliSpotAction, cliSpotText, winPath } from '../lib/cliLink';
 import { installCli, shortPath, useApp, vaultInitial, vaultMarkClass } from '../state/app';
@@ -545,6 +545,61 @@ function RemoteDesktopSettings({ mac }: { mac: boolean }) {
       </Row>
       <div className="callout info"><Icon name="keyboard" size="sm" className="info-t" /><span>{tr('settings_page.rdp_mac_note', { cmd: <span className="mono strong">⌘</span>, digits: <><span className="mono strong">⌘1</span>–<span className="mono strong">⌘9</span></>, tab: <span className="mono strong">⌘Tab</span>, space: <span className="mono strong">⌘Space</span> })}</span></div>
       </>}
+      <SharedFolderSettings />
+    </>
+  );
+}
+
+// Milestone 102 (designs 30c1, 30c2): the folder RDP hosts see as \\tsclient\Flint, on
+// this machine. Off until one is chosen; each host turns it on in its editor, and the
+// hosts that did are listed. Choose… and Stop sharing go through the core, which asks
+// for the folder with the system's dialog and refuses a home folder or a whole drive.
+function SharedFolderSettings() {
+  const { settings, saveSettings, notify } = useApp();
+  const [hosts, setHosts] = useState<string[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const folder = settings.rdp_shared_folder;
+  useEffect(() => {
+    api.rdpSharingHosts().then((r) => setHosts(r.aliases)).catch(() => setHosts(null));
+  }, [folder]);
+  const change = async (clear: boolean) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const s = await api.rdpShareFolder(clear, t('settings_rdp.choose_title'));
+      await saveSettings(s);
+    } catch (e) {
+      notify(errorText(e), 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const share = <span className="mono">{'\\\\tsclient\\Flint'}</span>;
+  return (
+    <>
+      <div className="section-h" style={{ paddingTop: 'var(--sp-5)' }}><h2>{t('settings_rdp.shared_folder')}</h2></div>
+      <div className="panel col" style={{ padding: 'var(--sp-4)', gap: 'var(--sp-3)', maxWidth: 720 }} data-rdp-shared-folder>
+        <div className="sf-row">
+          <Icon name="folder" size="sm" />
+          {folder
+            ? <span className="mono grow trunc" title={folder} data-rdp-shared-path>{shortPath(folder)}</span>
+            : <span className="faint grow">{t('settings_rdp.no_folder')}</span>}
+          <button type="button" className="btn btn-secondary btn-sm" disabled={busy} data-rdp-share-choose onClick={() => change(false)}>{t('settings_rdp.choose')}</button>
+          {folder && <button type="button" className="btn btn-ghost btn-sm danger-t" disabled={busy} data-rdp-share-stop onClick={() => change(true)}>{t('settings_rdp.stop_sharing')}</button>}
+        </div>
+        {!folder && <span className="hint">{t('settings_rdp.off_note')}</span>}
+        {folder && hosts !== null && (
+          <span className="hint" data-rdp-sharing-hosts>
+            {hosts.length === 0
+              ? t('settings_rdp.shared_with_none')
+              : <>{t('settings_rdp.shared_with', { count: hosts.length, n: hosts.length })}{' '}
+                  {hosts.map((h, i) => <span key={h}>{i > 0 ? ', ' : ''}<span className="mono">{h}</span></span>)}.</>}
+            {' '}{t('settings_rdp.per_host')}
+          </span>
+        )}
+        <p className="ph-p">{tr('settings_rdp.explain', { share })}</p>
+        <span className="hint row" style={{ gap: 6 }}><Icon name="info" size="sm" />{t('settings_rdp.cant_share')}</span>
+      </div>
     </>
   );
 }

@@ -318,6 +318,8 @@ inline constexpr UINT32 SAVE_RANGE = 2u << 20;
 inline constexpr int64_t SAVE_ANSWER_MS = 30000;
 // How often a running save reports its progress.
 inline constexpr int64_t SAVE_PROGRESS_MS = 200;
+// The names of failed files an end reports.
+inline constexpr int SAVE_NAMES_SHOWN = 10;
 
 // ---- Lock watch (milestone 58, CLAUDE.md rule 9) ------------------------------------
 //
@@ -1998,7 +2000,10 @@ inline void install_tcp_hook(rdpContext* ctx) {
 // it creates (never one that exists), and reports through `wait`:
 //   "progress <bytes done> <bytes in all> <files done> <files in all> <failed>"
 //   "end <status> <the same five>"     status: done, cancelled, changed, timeout, closed
-// (bytes in all: the sizes the list gave).
+// (bytes in all: the sizes the list gave). An end with failures adds a tab, why the
+// first one failed (space, remote, write) and, after `|` each, the names of the first
+// SAVE_NAMES_SHOWN (the last element of the path: no name here holds `|` or a control
+// character, the core refused those).
 // A file that cannot be read or written whole is removed and counted as failed. No
 // name or path reaches a log.
 
@@ -3329,6 +3334,17 @@ inline void remove_utf8(const std::string& path) {
 inline void save_run(std::shared_ptr<Tab> t, std::shared_ptr<Conn> c, std::vector<SaveItem> items) {
     uint64_t bytes = 0, total_bytes = 0;
     int64_t done = 0, failed = 0, total_files = 0;
+    std::string why, names;
+    int named = 0;
+    // A failed file: why the first one failed, and the first names.
+    auto fail = [&](const SaveItem& it, const char* reason) {
+        failed++;
+        if (why.empty()) why = reason;
+        if (named >= SAVE_NAMES_SHOWN) return;
+        named++;
+        const size_t cut = it.path.find_last_of("/\\");
+        names += "|" + (cut == std::string::npos ? it.path : it.path.substr(cut + 1));
+    };
     for (const SaveItem& it : items) {
         if (it.dir) continue;
         total_files++;
@@ -3350,16 +3366,19 @@ inline void save_run(std::shared_ptr<Tab> t, std::shared_ptr<Conn> c, std::vecto
     for (const SaveItem& it : items) {
         if (it.dir) continue;
         if (it.index < 0 || it.index > static_cast<int64_t>(UINT32_MAX)) {
-            failed++;
+            fail(it, "remote");
             continue;
         }
         const UINT32 index = static_cast<UINT32>(it.index);
+        errno = 0;
         FILE* f = winpr_fopen(it.path.c_str(), "wbx");
         if (!f) {
-            failed++;
+            fail(it, errno == ENOSPC ? "space" : "write");
             progress(true);
             continue;
         }
+        // Why this file failed: the remote's answer, or this machine's write.
+        const char* reason = "remote";
         int r = save_ask(*t, c, index, FILECONTENTS_SIZE, 0, 8, got);
         uint64_t size = 0;
         bool ok = r == 0 && got.size() == 8;
@@ -3370,7 +3389,13 @@ inline void save_run(std::shared_ptr<Tab> t, std::shared_ptr<Conn> c, std::vecto
         while (ok && at < size) {
             const UINT32 want = static_cast<UINT32>(std::min<uint64_t>(SAVE_RANGE, size - at));
             r = save_ask(*t, c, index, FILECONTENTS_RANGE, at, want, got);
-            if (r != 0 || got.empty() || got.size() > want || fwrite(got.data(), 1, got.size(), f) != got.size()) {
+            if (r != 0 || got.empty() || got.size() > want) {
+                ok = false;
+                break;
+            }
+            errno = 0;
+            if (fwrite(got.data(), 1, got.size(), f) != got.size()) {
+                reason = errno == ENOSPC ? "space" : "write";
                 ok = false;
                 break;
             }
@@ -3378,7 +3403,11 @@ inline void save_run(std::shared_ptr<Tab> t, std::shared_ptr<Conn> c, std::vecto
             bytes += got.size();
             progress(false);
         }
-        if (fclose(f) != 0) ok = false;
+        errno = 0;
+        if (fclose(f) != 0 && ok) {
+            reason = errno == ENOSPC ? "space" : "write";
+            ok = false;
+        }
         if (!ok) {
             remove_utf8(it.path);
             bytes -= at;
@@ -3391,13 +3420,13 @@ inline void save_run(std::shared_ptr<Tab> t, std::shared_ptr<Conn> c, std::vecto
                 status = t->save.abort.empty() ? "cancelled" : t->save.abort;
                 break;
             }
-            failed++;
+            fail(it, reason);
         } else {
             done++;
         }
         progress(true);
     }
-    post_save(*t, "end " + status + " " + counts(), true);
+    post_save(*t, "end " + status + " " + counts() + (failed > 0 ? "\t" + why + names : std::string()), true);
 }
 
 // Starts the save of the plan staged under the tab's id. RDP_ERR_BUSY while another

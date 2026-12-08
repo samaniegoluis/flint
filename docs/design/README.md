@@ -594,3 +594,28 @@ On the second canvas, page 19. The computer's side of pairing the iPhone compani
 | `29b4d` | "Couldn't reach sync.example.dev (timed out)." |
 | `29c1` | Unpair confirm: "Unpair Luis's iPhone? It stops getting requests from this computer. Grants already running keep going until they end." Cancel · Unpair (danger). |
 | `29d1` / `29d2` | 900 × 600: 29b1 and 29a3. |
+
+## RDP: save copied files, shared folder (screens 30*)
+
+On the second canvas, page 20. Small additions to the RDP tab, toasts, the host editor and Settings → Remote desktop.
+
+**Save copied files…** is a toolbar button (download icon + label) before Type ▾, and also sits in the full-screen connection bar. It is enabled only while the remote computer's clipboard holds files; otherwise it is disabled with the tooltip "Copy files on the remote computer first". Clicking it opens the system's folder picker, then the save starts. When the toolbar runs out of room it is the first to collapse to its icon.
+
+**Saving** shows a progress toast (bottom corner, 24* style): "Saving 12 files from win-01…", a thin bar, bytes ("340 MB of 1.2 GB") and files ("4 of 12 files"), and Cancel. It then turns, in place, into one end state. A clean save is ok and leaves after 6 s; anything short of all files stays until dismissed and keeps the Show button so you can see what did arrive. What was already saved is never removed. The button reads Show in Finder on macOS, Show in Files on Linux and Show in Explorer on Windows.
+
+**Shared folder** is off by default. Settings → Remote desktop gets a "Shared folder" section: the folder (or "No folder chosen"), Choose…, and Stop sharing when one is set. Hosts it is turned on for see it as `\\tsclient\Flint` in connections started after the change, and the remote computer can read, change and delete its files. A home folder or a whole drive can't be shared. Each RDP host has a switch "Share the shared folder with this host", off by default and disabled until a folder is chosen. A tab that shares the folder shows a folder chip after the latency.
+
+| Screen | What it shows |
+|---|---|
+| `30a1` | RDP toolbar with Save copied files… enabled (hovered: "Save the 12 files copied on win-01"). |
+| `30a2` | Disabled, with the tooltip "Copy files on the remote computer first". |
+| `30a3` | The full-screen connection bar with Save copied files… before Exit full screen. |
+| `30a4` | 900 × 600: the button collapsed to its icon. |
+| `30b1` | Progress toast: title, bar, "340 MB of 1.2 GB", "4 of 12 files", Cancel. |
+| `30b2` | Done toast: "Saved 12 files to Invoices" with Show in Finder. |
+| `30b3` | Every end state: all saved; 2 left out (names Flint cannot save here, listed); 2 could not be written (reason and names); cancelled (what was saved stays); the remote computer copied something else; the remote computer stopped sending; the connection closed; and the Linux and Windows button wording. |
+| `30c1` | Settings → Remote desktop, Shared folder: "No folder chosen", Choose…, the explanation and the note. |
+| `30c2` | A folder set (`~/Flint shared`): Choose…, Stop sharing, and which hosts use it. |
+| `30d1` | RDP host editor: the switch disabled, with "Choose a folder in Settings → Remote desktop first" linking there. |
+| `30d2` | The switch on, with where it shows up on the remote computer. |
+| `30e1` | A tab sharing the folder: the folder chip with "Sharing ~/Flint shared as \\tsclient\Flint". |

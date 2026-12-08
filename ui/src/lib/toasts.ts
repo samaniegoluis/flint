@@ -32,9 +32,29 @@ export interface ToastOptions {
   /** A short text on the right, never read out when it changes: a root period's
    *  "3:41 left" (milestone 57, 26a4). */
   side?: string;
+  /** Milestone 102 (30b): a thin bar under the text (0-100), with up to two small figures under it. */
+  bar?: number;
+  meta?: string[];
+  /** A second, smaller line: `sub` then `names` in the mono face, comma-separated. */
+  sub?: string;
+  names?: string[];
+  /** The wider toast of a save (30b). */
+  wide?: boolean;
+  /** false: no ✕ (a progress that ends on its own, with its own Cancel). */
+  closable?: boolean;
 }
 
-export interface ToastItem {
+/** What a toast shows besides its text and buttons (ToastOptions' fields of the same names). */
+export interface ToastExtras {
+  bar?: number;
+  meta?: string[];
+  sub?: string;
+  names?: string[];
+  wide?: boolean;
+  closable?: boolean;
+}
+
+export interface ToastItem extends ToastExtras {
   id: number;
   text: string;
   kind: ToastKind;
@@ -68,6 +88,11 @@ export interface Announcement { id: number; text: string; kind: ToastKind }
 
 type Listener = () => void;
 
+/** The extras of `opts`, each one set (undefined when it is not given, so a replacement clears it). */
+function extrasOf(opts: ToastOptions): ToastExtras {
+  return { bar: opts.bar, meta: opts.meta, sub: opts.sub, names: opts.names, wide: opts.wide, closable: opts.closable };
+}
+
 export class ToastStore {
   private shown: Entry[] = [];   // oldest first; the view puts the last one closest to the corner
   private waiting: Entry[] = []; // plain toasts held back while three sticky ones fill the stack
@@ -96,7 +121,7 @@ export class ToastStore {
     if (same) {
       this.stop(same);
       const textChanged = same.item.text !== opts.text || same.item.kind !== kind;
-      same.item = { ...same.item, text: opts.text, kind, actions, progress: opts.progress, side: opts.side, sticky };
+      same.item = { ...same.item, text: opts.text, kind, actions, progress: opts.progress, side: opts.side, sticky, ...extrasOf(opts) };
       same.remaining = ms;
       if (this.shown.includes(same)) this.start(same);
       if (textChanged && opts.announce !== false) this.last = { id: same.item.id, text: opts.text, kind };
@@ -105,7 +130,7 @@ export class ToastStore {
     }
 
     const e: Entry = {
-      item: { id: this.next++, text: opts.text, kind, actions, key: opts.key, progress: opts.progress, side: opts.side, sticky, leaving: false },
+      item: { id: this.next++, text: opts.text, kind, actions, key: opts.key, progress: opts.progress, side: opts.side, sticky, leaving: false, ...extrasOf(opts) },
       remaining: ms, startedAt: 0,
     };
     this.shown.push(e);

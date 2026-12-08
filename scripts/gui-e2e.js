@@ -3407,6 +3407,71 @@
           await waitFor(() => canvas(), 'the desktop again');
         }
 
+        await setStep('rdp: a shared folder and Save copied files… (milestone 102)');
+        {
+          const SHARE = `${RFILES}/share`;
+          const saveBtn = () => q('[data-rdp-toolbar] [data-rdp-save]');
+          // The remote's clipboard holds text: nothing to save yet (30a2).
+          await check(!!saveBtn() && saveBtn().getAttribute('aria-disabled') === 'true' && saveBtn().title === 'Copy files on the remote computer first',
+            'Save copied files… is offered only once the remote copies files');
+          await check(!q('[data-rdp-sharing]'), 'a tab shares nothing until a folder is chosen');
+          // Settings → Remote desktop → Shared folder → Choose… (30c1, 30c2).
+          await click('.rail-btn', 'Settings');
+          await click('.nav-i', 'Remote desktop');
+          await waitFor(() => q('[data-rdp-shared-folder]'), 'the Shared folder section');
+          await check(hasText('No folder chosen') && !q('[data-rdp-share-stop]'), 'no folder is shared by default');
+          await window.backend.e2e_dialog_files({ paths: [SHARE] });
+          await click('[data-rdp-share-choose]');
+          await waitFor(() => q('[data-rdp-shared-path]'), 'the chosen folder');
+          await check((await window.backend.settings_get({})).rdp_shared_folder === SHARE, 'Choose… keeps the folder in this machine\'s settings');
+          await waitFor(() => q('[data-rdp-sharing-hosts]')?.textContent.includes('No host shares it yet'), 'no host shares it yet');
+          // The host turns it on in its editor (30d2).
+          await click('.rail-btn', 'Hosts');
+          const crow = () => byText('.tree .ti', 'rdp-clip');
+          const cr = crow().getBoundingClientRect();
+          crow().dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: cr.left + 20, clientY: cr.top + 5 }));
+          await click('[role="menu"] .mi', 'Edit host');
+          await waitFor(() => q('[data-rdp-editor] [data-rdp-share-host]'), 'the host editor\'s switch');
+          await check(q('[data-rdp-share-host]').getAttribute('aria-checked') === 'false' && !q('[data-rdp-share-host]').disabled, 'the switch is off and offered once a folder is chosen');
+          await click('[data-rdp-share-host]');
+          await check(hasText('from the next connection'), 'the editor says when it takes effect');
+          await click('[data-rdp-editor] button[type="submit"]');
+          await waitFor(() => !q('[data-rdp-editor]'), 'the editor saved');
+          await check((await window.backend.rdp_share_host_get({ alias: 'rdp-clip', on: false })).on === true, 'the host shares the folder, on this machine');
+          // The next connection carries the drive.
+          await click('.tab', 'rdp-clip');
+          await waitFor(() => canvas(), 'the desktop');
+          await check((await ctl('drive')) === '-', 'a connection made before the change shares nothing');
+          await ctl('drop');
+          await waitFor(() => rdpState('lost'), 'the connection lost card', 20000);
+          chord('r', 'KeyR');
+          await waitFor(() => q('[data-rdp-size]') && !q('[data-rdp-state]', activeRegion()), 'the desktop after Reconnect', 30000);
+          await waitFor(() => q('[data-rdp-sharing]'), 'the sharing chip (30e1)', 10000);
+          await check(q('[data-rdp-sharing]').getAttribute('aria-label') === `Sharing ${SHARE.replace(/^\/(Users|home)\/[^/]+/, '~')} as \\\\tsclient\\Flint`, 'the toolbar says what the tab shares');
+          const drive = await waitForAsync(async () => { const d = await ctl('drive'); return d !== '-' ? d : null; }, 'the drive at the server', 15000);
+          await check(drive === 'Flint', `the folder reaches the remote as \\\\tsclient\\Flint (${drive})`);
+          // The remote copies files; Save copied files… saves them into the folder chosen.
+          await ctl('copyfiles');
+          await waitFor(() => saveBtn()?.getAttribute('aria-disabled') === 'false', 'Save copied files… offered', 15000);
+          await window.backend.e2e_dialog_files({ paths: [SHARE] });
+          await click('[data-rdp-toolbar] [data-rdp-save]');
+          const done = await waitFor(() => qa('[data-toast].save-t').find((el) => !el.classList.contains('leaving') && (el.querySelector('.t-text')?.textContent || '').startsWith('Saved ')), 'the save to end', 60000);
+          const doneText = done.querySelector('.t-text').textContent;
+          await check(doneText.startsWith('Saved 2 files to share') && doneText.includes('3 left out'), `the save names what it saved and what it left out (${doneText})`);
+          // What was saved is what the remote sent: the remote reads it back through the drive.
+          const pattern = (i, n) => Array.from({ length: n }, (_, o) => ((o * 31 + i * 7) & 0xff).toString(16).padStart(2, '0')).join('');
+          await check((await ctl('driveread/' + hex('Report ✓.txt'))) === pattern(0, 4096), 'the big file is saved as the remote sent it');
+          await check((await ctl('driveread/' + hex('Folder\\inner.txt'))) === pattern(2, 1000), 'a copied folder is saved with what it holds');
+          // Show in Finder opens the folder it saved into (the e2e names it instead).
+          done.querySelector('[data-toast-action="0"]').click();
+          const shown = await waitForAsync(async () => { const p = (await window.backend.e2e_opened({})).paths; return p.includes(SHARE) ? p : null; }, 'the folder shown', 10000);
+          await check(!!shown, 'Show in Finder opens the folder the files went to');
+          // The remote copies text again: the action goes.
+          await ctl('copy/' + hex('text again'));
+          await waitFor(() => saveBtn()?.getAttribute('aria-disabled') === 'true', 'Save copied files… withdrawn', 15000);
+          await ctl('clear');
+        }
+
         await setStep('rdp: a dropped session offers to reconnect (design 22c7)');
         await ctl('drop');
         await waitFor(() => rdpState('lost'), 'the connection lost card', 20000);

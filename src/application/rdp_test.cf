@@ -121,7 +121,7 @@ fn (mut self: FakeDesktop) rd_open(_tab: str, t: domain.RdpTarget, _timeout_ms: 
     if self.setup_closes == "all" || (self.setup_closes == "compatible" && t.graphics == "compatible") {
         return error(domain.coded(domain.ERR_REFUSED, "{domain.RDP_SERVER_CLOSED_SETUP} (CONNECTION_STATE_CAPABILITIES_EXCHANGE_MONITOR_LAYOUT)"))
     }
-    return domain.RdpDesktop{ width: t.width, height: t.height, frame_port: 4100, frame_token: "tok", graphics: t.graphics, rtt_ms: t.rtt_ms }
+    return domain.RdpDesktop{ width: t.width, height: t.height, frame_port: 4100, frame_token: "tok", graphics: t.graphics, rtt_ms: t.rtt_ms, shared_folder: "" }
 }
 
 fn (self: FakeDesktop) rd_presented_cert(_tab: str) -> domain.RdpCert {

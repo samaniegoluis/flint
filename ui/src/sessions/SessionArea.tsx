@@ -21,6 +21,8 @@ import { FullScreenBar } from './FullScreenBar';
 import { TabMenu } from './TabMenu';
 import { NoSessions } from './NoSessions';
 import { listenTyped, TypeMenuButton } from './RdpTypeMenu';
+import { listenSaves, SaveFilesButton, ShareChip, startSave } from './RdpSave';
+import { toasts } from '../state/app';
 import { useWorkspaces } from '../workspaces/store';
 import { t } from '../i18n';
 import { tr } from '../i18n/react';
@@ -53,6 +55,8 @@ export function SessionArea({ shown, fontSize, onPalette, onEditHost, onManageTu
   const { tabs, panes, active } = useSessions();
   // A Type's outcome (milestone 58, design 25c3), whichever tab it went to.
   useEffect(() => listenTyped((text, kind) => { notify(text, kind); }), [notify]);
+  // Save copied files… (milestone 102): each save's progress and end, as its tab's toast.
+  useEffect(() => listenSaves(toasts, os, (text) => notify(text, 'error')), [notify, os]);
   // Save to vault's outcome (milestone 94): what went where, and the catalog again
   // so the key or the credential shows it.
   useEffect(() => on<SessionSavedEvent>('session:saved', (ev) => {
@@ -149,6 +153,7 @@ export function SessionArea({ shown, fontSize, onPalette, onEditHost, onManageTu
             const label = r ? desktopScaleLabel(tab, r.width, r.height) : '';
             return label ? <><span className="dotsep">·</span><span className="faint">{label}</span></> : null;
           })()}
+          {ready && tab.desktop?.sharedFolder && <ShareChip folder={tab.desktop.sharedFolder} />}
           {host && <span className="mono faint trunc tb-host" style={{ marginLeft: 'var(--sp-2)' }}>{host.hostname}:{host.port}</span>}
           <span className="grow" />
           {ready && (
@@ -166,6 +171,7 @@ export function SessionArea({ shown, fontSize, onPalette, onEditHost, onManageTu
           {ready && !tab.graphicsSwitching && tab.graphicsNote && <span className="warn-t trunc" data-rdp-graphics-note title={tab.graphicsNote}>{t('session_area.mode_not_changed')}</span>}
           {ready && <button className="tbtn" data-rdp-stats-toggle aria-pressed={stats} title={t('session_area.show_what_the_desktop_costs')}
             onClick={() => setStats((v) => !v)}><Icon name="info" size="sm" /><span className="tb-l">{t('session_area.stats')}</span></button>}
+          {ready && tab.session && <SaveFilesButton pane={tab} onSave={() => startSave(toasts, os, tab, (text) => notify(text, 'error'))} />}
           {ready && tab.session && <TypeMenuButton session={tab.session} alias={tab.alias} />}
           {ready && <FullScreenSplit onFullScreen={() => fullScreen.enter(activeTab.id)}
             onAllMonitors={() => sessions.enterAllMonitors(activeTab.id, (t) => fullScreen.enter(t))} />}
@@ -250,7 +256,8 @@ export function SessionArea({ shown, fontSize, onPalette, onEditHost, onManageTu
           <FullScreenBar key={fs.tab} pane={tab} top={fs.top} noteSeen={fullScreenNoteSeen} onNoteSeen={onFullScreenNoteSeen}
             monitorsNoteSeen={monitorsNoteSeen} onMonitorsNoteSeen={onMonitorsNoteSeen}
             onSpan={(picks) => sessions.enterAllMonitors(fs.tab!, () => {}, picks)}
-            onExit={() => fullScreen.leave()} onDisconnect={() => sessions.disconnect(tab.id)} />
+            onExit={() => fullScreen.leave()} onDisconnect={() => sessions.disconnect(tab.id)}
+            onSave={() => startSave(toasts, os, tab, (text) => notify(text, 'error'))} />
         )}
       </div>
       {tabMenu && (() => {

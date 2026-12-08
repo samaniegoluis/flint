@@ -386,6 +386,8 @@ type DesktopReady struct {
     // Milestone 35: what the engine connected in, and the round trip "auto" chose by.
     graphics:    str `json:"graphics"`
     rtt_ms:      i64 `json:"rtt_ms"`
+    // Milestone 102: the folder this connection shares ("" none).
+    shared_folder: str `json:"shared_folder"`
 }
 
 pub type GuiDesktopSink struct {
@@ -397,7 +399,7 @@ pub fn new_gui_desktop_sink(app: webui.App) -> GuiDesktopSink {
 }
 
 fn (mut self: GuiDesktopSink) desktop_ready(tab: str, d: domain.RdpDesktop) {
-    self.app.emit("rdp:ready", DesktopReady{ tab: tab, width: d.width, height: d.height, frame_port: d.frame_port, frame_token: d.frame_token, graphics: d.graphics, rtt_ms: d.rtt_ms })
+    self.app.emit("rdp:ready", DesktopReady{ tab: tab, width: d.width, height: d.height, frame_port: d.frame_port, frame_token: d.frame_token, graphics: d.graphics, rtt_ms: d.rtt_ms, shared_folder: d.shared_folder })
 }
 
 // The tab's graphics mode after a switch (milestone 35), or why it stayed.
@@ -440,6 +442,9 @@ type DesktopSave struct {
     bytes_total: i64 `json:"bytes_total"`
     failed:      i64 `json:"failed"`
     status:      str `json:"status"`
+    // At the end: why the first file failed, and the first names.
+    failed_why:   str   `json:"failed_why"`
+    failed_names: []str `json:"failed_names"`
 }
 
 fn (mut self: GuiDesktopSink) desktop_remote_files(tab: str, has: bool) {
@@ -447,7 +452,7 @@ fn (mut self: GuiDesktopSink) desktop_remote_files(tab: str, has: bool) {
 }
 
 fn (mut self: GuiDesktopSink) desktop_save(tab: str, p: domain.RdpSaveProgress) {
-    self.app.emit("rdp:save", DesktopSave{ tab: tab, files_done: p.files_done, files_total: p.files_total, bytes_done: p.bytes_done, bytes_total: p.bytes_total, failed: p.failed, status: p.status })
+    self.app.emit("rdp:save", DesktopSave{ tab: tab, files_done: p.files_done, files_total: p.files_total, bytes_done: p.bytes_done, bytes_total: p.bytes_total, failed: p.failed, status: p.status, failed_why: p.failed_why, failed_names: p.failed_names })
 }
 
 fn (mut self: GuiDesktopSink) desktop_graphics(tab: str, graphics: str, sw: domain.RdpModeSwitch) {

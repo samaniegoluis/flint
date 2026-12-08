@@ -156,7 +156,7 @@ fn open_remote_desktop[C: ports.Crypto, S: ports.VaultStore, R: ports.RemoteDesk
     cat := try load_catalog(store)
     h := try require_host(cat.hosts, req.alias)
     resolve_rdp_graphics(mut rd, mut t, domain.rdp_pipeline_remembered(load_ui_state(ui), h.id))
-    mut d := domain.RdpDesktop{ width: 0, height: 0, frame_port: 0, frame_token: "", graphics: "", rtt_ms: -1 }
+    mut d := domain.RdpDesktop{ width: 0, height: 0, frame_port: 0, frame_token: "", graphics: "", rtt_ms: -1, shared_folder: "" }
     failure := rd_open_with_fallback(mut rd, mut ui, req.tab, mut t, graphics, h.id, req.timeout_ms, mut d)
     if failure.len() == 0 {
         return d
@@ -219,7 +219,9 @@ pub fn run_remote_desktop[C: ports.Crypto, S: ports.VaultStore, R: ports.RemoteD
         }
         return error(msg)
     }
-    sink.desktop_ready(req.tab, d)
+    mut up := d
+    up.shared_folder = req.shared_folder
+    sink.desktop_ready(req.tab, up)
     // The tab's request as it stands: a graphics switch (milestone 35) changes its mode
     // for every reconnect after it.
     mut cur := req
@@ -365,7 +367,7 @@ fn reconnect_at_size[C: ports.Crypto, S: ports.VaultStore, R: ports.RemoteDeskto
         return
     }
     with_layout(mut t, ev.monitors)
-    mut d := domain.RdpDesktop{ width: 0, height: 0, frame_port: 0, frame_token: "", graphics: "", rtt_ms: -1 }
+    mut d := domain.RdpDesktop{ width: 0, height: 0, frame_port: 0, frame_token: "", graphics: "", rtt_ms: -1, shared_folder: "" }
     failure := rd_try_open(mut rd, req.tab, t, req.timeout_ms, mut d)
     if failure.len() > 0 {
         rd.rd_close(req.tab)
@@ -397,7 +399,7 @@ fn reconnect_in_mode[C: ports.Crypto, S: ports.VaultStore, R: ports.RemoteDeskto
     }
     with_layout(mut t, ev.monitors)
     resolve_rdp_graphics(mut rd, mut t, pipeline_only)
-    mut d := domain.RdpDesktop{ width: 0, height: 0, frame_port: 0, frame_token: "", graphics: "", rtt_ms: -1 }
+    mut d := domain.RdpDesktop{ width: 0, height: 0, frame_port: 0, frame_token: "", graphics: "", rtt_ms: -1, shared_folder: "" }
     failure := rd_try_open(mut rd, req.tab, t, req.timeout_ms, mut d)
     if failure.len() > 0 {
         rd.rd_close(req.tab)

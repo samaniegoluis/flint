@@ -457,6 +457,9 @@ export interface RdpSave {
   bytes_total: number;
   failed: number;
   status: '' | 'done' | 'cancelled' | 'changed' | 'timeout' | 'closed';
+  /** At the end: why the first file failed ('space', 'remote', 'write'; '' none), and the first names. */
+  failed_why: string;
+  failed_names: string[];
 }
 
 /** Save copied files… as it started (`cancelled`: the folder dialog was). */
@@ -466,6 +469,8 @@ export interface RdpSaveStarted {
   folders: number;
   bytes: number;
   left_out: number;
+  /** The first names left out, as the core may show them. */
+  left_out_names: string[];
   dest: string;
 }
 
@@ -512,6 +517,8 @@ export interface DesktopReadyEvent {
   graphics: string;
   /** The link's round trip Automatic chose by, ms; -1 when not measured. */
   rtt_ms: number;
+  /** Milestone 102: the folder this connection shares as \\tsclient\Flint ('' none). */
+  shared_folder: string;
 }
 
 /** A remote desktop's state; `code` is '' when it was closed on purpose. */

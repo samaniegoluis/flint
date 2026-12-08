@@ -10,6 +10,7 @@ import { Kbd } from '../ui/Kbd';
 import type { Pane } from './store';
 import { useMonitors } from './monitors';
 import { TypeMenuButton } from './RdpTypeMenu';
+import { SaveFilesButton } from './RdpSave';
 import { MonitorsButton } from './MonitorsUi';
 import { fmtDate, t } from '../i18n';
 import { tr } from '../i18n/react';
@@ -19,8 +20,10 @@ const HIDE_AFTER_MS = 700;
 /** How long the first-time note stays. */
 export const NOTE_MS = 6000;
 
-export function FullScreenBar({ pane, top, noteSeen, onNoteSeen, monitorsNoteSeen, onMonitorsNoteSeen, onSpan, onExit, onDisconnect }: {
+export function FullScreenBar({ pane, top, noteSeen, onNoteSeen, monitorsNoteSeen, onMonitorsNoteSeen, onSpan, onExit, onDisconnect, onSave }: {
   pane: Pane;
+  /** Milestone 102 (30a3): Save copied files…. */
+  onSave: () => void;
   /** Milestone 38: 22f4's note was shown once; spanning the monitors chosen in the popover. */
   monitorsNoteSeen: boolean;
   onMonitorsNoteSeen: () => void;
@@ -94,6 +97,7 @@ export function FullScreenBar({ pane, top, noteSeen, onNoteSeen, monitorsNoteSee
           <span className="sep" />
           {!lost && <MonitorsButton onOpenChange={setPopover} onSpan={onSpan} />}
           {!lost && pane.session && <TypeMenuButton bar session={pane.session} alias={pane.alias} onOpenChange={setPopover} />}
+          {!lost && pane.session && <SaveFilesButton bar pane={pane} onSave={onSave} />}
           <button className="btn btn-ghost btn-sm" data-fs-exit onClick={onExit}>
             <Icon name="shrink" size="sm" />{t('full_screen_bar.exit_full_screen')}<Kbd action="fullscreen" />
           </button>

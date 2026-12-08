@@ -17,6 +17,8 @@ pub type RdpSaveStarted struct {
     folders: i64 `json:"folders"`
     bytes: i64 `json:"bytes"`
     left_out: i64 `json:"left_out"`
+    // The first of those left out, as the page may show them (domain.rdp_shown_name).
+    left_out_names: []str `json:"left_out_names"`
     dest: str `json:"dest"`
 }
 
@@ -30,7 +32,7 @@ type SaveTop struct {
 // (rdp_save_parts), a top-level name taken in `dest` numbered (" (2)"), so nothing
 // here is replaced. A folder's entries follow its own renaming.
 pub fn rdp_save_plan[F: ports.LocalFiles](local: F, dest: str, list: []domain.RdpRemoteFile) -> domain.RdpSavePlan {
-    mut plan := domain.RdpSavePlan{ items: [], left_out: 0, files: 0, bytes: 0, over: false }
+    mut plan := domain.RdpSavePlan{ items: [], left_out: 0, left_out_names: [], files: 0, bytes: 0, over: false }
     if i64(list.len()) > domain.RDP_CLIP_MAX_ENTRIES {
         plan.over = true
         return plan
@@ -40,6 +42,9 @@ pub fn rdp_save_plan[F: ports.LocalFiles](local: F, dest: str, list: []domain.Rd
         parts := domain.rdp_save_parts(e.name)
         if parts.len() == 0 {
             plan.left_out += 1
+            if i64(plan.left_out_names.len()) < domain.RDP_SAVE_NAMES_SHOWN && e.name.len() > 0 {
+                plan.left_out_names.push(domain.rdp_shown_name(e.name))
+            }
             continue
         }
         top := save_top_name(local, dest, parts[0], mut tops)
@@ -126,7 +131,7 @@ pub fn save_remote_files[R: ports.RemoteDesktop, F: ports.LocalFiles](mut rd: R,
         }
     }
     try rd.rd_save_start(tab, plan.items)
-    return RdpSaveStarted{ files: plan.files, folders: folders, bytes: plan.bytes, left_out: plan.left_out, dest: dest }
+    return RdpSaveStarted{ files: plan.files, folders: folders, bytes: plan.bytes, left_out: plan.left_out, left_out_names: plan.left_out_names, dest: dest }
 }
 
 // Makes folder `dir` and those between it and `dest` (which exists), each once.
@@ -174,6 +179,20 @@ pub fn rdp_host_shares[S: ports.VaultStore, U: ports.UiStateStore](store: S, ui:
     cat := try load_catalog(store)
     h := try require_host(cat.hosts, alias)
     return domain.rdp_share_on(load_ui_state(ui), h.id)
+}
+
+// The RDP hosts of the open vault that share this machine's folder, here, by alias in
+// the vault's order (Settings → Remote desktop lists them).
+pub fn rdp_sharing_hosts[S: ports.VaultStore, U: ports.UiStateStore](store: S, ui: U) -> []str! {
+    cat := try load_catalog(store)
+    st := load_ui_state(ui)
+    mut out: []str = []
+    for h in cat.hosts {
+        if domain.is_rdp_host(h) && domain.rdp_share_on(st, h.id) {
+            out.push(h.alias)
+        }
+    }
+    return out
 }
 
 // Turns sharing this machine's folder with host `alias` on or off, on this machine.

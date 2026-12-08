@@ -265,6 +265,10 @@ export const api = {
   /** Whether this machine shares its folder with an RDP host, and turning it on or off. */
   rdpShareHostGet: (alias: string) => call<{ on: boolean }>('rdp_share_host_get', { alias, on: false }),
   rdpShareHostSet: (alias: string, on: boolean) => call<{ on: boolean }>('rdp_share_host_set', { alias, on }),
+  /** A save's Show in Finder (Explorer, Files): the folder it saved into. */
+  rdpShowFolder: (path: string) => call('rdp_show_folder', { path }),
+  /** The RDP hosts that share the folder, on this machine. */
+  rdpSharingHosts: () => call<{ aliases: string[] }>('rdp_sharing_hosts', {}),
 
   /** The Files view (milestone 17): SFTP over a tab's own session (D-053). */
   filesHome: (session: string) => call<{ path: string }>('files_home', { session, path: '' }),

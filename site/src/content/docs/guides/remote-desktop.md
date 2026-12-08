@@ -302,17 +302,21 @@ them.
 ### Files and folders from the desktop
 
 Copy files or folders in Windows (in Explorer, <kbd>Ctrl+C</kbd>): the toolbar's **Save
-copied files…** turns on. Choose a folder on this computer and Flint saves them there, a
-folder with everything inside it, with the progress in a notice you can cancel. They do
-not go through this computer's clipboard: paste in Finder or Explorer still pastes text.
+copied files…** turns on (in full screen, it is in the connection bar too). Choose a
+folder on this computer and Flint saves them there, a folder with everything inside it.
+A notice shows the progress, in bytes and files, with **Cancel**; when it ends it says
+what was saved and offers **Show in Finder** (Explorer on Windows, Files on Linux). They
+do not go through this computer's clipboard: paste in Finder or Explorer still pastes
+text.
 
 - Nothing here is replaced: a name already taken in the folder you chose is saved as
   `name (2)`.
 - A name that would leave that folder (`..`, a drive such as `C:\`, an absolute path) is
   never saved, and neither is one this computer cannot create (with `: * ? " < > |` or
-  a control character); the notice says how many were left out.
-- A file the desktop stops sending is removed, not left half written. A copy of
-  something else in Windows while it saves stops the save.
+  a control character); the notice names what was left out.
+- A file the desktop stops sending is removed, not left half written; the notice names
+  the files that could not be written and why (a full disk, for example). A copy of
+  something else in Windows while it saves stops the save. What was already saved stays.
 - While Flint's window is locked, nothing is saved.
 
 Images are not exchanged either way.
@@ -329,7 +333,10 @@ nothing outside it.
 2. In the host's editor, under *Remote desktop*, turn on **Share the shared folder with
    this host**, for each host that should see it. This choice is this computer's too.
 3. Connect, or reconnect a tab already open: the folder is shared from the next
-   connection.
+   connection. A tab that shares it shows a folder mark in its toolbar, beside the
+   desktop's size.
+
+Settings lists the hosts that share the folder.
 
 **Stop sharing** in Settings, or turning the host's switch off, takes effect at the next
 connection. Your home folder and a whole drive cannot be shared; choose a folder made for

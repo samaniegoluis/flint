@@ -4,11 +4,14 @@
 // sudo or tunnels: those are SSH's. Testing the connection arrives with the RDP tab.
 // Audio (milestone 60, designs 25d1/25d2): where the remote audio plays and the
 // microphone, off by default.
+// Shared folder (milestone 102, designs 30d1/30d2): whether this host sees Settings'
+// folder as \\tsclient\Flint. This machine's choice, not the vault's: it is kept when
+// the host is saved, and offered only once a folder is chosen.
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api, emptyHostPatch, errorText } from '../api/backend';
 import type { HostPatch, HostView, RdpAudio } from '../api/types';
-import { useApp } from '../state/app';
+import { shortPath, useApp } from '../state/app';
 import { colorHex, colorName, colorStyle, TAG_COLORS } from '../lib/colors';
 import { groupPaths } from '../lib/tree';
 import { Icon } from '../ui/Icon';
@@ -33,13 +36,22 @@ const AUDIO_CHOICES: { value: RdpAudio; label: string }[] = [
   { value: 'off', label: 'rdp_host_editor.audio.off' },
 ];
 
-export function RdpHostEditor({ host, group, onClose, onDelete }: {
+export function RdpHostEditor({ host, group, onClose, onDelete, onRemoteSettings }: {
   host: HostView | undefined;
   group: string;
   onClose: () => void;
   onDelete: (alias: string) => void;
+  onRemoteSettings?: () => void;
 }) {
-  const { catalog, refreshCatalog, notify, os } = useApp();
+  const { catalog, refreshCatalog, notify, os, settings } = useApp();
+  const folder = settings.rdp_shared_folder;
+  // Whether this host shares the folder, here: as saved, and as the switch now says.
+  const [shareWas, setShareWas] = useState(false);
+  const [share, setShare] = useState(false);
+  useEffect(() => {
+    if (!host) return;
+    api.rdpShareHostGet(host.alias).then((r) => { setShareWas(r.on); setShare(r.on); }).catch(() => {});
+  }, [host]);
   const [newCred, setNewCred] = useState(false);
   const withPassword = catalog.credentials.filter((c) => c.has_password);
   const [f, setF] = useState(() => ({
@@ -117,6 +129,7 @@ export function RdpHostEditor({ host, group, onClose, onDelete }: {
     setError('');
     try {
       const saved = host ? await api.hostEdit(host.alias, p) : await api.hostAdd(p);
+      if (share !== shareWas || (host && host.alias !== saved.alias && share)) await api.rdpShareHostSet(saved.alias, share);
       await refreshCatalog();
       notify(host ? t('rdp_host_editor.saved_alias', { alias: saved.alias }) : t('rdp_host_editor.added_alias', { alias: saved.alias }));
       onClose();
@@ -221,6 +234,22 @@ export function RdpHostEditor({ host, group, onClose, onDelete }: {
                 </div>
               )}
             </div>
+          </div>
+          <div className="field" data-rdp-share-field><span className="flabel">{t('rdp_host_editor.shared_folder')}</span>
+            <label className={'row' + (folder ? '' : ' is-dim')} style={{ gap: 'var(--sp-3)', fontSize: 'var(--fs-sm)', alignItems: 'flex-start' }}>
+              <button type="button" className="toggle" role="switch" aria-checked={!!folder && share} aria-label={t('rdp_host_editor.share_with_host')}
+                aria-disabled={!folder} disabled={!folder} data-rdp-share-host onClick={() => setShare((v) => !v)} />
+              <span className="col" style={{ gap: 3 }}>
+                <span>{t('rdp_host_editor.share_with_host')}</span>
+                <span className="hint" style={{ lineHeight: 1.45 }}>
+                  {!folder
+                    ? tr('rdp_host_editor.choose_first', { link: <button type="button" className="link" data-rdp-share-settings onClick={() => onRemoteSettings?.()}>{t('rdp_host_editor.settings_link')}</button> })
+                    : share
+                      ? tr('rdp_host_editor.shared_as', { share: <span className="mono">{'\\\\tsclient\\Flint'}</span>, folder: <span className="mono">{shortPath(folder)}</span> })
+                      : tr('settings_rdp.explain', { share: <span className="mono">{'\\\\tsclient\\Flint'}</span> })}
+                </span>
+              </span>
+            </label>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 260px', gap: 'var(--sp-4)' }}>
             <div className="field"><span className="flabel">{t('rdp_host_editor.tags')}</span>

@@ -250,9 +250,10 @@ cp "$FLINT_TEST_SSH_KEY" "$tmp/id_locked"; chmod 600 "$tmp/id_locked"
 ssh-keygen -q -p -P "" -N "$E2E_LPASS" -f "$tmp/id_locked" >/dev/null
 
 # The rdp run's files to paste on the remote (milestone 101): a file and a folder with
-# one inside, as the app sees them (a Windows path on MSYS2).
+# one inside, as the app sees them (a Windows path on MSYS2); `share`, the folder it
+# shares and saves the remote's copied files into (milestone 102).
 rfiles="$tmp/rdp-files"
-mkdir -p "$rfiles/Folder"
+mkdir -p "$rfiles/Folder" "$rfiles/share"
 printf 'hello from flint\n' >"$rfiles/report.txt"
 printf 'inner\n' >"$rfiles/Folder/inner ✓.txt"
 rfiles_app="$rfiles"

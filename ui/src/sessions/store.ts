@@ -17,7 +17,7 @@ import { api, on } from '../api/backend';
 import { InputQueue } from '../lib/inputQueue';
 import { defaultTracks, layoutAfterClose, layoutForSplit, layoutPlaces, MAX_PANES, type Layout, type SplitDir } from '../lib/layout';
 import { tracksFit, type TabShape } from '../lib/tabShape';
-import type { DesktopReadyEvent, HostKeyPayload, HostType, RdpGraphicsEvent, RdpStateEvent, SessionPromptEvent, SessionStateEvent } from '../api/types';
+import type { DesktopReadyEvent, HostKeyPayload, HostType, RdpGraphicsEvent, RdpRemoteFiles, RdpStateEvent, SessionPromptEvent, SessionStateEvent } from '../api/types';
 import { fmtDate, t } from '../i18n';
 
 /** The core's RDP_AUTO_LAN_RTT_MS (domain/rdp.cf): a round trip this short is a local network. */
@@ -48,6 +48,8 @@ export interface Desktop {
   engine: string;
   /** The link's round trip Automatic chose by, ms; -1 when not measured. */
   rttMs: number;
+  /** Milestone 102: the folder this connection shares as \\tsclient\Flint ('' none). */
+  sharedFolder: string;
 }
 
 /**
@@ -110,6 +112,8 @@ export interface Pane {
   wasReady: boolean;
   /** The retries ran out (RETRY_ATTEMPTS) without a session: the card says so; 0 otherwise. */
   retriesSpent: number;
+  /** Milestone 102: the remote's clipboard holds files (Save copied files… is offered). */
+  remoteFiles: boolean;
 }
 
 /** A tab: one to four panes in a layout. */
@@ -276,10 +280,15 @@ class SessionStore {
       const paneId = this.bySession.get(ev.tab);
       const t = this.pane(paneId ?? null);
       if (!t || t.session !== ev.tab) return;
-      this.patch(t.id, { status: 'ready', prompt: null, connectedAt: Date.now(), desktop: { width: ev.width, height: ev.height, port: ev.frame_port, token: ev.frame_token, engine: ev.graphics, rttMs: ev.rtt_ms } });
+      this.patch(t.id, { status: 'ready', prompt: null, connectedAt: Date.now(), desktop: { width: ev.width, height: ev.height, port: ev.frame_port, token: ev.frame_token, engine: ev.graphics, rttMs: ev.rtt_ms, sharedFolder: ev.shared_folder ?? '' } });
       // Milestone 38: a reconnect comes back on one monitor; a spanning tab spans again.
       monitors.desktopReady(t.id, { port: ev.frame_port, token: ev.frame_token });
       recentHosts.touch(t.alias);
+    });
+    on<RdpRemoteFiles>('rdp:remote_files', (ev) => {
+      const t = this.pane(this.bySession.get(ev.tab) ?? null);
+      if (!t || t.session !== ev.tab) return;
+      this.patch(t.id, { remoteFiles: ev.has });
     });
     on<RdpGraphicsEvent>('rdp:graphics', (ev) => {
       const paneId = this.bySession.get(ev.tab);
@@ -338,7 +347,7 @@ class SessionStore {
     this.bySession.set(session, paneId);
     // A reconnect keeps the tab's own mode; a new tab takes Settings'.
     const graphics = t.graphics || this.desktopGraphics;
-    this.patch(paneId, { session, status: 'connecting', prompt: null, changedKey: null, end: null, desktop: null, graphics, graphicsSwitching: false, graphicsNote: '' });
+    this.patch(paneId, { session, status: 'connecting', prompt: null, changedKey: null, end: null, desktop: null, graphics, graphicsSwitching: false, graphicsNote: '', remoteFiles: false });
     api.rdpOpen(session, t.alias, area.width, area.height, graphics).catch((err) => {
       this.bySession.delete(session);
       const e = err as { code?: string; message?: string };
@@ -463,7 +472,7 @@ class SessionStore {
   }
 
   private newPane(tabId: string, alias: string, noCommand: boolean, kind: HostType = 'ssh'): Pane {
-    return { id: mint('p'), kind, desktop: null, tab: tabId, alias, session: '', status: 'connecting', prompt: null, changedKey: null, end: null, connectedAt: 0, endedAt: 0, noCommand, cwd: '', graphics: '', graphicsSwitching: false, graphicsNote: '', suggest: '', from: '', leftBroadcast: false, missing: '', retry: null, automatic: false, wasReady: false, retriesSpent: 0 };
+    return { id: mint('p'), kind, desktop: null, tab: tabId, alias, session: '', status: 'connecting', prompt: null, changedKey: null, end: null, connectedAt: 0, endedAt: 0, noCommand, cwd: '', graphics: '', graphicsSwitching: false, graphicsNote: '', suggest: '', from: '', leftBroadcast: false, missing: '', retry: null, automatic: false, wasReady: false, retriesSpent: 0, remoteFiles: false };
   }
 
   // A place waiting for a host (milestone 72): no session until `fill`.

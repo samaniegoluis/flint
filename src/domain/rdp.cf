@@ -270,6 +270,8 @@ pub type RdpDesktop struct {
     // the round trip "auto" chose it by (-1: not measured).
     graphics: str
     rtt_ms: i64
+    // Milestone 102: the folder this connection shares as \\tsclient\Flint ("" none).
+    shared_folder: str
 }
 
 // What a tab's desktop has done since it opened (milestone 34), for the statistics

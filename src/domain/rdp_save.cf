@@ -49,6 +49,8 @@ pub type RdpSaveItem struct {
 pub type RdpSavePlan struct {
     items: []RdpSaveItem
     left_out: i64
+    // The first of those left out (at most RDP_SAVE_NAMES_SHOWN), as rdp_shown_name.
+    left_out_names: []str
     files: i64
     bytes: i64
     // Over RDP_CLIP_MAX_ENTRIES: nothing is saved.
@@ -65,6 +67,65 @@ pub type RdpSaveProgress struct {
     failed: i64
     // "" while it runs, else RDP_SAVE_*.
     status: str
+    // At the end, why the first file failed (RDP_SAVE_WHY_*, "" none) and the names of
+    // the first that failed (at most RDP_SAVE_NAMES_SHOWN, each as rdp_shown_name).
+    failed_why: str
+    failed_names: []str
+}
+
+// Why a file of a save could not be written: this machine's disk is full, the remote
+// did not send it whole, or this machine could not create or write it.
+pub RDP_SAVE_WHY_SPACE: str = "space"
+pub RDP_SAVE_WHY_REMOTE: str = "remote"
+pub RDP_SAVE_WHY_WRITE: str = "write"
+
+// How many names of the entries left out, or of the files that failed, the page lists.
+pub RDP_SAVE_NAMES_SHOWN: i64 = 10
+// The longest a name is shown, in bytes.
+pub RDP_SHOWN_NAME_MAX: i64 = 120
+
+/// ```cf
+/// assert_eq(rdp_shown_name("report:Q4.xlsx"), "report:Q4.xlsx")
+/// assert_eq(rdp_shown_name("a\nb"), "a?b")
+/// assert_eq(rdp_shown_name("x\u{202e}gpj.exe"), "x?gpj.exe")
+/// assert_eq(rdp_shown_name("bad\x01name"), "bad?name")
+/// ```
+// A name the remote sent (or a path here), as the page may show it: every control
+// character and Unicode direction override becomes `?`, so a name cannot hide what it
+// is; past RDP_SHOWN_NAME_MAX bytes it is cut at a character's start and ends in `…`.
+pub fn rdp_shown_name(name: str) -> str {
+    mut out := ""
+    mut from: usize = 0
+    mut i: usize = 0
+    for i < name.len() {
+        c := name[i]
+        mut bad: usize = 0
+        if c < 0x20 || c == 0x7f {
+            bad = 1
+        } else if c == 0xe2 && i + 2 < name.len() {
+            c1 := name[i + 1]
+            c2 := name[i + 2]
+            if (c1 == 0x80 && c2 >= 0xaa && c2 <= 0xae) || (c1 == 0x81 && c2 >= 0xa6 && c2 <= 0xa9) {
+                bad = 3
+            }
+        }
+        if bad > 0 {
+            out = out + name[from..i] + "?"
+            i += bad
+            from = i
+        } else {
+            i += 1
+        }
+    }
+    out = out + name[from..name.len()]
+    if i64(out.len()) <= RDP_SHOWN_NAME_MAX {
+        return out
+    }
+    mut cut: usize = usize(RDP_SHOWN_NAME_MAX)
+    for cut > 0 && (out[cut] & 0xc0) == 0x80 {
+        cut -= 1
+    }
+    return out[0..cut] + "…"
 }
 
 /// ```cf

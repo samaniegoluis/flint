@@ -80,7 +80,7 @@ function ToastView({ toast, store }: { toast: ToastItem; store: ToastStore }) {
     setClamped(el.scrollHeight > el.clientHeight + 1);
   }, [toast.text, expanded]);
 
-  const cls = ['toast', expanded ? 'expanded' : '', toast.leaving ? 'leaving' : ''].filter(Boolean).join(' ');
+  const cls = ['toast', toast.wide ? 'save-t' : '', expanded ? 'expanded' : '', toast.leaving ? 'leaving' : ''].filter(Boolean).join(' ');
   return (
     <div className={cls} data-kind={toast.kind} data-toast={toast.id} data-toast-kind={toast.kind}>
       {toast.kind === 'error'
@@ -93,6 +93,20 @@ function ToastView({ toast, store }: { toast: ToastItem; store: ToastStore }) {
           <button type="button" className="t-more" aria-expanded={expanded} data-toast-more
             onClick={() => setExpanded((x) => !x)}>{expanded ? t('toasts.less') : t('toasts.more')}</button>
         )}
+        {toast.bar !== undefined && (
+          <span className="save-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(toast.bar)} data-toast-bar>
+            <i style={{ width: `${Math.max(0, Math.min(100, toast.bar))}%` }} />
+          </span>
+        )}
+        {toast.meta && toast.meta.length > 0 && (
+          <span className="save-meta" data-toast-meta>{toast.meta.map((m) => <span key={m}>{m}</span>)}</span>
+        )}
+        {(toast.sub || (toast.names && toast.names.length > 0)) && (
+          <span className="t-sub" data-toast-sub>
+            {toast.sub}{toast.sub && toast.names && toast.names.length > 0 ? ' · ' : ''}
+            {(toast.names ?? []).map((n, i) => <span key={i}>{i > 0 ? ', ' : ''}<span className="mono">{n}</span></span>)}
+          </span>
+        )}
       </span>
       {toast.progress !== undefined && (
         <span className="t-prog" aria-label={t('toasts.p_done', { p: Math.round(toast.progress) })}>{Math.round(toast.progress)}%</span>
@@ -102,8 +116,10 @@ function ToastView({ toast, store }: { toast: ToastItem; store: ToastStore }) {
         <button key={a.label} type="button" className={'btn btn-sm ' + (a.primary ? 'btn-primary' : 'btn-secondary')} data-toast-action={i}
           onClick={() => store.act(toast.id, i)}>{a.label}</button>
       ))}
-      <button type="button" className="t-x" aria-label={t('toasts.dismiss')} data-toast-close
-        onClick={() => store.dismiss(toast.id)}><Icon name="x" size="sm" /></button>
+      {toast.closable !== false && (
+        <button type="button" className="t-x" aria-label={t('toasts.dismiss')} data-toast-close
+          onClick={() => store.dismiss(toast.id)}><Icon name="x" size="sm" /></button>
+      )}
     </div>
   );
 }

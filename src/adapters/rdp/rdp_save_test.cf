@@ -34,7 +34,7 @@ fn wait_save_end(rd: FreeRdpDesktop, tab: str) -> domain.RdpSaveProgress {
             break
         }
     }
-    return domain.RdpSaveProgress{ files_done: 0, files_total: 0, bytes_done: 0, bytes_total: 0, failed: 0, status: "none" }
+    return domain.RdpSaveProgress{ files_done: 0, files_total: 0, bytes_done: 0, bytes_total: 0, failed: 0, status: "none", failed_why: "", failed_names: [] }
 }
 
 test "the shared folder is the remote's tsclient Flint both ways, and nothing outside it is reached" {
@@ -123,6 +123,9 @@ test "the remote's copied files are listed, then saved here in ranges, never ove
     assert_eq(end.status, domain.RDP_SAVE_DONE)
     assert_eq(end.files_done, 2)
     assert_eq(end.failed, 1)
+    // A file there already is never replaced: it fails as this machine's write, named.
+    assert_eq(end.failed_why, domain.RDP_SAVE_WHY_WRITE)
+    assert_eq(end.failed_names.join(","), "taken.txt")
     assert_eq(end.files_total, 3)
     assert_eq(end.bytes_done, big + 1000)
     assert(is_served(try fs.read_text("{dir}/Report ✓.txt"), 0, big))
@@ -146,6 +149,11 @@ test "the save line reads its progress and its end" {
     assert_eq(e.status, domain.RDP_SAVE_CANCELLED)
     assert_eq(e.failed, 2)
     assert_eq(parse_save_event("end").status, domain.RDP_SAVE_CLOSED)
+    w := parse_save_event("end done 10 20 1 3 2\tspace|scans 2026.zip|a\u{202e}b")
+    assert_eq(w.failed, 2)
+    assert_eq(w.failed_why, domain.RDP_SAVE_WHY_SPACE)
+    assert_eq(w.failed_names.join(","), "scans 2026.zip,a?b")
+    assert_eq(i64(e.failed_names.len()), 0)
     got := parse_remote_files("f|12|a|b.txt\nd|-1|Dir\nbad\nf|x|y\n")
     assert_eq(i64(got.len()), 2)
     assert_eq(got[0].name, "a|b.txt")

@@ -438,6 +438,29 @@ pub fn open_in_browser(url: str) -> void! {
     }
 }
 
+// Opens folder `dir` in the system's file manager: Finder, Explorer, or what the
+// desktop opens folders with (milestone 102, Show in Finder). The caller checks it is
+// a folder; it goes as one argument, never through a shell. Finder is named, so a
+// folder that is a bundle is shown, never launched. Explorer exits 1 even when it
+// opened the folder, so its exit is not read.
+pub fn show_folder(dir: str) -> void! {
+    mut cmd := "xdg-open"
+    mut args: []str = [dir]
+    if os_name() == "mac" {
+        cmd = "open"
+        args = ["-a", "Finder", dir]
+    } else if os_name() == "windows" {
+        cmd = "explorer.exe"
+        args = [dir.replace_all("/", "\\")]
+    }
+    r := os.command(cmd, args) or err {
+        return error(domain.coded(domain.ERR_IO, "could not open the folder: {err.message()}"))
+    }
+    if r.exit_code != 0 && os_name() != "windows" {
+        return error(domain.coded(domain.ERR_IO, "could not open the folder ({cmd} exited {r.exit_code})"))
+    }
+}
+
 // Whether this process can create and remove a file in `dir` (milestone 52: an app
 // that can replace its own folder). Tries it: the one check that means the same on
 // every system.

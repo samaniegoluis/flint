@@ -47,13 +47,15 @@ type EditorProps = {
   showTunnels?: boolean;
   onClose: () => void;
   onDelete: (alias: string) => void;
+  /** Milestone 102: an RDP host's link to Settings → Remote desktop (the shared folder). */
+  onRemoteSettings?: () => void;
 };
 
 export function HostEditor(props: EditorProps) {
   const { catalog } = useApp();
   const host = props.alias ? catalog.hosts.find((h) => h.alias === props.alias) : undefined;
   if ((host?.type ?? props.type) === 'rdp') {
-    return <RdpHostEditor host={host} group={props.group} onClose={props.onClose} onDelete={props.onDelete} />;
+    return <RdpHostEditor host={host} group={props.group} onClose={props.onClose} onDelete={props.onDelete} onRemoteSettings={props.onRemoteSettings} />;
   }
   return <SshHostEditor {...props} />;
 }

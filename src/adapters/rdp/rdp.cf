@@ -108,7 +108,7 @@ fn (self: FreeRdpDesktop) rd_open(tab: str, t: domain.RdpTarget, timeout_ms: i64
     if rc != 0 {
         return error(rdp_error(i64(rc), detail))
     }
-    return domain.RdpDesktop{ width: i64(w), height: i64(h), frame_port: i64(port), frame_token: token, graphics: graphics, rtt_ms: t.rtt_ms }
+    return domain.RdpDesktop{ width: i64(w), height: i64(h), frame_port: i64(port), frame_token: token, graphics: graphics, rtt_ms: t.rtt_ms, shared_folder: "" }
 }
 
 fn (self: FreeRdpDesktop) rd_presented_cert(tab: str) -> domain.RdpCert {
@@ -290,8 +290,19 @@ fn stage_clip_files(key: str, files: []domain.RdpClipFile) {
 // Milestone 102: the shim's save line (flint_rdp.hpp, Saving): "progress <bytes done>
 // <bytes in all> <files done> <files in all> <failed>", or "end <status>" and the same.
 fn parse_save_event(line: str) -> domain.RdpSaveProgress {
-    f := line.split(" ")
-    mut p := domain.RdpSaveProgress{ files_done: 0, files_total: 0, bytes_done: 0, bytes_total: 0, failed: 0, status: "" }
+    // An end with failures: why and the names after a tab.
+    halves := line.split("\t")
+    f := halves[0].split(" ")
+    mut p := domain.RdpSaveProgress{ files_done: 0, files_total: 0, bytes_done: 0, bytes_total: 0, failed: 0, status: "", failed_why: "", failed_names: [] }
+    if halves.len() > 1 {
+        tail := halves[1].split("|")
+        p.failed_why = tail[0]
+        for k in 1..tail.len() {
+            if i64(p.failed_names.len()) < domain.RDP_SAVE_NAMES_SHOWN {
+                p.failed_names.push(domain.rdp_shown_name(tail[k]))
+            }
+        }
+    }
     mut at: usize = 1
     if f.len() > 0 && f[0] == "end" {
         if f.len() < 2 {
