@@ -41,6 +41,9 @@ pub type UiState struct {
     rdp_pipeline_hosts: []str     `json:"rdp_pipeline_hosts"`
     // Milestone 76: the main window's size and place on this machine (window_place.cf).
     window:        WindowUiState  `json:"window"`
+    // Milestone 102: the RDP hosts (row ids, Principle 5) this machine shares its
+    // shared folder with (Settings → Remote desktop), each one's own choice.
+    rdp_share_hosts: []str        `json:"rdp_share_hosts"`
 }
 
 // The bounds match the design's --sidebar-min / --sidebar-max.
@@ -59,7 +62,7 @@ UI_STATE_MAX_COLLAPSED: usize = 2048
 UI_STATE_MAX_PIPELINE_HOSTS: usize = 256
 
 pub fn default_ui_state() -> UiState {
-    return UiState{ sidebar_open: true, sidebar_width: SIDEBAR_WIDTH_DEFAULT, files_width: FILES_WIDTH_DEFAULT, vaults: [], rdp_pipeline_hosts: [], window: WindowUiState{ saved: false, filled: false, x: 0, y: 0, w: 0, h: 0 } }
+    return UiState{ sidebar_open: true, sidebar_width: SIDEBAR_WIDTH_DEFAULT, files_width: FILES_WIDTH_DEFAULT, vaults: [], rdp_pipeline_hosts: [], window: WindowUiState{ saved: false, filled: false, x: 0, y: 0, w: 0, h: 0 }, rdp_share_hosts: [] }
 }
 
 // A 128-bit id as 32 lowercase hex characters: row ids and vault ids alike.
@@ -154,7 +157,7 @@ fn clean_collapsed(ids: []str) -> []str {
 // repeated vault and group ids left out, the vault list capped. A hand-edited or
 // partly damaged file therefore loads as the parts of it that still make sense.
 pub fn clean_ui_state(s: UiState) -> UiState {
-    mut res := UiState{ sidebar_open: s.sidebar_open, sidebar_width: clamp_sidebar_width(s.sidebar_width), files_width: clamp_files_width(s.files_width), fullscreen_note_seen: s.fullscreen_note_seen, monitors: clean_monitor_ids(s.monitors), monitors_note_seen: s.monitors_note_seen, vaults: [], rdp_pipeline_hosts: clean_pipeline_hosts(s.rdp_pipeline_hosts), window: clean_window_state(s.window) }
+    mut res := UiState{ sidebar_open: s.sidebar_open, sidebar_width: clamp_sidebar_width(s.sidebar_width), files_width: clamp_files_width(s.files_width), fullscreen_note_seen: s.fullscreen_note_seen, monitors: clean_monitor_ids(s.monitors), monitors_note_seen: s.monitors_note_seen, vaults: [], rdp_pipeline_hosts: clean_pipeline_hosts(s.rdp_pipeline_hosts), window: clean_window_state(s.window), rdp_share_hosts: clean_pipeline_hosts(s.rdp_share_hosts) }
     for v in s.vaults {
         if res.vaults.len() >= UI_STATE_MAX_VAULTS {
             break
@@ -203,6 +206,27 @@ pub fn remember_rdp_pipeline(s: UiState, id: str) -> UiState {
         ids.push(o)
     }
     next.rdp_pipeline_hosts = clean_pipeline_hosts(ids)
+    return next
+}
+
+// Whether this machine shares its folder with host `id` (milestone 102).
+pub fn rdp_share_on(s: UiState, id: str) -> bool {
+    return str_in(s.rdp_share_hosts, id)
+}
+
+// `s` with host `id` sharing this machine's folder (`on`) or not.
+pub fn with_rdp_share(s: UiState, id: str, on: bool) -> UiState {
+    mut next := s
+    mut ids: []str = []
+    if on {
+        ids.push(id)
+    }
+    for o in s.rdp_share_hosts {
+        if o != id {
+            ids.push(o)
+        }
+    }
+    next.rdp_share_hosts = clean_pipeline_hosts(ids)
     return next
 }
 

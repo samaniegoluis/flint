@@ -189,6 +189,72 @@ inline std::vector<std::string> choose_many(const std::string& title) {
     return out;
 }
 
+// Milestone 102 (CF-241): a folder, on every system (ext:webui has no folder dialog):
+// NSOpenPanel for directories, GTK's SELECT_FOLDER chooser, IFileOpenDialog with
+// FOS_PICKFOLDERS. "" when cancelled; never shown under the headless tests.
+inline std::string choose_folder(const std::string& title) {
+    std::string out;
+    if (headless()) return out;
+#if defined(__linux__)
+    GtkWidget* d = gtk_file_chooser_dialog_new(
+        title.c_str(), gtk_parent(), GTK_FILE_CHOOSER_ACTION_SELECT_FOLDER,
+        "_Cancel", GTK_RESPONSE_CANCEL, "_Choose", GTK_RESPONSE_ACCEPT, nullptr);
+    GtkFileChooser* fc = GTK_FILE_CHOOSER(d);
+    gtk_window_set_modal(GTK_WINDOW(d), TRUE);
+    gtk_file_chooser_set_local_only(fc, TRUE);
+    gtk_file_chooser_set_create_folders(fc, TRUE);
+    if (gtk_dialog_run(GTK_DIALOG(d)) == GTK_RESPONSE_ACCEPT) {
+        if (char* p = gtk_file_chooser_get_filename(fc)) {
+            out = p;
+            g_free(p);
+        }
+    }
+    gtk_widget_destroy(d);
+#elif defined(__APPLE__) && defined(__OBJC__)
+    @autoreleasepool {
+        NSOpenPanel* panel = [NSOpenPanel openPanel];
+        NSString* t = [NSString stringWithUTF8String:title.c_str()];
+        [panel setTitle:t];
+        [panel setMessage:t];
+        [panel setCanChooseFiles:NO];
+        [panel setCanChooseDirectories:YES];
+        [panel setCanCreateDirectories:YES];
+        [panel setAllowsMultipleSelection:NO];
+        if ([panel runModal] == NSModalResponseOK) {
+            NSURL* url = [[panel URLs] firstObject];
+            if (url && url.path) out = [url.path UTF8String];
+        }
+    }
+#elif defined(_WIN32)
+    HRESULT init = ::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+    IFileOpenDialog* d = nullptr;
+    if (SUCCEEDED(::CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&d)))) {
+        FILEOPENDIALOGOPTIONS opts = 0;
+        d->GetOptions(&opts);
+        d->SetOptions(opts | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST | FOS_NOCHANGEDIR);
+        std::wstring wt = win_wide(title);
+        d->SetTitle(wt.c_str());
+        if (SUCCEEDED(d->Show(::GetActiveWindow()))) {
+            IShellItem* it = nullptr;
+            if (SUCCEEDED(d->GetResult(&it)) && it) {
+                PWSTR p = nullptr;
+                if (SUCCEEDED(it->GetDisplayName(SIGDN_FILESYSPATH, &p)) && p) {
+                    out = win_utf8(p);
+                    ::CoTaskMemFree(p);
+                }
+                it->Release();
+            }
+        }
+        d->Release();
+    }
+    if (SUCCEEDED(init)) ::CoUninitialize();
+#else
+    (void)title;
+#endif
+    if (out.find('\n') != std::string::npos) return "";
+    return out;
+}
+
 // choose_many()'s paths one per line, for the cfire side; a name holding a newline
 // (legal on Linux and macOS, never a real upload) is left out rather than split.
 inline std::string choose_many_text(const std::string& title) {

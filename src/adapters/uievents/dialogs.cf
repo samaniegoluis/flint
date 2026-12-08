@@ -55,6 +55,15 @@ fn (self: OsFileDialogs) choose_files_to_open(title: str) -> []str {
     return dialog_paths(text)
 }
 
+fn (self: OsFileDialogs) choose_folder(title: str) -> str {
+    mut path := ""
+    // CFIRE-UPSTREAM: CF-241
+    cpp {
+        path = flint_dialog::choose_folder(title);
+    }
+    return path
+}
+
 // The shim's lines as paths, blank ones left out.
 fn dialog_paths(text: str) -> []str {
     mut out: []str = []

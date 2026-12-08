@@ -110,6 +110,11 @@ pub type Settings struct {
     // explicit choice. Changed only through set_touch_id_open, never by the page's
     // settings form, which moves the keys. Older files read the default.
     touch_id_open:      bool `json:"touch_id_open" default:"true"`
+    // Milestone 102: the folder of this machine an RDP host may see as
+    // `\\tsclient\Flint` (rdp_share_folder_ok), shared with the hosts this machine
+    // chose (UiState.rdp_share_hosts); "" shares none. Changed only through
+    // set_rdp_shared_folder, which checks it is a folder, never by the page's form.
+    rdp_shared_folder:  str  `json:"rdp_shared_folder" default:""`
 }
 
 RDP_MAC_KEYS: []str = ["mac", "windows", "custom"]
@@ -197,6 +202,9 @@ pub fn check_settings(s: Settings) -> void! {
     try check_rdp_mac_custom(s.rdp_mac_custom)
     if !valid_sync_interval(s.sync_interval) {
         return error(coded(ERR_INVALID, "sync interval must be 0 (off), 60, 300 or 900 seconds"))
+    }
+    if s.rdp_shared_folder.len() > 0 && !rdp_share_folder_ok(s.rdp_shared_folder) {
+        return error(core_msg(MSG_RDP_SHARE_FOLDER, []))
     }
     if !one_of(s.rdp_graphics, RDP_GRAPHICS) {
         return error(coded(ERR_INVALID, "remote desktop graphics must be auto, pipeline or compatible"))

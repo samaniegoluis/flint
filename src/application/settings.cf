@@ -115,6 +115,11 @@ pub fn load_settings[T: ports.SettingsStore](store: T) -> domain.Settings! {
         fixed.sync_interval = s.sync_interval
     }
     probe = d
+    probe.rdp_shared_folder = s.rdp_shared_folder
+    if domain.settings_valid(probe) {
+        fixed.rdp_shared_folder = s.rdp_shared_folder
+    }
+    probe = d
     probe.toast_corner = s.toast_corner
     if domain.settings_valid(probe) {
         fixed.toast_corner = s.toast_corner
@@ -138,6 +143,8 @@ pub fn save_settings[T: ports.SettingsStore](mut store: T, s: domain.Settings) -
     saved.touch_id_open = stored.touch_id_open
     // The topic is the app's (milestone 63): ensure_alert_topic and new_alert_topic.
     saved.ntfy_topic = stored.ntfy_topic
+    // The shared folder is checked on this machine's disk: set_rdp_shared_folder.
+    saved.rdp_shared_folder = stored.rdp_shared_folder
     try store.settings_save(saved)
     return saved
 }

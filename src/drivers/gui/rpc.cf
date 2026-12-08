@@ -458,8 +458,13 @@ fn (self: GuiFileDialogs) choose_files_to_open(title: str) -> []str {
     return out
 }
 
+fn (self: GuiFileDialogs) choose_folder(title: str) -> str {
+    return process.local_slashes(self.os.choose_folder(title))
+}
+
 // Under gui-e2e no dialog is ever shown: it answers what `e2e_dialog_files` last set
-// (FLINT_E2E_OPEN_FILES, one path per line), none being a cancel.
+// (FLINT_E2E_OPEN_FILES, one path per line), none being a cancel; a folder dialog
+// answers its first path (milestone 102).
 type E2eFileDialogs struct {
     unused: i64
 }
@@ -472,6 +477,14 @@ fn (self: E2eFileDialogs) choose_files_to_open(_title: str) -> []str {
         }
     }
     return out
+}
+
+fn (self: E2eFileDialogs) choose_folder(_title: str) -> str {
+    paths := self.choose_files_to_open("")
+    if paths.len() == 0 {
+        return ""
+    }
+    return paths[0]
 }
 
 fn rpc_e2e_dialog_files(params: str) -> str! {

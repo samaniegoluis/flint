@@ -1,0 +1,161 @@
+package application
+
+// Milestone 102: Save copied files… and the shared folder, over fakes.
+
+import "../domain"
+
+fn downloads() -> FakeLocal {
+    return FakeLocal{ tree: fake_tree([fdir("/home"), fdir("/home/me"), fdir("/home/me/Downloads"), ffile("/home/me/Downloads/Report.pdf", "old"), fdir("/home/me/Downloads/Photos"), ffile("/home/me/notes.txt", "n")]) }
+}
+
+fn remote_copy() -> []domain.RdpRemoteFile {
+    return [
+        domain.RdpRemoteFile{ name: "Report.pdf", dir: false, size: 10 },
+        domain.RdpRemoteFile{ name: "Photos", dir: true, size: 0 },
+        domain.RdpRemoteFile{ name: "Photos\\día 1", dir: true, size: 0 },
+        domain.RdpRemoteFile{ name: "Photos\\día 1\\a.jpg", dir: false, size: 5 },
+        domain.RdpRemoteFile{ name: "..\\evil.txt", dir: false, size: 1 },
+        domain.RdpRemoteFile{ name: "C:\\Windows\\x.dll", dir: false, size: 1 },
+        domain.RdpRemoteFile{ name: "Photos\\..\\..\\up.txt", dir: false, size: 1 },
+        domain.RdpRemoteFile{ name: "Notes.txt", dir: false, size: -1 },
+    ]
+}
+
+test "a save's plan keeps every entry inside the folder and never replaces a file" {
+    plan := rdp_save_plan(downloads(), "/home/me/Downloads", remote_copy())
+    mut got: []str = []
+    for it in plan.items {
+        got.push("{it.index}:{it.path}")
+    }
+    assert_eq(got.join(","), "0:/home/me/Downloads/Report (2).pdf,1:/home/me/Downloads/Photos (2),2:/home/me/Downloads/Photos (2)/día 1,3:/home/me/Downloads/Photos (2)/día 1/a.jpg,7:/home/me/Downloads/Notes.txt")
+    assert_eq(plan.left_out, 3)
+    assert_eq(plan.files, 3)
+    // A size the list did not give counts as nothing.
+    assert_eq(plan.bytes, 15)
+    assert(!plan.over)
+}
+
+test "a save makes the folders, then starts with the plan" {
+    mut rd := new_fake_desktop("ab:cd", "s3cret")
+    rd.remote = remote_copy()
+    mut here := downloads()
+    started := try save_remote_files(mut rd, mut here, "t1", "/home/me/Downloads", true)
+    assert_eq(started.files, 3)
+    assert_eq(started.folders, 2)
+    assert_eq(started.left_out, 3)
+    assert_eq(started.bytes, 15)
+    assert_eq(rd.saves.len(), 1)
+    assert(rd.saves[0].contains("1:/home/me/Downloads/Photos (2)/"))
+    d := try here.local_stat("/home/me/Downloads/Photos (2)/día 1")
+    assert(d.is_dir())
+    // The file already there is untouched.
+    assert_eq(here.tree.data_of("/home/me/Downloads/Report.pdf"), "old")
+}
+
+// save_remote_files' error, "" when it started.
+fn save_err(mut rd: FakeDesktop, mut here: FakeLocal, dest: str, open: bool) -> str {
+    save_remote_files(mut rd, mut here, "t1", dest, open) or err {
+        return "{err.message()}"
+    }
+    return ""
+}
+
+test "a save is refused while locked, without a folder or with nothing copied" {
+    mut rd := new_fake_desktop("ab:cd", "s3cret")
+    rd.remote = remote_copy()
+    mut here := downloads()
+    mut wrong := ""
+    wrong = save_err(mut rd, mut here, "/home/me/Downloads", false)
+    assert_eq(domain.error_code_of(wrong), domain.ERR_LOCKED)
+    wrong = save_err(mut rd, mut here, "/home/me/Gone", true)
+    assert_eq(domain.error_code_of(wrong), domain.ERR_NOT_FOUND)
+    wrong = save_err(mut rd, mut here, "/home/me/notes.txt", true)
+    assert_eq(domain.error_code_of(wrong), domain.ERR_NOT_DIR)
+    rd.remote_none = true
+    wrong = save_err(mut rd, mut here, "/home/me/Downloads", true)
+    assert_eq(domain.error_code_of(wrong), domain.ERR_NOT_FOUND)
+    // Only names that would leave the folder: nothing to save.
+    rd.remote_none = false
+    rd.remote = [domain.RdpRemoteFile{ name: "..\\x", dir: false, size: 1 }]
+    wrong = save_err(mut rd, mut here, "/home/me/Downloads", true)
+    assert_eq(domain.error_code_of(wrong), domain.ERR_NOT_FOUND)
+    assert_eq(rd.saves.len(), 0)
+}
+
+test "the shared folder must be a folder here, other than home or a drive" {
+    mut settings := FakeSettingsStore{ saved: domain.default_settings() }
+    here := downloads()
+    for bad in ["/home/me", "/home/me/", "/home/me/notes.txt", "/home/me/Gone", "/", "relative"] {
+        mut wrong := ""
+        set_rdp_shared_folder(mut settings, here, bad, "/home/me") or err {
+            wrong = "{err.message()}"
+        }
+        assert_eq(domain.error_code_of(wrong), domain.ERR_INVALID)
+    }
+    s := try set_rdp_shared_folder(mut settings, here, "/home/me/Downloads", "/home/me")
+    assert_eq(s.rdp_shared_folder, "/home/me/Downloads")
+    // The page's form cannot change it.
+    mut form := domain.default_settings()
+    form.rdp_shared_folder = "/etc"
+    saved := try save_settings(mut settings, form)
+    assert_eq(saved.rdp_shared_folder, "/home/me/Downloads")
+    cleared := try set_rdp_shared_folder(mut settings, here, "", "/home/me")
+    assert_eq(cleared.rdp_shared_folder, "")
+}
+
+test "the folder is shared only with a host that has it on, here" {
+    mut ui0 := no_ui()
+    crypto := FakeCrypto{ derive_calls: 0 }
+    mut store := new_fake_store()
+    s := fresh_session(crypto, mut store)
+    try rdp_fake(crypto, mut store, s, "s3cret")
+    try store.known_host_put(domain.KnownHost{ addr: "rdp://win11.lan:3389", key_type: "x509", fingerprint: "ab:cd", host_id: "", added_at: "" })
+    mut req := rdp_req("win")
+    req.shared_folder = "/home/me/Downloads"
+    mut sink := FakeDesktopSink{ ready: [], locked: false, cursors: [], graphics: [], remote_files: [], saves: [] }
+    mut clip := no_clipboard()
+    mut rd := new_fake_desktop("ab:cd", "s3cret")
+    try run_remote_desktop(crypto, mut store, s, mut rd, no_prompter(), mut sink, mut clip, downloads(), mut ui0, req)
+    assert_eq(rd.opens[0].shared_folder, "")
+    assert(!try rdp_host_shares(store, ui0, "win"))
+    try set_rdp_host_shares(store, mut ui0, "win", true)
+    assert(try rdp_host_shares(store, ui0, "win"))
+    mut on := new_fake_desktop("ab:cd", "s3cret")
+    try run_remote_desktop(crypto, mut store, s, mut on, no_prompter(), mut sink, mut clip, downloads(), mut ui0, req)
+    assert_eq(on.opens[0].shared_folder, "/home/me/Downloads")
+    // A folder gone since is not shared.
+    req.shared_folder = "/home/me/Gone"
+    mut gone := new_fake_desktop("ab:cd", "s3cret")
+    try run_remote_desktop(crypto, mut store, s, mut gone, no_prompter(), mut sink, mut clip, downloads(), mut ui0, req)
+    assert_eq(gone.opens[0].shared_folder, "")
+    try set_rdp_host_shares(store, mut ui0, "win", false)
+    assert(!try rdp_host_shares(store, ui0, "win"))
+}
+
+test "the remote's copies and a save's progress reach the driver" {
+    mut ui0 := no_ui()
+    crypto := FakeCrypto{ derive_calls: 0 }
+    mut store := new_fake_store()
+    s := fresh_session(crypto, mut store)
+    try rdp_fake(crypto, mut store, s, "s3cret")
+    try store.known_host_put(domain.KnownHost{ addr: "rdp://win11.lan:3389", key_type: "x509", fingerprint: "ab:cd", host_id: "", added_at: "" })
+    mut rd := new_fake_desktop("ab:cd", "s3cret")
+    running := domain.RdpSaveProgress{ files_done: 1, files_total: 3, bytes_done: 10, bytes_total: 15, failed: 0, status: "" }
+    mut ended := running
+    ended.files_done = 3
+    ended.bytes_done = 15
+    ended.status = domain.RDP_SAVE_DONE
+    rd.events = [
+        domain.RdpEvent{ kind: domain.RDP_EVENT_REMOTE_FILES, message: "1", width: 0, height: 0 },
+        domain.RdpEvent{ kind: domain.RDP_EVENT_SAVE, message: "", width: 0, height: 0, save: running },
+        domain.RdpEvent{ kind: domain.RDP_EVENT_SAVE, message: "", width: 0, height: 0, save: ended },
+        domain.RdpEvent{ kind: domain.RDP_EVENT_REMOTE_FILES, message: "0", width: 0, height: 0 },
+    ]
+    mut sink := FakeDesktopSink{ ready: [], locked: false, cursors: [], graphics: [], remote_files: [], saves: [] }
+    mut clip := no_clipboard()
+    try run_remote_desktop(crypto, mut store, s, mut rd, no_prompter(), mut sink, mut clip, downloads(), mut ui0, rdp_req("win"))
+    assert_eq(sink.remote_files.len(), 2)
+    assert(sink.remote_files[0])
+    assert(!sink.remote_files[1])
+    assert_eq(sink.saves.join(";"), "running 1/3 10/15 0;done 3/3 15/15 0")
+}

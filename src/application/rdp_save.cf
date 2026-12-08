@@ -1,0 +1,208 @@
+package application
+
+// Milestone 102: the files the remote desktop copied, saved in a folder of this
+// machine (*Save copied files…*), and this machine's folder shared with the remote
+// (`\\tsclient\Flint`, Settings → Remote desktop, per host).
+
+import "../domain"
+import "../ports"
+
+// How long the remote may take to send its file list (Principle 8).
+pub RDP_SAVE_LIST_TIMEOUT_MS: i64 = 10000
+
+// What a save started with: the files and folders it will write, the bytes the list
+// gave, how many entries were left out, and the folder it writes into.
+pub type RdpSaveStarted struct {
+    files: i64 `json:"files"`
+    folders: i64 `json:"folders"`
+    bytes: i64 `json:"bytes"`
+    left_out: i64 `json:"left_out"`
+    dest: str `json:"dest"`
+}
+
+// One top-level name of the remote's list and the name it takes in the folder here.
+type SaveTop struct {
+    remote: str
+    local: str
+}
+
+// The plan for the remote's `list` saved into `dest`: each entry's place, checked
+// (rdp_save_parts), a top-level name taken in `dest` numbered (" (2)"), so nothing
+// here is replaced. A folder's entries follow its own renaming.
+pub fn rdp_save_plan[F: ports.LocalFiles](local: F, dest: str, list: []domain.RdpRemoteFile) -> domain.RdpSavePlan {
+    mut plan := domain.RdpSavePlan{ items: [], left_out: 0, files: 0, bytes: 0, over: false }
+    if i64(list.len()) > domain.RDP_CLIP_MAX_ENTRIES {
+        plan.over = true
+        return plan
+    }
+    mut tops: []SaveTop = []
+    for i, e in list {
+        parts := domain.rdp_save_parts(e.name)
+        if parts.len() == 0 {
+            plan.left_out += 1
+            continue
+        }
+        top := save_top_name(local, dest, parts[0], mut tops)
+        mut path := domain.rdp_local_join(dest, top)
+        for k in 1..parts.len() {
+            path = domain.rdp_local_join(path, parts[k])
+        }
+        plan.items.push(domain.RdpSaveItem{ index: i64(i), path: path, dir: e.dir, size: e.size })
+        if !e.dir {
+            plan.files += 1
+            if e.size > 0 {
+                plan.bytes += e.size
+            }
+        }
+    }
+    return plan
+}
+
+// The name top-level entry `name` takes in `dest`: the one it was given before, or
+// the first of `name`, "name (2)"… that nothing in `dest` holds and no other entry
+// took.
+fn save_top_name[F: ports.LocalFiles](local: F, dest: str, name: str, mut tops: []SaveTop) -> str {
+    for t in tops {
+        if t.remote == name {
+            return t.local
+        }
+    }
+    mut n: i64 = 1
+    mut cand := name
+    for n < 10000 {
+        if n > 1 {
+            cand = domain.rdp_save_numbered(name, n)
+        }
+        mut taken := false
+        for t in tops {
+            if t.local == cand {
+                taken = true
+            }
+        }
+        if !taken {
+            local.local_stat(domain.rdp_local_join(dest, cand)) or {
+                tops.push(SaveTop{ remote: name, local: cand })
+                return cand
+            }
+        }
+        n += 1
+    }
+    tops.push(SaveTop{ remote: name, local: cand })
+    return cand
+}
+
+// Saves what the remote copied into `dest`: asks for its file list, plans each entry's
+// place (names that would leave `dest` are left out), makes the folders, and starts
+// the save, whose progress arrives through the tab's events. Refused while the window
+// is locked, without a folder, or with more than RDP_CLIP_MAX_ENTRIES entries.
+pub fn save_remote_files[R: ports.RemoteDesktop, F: ports.LocalFiles](mut rd: R, mut local: F, tab: str, dest: str, window_open: bool) -> RdpSaveStarted! {
+    if !window_open {
+        return error(domain.coded(domain.ERR_LOCKED, "the window is locked"))
+    }
+    d := local.local_stat(dest) or {
+        return error(domain.coded(domain.ERR_NOT_FOUND, "the folder to save into is not there"))
+    }
+    if !d.is_dir() {
+        return error(domain.coded(domain.ERR_NOT_DIR, "save the files into a folder"))
+    }
+    list := try rd.rd_remote_files(tab, RDP_SAVE_LIST_TIMEOUT_MS)
+    plan := rdp_save_plan(local, dest, list)
+    if plan.over {
+        return error(domain.coded(domain.ERR_INVALID, "the remote copied more than {domain.RDP_CLIP_MAX_ENTRIES} files and folders"))
+    }
+    if plan.items.len() == 0 {
+        return error(domain.core_msg(domain.MSG_RDP_NO_REMOTE_FILES, []))
+    }
+    mut folders: i64 = 0
+    mut made: []str = []
+    for it in plan.items {
+        mut dir := it.path
+        if !it.dir {
+            dir = domain.remote_dir(it.path)
+        }
+        save_make_folders(mut local, dest, dir, mut made)
+        if it.dir {
+            folders += 1
+        }
+    }
+    try rd.rd_save_start(tab, plan.items)
+    return RdpSaveStarted{ files: plan.files, folders: folders, bytes: plan.bytes, left_out: plan.left_out, dest: dest }
+}
+
+// Makes folder `dir` and those between it and `dest` (which exists), each once.
+fn save_make_folders[F: ports.LocalFiles](mut local: F, dest: str, dir: str, mut made: []str) {
+    if dir.len() <= dest.len() || domain.rdp_same_folder(dir, dest) {
+        return
+    }
+    for m in made {
+        if m == dir {
+            return
+        }
+    }
+    save_make_folders(mut local, dest, domain.remote_dir(dir), mut made)
+    local.local_mkdir(dir) or {}
+    made.push(dir)
+}
+
+pub fn cancel_remote_save[R: ports.RemoteDesktop](mut rd: R, tab: str) -> void! {
+    try rd.rd_save_cancel(tab)
+}
+
+// Chooses the folder shared with the remote (or none, `path` ""): absolute, not a
+// whole drive, not `home`, and a folder that exists. Takes effect at a tab's next
+// connection.
+pub fn set_rdp_shared_folder[T: ports.SettingsStore, F: ports.LocalFiles](mut store: T, local: F, path: str, home: str) -> domain.Settings! {
+    mut s := try load_settings(store)
+    if path.len() > 0 {
+        if !domain.rdp_share_folder_ok(path) || (home.len() > 0 && domain.rdp_same_folder(path, home)) {
+            return error(domain.core_msg(domain.MSG_RDP_SHARE_FOLDER, []))
+        }
+        e := local.local_stat(path) or {
+            return error(domain.core_msg(domain.MSG_RDP_SHARE_FOLDER, []))
+        }
+        if !e.is_dir() {
+            return error(domain.core_msg(domain.MSG_RDP_SHARE_FOLDER, []))
+        }
+    }
+    s.rdp_shared_folder = path
+    try store.settings_save(s)
+    return s
+}
+
+// Whether host `alias` shares this machine's folder, on this machine.
+pub fn rdp_host_shares[S: ports.VaultStore, U: ports.UiStateStore](store: S, ui: U, alias: str) -> bool! {
+    cat := try load_catalog(store)
+    h := try require_host(cat.hosts, alias)
+    return domain.rdp_share_on(load_ui_state(ui), h.id)
+}
+
+// Turns sharing this machine's folder with host `alias` on or off, on this machine.
+pub fn set_rdp_host_shares[S: ports.VaultStore, U: ports.UiStateStore](store: S, mut ui: U, alias: str, on: bool) -> void! {
+    cat := try load_catalog(store)
+    h := try require_host(cat.hosts, alias)
+    if !domain.is_rdp_host(h) {
+        return error(domain.coded(domain.ERR_HOST_TYPE, "only an RDP host shares a folder"))
+    }
+    try ui.ui_state_save(domain.clean_ui_state(domain.with_rdp_share(load_ui_state(ui), h.id, on)))
+}
+
+// The folder a connection to `alias` shares: `folder` (Settings) when the host has
+// it on and it is still a folder that may be shared; "" otherwise.
+fn rdp_share_for[S: ports.VaultStore, U: ports.UiStateStore, F: ports.LocalFiles](store: S, ui: U, local: F, alias: str, folder: str) -> str {
+    if folder.len() == 0 || !domain.rdp_share_folder_ok(folder) {
+        return ""
+    }
+    on := rdp_host_shares(store, ui, alias) or {
+        return ""
+    }
+    if !on {
+        return ""
+    }
+    e := local.local_stat(folder) or {
+        return ""
+    }
+    if !e.is_dir() {
+        return ""
+    }
+    return folder
+}

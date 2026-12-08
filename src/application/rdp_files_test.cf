@@ -132,7 +132,7 @@ test "a running desktop answers the remote's paste of files" {
     try store.known_host_put(domain.KnownHost{ addr: "rdp://win11.lan:3389", key_type: "x509", fingerprint: "ab:cd", host_id: "", added_at: "" })
     mut rd := new_fake_desktop("ab:cd", "s3cret")
     rd.events = [domain.RdpEvent{ kind: domain.RDP_EVENT_CLIP_FILES, message: "", width: 0, height: 0 }]
-    mut sink := FakeDesktopSink{ ready: [], locked: false, cursors: [], graphics: [] }
+    mut sink := FakeDesktopSink{ ready: [], locked: false, cursors: [], graphics: [], remote_files: [], saves: [] }
     mut clip := FilesClipboard{ files: ["/home/me/Photos/2026"], text: "", copies: 0 }
     try run_remote_desktop(crypto, mut store, s, mut rd, no_prompter(), mut sink, mut clip, photos_tree(), mut ui0, rdp_req("win"))
     assert_eq(rd.file_answers.join(","), "ok 2026,2026\\año ✓.png")

@@ -672,6 +672,13 @@ fn (self: FakeDialogs) choose_files_to_open(_title: str) -> []str {
     return self.paths
 }
 
+fn (self: FakeDialogs) choose_folder(_title: str) -> str {
+    if self.paths.len() == 0 {
+        return ""
+    }
+    return self.paths[0]
+}
+
 test "pick_upload_files: a cancelled dialog picks nothing" {
     here := FakeLocal{ tree: fake_tree([ffile("/w/a.txt", "a")]) }
     got := pick_upload_files(FakeDialogs{ paths: [] }, here, "Upload")

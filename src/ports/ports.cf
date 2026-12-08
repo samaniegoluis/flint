@@ -418,6 +418,8 @@ pub type LocalFiles interface {
 // adapters/uievents/dialogs.cf): their absolute paths, none when cancelled.
 pub type FileDialogs interface {
     choose_files_to_open(title: str) -> []str
+    // Milestone 102: a folder (to save into, or to share), "" when cancelled.
+    choose_folder(title: str) -> str
 }
 
 // Files dragged into the window from the OS (milestone 17): the webview hands the
@@ -519,6 +521,16 @@ pub type RemoteDesktop interface {
     mut rd_clip_announce(tab: str, has_text: bool, has_files: bool) -> void!
     mut rd_clip_answer(tab: str, ok: bool, text: str) -> void!
     mut rd_clip_answer_files(tab: str, ok: bool, files: []domain.RdpClipFile) -> void!
+    // Milestone 102: whether the remote's clipboard holds files arrives as an `rd_wait`
+    // event (`remote_files`, "1" or "0"). `rd_remote_files` asks for its file list
+    // (waiting `timeout_ms` at most; `not_found` when it holds none): each entry as the
+    // remote named it, unchecked. `rd_save_start` writes the planned entries' files
+    // (folders already made) by asking the remote for their contents, on a worker,
+    // never replacing a file; its progress and end arrive as `save` events.
+    // `rd_save_cancel` stops it. One save per tab at a time (`conflict`).
+    rd_remote_files(tab: str, timeout_ms: i64) -> []domain.RdpRemoteFile!
+    mut rd_save_start(tab: str, items: []domain.RdpSaveItem) -> void!
+    mut rd_save_cancel(tab: str) -> void!
     // Milestone 34: the tab's counters since it opened (RdpStats); fails `network`
     // when the tab is closed.
     rd_stats(tab: str) -> domain.RdpStats!
@@ -569,6 +581,10 @@ pub type DesktopSink interface {
     mut desktop_graphics(tab: str, graphics: str, sw: domain.RdpModeSwitch)
     // Milestone 58: the remote pointer changed.
     mut desktop_cursor(tab: str, c: domain.RdpCursor)
+    // Milestone 102: the remote's clipboard holds files now, or no longer; and a
+    // save's progress or end (`p.status` set).
+    mut desktop_remote_files(tab: str, has: bool)
+    mut desktop_save(tab: str, p: domain.RdpSaveProgress)
 }
 
 // The remote vault server's vaults (adapters/serverfs, milestones 42 and 45, D-097,
