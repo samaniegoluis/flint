@@ -205,24 +205,8 @@ if mode == "flow-cancel":
         time.sleep(0.1)
     check(len(app_lines(f"flow answer start {REQ} allow")) == 1, "Allow calls the core")
     calls = 1
-    # The first prompt after a cold boot can outlast iOS's own 5 s to come up: coreauthd
-    # logs "UI activation timed out" and the answer is refused (signer_unavailable),
-    # with the ticket back to its choice. That is iOS's, known (roadmap); it is named
-    # by coreauthd's own line and Allow is tapped again, once. Any other refusal fails.
-    end = time.monotonic() + 30
-    while time.monotonic() < end and scans() == 0 and not any(n.startswith(f"answer refused {REQ}") for n in since()):
-        time.sleep(0.2)
-    if scans() == 0:
-        refused = next((n for n in since() if n.startswith(f"answer refused {REQ}")), "")
-        with open(f"{out}/{mode}.coreauthd.log", errors="replace") as f:
-            timed_out = "UI activation timed out" in f.read()
-        if not (refused and timed_out):
-            raise SystemExit(f"touch: no Face ID scan in 30 s, and not iOS's cold start: {refused or 'no refusal'}")
-        diag(f"iOS's cold start: coreauthd's UI activation timed out; {refused}")
-        again = screen(rf"ticket choose {REQ}", 5)
-        tap(again, "action:allow")
-        calls += 1
-        screen(rf"ticket faceid {REQ}", 5)
+    # sim.sh warms Face ID's prompt once per boot before this check (milestone 102), so
+    # the first prompt comes up at once; a refusal before it scans fails the check.
     check(wait_scans(0, 30), "Face ID scans (the first prompt)", f"scans {scans()}")
     diag(f"Face ID scanning ({scans()} scan(s)); a face not recognised until the alert's Cancel shows")
     at = None

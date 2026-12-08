@@ -142,6 +142,8 @@ ad-hoc signature.
 ```sh
 scripts/mobile/sim.sh              # → build/mobile/sim/home.{dark,light}.png and app.{dark,light}.log
 scripts/mobile/sim.sh --keep       # leaves the simulator booted and the app running
+scripts/mobile/sim.sh --warm       # boots, warms Face ID's prompt once, leaves the simulator booted
+scripts/mobile/sim.sh --shutdown   # shuts it down again
 scripts/mobile/sim.sh --check signer   # the signing key behind Face ID (milestone 6)
 scripts/mobile/sim.sh --check crypto   # libsodium in the app, against the Mac's (milestone 7)
 scripts/mobile/sim.sh --check touch    # the page's gestures under real touches (milestone 8)
@@ -153,6 +155,18 @@ scripts/mobile/deps-ios.sh         # libsodium for the simulator and the iPhone 
    PKG_CONFIG_PATH= PKG_CONFIG_LIBDIR="$PWD/../../adapters/pkgconfig/ios-sim" cfire build --target ios-sim)
                                    # the bundle alone → build/mobile/FlintMobile.app
 ```
+
+**Face ID's first prompt after a boot** (milestone 102). In the simulator iOS's own Face
+ID prompt is slow to come up the first time after a boot: past iOS's own 5 s coreauthd
+gives up (`UI activation timed out`, LA -1000) and the app's answer is refused
+`signer_unavailable`; every prompt after it comes up at once. `sim.sh` warms the prompt
+once per boot before any check that asks for Face ID (signer, the flow checks, approve):
+the app's signer mode, launched until coreauthd scans (at most three launches), a
+matching face, stopped. A line of checks boots and warms once (`--warm`), runs every
+check on that boot and ends with `--shutdown`, as `scripts/checks-for-diff.sh` prints
+it; a check run alone on a simulator it boots itself warms it first. On a simulator
+booted by hand, run `--warm` before the checks. The checks themselves take no retry:
+a prompt that does not scan fails them.
 
 - The app has its own `build.cf` in `src/drivers/mobile/` (DM-017); the root `build.cf`
   knows nothing of it, so the desktop's `cfire build` and `cfire test` stay as they were.
@@ -188,12 +202,8 @@ build does not contain (DM-020). Its signatures are raw `r ‖ s` with a low `s`
   shows a matching face to the first prompt and verifies the signature with openssl
   (`scripts/mobile/verify-signature.sh`: verifies, fails over a changed byte, low `s`),
   then a face not recognised to the second, taps the alert's *Cancel* (AXe, milestone 8)
-  and checks nothing was signed and the refusal is `signer_cancelled`. A first prompt
-  that iOS fails to bring up within its own 5 s after a cold boot (coreauthd's `UI
-  activation timed out`, refused `signer_unavailable`) is named from
-  `signer.coreauthd.log` and the check is launched again, once, as the flow checks tap
-  Allow again (milestone 102; the first run's log kept as `signer.first.log`).
-  Screenshots: `build/mobile/sim/faceid.{asking,refused}.png`.
+  and checks nothing was signed and the refusal is `signer_cancelled`. Screenshots:
+  `build/mobile/sim/faceid.{asking,refused}.png`.
 - `scripts/mobile/device.sh [--check signer]`: the app on the owner's iPhone with
   `cfire run --ios-device`, signed with what `~/.config/flint-mobile/signing.env` holds
   (identity, provisioning profile, optionally bundle id and device; DM-004, the script's
@@ -274,9 +284,7 @@ Mac: `src/domain` (§5.3's 248 bytes field by field, §6's codes in order),
   checks the page also notes each click, the Allow it took and its call to the core, the
   core logs `flow answer start`, and sim.sh streams coreauthd and
   LocalAuthenticationUIService into `<check>.coreauthd.log`, from which `touch.py` counts
-  each scan. A first prompt that iOS fails to bring up within its own 5 s after a cold
-  boot (coreauthd's `UI activation timed out`, refused `signer_unavailable`) is named
-  from that log and Allow is tapped again, once.
+  each scan.
   → `flow-cancel.log`, `faceid-alert.light.png`, `ticket-cancelled.light.png`,
   `result-cancel.light.png`.
 - `scripts/mobile/device.sh --check flow`: the same flow on the iPhone, by hand; Ctrl-C

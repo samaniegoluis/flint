@@ -41,7 +41,10 @@ const GUI_RUNS = ['terminal', 'broadcast', 'workspaces', 'restore', 'window', 'v
 const SIM_CHECKS = ['signer', 'crypto', 'touch', 'flow', 'flow-tamper', 'flow-cancel', 'ws', 'relay', 'pair', 'approve'];
 const sim = (...modes) => modes.map((c) => `mobile:sim:${c}`);
 const MOBILE_ALL = ['mobile:sim', ...sim(...SIM_CHECKS), 'mobile:flow', 'mobile:i18n', 'mobile:relay', 'mobile:link', 'mobile:curlws'];
-const MOBILE_WHOLE = `scripts/mobile/sim.sh && for c in ${SIM_CHECKS.join(' ')}; do scripts/mobile/sim.sh --check $c || break; done && scripts/mobile/flow.sh && FLINT_LANG=es scripts/mobile/flow.sh && node scripts/mobile/i18n-check.mjs && scripts/mobile/relay-e2e.sh && scripts/mobile/link-e2e.sh && scripts/mobile/curl-ws-e2e.sh`;
+// One boot for every simulator check, Face ID warmed once (milestone 102: a cold boot's
+// first prompt times out in iOS); a failed check stops the line (the subshell's exit 1:
+// `|| break` ended the loop with status 0 and the line went on).
+const MOBILE_WHOLE = `scripts/mobile/sim.sh --warm && scripts/mobile/sim.sh && (for c in ${SIM_CHECKS.join(' ')}; do scripts/mobile/sim.sh --check $c || exit 1; done) && scripts/mobile/sim.sh --shutdown && scripts/mobile/flow.sh && FLINT_LANG=es scripts/mobile/flow.sh && node scripts/mobile/i18n-check.mjs && scripts/mobile/relay-e2e.sh && scripts/mobile/link-e2e.sh && scripts/mobile/curl-ws-e2e.sh`;
 const E2E = ['cli', 'serve', 'server', 'sync'];
 // The sections of cli-e2e and sync-e2e (milestone 89): `e2e:cli:<section>` runs that one
 // (FLINT_CLI_E2E_ONLY; the script adds what it needs), `e2e:cli` the whole run.
@@ -1157,6 +1160,14 @@ function selfTest() {
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+  // The iOS line's shape (milestone 102): a failed simulator check stops it, and the
+  // checks run on one boot with Face ID warmed.
+  const lineProblems = [];
+  if (/\|\|\s*break\b/.test(MOBILE_WHOLE)) lineProblems.push('a loop that goes on past a failed check (|| break)');
+  if (!MOBILE_WHOLE.startsWith('scripts/mobile/sim.sh --warm && ')) lineProblems.push('no --warm before the simulator checks');
+  if (!MOBILE_WHOLE.includes('scripts/mobile/sim.sh --shutdown')) lineProblems.push('no --shutdown after them');
+  if (lineProblems.length) { failed++; console.log(`FAIL the iOS line stops at a failed check, on one warmed boot\n     ${lineProblems.join('\n     ')}`); }
+  else console.log('ok   the iOS line stops at a failed check, on one warmed boot');
   console.log(failed ? `checks-for-diff: ${failed} of ${CASES.length} case(s) failed` : `checks-for-diff: ${CASES.length} cases passed`);
   return failed ? 1 : 0;
 }

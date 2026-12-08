@@ -5,6 +5,8 @@
 #
 #   scripts/mobile/sim.sh            # → build/mobile/sim/home.{dark,light}.png, app.{dark,light}.log
 #   scripts/mobile/sim.sh --keep     # leave the simulator booted (and the app running)
+#   scripts/mobile/sim.sh --warm     # boot, warm Face ID's prompt once, leave the simulator booted
+#   scripts/mobile/sim.sh --shutdown # shut the simulator down (after a line of checks on one boot)
 #   scripts/mobile/sim.sh --check signer   # milestone 6: the signing key, behind Face ID
 #   scripts/mobile/sim.sh --check crypto   # milestone 7: libsodium, against the Mac's values
 #   scripts/mobile/sim.sh --check touch    # milestone 8: the page's gestures under a finger
@@ -22,8 +24,7 @@
 # with the simulator's Face ID enrolled: it answers the first prompt with a matching face
 # and checks the signature with openssl (verify-signature.sh), then answers the second
 # with a face not recognised, taps the alert's Cancel with AXe (milestone 8), and checks
-# that nothing was signed and the signer said `signer_cancelled`. iOS's cold-start time out
-# of the first prompt (coreauthd: UI activation timed out) launches it again, once.
+# that nothing was signed and the signer said `signer_cancelled`.
 # → build/mobile/sim/signer.log, faceid.{asking,refused}.png
 #
 # `--check crypto` launches the app in its crypto check mode (check_crypto.cf): crypto_kx
@@ -64,11 +65,17 @@ app="$root/build/mobile/FlintMobile.app"
 # A development build: the .dev id, never the release one in build.cf (DM-029).
 bundle_id="engineer.samaniego.flint.mobile.dev"
 keep=0
+warm=0
 check=""
 lang=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --keep) keep=1; shift ;;
+    --warm) warm=1; keep=1; shift ;;
+    --shutdown)
+      xcrun simctl shutdown "${FLINT_SIM:-iPhone 17}" 2>/dev/null && echo "sim: ${FLINT_SIM:-iPhone 17} shut down" \
+        || echo "sim: ${FLINT_SIM:-iPhone 17} was not booted"
+      exit 0 ;;
     --check) check="${2:-}"; shift 2 ;;
     --lang) lang="${2:-}"; shift 2 ;;
     *) echo "sim: unknown argument $1" >&2; exit 2 ;;
@@ -78,9 +85,10 @@ case "$check" in
   ""|signer|crypto|touch|flow|flow-tamper|flow-cancel|ws|relay|pair|approve) ;;
   *) echo "sim: unknown check '$check'" >&2; exit 2 ;;
 esac
+[[ $warm == 1 && -n "$check" ]] && { echo "sim: --warm takes no --check (warm first, then run the checks)" >&2; exit 2; }
 [[ -z "$lang" || "$lang" =~ ^[A-Za-z]{2,3}([-_][A-Za-z0-9]+)*$ ]] || { echo "sim: --lang takes a language tag (es-MX, fr)" >&2; exit 2; }
 mkdir -p "$out"
-if [[ "$check" == touch || "$check" == signer || "$check" == flow* ]]; then
+if [[ "$check" == touch || "$check" == signer || "$check" == flow* || $warm == 1 ]]; then
   command -v axe >/dev/null || { echo "sim: --check $check taps with AXe: brew install cameroncooke/axe/axe" >&2; exit 2; }
 fi
 
@@ -171,6 +179,54 @@ enrol_face() {
   done
   bio -g com.apple.BiometricKit.enrollmentChanged | grep -q ' 1$' || fail "Face ID did not enrol in the simulator"
 }
+
+# Face ID's first prompt after a boot (milestone 102). iOS's own Face ID prompt is slow to
+# come up the first time after the simulator boots: past iOS's own 5 s coreauthd gives up
+# ("UI activation timed out", LA -1000) and the app's answer is refused
+# (signer_unavailable); every prompt after it comes up at once. So the prompt is warmed
+# here, once per boot, before any check that asks for Face ID: the app's signer mode is
+# launched until coreauthd scans (at most three launches), shown a matching face, and
+# stopped. Its throwaway key stays until the signer check's create replaces it. A line of
+# checks boots and warms once (`--warm`), runs each check on that boot and ends with
+# `--shutdown`; a check run alone on a simulator it boots itself warms it first.
+warm_faceid() {
+  enrol_face
+  local wlog="$out/warm.log" wscans="$out/warm.coreauthd.log" wcon wstream n
+  xcrun simctl spawn "$udid" log stream --style compact --level debug \
+    --predicate 'process == "coreauthd" OR process == "LocalAuthenticationUIService"' >"$wscans" 2>&1 &
+  wstream=$!
+  for n in 1 2 3; do
+    SIMCTL_CHILD_FLINT_MOBILE_CHECK=signer \
+      xcrun simctl launch --console-pty --terminate-running-process "$udid" "$bundle_id" >"$wlog" 2>&1 &
+    wcon=$!
+    for _ in $(seq 1 90); do
+      grep -q "MechanismPearl.*will start matching" "$wscans" 2>/dev/null && break
+      grep -q "flint-mobile: signer check failed" "$wlog" 2>/dev/null && break
+      sleep 0.5
+    done
+    if grep -q "MechanismPearl.*will start matching" "$wscans" 2>/dev/null; then
+      bio -p com.apple.BiometricKit_Sim.pearl.match >/dev/null
+      sleep 2
+      kill "$wcon" 2>/dev/null || true; wait "$wcon" 2>/dev/null || true
+      xcrun simctl terminate "$udid" "$bundle_id" 2>/dev/null || true
+      kill "$wstream" 2>/dev/null || true; wait "$wstream" 2>/dev/null || true
+      say "Face ID warmed: its prompt scanned on launch $n"
+      return 0
+    fi
+    say "diag: Face ID's warm-up, launch $n: no scan; app: $(grep 'signer check failed' "$wlog" | tr -d '\r' | head -1); coreauthd: $(grep -o 'UI activation timed out[^"]*' "$wscans" | head -1)"
+    kill "$wcon" 2>/dev/null || true; wait "$wcon" 2>/dev/null || true
+    xcrun simctl terminate "$udid" "$bundle_id" 2>/dev/null || true
+  done
+  kill "$wstream" 2>/dev/null || true; wait "$wstream" 2>/dev/null || true
+  fail "Face ID's prompt never scanned in three launches: $wscans"
+}
+if (( warm )) || { (( booted_here )) && [[ "$check" == signer || "$check" == flow* || "$check" == approve ]]; }; then
+  warm_faceid
+fi
+if (( warm )); then
+  say "the simulator stays booted for the checks; end with scripts/mobile/sim.sh --shutdown"
+  exit 0
+fi
 
 # The flow checks (milestone 9), in place of the screenshots.
 if [[ "$check" == flow* ]]; then
@@ -640,35 +696,15 @@ if [[ "$check" == signer ]]; then
     return 1
   }
   xcrun simctl ui "$udid" appearance light
-  launch_signer() {
-    SIMCTL_CHILD_FLINT_MOBILE_CHECK=signer \
-      xcrun simctl launch --console-pty --terminate-running-process "$udid" "$bundle_id" >"$log" 2>&1 &
-    console=$!
-    if ! wait_line "flint-mobile: signer asking: allow" 40; then
-      say "signer: the check never asked (40 s); the app's log:"; sed 's/^/  /' "$log" >&2; exit 1
-    fi
-  }
-  launch_signer
+  SIMCTL_CHILD_FLINT_MOBILE_CHECK=signer \
+    xcrun simctl launch --console-pty --terminate-running-process "$udid" "$bundle_id" >"$log" 2>&1 &
+  console=$!
   status=0
-  # The first prompt after a cold boot can outlast iOS's own 5 s to come up: coreauthd
-  # logs "UI activation timed out" and the sign is refused (signer_unavailable). That is
-  # iOS's, known (roadmap), and the flow checks already take it once (touch.py): named by
-  # coreauthd's own line, the check is launched again, once (its create replaces the key).
-  # Any other refusal, or a second time out, fails.
-  if ! wait_scan 0 30; then
-    if grep -q "signer check failed: sign: signer_unavailable" "$log" && grep -q "UI activation timed out" "$scans"; then
-      say "signer: diag: iOS's cold start: coreauthd's UI activation timed out; launching the check again, once"
-      kill "$console" 2>/dev/null || true
-      wait "$console" 2>/dev/null || true
-      mv "$log" "$out/signer.first.log"
-      launch_signer
-      wait_scan 0 30 || { say "signer: Face ID never started scanning on the second launch either (30 s); coreauthd:" >&2
-        grep -E "returned Error|timed out|showUI result" "$scans" | cut -c1-220 | tail -5 | sed 's/^/  /' >&2; exit 1; }
-    else
-      say "signer: Face ID never started scanning (30 s); coreauthd:" >&2
-      grep -E "returned Error|timed out|showUI result" "$scans" | cut -c1-220 | head -5 | sed 's/^/  /' >&2; exit 1
-    fi
+  if ! wait_line "flint-mobile: signer asking: allow" 40; then
+    say "signer: the check never asked (40 s); the app's log:"; sed 's/^/  /' "$log" >&2; exit 1
   fi
+  wait_scan 0 30 || { say "signer: Face ID never started scanning (30 s); coreauthd:" >&2
+    grep -E "returned Error|timed out|showUI result" "$scans" | cut -c1-220 | head -5 | sed 's/^/  /' >&2; exit 1; }
   xcrun simctl io "$udid" screenshot "$out/faceid.asking.png" >/dev/null 2>&1
   bio -p com.apple.BiometricKit_Sim.pearl.match >/dev/null
   if ! wait_line "flint-mobile: signer signature" 15; then
