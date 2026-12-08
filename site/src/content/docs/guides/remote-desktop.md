@@ -295,7 +295,8 @@ them.
   a name over 259 characters, or a folder more than 64 levels deep, is left out.
 - A copy of more than 100,000 files and folders is refused: Windows says the paste
   failed. Copy fewer at a time.
-- The remote must support files over the clipboard: Windows and xrdp do.
+- The remote must support files over the clipboard: Windows, xrdp and GNOME Remote
+  Desktop do.
 
 Files copied in Windows do not come back to this computer over the clipboard; only text
 does. Images are not exchanged either way.
