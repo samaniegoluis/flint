@@ -4051,7 +4051,8 @@
 
       // Milestone 105: the grant reaches the phone in state.grants, and the phone stops it.
       await setStep('the phone sees the grant and stops it (milestone 105)');
-      const sg = (await phone('/grants', { count: 1, within: 15000 })).grants[0];
+      // `ran` arrives with the next state built after the command was logged (every 2 s).
+      const sg = await waitForAsync(async () => { const g = (await phone('/grants', { count: 1, within: 2000 })).grants[0]; return g?.ran === 1 ? g : null; }, 'a state whose grant ran 1', 15000);
       await check(sg.id === ok1.grant.id && sg.duration === '1h' && sg.hosts.join(',') === 'local' && sg.approved.by === 'phone'
         && sg.approved.device === offered.device && sg.ran === 1, `state.grants: the 1 h grant, approved by this phone, ran 1 (${JSON.stringify({ ran: sg.ran, by: sg.approved.by })})`);
       await phone('/stop', { grant: sg.id });

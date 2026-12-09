@@ -15,6 +15,9 @@ import "../ports"
 // often it reads the pairing file again without being told.
 pub HOLDER_PHONE_TURN_MS: i64 = 500
 pub HOLDER_PHONE_RELOAD_MS: i64 = 30000
+// How often the phones' states are built again for what the book key does not see: a
+// grant's count of commands (milestone 105). Only a phone whose state changed is sent one.
+pub HOLDER_PHONE_GRANTS_MS: i64 = 2000
 
 // What the desktop says of itself in a `hello` (process.machine_facts and the
 // version), read once by the driver.
@@ -77,10 +80,13 @@ pub type PhoneDesk struct {
     // The access book's waiting approvals and the settings they are shown with, as last
     // read: the catalog is read again only when this changes.
     book_key: str
+    // When every phone's state was last built whatever the book key said (milestone
+    // 105: a grant's `ran`), monotonic ms.
+    built_at: i64
 }
 
 pub fn new_phone_desk(offset: i64) -> PhoneDesk {
-    return PhoneDesk{ sent: [], keys: [], offset: offset, book_key: "" }
+    return PhoneDesk{ sent: [], keys: [], offset: offset, book_key: "", built_at: 0 }
 }
 
 // A cheap key of what the phones would be sent: the waiting approvals, the settings
@@ -235,7 +241,14 @@ pub fn run_holder_relay_loop[C: ports.Crypto, P: ports.PairCrypto, N: ports.Enve
             phone_send_hello(pc, nc, keys, files, mut ev, tm, facts, target, dev, mut cl, mut sock)
         }
         hellos = []
-        phone_push_states(c, pc, nc, store, tokens, keys, files, h, mut ev, tm, target, mut desk, hint.len() > 0, mut cl, mut sock)
+        // Milestone 105: a grant's `ran` moves with each command it allows, which
+        // changes nothing the book key reads; the states are built again every
+        // HOLDER_PHONE_GRANTS_MS and sent only to a phone whose key changed.
+        regrants := now - desk.built_at >= HOLDER_PHONE_GRANTS_MS
+        if regrants {
+            desk.built_at = now
+        }
+        phone_push_states(c, pc, nc, store, tokens, keys, files, h, mut ev, tm, target, mut desk, hint.len() > 0 || regrants, mut cl, mut sock)
         rev := relay_turn(mut cl, mut sock, now, HOLDER_PHONE_TURN_MS)
         if rev.kind != last_kind && rev.kind != domain.RELAY_EVENT_IDLE && rev.kind != domain.RELAY_EVENT_FRAME {
             ev.holder_log("relay: {rev.kind} {rev.reason}")
