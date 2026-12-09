@@ -415,6 +415,8 @@ WebSocket the phone coming online (§8) does the same.
 the phone's alert choice for this machine (B1.2 "Alert me when an agent waits", B8.3).
 The desktop publishes to it under Principle 19: one fixed line, "Flint needs your
 approval", nothing else. Apple push comes with APNs (roadmap).
+**Not built in v22 (D-204 (3)):** the phone shows each machine's ntfy alerts read-only
+(set on the desktop, Settings → Alerts) and sends no `alerts`.
 
 **`unpair`**: `{"type":"unpair"}`, before the phone deletes its keys.
 
@@ -702,7 +704,9 @@ stops sending until the next `presence` online.
 | `lock` | the vault is locked (`lock_wait_since` when a CLI waits on it) | *Vault locked* |
 | `off` | never sent: the machine's socket has been closed for over 30 s (a reconnect inside that is not shown) | *Flint not running* · last seen (B8.1) |
 
-When several apply, the first in the table wins. Flint quitting closes its socket after
+While the vault is locked the desktop keeps its socket open on the pairing book it read
+at the last unlock (v22, D-204 (1)), so `lock` reaches the phone; a Flint never unlocked
+since it started has no book and reads as `off`. When several apply, the first in the table wins. Flint quitting closes its socket after
 a last `state` with nothing pending; a machine that dies is dropped at the missed pongs
 and shows `off` 30 s later.
 
