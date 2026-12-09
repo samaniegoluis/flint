@@ -102,3 +102,10 @@
 .B[data-theme="light"] .q.acc { background: var(--accent-subtle); color: var(--accent-text); box-shadow: inset 0 0 0 1.5px var(--accent); }
 .B[data-theme="light"] .q.acc .k { color: var(--accent-text); }
 .B[data-theme="light"] .mt { color: var(--text-secondary); box-shadow: inset 0 0 0 1px var(--border-default); }
+
+/* v3 — live view: what ran before you opened vs what streams in now */
+.B .livesep { display: flex; align-items: center; gap: 8px; font-family: var(--font-ui); font-size: 11.5px; font-weight: 600; color: var(--accent-text); white-space: nowrap; }
+.B .livesep::before, .B .livesep::after { content: ""; flex: 1; height: 0; border-top: 1px dashed var(--accent-border); }
+.B .tl.old { color: var(--text-secondary); }
+.B .showmore { align-self: center; font-family: var(--font-ui); font-size: 13px; font-weight: 600; color: var(--accent-text); padding: 4px 10px; }
+.B .tl .run { display: inline-flex; align-items: center; gap: 5px; color: var(--accent-text); }

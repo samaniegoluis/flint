@@ -9,8 +9,9 @@
 <link rel="stylesheet" href="../../assets/css/direction-b.css">
 </head>
 <body class="fx B screen" data-theme="dark">
-<!-- B8.2 · Settings — machines · how alerts travel · safety -->
+<!-- B8.2 · Settings — machines · alerts, read-only · language -->
 <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true">
+<symbol id="chev-r" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
 <symbol id="gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></symbol>
 <symbol id="laptop" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2 19h20"/></symbol>
 <symbol id="log" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/></symbol>
@@ -23,21 +24,24 @@
 <div class="sb"><span>11:10</span><span class="sbr"><i class="sig"></i><svg class="i i-s" style="stroke-width: 2.4" aria-hidden="true"><use href="#wifi"></use></svg><i class="bat"></i></span></div><div class="island"></div>
 <div class="scr" style="gap: 10px">
 <div class="hero" style="padding-top: 14px"><span class="bigst" style="font-size: 32px">Settings</span></div>
-<span class="sect" style="padding-top: 6px">Machines · 4</span>
+<span class="sect" style="padding-top: 4px">Machines · 4</span>
 <div class="pane">
-<a class="rowb mac" href="8-4-unpair.dark.html" style="color: inherit; text-decoration: none"><span class="mav sm"><svg class="i" aria-hidden="true"><use href="#laptop"></use></svg></span><span class="grow">MacBook Pro</span><span class="st idle" style="font-size: 12.5px">Idle</span></a>
-<a class="rowb forge" href="8-4-unpair.dark.html" style="color: inherit; text-decoration: none"><span class="mav sm"><svg class="i" aria-hidden="true"><use href="#server"></use></svg></span><span class="grow">forge</span><span class="st work" style="font-size: 12.5px">Working</span></a>
-<a class="rowb win" href="8-4-unpair.dark.html" style="color: inherit; text-decoration: none"><span class="mav sm"><svg class="i" aria-hidden="true"><use href="#window"></use></svg></span><span class="grow">win11-vm</span><span class="st lock" style="font-size: 12.5px">Locked</span></a>
-<a class="rowb tp" href="8-4-unpair.dark.html" style="color: inherit; text-decoration: none"><span class="mav sm off"><svg class="i" aria-hidden="true"><use href="#laptop"></use></svg></span><span class="grow">thinkpad</span><span class="st off" style="font-size: 12.5px">2 h ago</span></a>
-<button class="rowb accent-t"><svg class="i" aria-hidden="true"><use href="#scan"></use></svg><span class="grow">Pair a computer</span></button>
+<a class="rowb mac" href="8-4-unpair.dark.html" style="color: inherit; padding: 10px 14px"><span class="mav sm"><svg class="i" aria-hidden="true"><use href="#laptop"></use></svg></span><span class="grow">MacBook Pro</span><span class="st idle" style="font-size: 12.5px">Idle</span><svg class="i i-s faint" aria-hidden="true"><use href="#chev-r"></use></svg></a>
+<a class="rowb forge" href="8-4-unpair.dark.html" style="color: inherit; padding: 10px 14px"><span class="mav sm"><svg class="i" aria-hidden="true"><use href="#server"></use></svg></span><span class="grow">forge</span><span class="st work" style="font-size: 12.5px">Working</span><svg class="i i-s faint" aria-hidden="true"><use href="#chev-r"></use></svg></a>
+<a class="rowb win" href="8-4-unpair.dark.html" style="color: inherit; padding: 10px 14px"><span class="mav sm"><svg class="i" aria-hidden="true"><use href="#window"></use></svg></span><span class="grow">win11-vm</span><span class="st lock" style="font-size: 12.5px">Locked</span><svg class="i i-s faint" aria-hidden="true"><use href="#chev-r"></use></svg></a>
+<a class="rowb tp" href="8-4-unpair.dark.html" style="color: inherit; padding: 10px 14px"><span class="mav sm off"><svg class="i" aria-hidden="true"><use href="#laptop"></use></svg></span><span class="grow">thinkpad</span><span class="st off" style="font-size: 12.5px">2 h ago</span><svg class="i i-s faint" aria-hidden="true"><use href="#chev-r"></use></svg></a>
+<button class="rowb accent-t" style="padding: 10px 14px"><svg class="i" aria-hidden="true"><use href="#scan"></use></svg><span class="grow">Pair a computer</span></button>
 </div>
-<span class="sect" style="padding-top: 6px">Alerts travel by</span>
-<div class="seghd"><button aria-pressed="true">Apple push</button><button aria-pressed="false">ntfy</button></div>
-<span style="padding: 0 20px; font-size: 12.5px; color: var(--text-tertiary)">Both carry one line: “Flint needs your approval”.</span>
+<span class="sect" style="padding-top: 4px">Alerts</span>
 <div class="pane">
-<div class="rowb"><span class="grow">Live Activity while waiting</span><button class="tg" role="switch" aria-checked="true" aria-label="Live Activity while waiting"></button></div>
-<div class="rowb"><span class="col grow"><span>Deny from the Lock Screen</span><span style="font-size: 12px; color: var(--text-tertiary)">Allow always needs Face ID in the app</span></span><button class="tg" role="switch" aria-checked="true" aria-label="Deny from the Lock Screen"></button></div>
+<div class="rowb mac" style="padding: 10px 14px; font-size: 14.5px"><i style="width: 9px; height: 9px; border-radius: 50%; background: var(--m)"></i><span class="grow">MacBook Pro</span><span class="mono" style="font-size: 13px">ntfy · on</span></div>
+<div class="rowb forge" style="padding: 10px 14px; font-size: 14.5px"><i style="width: 9px; height: 9px; border-radius: 50%; background: var(--m)"></i><span class="grow">forge</span><span class="mono" style="font-size: 13px">ntfy · on</span></div>
+<div class="rowb win" style="padding: 10px 14px; font-size: 14.5px"><i style="width: 9px; height: 9px; border-radius: 50%; background: var(--m)"></i><span class="grow">win11-vm</span><span class="mono faint" style="font-size: 13px">off</span></div>
+<div class="rowb tp" style="padding: 10px 14px; font-size: 14.5px"><i style="width: 9px; height: 9px; border-radius: 50%; background: var(--m)"></i><span class="grow">thinkpad</span><span class="mono" style="font-size: 13px">ntfy · on</span></div>
 </div>
+<p style="padding: 0 20px; font-size: 12.5px; line-height: 1.45; color: var(--text-tertiary)">Alerts are set in Flint on each computer: Settings → Alerts. They carry one line: “Flint needs your approval”.</p>
+<div class="pane"><a class="rowb" href="8-5-language.dark.html" style="color: inherit; padding: 12px 14px"><span class="grow">Language</span><span class="faint" style="font-size: 14px">System (English)</span><svg class="i i-s faint" aria-hidden="true"><use href="#chev-r"></use></svg></a></div>
+<span class="mono faint" style="padding: 0 20px; font-size: 12px">Flint 0.45.0</span>
 </div>
 <nav class="dock" aria-label="Main"><a class="dk" href="2-1-home.dark.html" aria-label="Machines"><svg class="i" aria-hidden="true"><use href="#laptop"></use></svg></a><a class="dk" href="5-1-log.dark.html" aria-label="Log"><svg class="i" aria-hidden="true"><use href="#log"></use></svg></a><a class="dk on" href="#" aria-label="Settings"><svg class="i" aria-hidden="true"><use href="#gear"></use></svg></a></nav>
 <div class="homebar"></div>

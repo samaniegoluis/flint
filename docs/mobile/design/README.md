@@ -5,26 +5,36 @@ The chosen direction: machine-first. A machine rail at the top (like Flint's tab
 - `index.html` — open it from disk; it links every screen in dark and light.
 - `screens/b/<flow>-<step>-<name>.<dark|light>.html` — the codes match the canvas (B3.2 → `screens/b/3-2-ticket.dark.html`).
 
-Each screen is plain HTML: no JavaScript, no network requests. One 390 × 844 iPhone frame per file.
+Each screen is plain HTML: no JavaScript, no network requests. One 390 × 844 iPhone frame per file. Copy is English, kept short enough to fit Spanish (about 30% longer).
+
+## What the product does now
+- **Alerts travel only through ntfy**, and ntfy is set up on each computer (Flint › Settings › Alerts), not on the phone. The phone shows each machine's alert state read-only (B8.2, B8.4). There is no Apple push.
+- **No Live Activity and no Dynamic Island** for now. B7 (`7-*`) is kept for history and marked parked in `index.html`. B3.6's note still says the Live Activity keeps counting.
+- **Language** is chosen in the app (B8.5): System (with the iPhone's language), English, Español. Flint's screens and the Face ID prompt follow it.
 
 ## Rules the screens follow
-- **Grant durations (normal command):** Once · 15 min · 1 h · 4 h · Until locked (until the vault on this machine locks). Under the options, one line states the scope: “Once: only this command. 15 min, 1 h, 4 h or until locked: any command on <host>, no more asking.” The same wording is used wherever a grant appears (ticket, home, active grant, Live Activity).
+- **Pairing** is by pasted link (B1.0, B1.1p, B1.2a, B1.2, B1.2x, B1.3). The older scan screens (`1-1-scan`, `1-2-paired`, `1-3-second-machine`) are kept for history; the link versions of B1.2 and B1.3 carry a `-link` suffix.
+- **A link for a computer already paired** (B1.1r) is not an error: Continue stays on, a neutral line says pairing again replaces it, and after the code is confirmed the new pairing takes the old one's place in the rail (B1.2r).
+- **Grant durations (normal command):** Once · 15 min · 1 h · 4 h · Until locked (until the vault on this machine locks). Under the options, one line states the scope: “Once: only this command. 15 min, 1 h, 4 h or until locked: any command on <host>, no more asking.” The same wording is used wherever a grant appears.
 - **Allow button label** follows the choice (B3.2a–e): Allow once · Allow for 15 min · Allow for 1 hour · Allow for 4 hours · Allow until locked.
 - **Normal command:** a plain tap on Allow goes straight to Face ID (B3.3).
 - **Root:** Once · 2 m · 5 m · 15 m — never Until locked. Root is the only request with a hold: “Hold 2 s to run as root”, then Face ID (B4.1b). The result keeps the root band; a minutes grant counts down in m:ss with Stop beside it (B4.1c). Live lines show Flint's `sudo --`.
-- **Allowed results** (B3.4, B3.4b): Once has no end time; timed grants show the end time and time left; Until locked shows “until locked” where the clock would be.
-- **Leaving a ticket unanswered** (B3.5–B3.6): “Later” at the top, or swipe down. Leaving never answers: the request stays on Home and in the dock, the Live Activity keeps counting, and at 0:00 Flint denies it on the computer.
-- **Until locked grants** have no countdown: “until locked” shows where the clock would be.
+- **Live view:** a grant's screen (B6.1) and every Allowed result (B3.4, B3.4b, B4.1c) show what already ran, then stream new commands in as they start and end. A dashed line separates the two: “14 earlier · new since you opened” (“Nothing earlier · …” on a fresh result). Past 50 earlier lines, “Show earlier” loads more (B6.1b).
+- **The log lives on each machine**, never on the server or the phone. When that machine's Flint isn't running, its log can't be read (B5.6, with its last seen). When it's online but doesn't answer within 10 s, B5.6b offers Try again.
+- **Leaving a ticket unanswered** (B3.5–B3.6): “Later” at the top, or swipe down. Leaving never answers; at 0:00 Flint denies it on the computer.
+- **Unpair** (B8.4) removes one machine; Settings then lists the rest. Unpairing the last one goes back to first run (B1.0).
 - **Notifications** carry no content: only “Flint needs your approval”.
-- **Pairing by a pasted link** (B1.0–B1.3b, from the Claude Design chat on 2026-12-02, DM-034): the person copies the `flint-pair:1:…` link on the computer (Settings › Phone › Pair a phone › Copy link) and pastes it on the phone. Paste → the phone sends its sealed offer → both show the same 12-digit code (B1.2a, “via <server>” where the name will be) → the person confirms on the computer → only then does the phone learn the computer's name (B1.2). An error is one line under the field (B1.1e): *newer Flint* offers the App Store, *unreachable* offers Try again, the others keep Continue disabled. Ended (B1.2x): nothing was paired, Pair again. A “+” at the end of the rail starts the next pairing (B1.3, B1.3b). B1.1 (Scan) stays for the camera, in the roadmap. Their words in English and Spanish: `strings-b1-pairing.md` and `.json`; `sync.example.com`, `MacBook Pro · macOS 15` and “the Mac” there are examples of the server, the name and the OS.
-- The pairing screens came with their own copies of the stylesheets and Google Fonts links; they were copied here with those three `<link>` lines pointed at `assets/css/` (the same files, but the standalone-page rule each file now inlines) and nothing else changed.
 
 ## Shared assets
 - `assets/css/flint-ios.css` — tokens (dark/light, from Flint desktop tokens.css v1.0), device frame, shared parts.
-- `assets/css/direction-b.css` — the Signal parts (rail, hero, panes and tails, ticket, duration options, hold, query line, log).
+- `assets/css/direction-b.css` — the Signal parts (rail, hero, panes and tails, live separator, ticket, duration options, hold, query line, log).
 - `assets/css/fonts.css` + `assets/fonts/` — Geist and JetBrains Mono, local.
 - `assets/icons.svg` — the full icon sprite. Each screen also inlines the icons it uses, so it works opened straight from disk (external `<use>` is blocked on `file://`).
 
 Theme = `data-theme="dark|light"` on `<body>`. Machine colour = class `mac | forge | win | tp` on any ancestor (sets `--m`).
-Text meets WCAG AA in both themes, including the inactive filter tokens in the log's query line.
-Icons stand in for SF Symbols; the status bar uses the system font.
+Text meets WCAG AA in both themes. Icons stand in for SF Symbols; the status bar uses the system font.
+
+## In this repository
+- Screens from the Claude Design chat land here as-is, with one change: the sync server in examples is `sync.example.com`, never a real domain.
+- The pairing words in English and Spanish: `strings-b1-pairing.md` and `.json` (from 2026-12-02, DM-034; written before B1.1r and B1.2r).
+- The 2026-12-09 drop renamed six pairing screens (`1-1e-not-flint` → `1-1e-not-a-flint-link`, `1-1e-used-by-another` → `1-1e-used-first`, `1-2a-code-waiting` → `1-2a-code`, `1-2x-ended-no-match` → `1-2x-ended`, `1-2x-ended-timed-out` → `1-2x-ended-the-pairing-ran-out`, `1-3b-paste-2-of-2` → `1-1p-paste-2-of-2`) and dropped `8-3-ntfy` (ntfy is set up on each computer). `scripts/mobile/shots.sh` follows the new names.
