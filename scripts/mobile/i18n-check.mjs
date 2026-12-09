@@ -40,7 +40,7 @@ const files = ['js', 'js/views', 'js/backend'].flatMap((d) =>
 const sources = Object.fromEntries(files.map((f) => [f, read(f)]));
 const all = Object.values(sources).join('\n');
 // A key is named as a quoted literal: `t('a.b')`, or `t(root ? 'a.b' : 'a.c')`.
-const used = new Set([...all.matchAll(/'([a-z_]+(?:\.[\w]+)+)'/g)].map((m) => m[1]).filter((k) => /^(app|ago|dock|home|grant|tail|root|duration|ticket|result|error|pair)\./.test(k)));
+const used = new Set([...all.matchAll(/'([a-z_]+(?:\.[\w]+)+)'/g)].map((m) => m[1]).filter((k) => /^(app|ago|dock|home|grant|grantv|tail|root|duration|ticket|result|error|pair)\./.test(k)));
 for (const m of all.matchAll(/label: '([\w.]+)'/g)) used.add(m[1]);  // contract.js's DURATIONS
 const contract = read('js/backend/contract.js');
 const ids = (kind) => [...contract.slice(contract.indexOf(`${kind}: [`)).split(']')[0].matchAll(/id: '(\w+)'/g)].map((m) => m[1]);

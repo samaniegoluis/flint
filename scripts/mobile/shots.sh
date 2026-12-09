@@ -59,6 +59,11 @@ SHOTS=(
   "pair-ended-phone $P,link:ok,continue,nomatch -"
   "1-3-second-machine scenario=paired&machine=mac 1-3-second-machine"
   "1-1p-paste-2-of-2 scenario=paired&machine=mac&go=pair 1-1p-paste-2-of-2"
+  "1-1r-already-paired scenario=paired&machine=mac&go=pair,link:ok 1-1r-already-paired"
+  "1-2r-paired-again scenario=paired&machine=mac&go=pair,link:ok,continue,confirm 1-2r-paired-again"
+  "6-1-active-grant scenario=home&machine=forge&go=grant:g-2 6-1-active-grant"
+  "6-2-stop scenario=home&machine=forge&go=grant:g-2,stopask 6-2-stop"
+  "6-3-stopped scenario=home&machine=forge&go=grant:g-2,stopask,stopyes 6-3-stopped"
 )
 # B3.5 (the ticket pulled halfway down) is a gesture, not a state: flow.mjs drives it.
 

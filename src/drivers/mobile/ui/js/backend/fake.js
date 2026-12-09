@@ -22,10 +22,10 @@ const MIN = 60_000;
 
 function scenario(name, t0) {
   const machines = [
-    { id: 'mac', name: 'MacBook Pro', os: 'macOS', kind: 'laptop', colour: 'mac', state: 'wait' },
-    { id: 'forge', name: 'forge', os: 'Fedora 41', kind: 'server', colour: 'forge', state: 'work' },
-    { id: 'win', name: 'win11-vm', os: 'Windows 11', kind: 'window', colour: 'win', state: 'lock' },
-    { id: 'tp', name: 'thinkpad', os: 'Ubuntu 24.04', kind: 'laptop', colour: 'tp', state: 'off', lastSeen: t0 - 3 * 24 * 60 * MIN },
+    { id: 'mac', name: 'MacBook Pro', os: 'macOS', kind: 'laptop', colour: 'mac', state: 'wait', device: 'dev-mac' },
+    { id: 'forge', name: 'forge', os: 'Fedora 41', kind: 'server', colour: 'forge', state: 'work', device: 'dev-forge' },
+    { id: 'win', name: 'win11-vm', os: 'Windows 11', kind: 'window', colour: 'win', state: 'lock', device: 'dev-win' },
+    { id: 'tp', name: 'thinkpad', os: 'Ubuntu 24.04', kind: 'laptop', colour: 'tp', state: 'off', lastSeen: t0 - 3 * 24 * 60 * MIN, device: 'dev-tp' },
   ];
   const requests = [{
     id: 'req-1', machine: 'mac', caller: 'Claude Code', argv: ['git', 'pull', '--ff-only'],
@@ -35,7 +35,7 @@ function scenario(name, t0) {
   const detail = {
     mac: {
       grants: [
-        { id: 'g-1', caller: 'Codex', hosts: ['CodeBox'], root: false, startedAt: t0 - 8 * MIN, endsAt: t0 + 52 * MIN },
+        { id: 'g-1', caller: 'Codex', hosts: ['CodeBox'], root: false, duration: '1h', startedAt: t0 - 8 * MIN, endsAt: t0 + 52 * MIN, approved: { by: 'desk', at: t0 - 8 * MIN }, ran: 3 },
       ],
       recent: [
         { at: t0 - 20 * MIN, ok: true, command: 'docker compose ps', host: 'CodeBox' },
@@ -44,8 +44,8 @@ function scenario(name, t0) {
     },
     forge: {
       grants: [
-        { id: 'g-2', caller: 'Claude Code', hosts: ['db1', 'nas'], root: false, untilLocked: true },
-        { id: 'g-3', caller: 'Claude Code', hosts: ['db1'], root: true, startedAt: t0 - 50_000, endsAt: t0 + 250_000 },
+        { id: 'g-2', caller: 'Claude Code', hosts: ['db1', 'nas'], root: false, duration: 'lock', untilLocked: true, startedAt: t0 - 84 * MIN, approved: { by: 'phone', device: 'dev-forge', at: t0 - 84 * MIN }, ran: 14 },
+        { id: 'g-3', caller: 'Claude Code', hosts: ['db1'], root: true, duration: '5m', startedAt: t0 - 50_000, endsAt: t0 + 250_000, approved: { by: 'phone', device: 'dev-forge', at: t0 - 50_000 }, ran: 1 },
       ],
       recent: [
         { at: t0 - 1 * MIN, ok: true, command: 'pg_dump -Fc app', host: 'db1', fresh: true },
@@ -119,6 +119,8 @@ export function createFake(name = 'flow', { ranDelay = 600 } = {}) {
 
   const line = (r) => (r.root ? 'sudo -- ' : '') + commandText(r.argv, r.kind);
 
+  const machineOf = (id) => db.machines.find((x) => x.id === id);
+
   function settle(machineId) {
     const m = db.machines.find((x) => x.id === machineId);
     const waiting = db.requests.some((r) => r.machine === machineId);
@@ -182,7 +184,9 @@ export function createFake(name = 'flow', { ranDelay = 600 } = {}) {
       if (host.startsWith('down.')) throw new Error(`unreachable ${host}`);
       if (host.startsWith('busy.')) throw new Error(`busy ${host}`);
       if (p.p === 'p-used' || pairings.has(p.p)) throw new Error('used');
-      const free = ['mac', 'forge', 'win', 'tp'].find((c) => !taken().includes(c)) ?? 'mac';
+      // A computer paired again keeps its colour (B1.2r, milestone 105).
+      const again = db.machines.find((m) => m.id === p.m);
+      const free = again?.colour ?? ['mac', 'forge', 'win', 'tp'].find((c) => !taken().includes(c)) ?? 'mac';
       const rec = { pairing: p.p, machine: p.m, state: 'pending', colour: free, host, code: COMPUTERS[p.m].code, expires: p.e, paired_at: 0, name: '', os: '', desk: 'pending' };
       pairings.set(p.p, rec);
       return copy({ pairing: rec.pairing, code: rec.code, host, colour: rec.colour, expires: rec.expires });
@@ -200,8 +204,11 @@ export function createFake(name = 'flow', { ranDelay = 600 } = {}) {
       if (p.desk !== 'active') return 'pending';
       const c = COMPUTERS[p.machine];
       Object.assign(p, { state: 'active', code: '', paired_at: now(), name: c.name, os: c.os });
-      db.machines = db.machines.filter((m) => m.id !== p.machine);
-      db.machines.push({ id: p.machine, name: c.name, os: c.os, kind: c.kind, colour: p.colour, state: 'idle' });
+      // The older pairing of the same computer goes; the new one keeps its place.
+      for (const [id2, o] of pairings) if (o.machine === p.machine && id2 !== id) pairings.delete(id2);
+      const at = db.machines.findIndex((m) => m.id === p.machine);
+      const row = { id: p.machine, name: c.name, os: c.os, kind: c.kind, colour: p.colour, state: 'idle', device: `dev-${p.machine}-${seq++}` };
+      if (at >= 0) db.machines[at] = row; else db.machines.push(row);
       db.detail[p.machine] = { grants: [], recent: [] };
       emit({ type: 'changed' });
       return 'active';
@@ -259,8 +266,8 @@ export function createFake(name = 'flow', { ranDelay = 600 } = {}) {
         if (d.ms !== 0) {
           const t = now();
           grant = d.ms == null
-            ? { id: `g-${++seq}`, caller: r.caller, hosts: [r.host], root: r.root, untilLocked: true }
-            : { id: `g-${++seq}`, caller: r.caller, hosts: [r.host], root: r.root, startedAt: t, endsAt: t + d.ms };
+            ? { id: `g-${++seq}`, caller: r.caller, hosts: [r.host], root: r.root, duration: d.id, untilLocked: true, startedAt: t, approved: { by: 'phone', device: machineOf(r.machine).device, at: t }, ran: 0 }
+            : { id: `g-${++seq}`, caller: r.caller, hosts: [r.host], root: r.root, duration: d.id, startedAt: t, endsAt: t + d.ms, approved: { by: 'phone', device: machineOf(r.machine).device, at: t }, ran: 0 };
           db.detail[r.machine].grants.unshift(grant);
         }
       }
@@ -279,6 +286,20 @@ export function createFake(name = 'flow', { ranDelay = 600 } = {}) {
       }
       emit({ type: 'changed' });
       return copy({ request: r, grant });
+    },
+
+    // B6.2 (milestone 105): the computer ends the grant and logs its line; a machine that
+    // is off cannot be reached (contract.js's `unreachable`).
+    async stop(machine, grantId) {
+      await delay(0);
+      const m = machineOf(machine);
+      if (!m || m.state === 'off') throw new Error('unreachable');
+      const d = db.detail[machine];
+      const g = d.grants.find((x) => x.id === grantId);
+      if (!g) return;
+      d.grants = d.grants.filter((x) => x.id !== grantId);
+      addLine(machine, { at: now(), ok: true, stopped: true, command: '', host: g.hosts.join(', '), outcome: 'stopped' });
+      emit({ type: 'changed' });
     },
 
     onEvent(fn) {

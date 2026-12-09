@@ -78,6 +78,14 @@ fn (self: AppleRelayApi) phone_offer(base: str, pairing: str, sealed: str) -> do
     return domain.PhoneOfferReply{ status: r.status, device: a.device, token: a.token }
 }
 
+fn (self: AppleRelayApi) phone_device_delete(base: str, token: str, device: str) -> i64! {
+    if !domain.pair_server_allowed(base) || !domain.valid_relay_id(device) {
+        return error(domain.coded(domain.ERR_INVALID, "not a relay to pair through"))
+    }
+    r := try call("DELETE", base_of(base) + "/v1/relay/devices/" + device, token, "")
+    return r.status
+}
+
 fn (self: AppleRelayApi) phone_device(base: str, token: str) -> domain.PhoneDeviceReply! {
     if !domain.pair_server_allowed(base) {
         return error(domain.coded(domain.ERR_INVALID, "not a relay to pair through"))

@@ -23,6 +23,7 @@
  *   and `hello.battery` (window for Windows, laptop with a battery, server without)
  * @property {'mac'|'forge'|'win'|'tp'} colour   local: chosen on the phone at pairing
  * @property {MachineState} state
+ * @property {string} [device]   this phone's device id in that pairing (B6.1: "this iPhone")
  * @property {number} [lastSeen]       the relay's `last_seen`, when state is 'off'
  * @property {number} [lockWaitSince]  `state.lock_wait_since`, when state is 'lock'
  *   and a CLI waits for the vault to open (B4.4)
@@ -146,6 +147,7 @@ export const CALLS = Object.freeze([
   'pending',   // () → Request[], every machine's, in the order the agents asked
   'request',   // (id) → Request | null (null once answered or expired)
   'answer',    // (id, Answer) → AnswerResult
+  'stop',      // (machine, grantId) → void: B6.2, the grant ended; rejects `unreachable` when the machine did not end it
   'onEvent',   // (fn: (BackendEvent) → void) → unsubscribe
   'now',       // () → number, sync
   'version',   // () → string | null: the app's version, from the core (null in the browser)

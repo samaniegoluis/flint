@@ -178,6 +178,25 @@ fn (self: TestRelay) relay_answer(machine: str, answer: domain.MobileAnswer) -> 
     })
 }
 
+fn (self: TestRelay) relay_stop(machine: str, grant: str) -> void! {
+    found := self.desk.with_lock(|mut d: TestDesk| -> bool {
+        mut kept: []domain.MobileGrant = []
+        mut hit := false
+        for g in d.grants {
+            if g.id == grant {
+                hit = true
+            } else {
+                kept.push(g)
+            }
+        }
+        d.grants = kept
+        return hit
+    })
+    if !found {
+        return error("unreachable")
+    }
+}
+
 fn (self: TestRelay) relay_pair(machine: str, device: str, sign_key: []byte) -> void! {
     self.desk.with_lock(|mut d: TestDesk| {
         d.key = sign_key

@@ -5,6 +5,7 @@
 // With ?freeze=faceid the walk's last step stops at its Face ID step.
 // Pairing (with scenario=pair or paired): pair  link:<kind> (fake.js's fakeLink)
 //   continue  confirm  reject  timeout  nomatch  colour:<c>  done  again  close
+// A live grant (milestone 105): grant:<id> (home's machine)  stopask  stopkeep  stopyes
 
 import { dev } from './faceid.js';
 import { fakeLink } from './backend/fake.js';
@@ -41,6 +42,10 @@ export async function go(spec, actions) {
       done: () => actions.pairDone(),
       again: () => actions.pairAgain(),
       close: () => actions.pairClose(),
+      grant: () => actions.grantOpen(new URLSearchParams(location.search).get('machine'), arg),
+      stopask: () => actions.grantStopAsk(),
+      stopkeep: () => actions.grantStopKeep(),
+      stopyes: () => actions.grantStopYes(),
     }[name];
     if (!run) throw new Error(`go: unknown step ${step}`);
     // A frozen Face ID never resolves: do not wait for it.

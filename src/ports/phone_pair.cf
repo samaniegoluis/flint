@@ -30,6 +30,8 @@ pub type PhoneRelayApi interface {
     phone_offer(base: str, pairing: str, sealed: str) -> domain.PhoneOfferReply!
     // `GET /v1/relay/device` with the device token.
     phone_device(base: str, token: str) -> domain.PhoneDeviceReply!
+    // `DELETE /v1/relay/devices/<device>` with the device token (§2.3); its status.
+    phone_device_delete(base: str, token: str, device: str) -> i64!
 }
 
 // The phone's pairings, one record per pairing id (a Keychain item each on iOS,

@@ -133,13 +133,21 @@ fn phone_pair_offer[C: ports.PhonePairCrypto, A: ports.PhoneRelayApi, P: ports.P
     }
     code := domain.pair_code_from_digest(digest)
     mut taken: []str = []
+    mut colour := ""
     for e in existing {
         taken.push(e.colour)
+        // A computer paired again keeps its colour (B1.2r).
+        if e.machine == payload.m && e.state == domain.PHONE_PAIR_ACTIVE {
+            colour = e.colour
+        }
+    }
+    if colour.len() == 0 {
+        colour = domain.phone_colour_next(taken)
     }
     rec := domain.PhonePairing{
         pairing: payload.p, machine: payload.m, device: reply.device, token: reply.token, server: payload.u,
         desk_box: payload.k, box_public: pair_b64(keys.public_key), box_secret: pair_b64(keys.secret_key),
-        state: domain.PHONE_PAIR_PENDING, colour: domain.phone_colour_next(taken), paired_at: now,
+        state: domain.PHONE_PAIR_PENDING, colour: colour, paired_at: now,
         expires: payload.e, seq: domain.mobile_seq_new(), code: code, hello: domain.mobile_hello_empty(),
     }
     store.phone_pairing_put(rec) or {
@@ -195,9 +203,11 @@ pub fn phone_pair_forget[S: ports.Signer, P: ports.PhonePairStore](s: S, mut sto
 }
 
 // Asks the server once whether the desktop confirmed (the page asks every few seconds
-// while B1.2a shows). `active` keeps the pairing for good and forgets an older one of
-// the same machine; `ended` (the computer said the codes differ, or the link ran out)
-// forgets it. A server out of reach is an error and the pairing stays pending.
+// while B1.2a shows). `active` keeps the pairing for good, and an older one of the same
+// machine leaves (milestone 105, D-205: `leaving`, hidden, until the machine unpaired
+// it); the new one takes its place in the rail (its first pairing's `paired_at`).
+// `ended` (the computer said the codes differ, or the link ran out) forgets it. A
+// server out of reach is an error and the pairing stays pending.
 pub fn phone_pair_poll[S: ports.Signer, A: ports.PhoneRelayApi, P: ports.PhonePairStore](s: S, api: A, mut store: P, pairing: str, now: i64) -> str! {
     found := phone_pairing_find(store, pairing)
     mut rec := found or {
@@ -219,14 +229,73 @@ pub fn phone_pair_poll[S: ports.Signer, A: ports.PhoneRelayApi, P: ports.PhonePa
     rec.state = domain.PHONE_PAIR_ACTIVE
     rec.code = ""
     rec.paired_at = now
-    try store.phone_pairing_put(rec)
     all := store.phone_pairings() or []
     for o in all {
-        if o.machine == rec.machine && o.pairing != rec.pairing {
+        if o.machine == rec.machine && o.pairing != rec.pairing && o.state == domain.PHONE_PAIR_ACTIVE && o.paired_at < rec.paired_at {
+            rec.paired_at = o.paired_at
+        }
+    }
+    try store.phone_pairing_put(rec)
+    phone_pairs_supersede(s, mut store, rec, true, now)
+    return PHONE_POLL_ACTIVE
+}
+
+// Every other active pairing of `keep`'s machine leaves (D-205); with `pending`, any
+// other pending one of it is forgotten too.
+fn phone_pairs_supersede[S: ports.Signer, P: ports.PhonePairStore](s: S, mut store: P, keep: domain.PhonePairing, pending: bool, now: i64) {
+    all := store.phone_pairings() or []
+    for o in all {
+        if o.machine != keep.machine || o.pairing == keep.pairing {
+            continue
+        }
+        if o.state == domain.PHONE_PAIR_ACTIVE {
+            mut leave := o
+            leave.state = domain.PHONE_PAIR_LEAVING
+            leave.expires = now + domain.PHONE_PAIR_LEAVE_MS
+            store.phone_pairing_put(leave) or {}
+        } else if pending && o.state == domain.PHONE_PAIR_PENDING {
             phone_pair_forget(s, mut store, o.pairing)
         }
     }
-    return PHONE_POLL_ACTIVE
+}
+
+// Two active pairings of one machine (kept by an app from before milestone 105): the
+// newest stays, the others leave. Run at each reading of the pairings.
+pub fn phone_pairs_tidy[S: ports.Signer, P: ports.PhonePairStore](s: S, mut store: P, now: i64) {
+    all := store.phone_pairings() or []
+    for r in all {
+        if r.state != domain.PHONE_PAIR_ACTIVE {
+            continue
+        }
+        mut newest := true
+        for o in all {
+            if o.machine == r.machine && o.pairing != r.pairing && o.state == domain.PHONE_PAIR_ACTIVE && (o.paired_at > r.paired_at || (o.paired_at == r.paired_at && o.pairing > r.pairing)) {
+                newest = false
+            }
+        }
+        if newest {
+            phone_pairs_supersede(s, mut store, r, false, now)
+        }
+    }
+}
+
+// A leaving pairing whose machine never unpaired it in time (D-205): the phone removes
+// its own device on the server and forgets it. False, kept, while the server cannot be
+// reached; a device the server no longer knows (404) or refuses (401) is forgotten too.
+pub fn phone_pair_leave[S: ports.Signer, A: ports.PhoneRelayApi, P: ports.PhonePairStore](s: S, api: A, mut store: P, rec: domain.PhonePairing) -> bool {
+    status := api.phone_device_delete(rec.server, rec.token, rec.device) or {
+        return false
+    }
+    if status != 204 && status != 404 && status != 401 {
+        return false
+    }
+    phone_pair_forget(s, mut store, rec.pairing)
+    return true
+}
+
+// The phone's `unpair` message (§4), sent by a leaving pairing.
+pub fn phone_unpair_message() -> str {
+    return "\{\"type\":\"unpair\"\}"
 }
 
 // *They don't match*, or the person closed the pairing before the computer confirmed:

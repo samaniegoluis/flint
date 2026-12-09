@@ -40,6 +40,13 @@ export function createRpc(core) {
         throw new Error(codeOf(err));
       }
     },
+    async stop(machine, grant) {
+      try {
+        await core.mobile_stop({ machine, grant });
+      } catch (err) {
+        throw new Error(codeOf(err));
+      }
+    },
     // Pairing: a refusal rejects with its code (contract.js's PairPoll).
     async pairBegin(link) {
       try {

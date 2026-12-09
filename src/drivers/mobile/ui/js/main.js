@@ -12,6 +12,7 @@ import { noticeView } from './views/parts.js';
 import { ticketView } from './views/ticket.js';
 import { resultView } from './views/result.js';
 import { firstRunView, pairView } from './views/pair.js';
+import { grantView } from './views/grant.js';
 
 const HOLD_MS = 2000;   // root's hold (B4.1)
 const TOAST_MS = 6000;  // B3.6's "Still waiting on…", and a refused answer's words
@@ -54,6 +55,7 @@ function screenKey() {
   if (pr) return `pair ${pr.step}${pr.error ? ` error ${pr.error.code}` : ''}${pr.name ? ' named' : ''}`;
   if (!state.machines.length) return 'first-run';
   const sc = state.screen;
+  if (sc?.name === 'grant') return `grant ${sc.phase} ${sc.grant.id}`;
   if (sc) return `${sc.name} ${sc.name === 'ticket' ? sc.phase : sc.allow ? 'allowed' : 'denied'} ${sc.request.id}${sc.request.root ? ' root' : ''}`;
   return state.selected ? `home ${state.selected}${state.toast ? ' toast' : ''}` : '';
 }
@@ -110,8 +112,12 @@ function noteScreen() {
 const machineOf = (id) => state.machines.find((m) => m.id === id);
 
 function layerView(now) {
-  if (state.pair) return pairView(state.pair, machineOf(state.pair.machine));
+  if (state.pair) return pairView(state.pair, machineOf(state.pair.machine), state.machines);
   const sc = state.screen;
+  if (sc.name === 'grant') {
+    const machine = machineOf(sc.machine) ?? { id: sc.machine, name: '', colour: '', kind: 'laptop' };
+    return html`${noticeView(state.notice, now)}${grantView({ ...sc, machine }, now)}`;
+  }
   const machine = machineOf(sc.request.machine);
   if (sc.name === 'ticket') {
     const i = state.queue.findIndex((r) => r.id === sc.request.id);
@@ -126,7 +132,7 @@ let chromeSent = '';
 function chrome() {
   if (!framed || parent === window) return;
   const sc = state.screen;
-  const root = !!sc && sc.request.root && (sc.name === 'ticket' || sc.allow);
+  const root = !!sc && sc.name !== 'grant' && sc.request.root && (sc.name === 'ticket' || sc.allow);
   const msg = { flint: 'chrome', hatch: root, glow: root && sc.name === 'ticket' };
   const key = JSON.stringify(msg);
   if (key === chromeSent) return;
@@ -187,6 +193,15 @@ async function refresh() {
   const sc = state.screen;
   if (sc?.name === 'ticket' && sc.phase === 'choose' && !queue.some((r) => r.id === sc.request.id)) {
     patch.screen = null;
+  }
+  // A grant on screen that ended meanwhile (it ran out, or was stopped at the computer):
+  // back to where it was opened from. The machine's detail tells, when it is home's.
+  if (sc?.name === 'grant' && (sc.phase === 'view' || sc.phase === 'confirm') && detail && selected === sc.machine && !detail.grants.some((g) => g.id === sc.grant.id)) {
+    note(`grant gone ${sc.grant.id}`);
+    patch.screen = sc.from ?? null;
+  } else if (sc?.name === 'grant' && detail && selected === sc.machine) {
+    const g = detail.grants.find((x) => x.id === sc.grant.id);
+    if (g && sc.phase !== 'stopped') patch.screen = { ...sc, grant: g };
   }
   set(patch);
 }
@@ -267,6 +282,56 @@ export const actions = {
     set({ screen: null });
   },
 
+  // ---- A live grant (B6.1–B6.3, milestone 105) ----
+
+  // From home's grant line, or a result screen's (B3.4b, B4.1c); `confirm` straight to
+  // B6.2, as the line's Stop does.
+  grantOpen(machine, id, confirm = false) {
+    const sc = state.screen;
+    const from = sc?.name === 'result' ? sc : null;
+    const g = from?.grant?.id === id ? from.grant : state.detail?.grants?.find((x) => x.id === id);
+    if (!g || (sc && !from)) return;
+    note(`grant open ${id}${confirm ? ' stop' : ''}`);
+    set({ screen: { name: 'grant', machine, grant: g, phase: confirm ? 'confirm' : 'view', from, stoppedAt: 0 }, toast: null });
+  },
+
+  grantBack() {
+    const sc = state.screen;
+    if (sc?.name !== 'grant' || sc.phase === 'stopping') return;
+    // The result screen it came from shows the grant still open: once stopped, home.
+    set({ screen: sc.phase === 'stopped' ? null : sc.from ?? null });
+    if (sc.phase === 'stopped' || !sc.from) select(sc.machine);
+  },
+
+  grantStopAsk() {
+    const sc = state.screen;
+    if (sc?.name === 'grant' && sc.phase === 'view') set({ screen: { ...sc, phase: 'confirm' } });
+  },
+
+  grantStopKeep() {
+    const sc = state.screen;
+    if (sc?.name === 'grant' && sc.phase === 'confirm') set({ screen: { ...sc, phase: 'view' } });
+  },
+
+  // B6.2's Yes: only sealed, no Face ID (stopping gives nothing). The machine ends it
+  // and sends a state without it; one that cannot be reached leaves it as it was.
+  async grantStopYes() {
+    const sc = state.screen;
+    if (sc?.name !== 'grant' || sc.phase !== 'confirm') return;
+    set({ screen: { ...sc, phase: 'stopping' } });
+    note(`grant stop ${sc.grant.id}`);
+    try {
+      await backend.stop(sc.machine, sc.grant.id);
+      note(`grant stopped ${sc.grant.id}`);
+      set({ screen: { ...state.screen, phase: 'stopped', stoppedAt: backend.now() } });
+    } catch (err) {
+      note(`grant stop refused ${sc.grant.id} ${err?.message ?? err}`);
+      const name = machineOf(sc.machine)?.name ?? '';
+      set({ screen: { ...state.screen, phase: 'view' }, notice: { text: t('grantv.stop_failed', { machine: name }), until: backend.now() + TOAST_MS } });
+    }
+    await refresh();
+  },
+
   // ---- Pairing (B1.0–B1.3b) ----
 
   // B1.0's button or the rail's "+" (B1.3): the paste screen, 1 of 2 or 2 of 2.
@@ -281,7 +346,8 @@ export const actions = {
     if (pr?.step !== 'paste') return;
     // A changed link clears the error, and Continue follows whether the field is empty;
     // other typing is not redrawn, so the caret stays put.
-    if (redraw || pr.error || !pr.link.trim() !== !link.trim()) set({ pair: { ...pr, link, error: null } });
+    const replaces = replacesOf(link);
+    if (redraw || pr.error || !pr.link.trim() !== !link.trim() || pr.replaces?.id !== replaces?.id) set({ pair: { ...pr, link, error: null, replaces } });
     else pr.link = link;
   },
 
@@ -298,7 +364,7 @@ export const actions = {
       return;
     }
     note(`pair pasted ${text.trim().startsWith('flint-pair:') ? 'link' : 'other'} ${text.length}`);
-    set({ pair: { ...state.pair, link: text.trim(), error: null } });
+    set({ pair: { ...state.pair, link: text.trim(), error: null, replaces: replacesOf(text) } });
   },
 
   async pairContinue() {
@@ -311,7 +377,7 @@ export const actions = {
       const s = await backend.pairBegin(pr.link);
       note(`pair offered ${s.pairing} via ${s.host}`);
       // The link is dropped here: the core has wiped its secret (DM-047's rule, phone side).
-      set({ pair: { step: 'code', index: pr.index, pairing: s.pairing, code: s.code, host: s.host, colour: s.colour, expires: s.expires, machine: null, name: '', os: '' } });
+      set({ pair: { step: 'code', index: pr.index, pairing: s.pairing, code: s.code, host: s.host, colour: s.colour, expires: s.expires, machine: null, name: '', os: '', replaces: pr.replaces ?? null } });
       pollPairing(s.pairing);
     } catch (err) {
       const [code, host = ''] = (err?.message ?? String(err)).split(/\s+/);
@@ -374,6 +440,24 @@ export const actions = {
 };
 
 const RETRY_PAIR = new Set(['unreachable', 'busy', 'failed']);
+
+// B1.1r (milestone 105): the machine a pasted link names, when this phone already has
+// it; pairing again replaces that pairing once the computer confirms (D-204 (2)). Only
+// the link's machine id is read here: the link itself still reaches the core only
+// through pairBegin().
+function replacesOf(link) {
+  const m = /^flint-pair:1:([A-Za-z0-9_-]+)$/.exec(String(link ?? '').trim());
+  if (!m) return null;
+  let id = '';
+  try {
+    const b64 = m[1].replace(/-/g, '+').replace(/_/g, '/');
+    id = String(JSON.parse(atob(b64 + '='.repeat((4 - (b64.length % 4)) % 4))).m ?? '');
+  } catch {
+    return null;
+  }
+  const machine = state.machines.find((x) => x.id === id);
+  return machine ? { id: machine.id, name: machine.name, colour: machine.colour } : null;
+}
 
 // B1.2a → B1.2 or B1.2x: the server is asked every few seconds while the code shows,
 // and once paired, until the computer's first hello names it.
@@ -484,6 +568,11 @@ app.addEventListener('click', (e) => {
     actions[act.dataset.action]?.();
     return;
   }
+  if (act && (act.dataset.action === 'grantOpen' || act.dataset.action === 'grantStop')) {
+    e.preventDefault();
+    actions.grantOpen(state.selected, act.dataset.grant, act.dataset.action === 'grantStop');
+    return;
+  }
   // Log and Settings come with later milestones; links that lead nowhere do nothing.
   if (e.target.closest('a[href="#"]')) e.preventDefault();
 });
@@ -501,6 +590,11 @@ layer.addEventListener('click', (e) => {
   const c = e.target.closest('[data-colour]');
   if (c) return actions.pairColour(c.dataset.colour);
   const a = e.target.closest('[data-action]');
+  if (a && (a.dataset.action === 'grantOpen' || a.dataset.action === 'grantStop')) {
+    const sc = state.screen;
+    if (sc?.name === 'result') actions.grantOpen(sc.request.machine, a.dataset.grant, a.dataset.action === 'grantStop');
+    return;
+  }
   if (a && a.dataset.action !== 'hold' && a.getAttribute('aria-disabled') !== 'true') actions[a.dataset.action]?.();
 }, true);
 

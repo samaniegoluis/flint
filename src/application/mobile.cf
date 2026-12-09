@@ -123,6 +123,16 @@ pub fn phone_request[R: ports.Relay](r: R, id: str, now: i64) -> domain.PhoneReq
 // the app's language `lang` ("es" or English, milestone 10).
 // Fails with PHONE_CANCELLED when the owner cancels, or with the desktop's error code
 // (`answered.error`, §4) when it refuses the answer.
+// Stops grant `grant` of `machine` (B6.2, milestone 105): only sealed, no Face ID
+// (§3.3: stopping gives nothing). Fails with `unreachable` when the machine cannot be
+// reached or did not end it in time; the page then says so and keeps the grant.
+pub fn phone_stop[R: ports.Relay](r: R, machine: str, grant: str) -> void! {
+    if grant.len() == 0 {
+        return error(domain.coded(domain.ERR_INVALID, "no grant to stop"))
+    }
+    try r.relay_stop(machine, grant)
+}
+
 pub fn phone_answer[S: ports.Signer, C: ports.Crypto, R: ports.Relay](s: S, c: C, r: R, id: str, allow: bool, duration: str, lang: str, now: i64) -> domain.PhoneAnswerResult! {
     found := try phone_find(r, id, now)
     f := found or {

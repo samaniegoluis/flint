@@ -50,7 +50,10 @@ function pasteView(p) {
     <label class="col" style="gap: 8px; margin: 0 16px"><span class="sect" style="padding: 0 4px">${t('pair.paste.field')}</span><span class="row pair-field${err ? ' bad' : ''}" style="gap: 10px; height: 56px; padding: 0 8px 0 16px; border-radius: 16px; background: var(--surface-raised); box-shadow: ${ring}"><input class="mono grow pair-input" data-key="pairLink" type="text" inputmode="url" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="${t('pair.paste.placeholder')}" value="${p.link}" aria-invalid="${!!err}"><button class="btn btn-secondary sm" type="button" data-action="pairPaste" data-key="pairPaste" style="height: 40px">${icon('copy', 'i i-s')}${t('pair.paste.paste')}</button></span></label>
     ${err
       ? html`<span class="row danger-t" role="alert" style="gap: 8px; margin: 10px 20px 0; font-size: 14px; line-height: 1.4; align-items: flex-start"><span style="margin-top: 1px">${icon('alert', 'i i-s')}</span><span>${t(`pair.err.${err.code}`, { host: err.host || '—' })}</span></span>`
-      : html`<span class="faint" style="margin: 10px 20px 0; font-size: 13px">${t('pair.paste.hint')}</span>`}
+      : p.replaces
+        // B1.1r (milestone 105): a computer already paired; not an error, Continue stays on.
+        ? html`<span class="row ${p.replaces.colour}" role="status" data-key="pairReplaces" style="gap: 8px; margin: 10px 20px 0; font-size: 14px; line-height: 1.4; align-items: flex-start; color: var(--text-secondary)"><span style="margin-top: 1px; color: var(--m)">${icon('laptop', 'i i-s')}</span><span>${t('pair.paste.replaces', { name: p.replaces.name })}</span></span>`
+        : html`<span class="faint" style="margin: 10px 20px 0; font-size: 13px">${t('pair.paste.hint')}</span>`}
     ${bottom(html`<span class="faint" style="font-size: 13px; line-height: 1.45; padding: 0 4px">${t('pair.paste.sealed')}</span>${action}`, 14)}`;
 }
 
@@ -78,13 +81,20 @@ function codeView(p) {
     ${bottom(html`<button class="deny" data-action="pairNoMatch" data-key="pairNoMatch">${t('pair.code.nomatch')}</button>`)}`;
 }
 
-// B1.2: the computer confirmed; its name comes with its first hello.
-function pairedView(p, machine) {
+// B1.2: the computer confirmed; its name comes with its first hello. B1.2r (milestone
+// 105): it replaced an older pairing of the same computer, which keeps its place in
+// the rail.
+function pairedView(p, machine, machines) {
   const kind = machine?.kind ?? 'laptop';
   const label = p.name
     ? html`${icon(kind, 'i i-s')}${p.name}${p.os ? ` · ${p.os}` : ''}`
     : html`${icon('relay', 'i i-s')}${t('pair.code.via', { host: p.host })}`;
-  return html`<div class="hero ${p.colour}" style="padding-top: 40px"><span class="mlabel">${label}</span><span class="bigst">${th('pair.paired.title')}</span><span class="lede">${t('pair.paired.lede', { name: p.name || t('pair.paired.computer') })}</span></div>
+  const again = !!p.replaces;
+  const name = p.name || t('pair.paired.computer');
+  const top = again && machines.length
+    ? html`<div class="mrail" aria-hidden="true">${machines.map((m) => html`<span class="mt ${m.colour}${m.id === p.machine ? ' on' : ''}"><span class="pip ${m.state === 'off' ? '' : m.state}"></span>${m.name}</span>`)}</div>`
+    : '';
+  return html`${top}<div class="hero ${p.colour}" style="padding-top: ${top ? 18 : 40}px"><span class="mlabel">${label}</span><span class="bigst">${th(again ? 'pair.again.title' : 'pair.paired.title')}</span><span class="lede">${t(again ? 'pair.again.lede' : 'pair.paired.lede', { name })}</span></div>
     ${codeGrid(p.code, p.colour)}
     ${colourPane(p, kind)}
     ${bottom(primary('pairDone', t('pair.paired.done')))}`;
@@ -100,7 +110,7 @@ function endedView(p) {
 }
 
 /** The pairing screen on top of home (#layer). `p` is state.pair. */
-export function pairView(p, machine) {
-  const body = { paste: pasteView, code: codeView, paired: pairedView, ended: endedView }[p.step](p, machine);
+export function pairView(p, machine, machines = []) {
+  const body = { paste: pasteView, code: codeView, paired: pairedView, ended: endedView }[p.step](p, machine, machines);
   return html`<div class="layer-body">${body}</div>`;
 }

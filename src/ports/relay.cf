@@ -18,6 +18,9 @@ pub type Relay interface {
     relay_state(machine: str) -> domain.MobileState!
     // Sends an `answer` (§4) and waits for the machine's `answered`.
     relay_answer(machine: str, answer: domain.MobileAnswer) -> domain.MobileAnswered!
+    // Sends a `stop` (§4, B6.2, milestone 105) and waits for a `state` without that
+    // grant; fails when the machine cannot be reached or does not end it in time.
+    relay_stop(machine: str, grant: str) -> void!
     // Pairing's last step as the desktop sees it (§2.2): this device's signing key `S`
     // (65 bytes, X9.63) for `machine`.
     relay_pair(machine: str, device: str, sign_key: []byte) -> void!

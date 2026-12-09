@@ -15,6 +15,12 @@ pub PAIR_LINK_INSECURE: str = "insecure"    // not `https://` (`http://` only on
 // Where a pairing stands on the phone (`PhonePairing.state`).
 pub PHONE_PAIR_PENDING: str = "pending" // offered; the desktop has not confirmed
 pub PHONE_PAIR_ACTIVE: str = "active"   // confirmed: the relay takes its token
+// Milestone 105 (D-204 (2), D-205): replaced by a newer pairing of the same machine.
+// Never shown; its socket stays until it has told the machine (`unpair`) and the
+// machine unpaired it, or until `expires` (PHONE_PAIR_LEAVE_MS after), when the phone
+// removes its own device on the server.
+pub PHONE_PAIR_LEAVING: str = "leaving"
+pub PHONE_PAIR_LEAVE_MS: i64 = 604800000
 
 // The machine colours of the design (`mac | forge | win | tp`, a class on any ancestor).
 pub MOBILE_COLOURS: []str = ["mac", "forge", "win", "tp"]

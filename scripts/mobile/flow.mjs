@@ -302,6 +302,59 @@ async function rootHold(page) {
 // confirm, Done, then a second computer from the rail's "+": an expired link, and the
 // codes said not to match on the phone.
 const one = (s) => s.replace(/\s+/g, ' ').trim();
+// B6.1–B6.3 (milestone 105): forge's grant until locked, opened from home, Stop asked
+// and kept, then stopped.
+async function stopFromHome(page) {
+  diag('run: a grant opened from home and stopped');
+  await page.load(`${base}/index.html?theme=dark&frame&machine=forge&${q}`);
+  await page.click('[data-action="grantOpen"][data-grant="g-2"]');
+  await page.waitFor('document.querySelector("#layer [data-key=grantStopAsk]")', 'the grant (B6.1)');
+  const view = one(await page.text('#layer'));
+  check(view.includes(one(tx('grantv.lede.lock', { machine: 'forge' }))), 'until locked: no clock, ends with the lock', view);
+  check(view.includes(tx('grantv.approved.this_phone')), 'approved on this iPhone');
+  check(view.toLowerCase().includes(tx('grantv.ran_under', { count: 14 }).toLowerCase()), 'ran under it · 14');
+  await noEnglish(page, 'the grant');
+  await page.click('[data-key="grantStopAsk"]');
+  await page.waitFor('document.querySelector("#layer [data-key=grantStopYes]")', 'Stop it now? (B6.2)');
+  await noEnglish(page, 'stop it now');
+  await page.click('[data-key="grantStopKeep"]');
+  await page.waitFor('document.querySelector("#layer [data-key=grantStopAsk]")', 'kept: the grant again');
+  await page.click('[data-key="grantStopAsk"]');
+  await page.waitFor('document.querySelector("#layer [data-key=grantStopYes]")', 'Stop it now? again');
+  await page.click('[data-key="grantStopYes"]');
+  await page.waitFor(`document.querySelector("#layer")?.innerText.includes(${JSON.stringify(tx('grantv.stopped.title'))})`, 'Stopped (B6.3)');
+  check((await page.text('#layer')).includes(tx('grantv.stopped.line')), 'the stop\'s line shows');
+  await noEnglish(page, 'stopped');
+  await page.click('[data-key="grantBack"]');
+  await page.waitFor('document.getElementById("layer").hidden', 'home after the stop');
+  await page.waitFor('!document.querySelector("#app [data-grant=g-2]")', 'home without the stopped grant');
+  const left = await page.eval('[...new Set([...document.querySelectorAll("#app [data-grant]")].map((e) => e.dataset.grant))].join(",")');
+  // The flow scenario's forge has only this grant (its root one would cover req-2).
+  check(left === '', 'home no longer lists the grant stopped', left);
+}
+
+// The Stop beside a result's grant (B4.1c) goes to B6.2 at once, and a machine that
+// cannot be reached leaves the grant on, with a word why.
+async function stopFromResult(page) {
+  diag('run: Stop from a result screen');
+  await page.load(`${base}/index.html?theme=light&frame&machine=forge&${q}`);
+  await page.click('[data-key="pane-req-2"]');
+  await page.waitFor('document.querySelector("#layer .hold")', 'the root ticket');
+  await page.click('[data-duration="5m"]');
+  const at = await page.eval('(() => { const r = document.querySelector("[data-action=hold]").getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()');
+  await page.mouse('mousePressed', at);
+  await sleep(2300);
+  await page.mouse('mouseReleased', at);
+  await page.waitFor(`document.querySelector("#layer .bigst")?.innerText === ${JSON.stringify(tx('result.root.5m'))}`, 'root for 5 minutes', 8000);
+  await page.click('#layer [data-action="grantStop"]');
+  await page.waitFor('document.querySelector("#layer [data-key=grantStopYes]")', 'Stop it now? from the result');
+  await page.click('[data-key="grantStopYes"]');
+  await page.waitFor(`document.querySelector("#layer")?.innerText.includes(${JSON.stringify(tx('grantv.stopped.title'))})`, 'Stopped from the result');
+  check(true, 'a result\'s Stop asks, then stops');
+  await page.click('[data-key="grantBack"]');
+  await page.waitFor('document.getElementById("layer").hidden', 'home after the result\'s stop');
+}
+
 async function typeInto(page, selector, text) {
   await page.eval(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); el.focus(); el.select(); })()`);
   await page.send('Input.insertText', { text });
@@ -356,6 +409,26 @@ async function pairing(page) {
   await page.waitFor('document.getElementById("layer").hidden && document.querySelector(".mrail [data-machine=mac]")', 'home with the Mac');
   check(await page.eval('document.querySelector(".mrail [data-machine=mac]").classList.contains("forge")'), 'home shows the Mac in the colour chosen');
 
+  // The Mac again (B1.1r, B1.2r, milestone 105): not an error, and it replaces the old pairing.
+  await page.click('[data-key="rail-add"]');
+  await page.waitFor('document.querySelector("[data-key=pairLink]")', 'the paste screen for the Mac again');
+  await typeInto(page, '[data-key="pairLink"]', await fakeLink(page, 'ok'));
+  await page.waitFor('document.querySelector("#layer [data-key=pairReplaces]")', 'the already-paired line (B1.1r)');
+  check(one(await page.text('#layer [data-key=pairReplaces]')) === one(tx('pair.paste.replaces', { name: 'MacBook Pro' })), 'a link for the Mac again says pairing again replaces it');
+  check(!(await page.eval('!!document.querySelector("#layer [role=alert]")')) && !(await disabled(page, 'pairContinue')), 'not an error: Continue stays on');
+  await noEnglish(page, 'already paired');
+  await page.click('[data-key="pairContinue"]');
+  await page.waitFor('document.querySelector("#layer [data-key=pairNoMatch]")', 'the Mac\'s new code');
+  check(await page.eval('document.querySelector("[data-colour=forge]").getAttribute("aria-checked") === "true"'), 'pairing again keeps the colour the Mac had');
+  await page.eval('globalThis.flintFakeDesk.confirm()');
+  await page.waitFor('document.querySelector("#layer [data-key=pairDone]")', 'Paired again (B1.2r)', 6000);
+  check(one(await page.text('#layer .bigst')) === one(tx('pair.again.title')), 'the computer confirmed: Paired again');
+  await noEnglish(page, 'paired again');
+  await page.click('[data-key="pairDone"]');
+  await page.waitFor('document.getElementById("layer").hidden', 'home after pairing again');
+  check(await page.eval('document.querySelectorAll(".mrail [data-machine]").length') === 1, 'still one computer in the rail');
+  check((await page.eval('import("./js/backend/index.js").then((m) => m.backend.pairings())')).length === 1, 'the older pairing is gone');
+
   // A second computer, from the rail's "+" (B1.3).
   await page.click('[data-key="rail-add"]');
   await page.waitFor('document.querySelector("[data-key=pairLink]")', 'the paste screen again');
@@ -408,6 +481,8 @@ try {
   await allowOneHour(page);
   await rootLaterAndDeny(page);
   await rootHold(page);
+  await stopFromHome(page);
+  await stopFromResult(page);
   await pairing(page);
 
   for (const e of page.errors) check(false, 'no errors in the page', e);

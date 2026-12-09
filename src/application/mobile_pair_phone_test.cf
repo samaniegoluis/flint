@@ -118,6 +118,8 @@ type PhoneApiState struct {
     down: bool
     offered: str
     token_seen: str
+    delete_status: i64
+    deleted: []str
 }
 
 type PhoneFakeApi struct {
@@ -126,7 +128,7 @@ type PhoneFakeApi struct {
 }
 
 fn phone_fake_api(desk: PairFakeApi) -> PhoneFakeApi {
-    return PhoneFakeApi{ desk: desk, st: make(sync.Mutex[PhoneApiState], PhoneApiState{ offer_status: 201, device_status: 200, device_state: "pending", down: false, offered: "", token_seen: "" }) }
+    return PhoneFakeApi{ desk: desk, st: make(sync.Mutex[PhoneApiState], PhoneApiState{ offer_status: 201, device_status: 200, device_state: "pending", down: false, offered: "", token_seen: "", delete_status: 204, deleted: [] }) }
 }
 
 fn (self: PhoneFakeApi) phone_offer(base: str, pairing: str, sealed: str) -> domain.PhoneOfferReply! {
@@ -153,6 +155,19 @@ fn (self: PhoneFakeApi) phone_device(base: str, token: str) -> domain.PhoneDevic
         return error(domain.coded(domain.ERR_NETWORK, "cannot reach sync.example.dev"))
     }
     return domain.PhoneDeviceReply{ status: s.device_status, state: s.device_state }
+}
+
+fn (self: PhoneFakeApi) phone_device_delete(base: str, token: str, device: str) -> i64! {
+    s := self.st.with_lock(|mut x: PhoneApiState| -> PhoneApiState {
+        if !x.down {
+            x.deleted.push(device)
+        }
+        return x
+    })
+    if s.down {
+        return error(domain.coded(domain.ERR_NETWORK, "cannot reach sync.example.dev"))
+    }
+    return s.delete_status
 }
 
 fn (self: PhoneFakeApi) set(offer_status: i64, device_status: i64, device_state: str, down: bool) {
@@ -344,9 +359,58 @@ test "pairing the same machine again replaces the older pairing once the new one
     pw.api.set(201, 200, "active", false)
     _ = try phone_pair_poll(pw.signer, pw.api, mut pw.store, second.pairing, 6000)
     rows := try pw.store.phone_pairings()
-    assert_eq(rows.len(), usize(1))
-    assert_eq(rows[0].pairing, second.pairing)
+    assert_eq(rows.len(), usize(2), "the older pairing leaves, kept until the machine unpaired it (D-205)")
+    for r in rows {
+        if r.pairing == second.pairing {
+            assert_eq(r.state, domain.PHONE_PAIR_ACTIVE)
+            assert_eq(r.paired_at, 3000, "it keeps the first pairing's place in the rail")
+            assert_eq(r.colour, "mac", "and its colour")
+        } else {
+            assert_eq(r.pairing, first.pairing)
+            assert_eq(r.state, domain.PHONE_PAIR_LEAVING)
+            assert_eq(r.expires, 6000 + domain.PHONE_PAIR_LEAVE_MS)
+        }
+    }
+    assert(!pw.signer.deleted(first.pairing), "its key stays until it has said unpair")
+    // Too long without the machine: the phone removes its own device, then forgets it.
+    mut leaving := rows[0]
+    if leaving.pairing != first.pairing {
+        leaving = rows[1]
+    }
+    pw.api.set(201, 200, "active", true)
+    assert(!phone_pair_leave(pw.signer, pw.api, mut pw.store, leaving), "a server out of reach keeps it")
+    pw.api.set(201, 200, "active", false)
+    assert(phone_pair_leave(pw.signer, pw.api, mut pw.store, leaving))
+    assert_eq((try pw.store.phone_pairings()).len(), usize(1))
     assert(pw.signer.deleted(first.pairing))
+}
+
+test "two active pairings of one machine from an older app: the newest stays, a pending one is left alone (milestone 105)" {
+    mut pw := phone_world()
+    first := try phone_pair_begin(pw.w.c, pw.signer, pw.api, mut pw.store, pw.link, "iPhone", 2000)
+    pw.api.set(201, 200, "active", false)
+    _ = try phone_pair_poll(pw.signer, pw.api, mut pw.store, first.pairing, 3000)
+    // An older app's second active record of the same machine, made by hand.
+    mut old := (try pw.store.phone_pairings())[0]
+    old.pairing = "0000000000000000000000000000aaaa"
+    old.paired_at = 1000
+    try pw.store.phone_pairing_put(old)
+    // A pairing of the same machine still pending.
+    mut pend := old
+    pend.pairing = "0000000000000000000000000000bbbb"
+    pend.state = domain.PHONE_PAIR_PENDING
+    pend.paired_at = 9000
+    try pw.store.phone_pairing_put(pend)
+    phone_pairs_tidy(pw.signer, mut pw.store, 10000)
+    mut states: []str = []
+    for r in try pw.store.phone_pairings() {
+        states.push("{r.pairing.len() > 0 && r.pairing == first.pairing}:{r.pairing == old.pairing}:{r.state}")
+    }
+    assert(states.contains("true:false:active"), states.join(" "))
+    assert(states.contains("false:true:leaving"), states.join(" "))
+    assert(states.contains("false:false:pending"), states.join(" "))
+    phone_pairs_tidy(pw.signer, mut pw.store, 11000)
+    assert_eq((try pw.store.phone_pairings()).len(), usize(3), "tidy again changes nothing")
 }
 
 test "the phone's name loses control characters and is cut at 64 bytes where a character starts" {

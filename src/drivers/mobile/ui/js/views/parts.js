@@ -45,9 +45,10 @@ export function sudoMarked(command) {
 export function grantLine(g, now, { countdown = false, first = false } = {}) {
   const scope = th(g.root ? 'grant.scope_root' : 'grant.scope', { hosts: hosts(g.hosts) });
   const top = first ? 'border-top: 0' : '';
-  const stop = html`<button class="stopb" data-stop="${g.id}">${icon('stop', 'i i-xs')}${t('grant.stop')}</button>`;
+  // Stop opens B6.2; the line itself opens B6.1 (milestone 105).
+  const stop = html`<button class="stopb" data-action="grantStop" data-grant="${g.id}" data-key="grantStop-${g.id}">${icon('stop', 'i i-xs')}${t('grant.stop')}</button>`;
   if (g.untilLocked) {
-    return html`<div class="gline"${top ? html` style="${top}"` : ''}><span class="ring" style="box-shadow: inset 0 0 0 2px var(--success); color: var(--success)">${icon('lock', 'i i-s')}</span><span class="col grow"><span><span class="info-t">${g.caller}</span> · ${t('grant.until_locked')}</span><span class="faint" style="font-size: 12px">${scope}</span></span>${stop}</div>`;
+    return html`<div class="gline" role="button" tabindex="0" data-action="grantOpen" data-grant="${g.id}"${top ? html` style="${top}"` : ''}><span class="ring" style="box-shadow: inset 0 0 0 2px var(--success); color: var(--success)">${icon('lock', 'i i-s')}</span><span class="col grow"><span><span class="info-t">${g.caller}</span> · ${t('grant.until_locked')}</span><span class="faint" style="font-size: 12px">${scope}</span></span>${stop}</div>`;
   }
   const left = Math.max(0, (g.endsAt - now) / 1000);
   const pct = Math.round((left / ((g.endsAt - g.startedAt) / 1000)) * 100);
@@ -62,7 +63,7 @@ export function grantLine(g, now, { countdown = false, first = false } = {}) {
   if (g.root) leftText = countdown ? th('grant.left', { clock: html`<span class="mono">${clock(left)}</span>` }) : t('grant.left', { clock: clock(left) });
   else leftText = countdown ? t('grant.left', { clock: longClock(left) }) : t('grant.minutes_left', { n: Math.ceil(left / 60) });
   const style = [top, g.root ? 'background: var(--danger-subtle)' : ''].filter(Boolean).join('; ');
-  return html`<div class="gline"${style ? html` style="${style}"` : ''}><span class="ring" style="background: conic-gradient(${tone} ${pct}%, var(--surface-active) 0)"><span style="width: 28px; height: 28px; border-radius: 50%; background: ${inner}; display: grid; place-items: center${g.root ? '; color: var(--danger)' : ''}">${ring}</span></span><span class="col grow"><span><span class="info-t">${g.caller}</span> · ${g.root ? html`<span class="danger-t strong">${t('grant.root')}</span> · ` : ''}${leftText}</span><span class="faint" style="font-size: 12px">${scope}</span></span>${stop}</div>`;
+  return html`<div class="gline" role="button" tabindex="0" data-action="grantOpen" data-grant="${g.id}"${style ? html` style="${style}"` : ''}><span class="ring" style="background: conic-gradient(${tone} ${pct}%, var(--surface-active) 0)"><span style="width: 28px; height: 28px; border-radius: 50%; background: ${inner}; display: grid; place-items: center${g.root ? '; color: var(--danger)' : ''}">${ring}</span></span><span class="col grow"><span><span class="info-t">${g.caller}</span> · ${g.root ? html`<span class="danger-t strong">${t('grant.root')}</span> · ` : ''}${leftText}</span><span class="faint" style="font-size: 12px">${scope}</span></span>${stop}</div>`;
 }
 
 /** One line of a tail: ran (✓ host or ✗ exit n), or denied (struck through, B4.2). */

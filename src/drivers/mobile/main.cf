@@ -58,6 +58,11 @@ type AnswerReq struct {
     duration: str `json:"duration"`
 }
 
+type StopReq struct {
+    machine: str `json:"machine"`
+    grant: str `json:"grant"`
+}
+
 type PairBeginReq struct {
     link: str `json:"link"`
 }
@@ -126,6 +131,14 @@ fn (self: AppRelay) relay_answer(machine: str, answer: domain.MobileAnswer) -> d
         return try self.fake.relay_answer(machine, answer)
     }
     return try self.real.relay_answer(machine, answer)
+}
+
+fn (self: AppRelay) relay_stop(machine: str, grant: str) -> void! {
+    if self.use_fake {
+        try self.fake.relay_stop(machine, grant)
+        return
+    }
+    try self.real.relay_stop(machine, grant)
 }
 
 fn (self: AppRelay) relay_pair(machine: str, device: str, sign_key: []byte) -> void! {
@@ -309,6 +322,14 @@ fn main() {
         app.bind_raw("mobile_machine") |params| {
             req := try json.parse[IdReq](params)
             return json.stringify(try application.phone_detail(links, req.id, time.now().unix_millis()))
+        }
+        // B6.2 (milestone 105): on a worker, as it waits for the machine's state.
+        app.bind_async[StopReq]("mobile_stop") |req| {
+            try application.phone_stop(links, req.machine, req.grant)
+            if flow_check {
+                say("flow stopped {req.grant}")
+            }
+            return "{\}"
         }
         app.bind_raw("mobile_pending") |params| {
             return json.stringify(try application.phone_pending(links, time.now().unix_millis()))

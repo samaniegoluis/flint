@@ -13,6 +13,7 @@ import "core:json"
 import "core:time"
 import "../../adapters/relaysocket"
 import "../../adapters/phonestore"
+import "../../adapters/relayhttp"
 import "../../adapters/signer"
 import "../../adapters/crypto" as flint_crypto
 import "../../application"
@@ -159,6 +160,37 @@ fn (self: PhoneLinks) relay_answer(machine: str, answer: domain.MobileAnswer) ->
     return error(LINK_UNREACHABLE)
 }
 
+// Sends a `stop` (§4, milestone 105) through the loop's thread and waits up to
+// LINK_ANSWER_MS for a `state` of that machine without the grant.
+fn (self: PhoneLinks) relay_stop(machine: str, grant: str) -> void! {
+    p := self.peer_of(machine) or {
+        return error(domain.coded(domain.ERR_NOT_FOUND, "no machine {machine} is paired"))
+    }
+    if !p.online {
+        return error(LINK_UNREACHABLE)
+    }
+    self.book.with_lock(|mut b: LinkBook| {
+        b.outbox.push(LinkOut{ pairing: p.rec.pairing, msg: application.phone_stop_message(grant) })
+    })
+    deadline := time.now_ms() + LINK_ANSWER_MS
+    for time.now_ms() < deadline {
+        if cur := self.peer_of(machine) {
+            mut still := false
+            for g in cur.state.grants {
+                if g.id == grant {
+                    still = true
+                }
+            }
+            if !still {
+                return
+            }
+        }
+        time.sleep_ms(50)
+    }
+    link_say("no state without the stopped grant within {LINK_ANSWER_MS / 1000} s")
+    return error(LINK_UNREACHABLE)
+}
+
 // The messages waiting for `pairing`'s socket, taken.
 fn (self: PhoneLinks) take_out(pairing: str) -> []str {
     return self.book.with_lock(|mut b: LinkBook| -> []str {
@@ -233,7 +265,14 @@ fn (self: PhoneLinks) reload(recs: []domain.PhonePairing) {
                     }
                 }
             }
-            next.push(kept)
+            // The rail in pairing order: a computer paired again keeps its place (B1.2r).
+            mut at := next.len()
+            for j in 0..next.len() {
+                if at == next.len() && next[j].rec.paired_at > kept.rec.paired_at {
+                    at = j
+                }
+            }
+            next.insert(at, kept)
         }
         if next.len() != b.peers.len() {
             b.changed.push("")
@@ -290,6 +329,10 @@ type LinkConn struct {
     ch: application.MobileChannel
     // The client stopped for good (a refused token, `unpaired`, another socket).
     stopped: bool
+    // Milestone 105 (D-205): a pairing a newer one replaced, kept only to tell its
+    // machine `unpair` once it is online (again after each new socket).
+    leaving: bool
+    told: bool
 }
 
 fn link_say(line: str) {
@@ -299,7 +342,34 @@ fn link_say(line: str) {
 fn link_open(c: flint_crypto.Sodium, rec: domain.PhonePairing) -> LinkConn! {
     ch := try application.phone_pair_channel(c, rec)
     cl := try application.relay_client(rec.server, rec.token, true, "")
-    return LinkConn{ pairing: rec.pairing, rec: rec, cl: cl, sock: relaysocket.new_system_relay_socket(), ch: ch, stopped: false }
+    return LinkConn{ pairing: rec.pairing, rec: rec, cl: cl, sock: relaysocket.new_system_relay_socket(), ch: ch, stopped: false, leaving: rec.state == domain.PHONE_PAIR_LEAVING, told: false }
+}
+
+// Keeps the pairing's `seq` (and hello) in the Keychain, over what is stored now: a
+// state the core changed meanwhile (`leaving`, milestone 105) stays, and a pairing
+// forgotten meanwhile is not written back.
+fn link_keep(mut store: phonestore.KeychainPairStore, mut conn: LinkConn) {
+    all := store.phone_pairings() or {
+        link_say("seq not kept: the pairings did not read")
+        return
+    }
+    mut found := false
+    for r in all {
+        if r.pairing == conn.rec.pairing {
+            found = true
+            conn.rec.state = r.state
+            conn.rec.expires = r.expires
+            conn.rec.colour = r.colour
+            conn.rec.paired_at = r.paired_at
+        }
+    }
+    if !found {
+        return
+    }
+    conn.leaving = conn.rec.state == domain.PHONE_PAIR_LEAVING
+    store.phone_pairing_put(conn.rec) or err {
+        link_say("seq not kept: {err.message()}")
+    }
 }
 
 // Takes one envelope: opens it on the pair's channel, keeps the `seq` (and a `hello`)
@@ -319,9 +389,7 @@ fn link_take(c: flint_crypto.Sodium, links: PhoneLinks, mut store: phonestore.Ke
             link_say("hello refused: {err.message()}")
         }
     }
-    store.phone_pairing_put(conn.rec) or err {
-        link_say("seq not kept: {err.message()}")
-    }
+    link_keep(mut store, mut conn)
     if kind == "hello" {
         link_say("hello {conn.rec.hello.name} ({conn.rec.hello.os})")
         links.set_rec(conn.rec)
@@ -355,23 +423,27 @@ fn link_send(c: flint_crypto.Sodium, mut store: phonestore.KeychainPairStore, mu
         return
     }
     conn.rec.seq = conn.ch.seq
-    store.phone_pairing_put(conn.rec) or err {
-        link_say("seq not kept: {err.message()}")
-    }
+    link_keep(mut store, mut conn)
     application.relay_send_envelope(mut conn.cl, mut conn.sock, env) or err {
         link_say("not sent: {err.message()}")
     }
 }
 
 // The loop: runs for the app's life on a worker of its own.
+fn link_kept(r: domain.PhonePairing) -> bool {
+    return r.state == domain.PHONE_PAIR_ACTIVE || r.state == domain.PHONE_PAIR_LEAVING
+}
+
 fn run_phone_links(links: PhoneLinks, c: flint_crypto.Sodium, keys: signer.AppleSigner) {
     mut store := phonestore.new_keychain_pair_store()
+    api := relayhttp.new_apple_relay_api()
     mut conns: []LinkConn = []
     mut loaded_at: i64 = 0
     for {
         now := time.now_ms()
         if now - loaded_at >= LINK_RELOAD_MS {
             loaded_at = now
+            application.phone_pairs_tidy(keys, mut store, wall_now())
             mut recs: []domain.PhonePairing = []
             match store.phone_pairings() {
                 Ok(v) => { recs = v },
@@ -383,8 +455,14 @@ fn run_phone_links(links: PhoneLinks, c: flint_crypto.Sodium, keys: signer.Apple
             for i in 0..conns.len() {
                 mut there := false
                 for r in recs {
-                    if r.pairing == conns[i].pairing && r.state == domain.PHONE_PAIR_ACTIVE {
+                    if r.pairing == conns[i].pairing && link_kept(r) {
                         there = true
+                        if r.state == domain.PHONE_PAIR_LEAVING && !conns[i].leaving {
+                            conns[i].leaving = true
+                            conns[i].told = false
+                            conns[i].rec.state = r.state
+                            conns[i].rec.expires = r.expires
+                        }
                     }
                 }
                 if there {
@@ -396,7 +474,16 @@ fn run_phone_links(links: PhoneLinks, c: flint_crypto.Sodium, keys: signer.Apple
             }
             conns = kept
             for r in recs {
-                if r.state != domain.PHONE_PAIR_ACTIVE {
+                if r.state == domain.PHONE_PAIR_LEAVING && r.expires > 0 && wall_now() >= r.expires {
+                    // Its machine never came back to unpair it: the phone removes its own
+                    // device on the server (D-205), then forgets it; kept while out of reach.
+                    if application.phone_pair_leave(keys, api, mut store, r) {
+                        link_say("left {domain.device_short(r.machine)}: removed on the server")
+                        loaded_at = 0
+                    }
+                    continue
+                }
+                if !link_kept(r) {
                     continue
                 }
                 mut has := false
@@ -427,7 +514,8 @@ fn run_phone_links(links: PhoneLinks, c: flint_crypto.Sodium, keys: signer.Apple
             }
             ev := application.relay_turn(mut conns[i].cl, mut conns[i].sock, time.now_ms(), LINK_TURN_MS)
             if ev.kind == domain.RELAY_EVENT_CONNECTED {
-                link_say("connected {domain.device_short(conns[i].rec.machine)}")
+                link_say("connected {domain.device_short(conns[i].rec.machine)}{if conns[i].leaving { " (leaving)" } else { "" }}")
+                conns[i].told = false
                 continue
             }
             if ev.kind == domain.RELAY_EVENT_STOPPED {
@@ -442,6 +530,12 @@ fn run_phone_links(links: PhoneLinks, c: flint_crypto.Sodium, keys: signer.Apple
             kind := domain.relay_frame_kind(ev.frame)
             if kind == domain.RELAY_FRAME_MACHINE {
                 links.set_online(conns[i].pairing, ev.frame.online, ev.frame.last_seen)
+                if conns[i].leaving && ev.frame.online && !conns[i].told {
+                    // D-205: the machine unpairs it on the server, and `unpaired` follows.
+                    link_send(c, mut store, mut conns[i], application.phone_unpair_message())
+                    conns[i].told = true
+                    link_say("told {domain.device_short(conns[i].rec.machine)} to unpair the pairing replaced")
+                }
             } else if kind == domain.RELAY_FRAME_UNPAIRED {
                 // The computer unpaired this phone (§2.3): its keys go.
                 link_say("unpaired by {domain.device_short(conns[i].rec.machine)}")
