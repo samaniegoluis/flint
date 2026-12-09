@@ -45,6 +45,13 @@ In **Settings → Phone**, **Pair a phone**:
 A pairing that runs out, a code you reject, or an answer that does not come from the phone
 that saw the code ends with nothing saved. A new pairing gets a new code.
 
+**Pairing the same computer again** (a new vault, a reinstalled app) is not an error: the
+phone says it is already paired with that computer, and once the codes match the new
+pairing takes the old one's place, colour and spot in the rail. The old pairing tells the
+computer to forget it the next time that computer's Flint is open, and the computer
+removes it from the server and from **Settings → Phone**. Turn **Approve from this phone**
+on again for the new one.
+
 ## Approve from this phone
 
 Each paired phone has its own switch, **off** until you turn it on. While it is off, the
@@ -62,6 +69,20 @@ Flint offers. Answer on either side; the first answer counts.
   the phone (2, 5 or 15 minutes) is offered only while **Allow sudo for a while** is on,
   with every rule of a root period from the desk.
 - **Deny** ends the request, as at the computer.
+
+## Grants on the phone
+
+The phone shows every live grant and root period of each computer, whether it was given
+on the phone or at the desk: the program it is for, its hosts, when it ends (or *until
+locked*), who approved it and how many commands ran under it. Tap one to see it whole.
+
+**Stop** (on the grant, on home's grant line, or beside the grant on the screen an Allow
+leads to) asks *Stop it now?* first, with no Face ID: stopping never gives anything. The
+computer ends the grant as **Settings → Access** does; a command already running is
+allowed to finish. The activity log keeps a *Grant stopped* line that says whether it was
+stopped on this computer or from a phone. A phone can stop grants with **Approve from this
+phone** off too. If the computer cannot be reached, the phone says so and the grant stays
+on.
 
 ## Unpair
 

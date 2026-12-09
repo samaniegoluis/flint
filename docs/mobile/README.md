@@ -101,6 +101,15 @@ scripts/mobile/flow.sh             # the approval flow clicked through by a scri
   with, and `globalThis.flintFakeDesk` plays the computer (`confirm`, `reject`,
   `timeout`). The pasted link holds the pairing's secret: only `pairBegin()` gets it, the
   page drops it once the offer went, and the touch notes name the field, never its value.
+- A pasted link for a computer already paired says so under the field (B1.1r) and, once
+  confirmed, reads *Paired again* (B1.2r, milestone 105). The page reads only the link's
+  machine id for that line; the link itself still reaches only `pairBegin()`. In the core
+  the older pairing becomes `leaving` (D-205): hidden, it tells its machine `unpair` once
+  that is online, and after seven days removes its own device on the server.
+- A live grant (B6.1–B6.3, milestone 105) is `ui/js/views/grant.js`, opened from home's
+  grant line or a result's Stop; `stop` (contract.js) is sealed, never signed, and the
+  core waits for a `state` without the grant (`relay_stop`). The go steps: `grant:<id>`,
+  `stopask`, `stopkeep`, `stopyes`.
 - In the browser Face ID is faked in the page (`ui/js/faceid.js`); inside the app the
   core asks for it when it signs, inside `answer()` (`signsWithFaceId`).
 - `?go=open:req-1,dur:1h,allow` walks the flow to a screen and `&freeze=faceid` stops its

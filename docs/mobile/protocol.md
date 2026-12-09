@@ -151,8 +151,13 @@ The **machine's key fingerprint** shown later (B5.4, B8.4: `9F3A 51C0 77E2`) is 
 
 ### 2.3 Unpairing and a changed face
 
-- **Unpair on the phone** (B8.4): sends `unpair` sealed, then
-  `DELETE /v1/relay/devices/<device>` with its own token, then deletes `P` and `S`.
+- **Unpair on the phone** (B8.4): sends `unpair` sealed; the desktop unpairs it as its own
+  *Unpair* does (`DELETE /v1/relay/devices/<device>` with the vault token, then its pairing
+  file), and the phone deletes `P` and `S` on the `unpaired` frame (D-205: the server
+  drops a deleted device's mailboxes, so a phone that deleted itself first would never
+  reach an offline desktop). A pairing replaced by a newer one of the same machine leaves
+  this way (`leaving`, milestone 105): it sends `unpair` each time its machine is online,
+  and after seven days without it deletes its own device with its token and forgets it.
   Grants already running keep going until they end (B8.4's copy); the desktop stops
   sending to that device.
 - **Unpair on the desktop:** `DELETE /v1/relay/devices/<device>` with the vault token;

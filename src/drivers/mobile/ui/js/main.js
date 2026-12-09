@@ -754,6 +754,12 @@ const under = (e) => {
 addEventListener('pointerdown', (e) => note(`pointerdown ${e.pointerType} ${under(e)}`), true);
 addEventListener('pointercancel', (e) => note(`pointercancel ${e.pointerType} scroll ${Math.round(layer.scrollTop)}`), true);
 addEventListener('click', (e) => note(`click ${under(e)}`), true);
+// The release side of a touch (rule 9, milestone 105: a tap's pointerdown with nothing
+// after it, ROADMAP §11): which of them WebKit sends, if any.
+addEventListener('pointerup', (e) => note(`pointerup ${e.pointerType} ${under(e)}`), true);
+addEventListener('lostpointercapture', (e) => note(`lostpointercapture ${e.pointerType}`), true);
+addEventListener('touchend', (e) => note(`touchend ${e.changedTouches.length}`), true);
+addEventListener('touchcancel', (e) => note(`touchcancel ${e.changedTouches.length}`), true);
 
 // ---------- Start ----------
 

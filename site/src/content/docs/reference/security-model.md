@@ -360,8 +360,14 @@ answer what an agent asks for. What it can and cannot do:
   phone token's BLAKE2b hash and times on disk, and sealed messages in memory only,
   capped and dropped after 30 minutes. It never logs a token or a message's body, and
   cannot read, approve or forge an answer.
+- **What a phone sends besides an answer only narrows.** A *Stop* ends a grant and an
+  *unpair* removes that phone; neither is signed (they give nothing), both are sealed and
+  taken only from a phone paired with this vault. An Allow stays the one message that can
+  give anything.
 - **Unpairing** removes the phone on the server, which closes its connection, and then on
-  the computer.
+  the computer. A pairing the phone replaced with a newer one of the same computer asks
+  that computer to unpair it; if the computer never comes back, the phone removes its own
+  device on the server after seven days.
 
 ## Next
 

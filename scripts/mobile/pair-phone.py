@@ -224,6 +224,25 @@ def wait_state(pending, within):
     raise TimeoutError(f"no state with {pending} pending within {within} ms (last: {last and len(last['pending'])})")
 
 
+def wait_grants(count, within):
+    # The newest state with `count` grants (milestone 105).
+    deadline = time.time() + within / 1000
+    last = None
+    while time.time() < deadline:
+        with LOCK:
+            last = STATE["states"][-1] if STATE["states"] else None
+        if last is not None and len(last.get("grants", [])) == count:
+            return last
+        time.sleep(0.1)
+    raise TimeoutError(f"no state with {count} grants within {within} ms (last: {last and len(last.get('grants', []))})")
+
+
+def stop(body):
+    # B6.2 (milestone 105): only sealed, nothing signed.
+    send_message({"type": "stop", "grant": body["grant"]})
+    return {"sent": True}
+
+
 def answer(body):
     with LOCK:
         last = STATE["states"][-1] if STATE["states"] else {"pending": []}
@@ -323,6 +342,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(200, wait_state(int(body["pending"]), int(body.get("within", 10000))))
             if self.path == "/answer":
                 return self.reply(200, answer(body))
+            if self.path == "/grants":
+                return self.reply(200, wait_grants(int(body["count"]), int(body.get("within", 10000))))
+            if self.path == "/stop":
+                return self.reply(200, stop(body))
             if self.path == "/exec":
                 return self.reply(200, run_flint(body))
             if self.path == "/exec_wait":

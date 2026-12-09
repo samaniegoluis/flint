@@ -4048,7 +4048,25 @@
       await check(true, 'the phone is told nothing waits any more');
       const acc1 = await window.backend.access_state({});
       await check(acc1.grants.length === 1, `the grant is in Settings → Access (${acc1.grants.length})`);
-      await window.backend.access_revoke({ name: '' });
+
+      // Milestone 105: the grant reaches the phone in state.grants, and the phone stops it.
+      await setStep('the phone sees the grant and stops it (milestone 105)');
+      const sg = (await phone('/grants', { count: 1, within: 15000 })).grants[0];
+      await check(sg.id === ok1.grant.id && sg.duration === '1h' && sg.hosts.join(',') === 'local' && sg.approved.by === 'phone'
+        && sg.approved.device === offered.device && sg.ran === 1, `state.grants: the 1 h grant, approved by this phone, ran 1 (${JSON.stringify({ ran: sg.ran, by: sg.approved.by })})`);
+      await phone('/stop', { grant: sg.id });
+      await phone('/grants', { count: 0, within: 15000 });
+      await check(true, 'the phone is sent a state without the grant');
+      await check((await window.backend.access_state({})).grants.length === 0, 'the grant is gone from Settings → Access');
+      const log1 = (await window.backend.activity_log({ before: 0, limit: 5 })).entries;
+      const stopLine = log1.find((e) => e.event === 'grant_stopped');
+      await check(!!stopLine && stopLine.grant === sg.id && stopLine.device === offered.device && stopLine.via === 'phone' && stopLine.grant_duration === '1h',
+        `the log has its grant_stopped line, naming the phone (${JSON.stringify(stopLine && { via: stopLine.via, outcome: stopLine.outcome })})`);
+      const ran1 = log1.find((e) => e.command.includes('phone-ok'));
+      await check(!!ran1 && ran1.request === r1.id && ran1.device === offered.device && ran1.waited > 0 && ran1.grant_duration === '1h',
+        `the command's line keeps the request, the phone, the wait and the grant's duration (waited ${ran1?.waited} ms)`);
+      await phone('/stop', { grant: sg.id });
+      await check(true, 'a stop of a grant gone is taken and changes nothing');
 
       await setStep('denied from the phone (mobile 17)');
       const run2 = await phone('/exec', { args: ['exec', 'local', '--', 'echo', 'deny-me'] });

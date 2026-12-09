@@ -636,7 +636,7 @@ is `docs/mobile/protocol.md`; `DM-NNN` are `docs/mobile/decisions.md`.
 - **`mvp` (v22, milestone 107):** **The log**, read from the desktop's activity database on demand (B5.1–B5.5), with the live view (DM-014).
 - **`mvp` (v22, milestone 106):** **A ticket that runs out** while it is open: the expired screen (B4.3). Spec 1 only
   closes the ticket and goes home.
-- **`mvp` (v22, milestone 105):** **Active grants and Stop** (B6.1–B6.3); the Stop buttons on the result screens.
+- **`done` (milestone 105; B6.1's lines with 107's live view):** **Active grants and Stop** (B6.1–B6.3); the Stop buttons on the result screens.
 - **`mvp` (v22, milestone 108; ntfy read-only on the phone, D-204 (3)):** **Settings, ntfy, unpair** (B8.2–B8.4): the phone's side; spec 3 unpairs from the
   desktop only.
 - **Push** through APNs, only by the owner's hosted service (DM-054): the open server
@@ -688,7 +688,7 @@ is `docs/mobile/protocol.md`; `DM-NNN` are `docs/mobile/decisions.md`.
   iOS more than its own 5 s to bring up, coreauthd's `UI activation timed out`, was
   handled by moving Face ID's answer out of the touch check into the flow check, once
   per run; `mobile-touch-flaky`.)
-- **`mvp` (v22, milestone 105; the second replaces the first, D-204 (2)):** **The phone with two pairings of one computer** (milestone 98, 2026-12-03): before
+- **`done` (milestone 105; the second replaces the first, D-204 (2), D-205):** **The phone with two pairings of one computer** (milestone 98, 2026-12-03): before
   CFI-011's fix the TestFlight app also listed the development app's pairing of the same
   Mac (dead: no signing key in this app), and with both tabs named alike, a request the
   owner answered (on the phone or the desktop) stayed on the phone's screen while the
@@ -704,6 +704,12 @@ is `docs/mobile/protocol.md`; `DM-NNN` are `docs/mobile/decisions.md`.
   above: the up of AXe's press never reached the page. The diff of that milestone only
   changed an Info.plist key. Next time: log AXe's own exit and timing for the press,
   and the page's `pointerup`/`lostpointercapture`, to see which side drops it.
+  **Seen again in milestone 105 (2026-12-09):** a plain `axe tap` on the Mac's request in
+  `--check flow` logged `pointerdown touch at 201,298 on span scroll 0` and nothing after;
+  the run before had passed that step and the next one passed whole (home's request pane
+  was not in the diff). Since then `touch.py` logs AXe's exit and time for each gesture
+  (`diag: axe tap exit 0 in N ms`) and the page notes `pointerup`, `lostpointercapture`,
+  `touchend` and `touchcancel` in the check modes: next time, read which of them came.
 - **Cancel, then Allow did not ask again: not reproduced** (milestone 12, rule 9). Seen
   twice by hand on 2026-11-27 (the build at c0242b45, iPhone 18 Pro, outside sim.sh, no
   notes: which element was tapped, and whether the request had run out, are unknown).
@@ -794,7 +800,7 @@ is `docs/mobile/protocol.md`; `DM-NNN` are `docs/mobile/decisions.md`.
   (protocol §2.2 step 5), but nothing tells the desktop, which keeps showing *They match*
   until Cancel or the link's 10 minutes. A phone-side route that drops the pending offer
   (its device token, before the confirm), seen by the desktop's next poll, would end both.
-- **An approval from the phone in the activity log** (milestone 17): the log's line says
+- **`done` (milestone 105: the `device` column, D-205 (3)):** **An approval from the phone in the activity log** (milestone 17): the log's line says
   the window (`via`), as the activity file has no value for the phone; `phone` and the
   device that signed come with the activity file's new fields (below). The grant itself
   carries `approved_by` and `approved_device` while it lives.
@@ -804,7 +810,7 @@ is `docs/mobile/protocol.md`; `DM-NNN` are `docs/mobile/decisions.md`.
   *a refused answer's own screen* above.
 - **The fallback polling routes** (`protocol.md` §7.2): for a phone woken in the
   background by a notification, or a proxy that refuses the upgrade. They come with push.
-- **`mvp` (v22, milestone 105, D-204):** **The activity file's new fields** (`protocol.md` §11: `jump`, `waited`,
+- **`done` (milestone 105, migration 4, D-205 (3)):** **The activity file's new fields** (`protocol.md` §11: `jump`, `waited`,
   `grant_duration`, `request`, `grant_stopped`): an appended migration, with the log.
 - **`mvp` (v22, milestone 106; the book kept across a lock, D-204 (1)):** **The phone sees a locked machine as off** (milestone 15): the pairing file's key lives
   in the activity file, which opens only with the vault, so the desktop's relay loop

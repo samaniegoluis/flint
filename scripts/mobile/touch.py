@@ -30,7 +30,8 @@ The run, B3.5 and B4.1 under a finger:
 The approval flow on the core (milestone 9), with the app in that check mode: home →
 the Mac's request → 1 h → Allow → the system's Face ID, answered with a matching face →
 `flow`: allowed, and the command's line arrives (`ran`); then Back, forge's root
-request, 2 min, the 2 s hold → Face ID → root allowed for 2 minutes (result-root.<theme>.png);
+request, 2 min, the 2 s hold → Face ID → root allowed for 2 minutes (result-root.<theme>.png),
+its Stop → Stop it now? → Stopped (grant-stopped.<theme>.png, milestone 105);
 `flow-tamper`: the fake relay
 changes the duration on the way, the desktop refuses it (bad_signature), the ticket is
 still there and nothing ran. → result-flow.<theme>.png, ticket-refused.<theme>.png.
@@ -71,7 +72,10 @@ def check(ok, what, detail=""):
 
 
 def axe(*args):
+    t0 = time.monotonic()
     r = subprocess.run(["axe", *map(str, args), "--udid", udid], capture_output=True, text=True)
+    # AXe's own exit and timing for each gesture (rule 9, milestone 105: a release lost).
+    diag(f"axe {args[0]} exit {r.returncode} in {round((time.monotonic() - t0) * 1000)} ms")
     if r.returncode != 0:
         raise SystemExit(f"touch: axe {' '.join(map(str, args))} failed: {r.stderr.strip()}")
 
@@ -323,11 +327,24 @@ if mode in ("flow", "flow-tamper"):
         got = wait_note(rf"^answer allowed {ROOT_REQ}", 5)
         mins = re.search(r"grant (-?\d+)m", got)
         check(bool(mins) and 1 <= int(mins.group(1)) <= 2, "root allowed for 2 minutes after Face ID", got)
-        screen(rf"result allowed {ROOT_REQ} root", 10)
+        rootres = screen(rf"result allowed {ROOT_REQ} root", 10)
         time.sleep(0.8)
         shot("result-root")
         check(app_lines("flow desk verdict") == ["flow desk verdict ok"] * 2, "the desktop's verdict on root: ok",
               ", ".join(app_lines("flow desk verdict")))
+        # Milestone 105: the root period's Stop (B4.1c) → Stop it now? (B6.2) → Stopped (B6.3).
+        tap(rootres, "action:grantStop")
+        ask = screen(r"grant confirm \S+", 5)
+        check(True, "the result's Stop asks first (B6.2), no Face ID")
+        tap(ask, "action:grantStopYes")
+        end = time.monotonic() + 15
+        while time.monotonic() < end and not app_lines("flow stopped"):
+            time.sleep(0.1)
+        check(bool(app_lines("flow stopped")), "the core sent the stop and the machine ended it", ", ".join(app_lines("flow stopped")))
+        screen(r"grant stopped \S+", 10)
+        check(True, "Stopped (B6.3)")
+        time.sleep(0.8)
+        shot("grant-stopped")
     else:
         got = wait_note(rf"^answer refused {REQ}", 5)
         check(" bad_signature " in got, "a tampered answer is refused: bad_signature", got)
