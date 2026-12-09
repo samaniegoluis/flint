@@ -843,12 +843,12 @@ export interface ActivityEntry {
   id: number;
   at: number;
   caller: string;
-  via: 'grant' | 'token' | 'window';
+  via: 'grant' | 'token' | 'window' | 'phone';
   token: string;
   action: AccessNeedAction;
   host: string;
   command: string;
-  outcome: 'allowed' | 'denied' | 'timeout';
+  outcome: 'allowed' | 'denied' | 'timeout' | 'stopped';
   /** Bytes cut from the end of `command` past 16 KB (milestone 15); 0 when whole. */
   cut: number;
   /** Milestone 56: the grant that allowed it ('' for none) and how it ended. */
@@ -861,6 +861,10 @@ export interface ActivityEntry {
   result: string;
   /** Milestone 63: a phone alert went out while it waited (false before 63). */
   alerted?: boolean;
+  /** Milestone 105: 'grant_stopped' for the line a stopped grant leaves (no command
+   * ran), '' for a command; `device` the paired phone that signed or stopped it. */
+  event?: '' | 'grant_stopped';
+  device?: string;
 }
 
 /** `activity:added` (milestone 56): never the command (D-127 (1)). */

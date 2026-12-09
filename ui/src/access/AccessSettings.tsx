@@ -95,8 +95,26 @@ function missedAfterAlert(e: ActivityEntry): boolean {
 
 const OUTCOME: Record<ActivityEntry['outcome'], { text: string; tone: string }> = {
   allowed: { text: 'access_settings.outcome.allowed', tone: 'ok' }, denied: { text: 'access_settings.outcome.denied', tone: 'danger' }, timeout: { text: 'access_settings.outcome.timeout', tone: 'danger' },
+  stopped: { text: 'access_settings.outcome.stopped', tone: 'muted' },
 };
-const VIA: Record<ActivityEntry['via'], string> = { grant: 'access_settings.via.grant', token: 'access_settings.via.token', window: 'access_settings.via.window' };
+const VIA: Record<ActivityEntry['via'], string> = { grant: 'access_settings.via.grant', token: 'access_settings.via.token', window: 'access_settings.via.window', phone: 'access_settings.via.phone' };
+
+/** Milestone 105: the line a grant stopped before it ended leaves (B6.3), from here or a phone. */
+function stoppedGrant(e: ActivityEntry): boolean {
+  return e.event === 'grant_stopped';
+}
+
+/** How the entry was allowed, or for a stopped grant, where it was stopped. */
+function viaText(e: ActivityEntry): string {
+  if (stoppedGrant(e)) return t(e.device ? 'access_settings.via.stopped_phone' : 'access_settings.via.stopped_here');
+  return t(VIA[e.via]);
+}
+
+/** The command, or for a stopped grant what it reached. */
+function commandText(e: ActivityEntry): string {
+  if (stoppedGrant(e)) return e.host ? t('access_settings.grant_stopped_on', { hosts: e.host }) : t('access_settings.grant_stopped_vault');
+  return e.command;
+}
 const PAGE = 200;
 
 function TokensSection({ onConfirm }: { onConfirm: (c: Confirm) => void }) {
@@ -187,7 +205,7 @@ function ActivityDetail({ e, onClose }: { e: ActivityEntry; onClose: () => void 
     <dl className="kv" data-activity-detail style={{ margin: 0, gridTemplateColumns: '88px minmax(0, 1fr)' }}>
       <dt>{t('access_settings.when')}</dt><dd data-activity-when><span className="mono">{when.time}</span> <span className="faint">{when.offset}</span></dd>
       <dt>{t('access_settings.caller')}</dt><dd style={{ wordBreak: 'break-word' }}><CallerLabel label={e.caller} /></dd>
-      <dt>{t('access_settings.allowed')}</dt><dd>{t(VIA[e.via])}{e.token ? <> <span className="mono">{e.token}</span></> : ''}</dd>
+      <dt>{t('access_settings.allowed')}</dt><dd>{viaText(e)}{e.token ? <> <span className="mono">{e.token}</span></> : ''}</dd>
       {e.host && <><dt>{t('access_settings.host')}</dt><dd><span className="mono">{e.host}</span>{root
         ? <span className="faint"> · {user ? `${user} → ` : ''}{t('access_settings.root_sudo')}</span>
         : host?.group ? <span className="faint"> · {host.group}</span> : null}</dd></>}
@@ -209,7 +227,7 @@ function ActivityDetail({ e, onClose }: { e: ActivityEntry; onClose: () => void 
     </div>
   ) : null;
   return <CommandModal title={t('access_settings.activity_entry')} icon="clock" root={root} argv={root && e.cut === 0 ? sudoArgv(e.command) : null}
-    command={e.command} cut={e.cut} details={alerted ? <>{details}{alerted}</> : details} onClose={onClose} />;
+    command={commandText(e)} cut={e.cut} details={alerted ? <>{details}{alerted}</> : details} onClose={onClose} />;
 }
 
 function RetentionChoice({ onConfirm }: { onConfirm: (c: Confirm) => void }) {
@@ -295,20 +313,20 @@ function ActivitySection({ onConfirm }: { onConfirm: (c: Confirm) => void }) {
           {entries.map((e) => (
             // tabIndex: WebKit on macOS skips buttons on Tab unless keyboard navigation
             // is on in System Settings; an explicit tabindex keeps the rows reachable.
-            <button key={e.id} type="button" role="listitem" aria-haspopup="dialog" tabIndex={0} aria-label={`${t(OUTCOME[e.outcome].text)}: ${e.command.slice(0, 80)}`}
-              className={e.action === 'sudo' ? 'act-row sudo' : 'act-row'} data-activity-entry={e.outcome} data-activity-via={e.via}
+            <button key={e.id} type="button" role="listitem" aria-haspopup="dialog" tabIndex={0} aria-label={`${t(OUTCOME[e.outcome].text)}: ${commandText(e).slice(0, 80)}`}
+              className={e.action === 'sudo' ? 'act-row sudo' : 'act-row'} data-activity-entry={e.outcome} data-activity-via={e.via} data-activity-event={e.event || undefined}
               onClick={() => setOpen(e)} onKeyDown={(k) => { if (k.key === 'Enter') { k.preventDefault(); setOpen(e); } }}>
               <span className="when" title={`${exactWhen(e.at).time} ${exactWhen(e.at).offset}`}>{shortWhen(e.at)}</span>
               <span className="caller row" style={{ gap: 6, alignItems: 'flex-start' }} title={e.caller}>
                 <Icon name="agent" size="xs" />
                 <span className="col" style={{ minWidth: 0 }}>
                   <span className="trunc">{callerName(e.caller)}</span>
-                  <span className="faint trunc" style={{ fontSize: 'var(--fs-xs)' }}>{VIA[e.via]}{e.token ? ` ${e.token}` : ''}</span>
+                  <span className="faint trunc" style={{ fontSize: 'var(--fs-xs)' }}>{viaText(e)}{e.token ? ` ${e.token}` : ''}</span>
                 </span>
               </span>
               <span className="cmd clamp3">
                 {e.action === 'sudo' && <span className="root-badge" data-activity-sudo>root</span>}
-                {e.command}
+                {commandText(e)}
               </span>
               <span className="row" style={{ gap: 4, flexWrap: 'wrap' }}><span className={`badge ${OUTCOME[e.outcome].tone}`}>{e.outcome === 'allowed' && <Icon name="check" />}{t(OUTCOME[e.outcome].text)}</span>
                 {missedAfterAlert(e) && <span className="badge warn" data-activity-alerted><Icon name="bell" />{t('access_settings.missed_alerted')}</span>}</span>
