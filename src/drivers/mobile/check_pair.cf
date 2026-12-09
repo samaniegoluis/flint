@@ -11,6 +11,10 @@ package main
 //   over the real relay (links.cf), its key id checked.
 // - FLINT_MOBILE_PAIR_LINK3: a third the desktop ends as *They don't match*: the phone
 //   sees it end and keeps nothing.
+// - FLINT_MOBILE_PAIR_AGAIN: the first machine's link again (pairing again, D-205),
+//   offered once that machine is online on a socket the app already holds: the older
+//   pairing turns `leaving` and must tell it `unpair` without a reconnect (the fix after
+//   milestone 105's owner check), and goes once the desktop removes its device.
 // - FLINT_MOBILE_PAIR_BAD: links that must be refused, `|`-separated, each refused before
 //   any key is made.
 //
@@ -131,13 +135,56 @@ fn run_pair_check(c: flint_crypto.Sodium, keys: signer.AppleSigner, api: relayht
             pair_say("third key deleted", "{no_key}")
         }
     }
+    again := (os.getenv("FLINT_MOBILE_PAIR_AGAIN") or "")
+    if again.len() > 0 && made.len() > 0 {
+        pair_again(c, keys, api, links, mut store, made[0], again)
+    }
     rows := store.phone_pairings() or []
     pair_say("pairings kept", "{rows.len()}")
     for r in rows {
         pair_say("kept", "{r.state} {r.colour} {r.hello.name}")
     }
+    for r in rows {
+        application.phone_pair_forget(keys, mut store, r.pairing)
+    }
     for p in made {
         application.phone_pair_forget(keys, mut store, p)
     }
     say("pair check done")
+}
+
+// Whether the machine of `pairing` is online, as the app's link last heard.
+fn pair_online(links: PhoneLinks, pairing: str) -> bool {
+    peers := links.relay_peers() or []
+    for p in peers {
+        if p.pairing == pairing {
+            return p.online
+        }
+    }
+    return false
+}
+
+// Pairing the first machine again while its socket is up and it is online: the old
+// pairing must be unpaired without a reconnect.
+fn pair_again(c: flint_crypto.Sodium, keys: signer.AppleSigner, api: relayhttp.AppleRelayApi, links: PhoneLinks, mut store: phonestore.KeychainPairStore, old: str, link: str) {
+    mut deadline := time.now_ms() + 30000
+    for time.now_ms() < deadline && !pair_online(links, old) {
+        time.sleep_ms(250)
+    }
+    pair_say("again first online before", "{pair_online(links, old)}")
+    (state, pairing) := pair_one(c, keys, api, mut store, "again", link)
+    if state != application.PHONE_POLL_ACTIVE {
+        return
+    }
+    for r in (store.phone_pairings() or []) {
+        if r.pairing == old {
+            pair_say("again old state", r.state)
+        }
+    }
+    deadline = time.now_ms() + 20000
+    for time.now_ms() < deadline && !pair_gone(store, old) {
+        time.sleep_ms(250)
+    }
+    pair_say("again old gone", "{pair_gone(store, old)}")
+    pair_say("again new kept", "{!pair_gone(store, pairing)}")
 }

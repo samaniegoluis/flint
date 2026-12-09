@@ -4004,6 +4004,8 @@
       await click('[data-phone-match]');
       await waitFor(() => q('[data-phone-paired]'), '29b3: paired');
       await check(q('[data-phone-done-approve]')?.getAttribute('aria-checked') === 'false', 'Approve from this phone is off');
+      // Found by the device id the core carries (not by name, every iPhone is "iPhone").
+      await waitFor(() => q('[data-phone-done-approve]') && !q('[data-phone-done-approve]').disabled, "the switch finds this phone's row by its device id");
       const got = await phone('/hello', {});
       await check(got.hello.type === 'hello' && got.hello.key_id === offered.key_id, `the phone opens the machine's hello, its key id the phone's (${got.hello.key_id})`);
       await check(['macos', 'linux', 'windows'].includes(got.hello.os_family) && got.hello.name.length > 0 && got.hello.flint === VERSION, `hello names this machine (${got.hello.name}, ${got.hello.os}, ${got.hello.flint})`);

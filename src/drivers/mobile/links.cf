@@ -333,6 +333,10 @@ type LinkConn struct {
     // machine `unpair` once it is online (again after each new socket).
     leaving: bool
     told: bool
+    // Its machine online, from this socket's last `machine` frame. Kept here, not in the
+    // book: the book holds active pairings only, and a pairing can turn `leaving` while
+    // its socket stays up with no new `machine` frame (the fix after 105's owner check).
+    online: bool
 }
 
 fn link_say(line: str) {
@@ -342,7 +346,7 @@ fn link_say(line: str) {
 fn link_open(c: flint_crypto.Sodium, rec: domain.PhonePairing) -> LinkConn! {
     ch := try application.phone_pair_channel(c, rec)
     cl := try application.relay_client(rec.server, rec.token, true, "")
-    return LinkConn{ pairing: rec.pairing, rec: rec, cl: cl, sock: relaysocket.new_system_relay_socket(), ch: ch, stopped: false, leaving: rec.state == domain.PHONE_PAIR_LEAVING, told: false }
+    return LinkConn{ pairing: rec.pairing, rec: rec, cl: cl, sock: relaysocket.new_system_relay_socket(), ch: ch, stopped: false, leaving: rec.state == domain.PHONE_PAIR_LEAVING, told: false, online: false }
 }
 
 // Keeps the pairing's `seq` (and hello) in the Keychain, over what is stored now: a
@@ -429,6 +433,17 @@ fn link_send(c: flint_crypto.Sodium, mut store: phonestore.KeychainPairStore, mu
     }
 }
 
+// D-205: a leaving pairing whose machine is online tells it `unpair` once per socket;
+// the machine unpairs it on the server, and `unpaired` follows.
+fn link_tell_leaving(c: flint_crypto.Sodium, mut store: phonestore.KeychainPairStore, mut conn: LinkConn) {
+    if !conn.leaving || !conn.online || conn.told {
+        return
+    }
+    link_send(c, mut store, mut conn, application.phone_unpair_message())
+    conn.told = true
+    link_say("told {domain.device_short(conn.rec.machine)} to unpair the pairing replaced")
+}
+
 // The loop: runs for the app's life on a worker of its own.
 fn link_kept(r: domain.PhonePairing) -> bool {
     return r.state == domain.PHONE_PAIR_ACTIVE || r.state == domain.PHONE_PAIR_LEAVING
@@ -512,15 +527,19 @@ fn run_phone_links(links: PhoneLinks, c: flint_crypto.Sodium, keys: signer.Apple
             for out in links.take_out(conns[i].pairing) {
                 link_send(c, mut store, mut conns[i], out)
             }
+            // A pairing that turned leaving while its machine was already online.
+            link_tell_leaving(c, mut store, mut conns[i])
             ev := application.relay_turn(mut conns[i].cl, mut conns[i].sock, time.now_ms(), LINK_TURN_MS)
             if ev.kind == domain.RELAY_EVENT_CONNECTED {
                 link_say("connected {domain.device_short(conns[i].rec.machine)}{if conns[i].leaving { " (leaving)" } else { "" }}")
                 conns[i].told = false
+                conns[i].online = false
                 continue
             }
             if ev.kind == domain.RELAY_EVENT_STOPPED {
                 link_say("stopped {domain.device_short(conns[i].rec.machine)}: {ev.reason} {ev.status}")
                 conns[i].stopped = true
+                conns[i].online = false
                 links.set_online(conns[i].pairing, false, wall_now())
                 continue
             }
@@ -530,12 +549,8 @@ fn run_phone_links(links: PhoneLinks, c: flint_crypto.Sodium, keys: signer.Apple
             kind := domain.relay_frame_kind(ev.frame)
             if kind == domain.RELAY_FRAME_MACHINE {
                 links.set_online(conns[i].pairing, ev.frame.online, ev.frame.last_seen)
-                if conns[i].leaving && ev.frame.online && !conns[i].told {
-                    // D-205: the machine unpairs it on the server, and `unpaired` follows.
-                    link_send(c, mut store, mut conns[i], application.phone_unpair_message())
-                    conns[i].told = true
-                    link_say("told {domain.device_short(conns[i].rec.machine)} to unpair the pairing replaced")
-                }
+                conns[i].online = ev.frame.online
+                link_tell_leaving(c, mut store, mut conns[i])
             } else if kind == domain.RELAY_FRAME_UNPAIRED {
                 // The computer unpaired this phone (§2.3): its keys go.
                 link_say("unpaired by {domain.device_short(conns[i].rec.machine)}")

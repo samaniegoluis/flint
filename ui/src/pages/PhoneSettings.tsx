@@ -11,7 +11,7 @@ import { Icon } from '../ui/Icon';
 import { Modal } from '../ui/Modal';
 import { ContextMenu } from '../ui/ContextMenu';
 import { qrCode } from '../lib/qr';
-import { codeGroups, expiresIn, linkShort, pairFailed } from '../lib/phone';
+import { codeGroups, expiresIn, linkShort, pairFailed, pairedPhone } from '../lib/phone';
 import { fmtDate, t } from '../i18n';
 import { tr } from '../i18n/react';
 
@@ -147,7 +147,7 @@ function PairModal({ onClose }: { onClose: () => void }) {
   const start = () => {
     setView(null); setLink(''); setStartError('');
     api.phonePairStart().then((v) => { setView(v); setLink(v.link); })
-      .catch((e) => { const err = toFlintError(e); setStartError(err.message); setView({ state: 'unreachable', link: '', expires: 0, code: '', name: '', host: '', error: err.message }); });
+      .catch((e) => { const err = toFlintError(e); setStartError(err.message); setView({ state: 'unreachable', link: '', expires: 0, code: '', name: '', device: '', host: '', error: err.message }); });
   };
   useEffect(() => { start(); }, []);
   const state = view?.state ?? '';
@@ -248,7 +248,7 @@ function PairedDone({ view }: { view: PhonePairView }) {
   const { fail } = useApp();
   const [status, setStatus] = useState<PhoneStatus | null>(null);
   useEffect(() => { api.phoneStatus().then(setStatus).catch(() => {}); }, []);
-  const phone = status?.phones.find((p) => p.name === view.name) ?? status?.phones[status.phones.length - 1];
+  const phone = pairedPhone(status?.phones ?? [], view.device);
   const toggle = () => { if (phone) api.phoneApprove(phone.device, !phone.approve).then(() => api.phoneStatus().then(setStatus)).catch((e) => fail(toFlintError(e))); };
   return (
     <>
@@ -259,7 +259,7 @@ function PairedDone({ view }: { view: PhonePairView }) {
       </div>
       <div className="panel row" style={{ padding: 'var(--sp-3) var(--sp-4)', gap: 'var(--sp-3)' }}>
         <label className="row grow" style={{ gap: 'var(--sp-3)', fontSize: 'var(--fs-sm)' }}>
-          <button type="button" className="toggle" role="switch" aria-checked={!!phone?.approve} aria-label={t('phone_settings.approve_from_this_phone')} data-phone-done-approve onClick={toggle} />
+          <button type="button" className="toggle" role="switch" aria-checked={!!phone?.approve} aria-label={t('phone_settings.approve_from_this_phone')} disabled={!phone} data-phone-done-approve onClick={toggle} />
           {t('phone_settings.approve_from_this_phone')}
         </label>
         <span className="hint">{phone?.approve ? t('phone_settings.on_now') : t('phone_settings.off_later')}</span>

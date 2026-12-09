@@ -834,22 +834,6 @@ is `docs/mobile/protocol.md`; `DM-NNN` are `docs/mobile/decisions.md`.
 - **Two gui-e2e steps failed once each, cause unknown** (milestone 15, rule 9; neither touches the app's code): on the Mac, the `vault` run's *browser keys* ("Ctrl+R and F5 echoed by the remote"; known on Windows, never seen on the Mac before) passed in the next run, which now logs the terminal's tail when it times out (`diag:`); on the Windows VM, the `terminal` run's *files view* ("a file's path opens its folder with the file selected") passed in the diagnosis run of `terminal` and `phone` alone. Moved here with the app (milestone 97).
 - **The pairing QR is never scanned yet** (milestone 15): the page draws it, the app takes
   the link pasted (DM-034); the camera is the roadmap's item above.
-- **`bug` A replaced pairing is unpaired only after a reconnect** (milestone 105's
-  owner check on the iPhone, 2026-12-09; D-205). The phone marks the older pairing
-  `leaving` (`phone_pairs_supersede`), but `links.cf` sends `unpair` only on a `machine`
-  frame saying the machine is online, and the relay sends one only when the socket
-  connects or presence changes. With the old socket already connected and the Mac
-  online, nothing was sent: the desktop kept three rows. Relaunching the app logged
-  `connected … (leaving)` → `told … to unpair` → `asked to be unpaired, and was` →
-  `unpaired by …`. Fix: when a connected link turns `leaving` and `links` already holds
-  its machine online, send `unpair` at once. Add a check where the socket is
-  already up when the new pairing lands (the sim's checks reconnect first).
-- **`bug` The paired dialog's *Approve from this phone* is another phone's** (the same
-  check; since mobile milestone 15). `PairedDone` (`ui/src/pages/PhoneSettings.tsx`)
-  finds the phone by name, and every iPhone is called "iPhone": it showed the first
-  row's switch (on) while the new phone was off, and pressing it would turn off the
-  older phone. Fix: carry the new device id in `PhonePairView` and match on it.
-  Pairing again (milestone 105) makes two rows with the same name common.
 - **`bug` A grant with no host reads "any command on , …" on the phone** (the same
   check). `grantLine` (`views/parts.js`) and `scopeOf` (`views/grant.js`) put
   `g.hosts` straight into `grant.scope`. A whole-vault grant has none, and a read

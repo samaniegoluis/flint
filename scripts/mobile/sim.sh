@@ -429,7 +429,10 @@ fi
 # the Mac's loopback. Two machines are paired (the codes compared on both ends, then the
 # desktop confirms and sends its hello over the relay), a third is ended by the desktop
 # as *They don't match*, and four links are refused before any key is made: not a link,
-# a newer version, one that ran out, one to a server that is not https.
+# a newer version, one that ran out, one to a server that is not https. Then the first
+# machine is paired again while it is online on a socket the app already holds (the fix
+# after milestone 105's owner check): the older pairing tells it `unpair` on that socket,
+# and goes once the desktop removes its device.
 if [[ "$check" == pair ]]; then
   log="$out/pair.log"
   desk_log="$out/pair.desktop.log"
@@ -453,6 +456,7 @@ if [[ "$check" == pair ]]; then
   base="http://127.0.0.1:$p_relay"
   desk() { python3 -I "$root/scripts/mobile/pair-desk.py" "$@"; }
   for n in 1 2 3; do desk link "$base" "$ptmp/desk$n.json" >"$ptmp/link$n" || fail "pair: the desktop's link $n"; done
+  desk link "$base" "$ptmp/desk4.json" "$ptmp/desk1.json" >"$ptmp/link4" || fail "pair: the desktop's link again"
   bad="$(python3 -I - "$base" "$(cat "$ptmp/link1")" <<'PY'
 import base64, json, sys, time
 base, link = sys.argv[1], sys.argv[2]
@@ -480,18 +484,20 @@ PY
       [[ "$code" == "$app_code" ]] || { echo "desktop: the codes differ"; return 1; }
       if [[ $n -eq 3 ]]; then desk end "$ptmp/desk$n.json" mismatch; else desk end "$ptmp/desk$n.json" match; fi
     done
+    desk again "$ptmp/desk1.json" "$ptmp/desk4.json" "$log"
   }
   xcrun simctl ui "$udid" appearance light
   SIMCTL_CHILD_FLINT_MOBILE_CHECK=pair \
     SIMCTL_CHILD_FLINT_MOBILE_PAIR_LINK="$(cat "$ptmp/link1")" \
     SIMCTL_CHILD_FLINT_MOBILE_PAIR_LINK2="$(cat "$ptmp/link2")" \
     SIMCTL_CHILD_FLINT_MOBILE_PAIR_LINK3="$(cat "$ptmp/link3")" \
+    SIMCTL_CHILD_FLINT_MOBILE_PAIR_AGAIN="$(cat "$ptmp/link4")" \
     SIMCTL_CHILD_FLINT_MOBILE_PAIR_BAD="$bad" \
     xcrun simctl launch --console-pty --terminate-running-process "$udid" "$bundle_id" >"$log" 2>&1 &
   console=$!
   desk_run >"$desk_log" 2>&1 &
   desk_pid=$!; ppids+=($desk_pid)
-  for _ in $(seq 1 360); do
+  for _ in $(seq 1 480); do
     grep -q "flint-mobile: pair check done" "$log" 2>/dev/null && break
     sleep 0.5
   done
@@ -502,7 +508,7 @@ PY
   wait "$desk_pid" || desk_status=$?
   grep '^flint-mobile: \(pair\|link\) ' "$log" | tr -d '\r' | sed 's/^flint-mobile: /  /'
   sed 's/^/  /' "$desk_log"
-  grep -q "flint-mobile: pair check done" "$log" || { say "pair: the check did not finish (180 s)"; exit 1; }
+  grep -q "flint-mobile: pair check done" "$log" || { say "pair: the check did not finish (240 s)"; exit 1; }
   status=0
   pcheck() {  # <what> <pattern in the app's log>
     if grep -q "$2" "$log"; then say "pair: $1"; else say "pair: NOT $1" >&2; status=1; fi
@@ -520,6 +526,17 @@ PY
   pcheck "the desktop's They don't match ends the third" "flint-mobile: pair third state: ended"
   pcheck "nothing of it is kept" "flint-mobile: pair third kept: false"
   pcheck "its signing key is deleted" "flint-mobile: pair third key deleted: true"
+  pcheck "the first machine is online before it is paired again" "flint-mobile: pair again first online before: true"
+  pcheck "paired again once the desktop confirms" "flint-mobile: pair again state: active"
+  pcheck "the older pairing is leaving" "flint-mobile: pair again old state: leaving"
+  pcheck "it tells its machine unpair on the socket already up" "flint-mobile: link told .* to unpair the pairing replaced"
+  if grep -q "flint-mobile: link connected .* (leaving)" "$log"; then
+    say "pair: NOT without a reconnect: the older pairing's socket was opened again" >&2; status=1
+  else
+    say "pair: without a reconnect"
+  fi
+  pcheck "the older pairing goes once its device is removed" "flint-mobile: pair again old gone: true"
+  pcheck "the new one stays" "flint-mobile: pair again new kept: true"
   pcheck "two pairings are kept, active" "flint-mobile: pair pairings kept: 2"
   [[ $desk_status -eq 0 ]] && say "pair: the desktop's end passed, the codes equal on both" || { say "pair: the desktop's end failed" >&2; status=1; }
   if grep -qF "$token" "$log" "$ptmp/relay.log" || grep -q "flint-pair:" "$log"; then

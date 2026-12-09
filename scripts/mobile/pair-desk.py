@@ -9,7 +9,8 @@ secret, and computes the code. The code the app printed is compared with it; on
 `match` the desktop confirms and sends the machine's `hello` sealed over the relay's
 WebSocket, on `mismatch` it deletes the pairing (They don't match on the desktop).
 
-  pair-desk.py link  <base> <state.json>            → prints the link; keeps D and the secret
+  pair-desk.py link  <base> <state.json> [<old.json>] → prints the link; keeps D and the secret;
+      with <old.json>, a link for that pairing's machine again (pairing again, D-205)
   pair-desk.py offer <state.json>                   → waits for the offer; prints its code
   pair-desk.py end   <state.json> match|mismatch    → confirms and sends hello, or deletes
   pair-desk.py approve <state.json>                 → mobile milestone 17: confirms, sends
@@ -17,6 +18,11 @@ WebSocket, on `mismatch` it deletes the pairing (They don't match on the desktop
       allow and checks its signature with openssl over protocol §5.2's bytes rebuilt
       from its own request (as the desktop does, §6 step 5), answers it; a second
       request, denied; then a state with nothing pending, and goes offline
+  pair-desk.py again <old.json> <new.json> <app.log> → milestone 105's fix: the old
+      pairing's machine online on one socket that stays up; the phone's offer on the new
+      link, its code compared with the app's line, confirmed, `hello` sent on that socket;
+      then the old pairing's `unpair` awaited on the same socket (no reconnect), its
+      device removed on the server (as the desktop does), and the phone's end awaited
 
 The vault token comes from $FLINT_RELAY_TOKEN, never an argument. The state file holds
 throwaway keys of this run only (0600, in the run's temp folder).
@@ -70,10 +76,12 @@ def save(path, st):
         json.dump(st, f)
 
 
-def link(base, path):
+def link(base, path, old=None):
     pk, sk = buf(32), buf(32)
     assert S.crypto_kx_keypair(pk, sk) == 0
     machine, pairing, secret = os.urandom(16).hex(), os.urandom(16).hex(), os.urandom(32)
+    if old:
+        machine = json.load(open(old))["machine"]
     status, _ = api("POST", base, f"/v1/relay/machines/{machine}")
     assert status == 200, f"register: {status}"
     expires = int(time.time() * 1000) + 600000
@@ -86,6 +94,10 @@ def link(base, path):
 
 
 def offer(path):
+    print(json.dumps(take_offer(path)))
+
+
+def take_offer(path):
     st = json.load(open(path))
     deadline = time.time() + 60
     while time.time() < deadline:
@@ -109,7 +121,7 @@ def offer(path):
     assert unb64u(o["mac"]) == want, "the offer's MAC is not the link's"
     st.update(device=got["device"], p_pk=p.hex(), name=o["name"], sign=sign.hex())
     save(path, st)
-    print(json.dumps({"code": env.pair_code(d_pk, p, sign, st["pairing"]), "name": o["name"], "device": got["device"]}))
+    return {"code": env.pair_code(d_pk, p, sign, st["pairing"]), "name": o["name"], "device": got["device"]}
 
 
 def end(path, how):
@@ -148,11 +160,15 @@ N = 0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551
 class Desk:
     """The machine's end of one pairing on the relay's WebSocket (§3.2, §7.1)."""
 
-    def __init__(self, st):
+    def __init__(self, st, share=None):
         self.st = st
         d_pk, d_sk, p_pk = bytes.fromhex(st["d_pk"]), bytes.fromhex(st["d_sk"]), bytes.fromhex(st["p_pk"])
         self.rx, self.tx = env.session_keys(False, d_pk, d_sk, p_pk)
         self.seq = 0
+        if share is not None:
+            # Another pairing of the same machine: its one socket (a second replaces it).
+            self.s, self.r = share.s, share.r
+            return
         base = st["base"].rstrip("/")
         url = "ws" + base[len("http"):] + f"/v1/relay/ws?machine={st['machine']}"
         self.s, status_line, ahead = ws.connect(url, TOKEN)
@@ -276,9 +292,101 @@ def approve(path):
     print(json.dumps({"ok": ok, "denied": not a2["allow"]}), flush=True)
 
 
+class Pump:
+    """Keeps one Desk's socket up while the script waits on HTTP: a thread answers the
+    relay's pings (a socket silent for two is dropped) and keeps the phone's frames."""
+
+    def __init__(self, desk):
+        import queue, threading
+        self.d, self.q, self.lock = desk, queue.Queue(), threading.Lock()
+        self.d.s.settimeout(None)
+        self.t = threading.Thread(target=self.run, daemon=True)
+        self.t.start()
+
+    def run(self):
+        while True:
+            try:
+                op, data = self.d.r.frame()
+            except Exception as e:
+                self.q.put(("gone", repr(e)))
+                return
+            if op == 9:
+                mask = os.urandom(4)
+                with self.lock:
+                    self.d.s.sendall(bytes([0x8A, 0x80 | len(data)]) + mask + bytes(b ^ mask[i % 4] for i, b in enumerate(data)))
+            elif op == 8:
+                self.q.put(("gone", "closed"))
+                return
+            elif op == 1:
+                self.q.put(("text", data))
+
+    def send(self, desk, msg):
+        with self.lock:
+            desk.send(msg)
+
+    def take(self, desk, within):
+        """The next message from the phone to `desk`'s device, opened and acknowledged."""
+        import queue
+        deadline = time.monotonic() + within
+        while True:
+            left = deadline - time.monotonic()
+            if left <= 0:
+                raise TimeoutError(f"no message from the phone within {within} s")
+            try:
+                kind, data = self.q.get(timeout=left)
+            except queue.Empty:
+                continue
+            if kind == "gone":
+                raise EOFError(f"the machine's socket ended: {data}")
+            f = json.loads(data)
+            if f.get("ctl") or "box" not in f or f.get("device") != desk.st["device"]:
+                continue
+            plain = env.unseal(desk.rx, unb64u(f["nonce"]), unb64u(f["box"]), desk.ad(f["dir"], f["seq"], f["slot"]))
+            assert plain is not None, "the phone's message does not open"
+            with self.lock:
+                ws.send_text(desk.s, json.dumps({"ctl": "ack", "device": desk.st["device"], "seq": f["seq"]}))
+            return json.loads(env.unpad(plain))
+
+
+def again(old_path, new_path, app_log):
+    old = json.load(open(old_path))
+    d = Desk(old)
+    pump = Pump(d)
+    print("desk: the first machine online, its socket kept up", flush=True)
+    got = take_offer(new_path)
+    app_code = ""
+    deadline = time.time() + 10
+    while time.time() < deadline and not app_code:
+        for line in open(app_log, errors="replace"):
+            if "flint-mobile: pair again code: " in line:
+                app_code = line.strip().split("code: ", 1)[1]
+        time.sleep(0.25)
+    print(f"desk: again code {got['code']}, the phone's {app_code}", flush=True)
+    assert got["code"] == app_code, "the codes differ"
+    new = json.load(open(new_path))
+    status, _ = api("POST", new["base"], f"/v1/relay/pairings/{new['pairing']}/confirm", {"device": new["device"]})
+    assert status == 200, f"confirm: {status}"
+    n = Desk(new, share=d)
+    pump.send(n, {"type": "hello", "name": "pair-desk " + new["machine"][:4], "os": "macOS 27", "os_family": "macos",
+                  "battery": True, "flint": "0.42.0", "key_id": env.key_id(bytes.fromhex(new["d_pk"])), "now": int(time.time() * 1000)})
+    print("desk: confirmed the new pairing, hello sent on the same socket", flush=True)
+    msg = pump.take(d, 30)
+    assert msg.get("type") == "unpair", f"not an unpair: {msg}"
+    print("desk: the old pairing asked to be unpaired, on the socket that stayed up", flush=True)
+    status, _ = api("DELETE", old["base"], f"/v1/relay/devices/{old['device']}")
+    assert status == 204, f"unpair: {status}"
+    print("desk: the old device removed on the server", flush=True)
+    # The phone takes `unpaired` on its old socket and forgets that pairing.
+    time.sleep(8)
+    d.s.close()
+    print(json.dumps({"unpaired": True}), flush=True)
+
+
 def main():
-    if len(sys.argv) == 4 and sys.argv[1] == "link":
-        return link(sys.argv[2], sys.argv[3])
+    if len(sys.argv) in (4, 5) and sys.argv[1] == "link":
+        return link(sys.argv[2], sys.argv[3], sys.argv[4] if len(sys.argv) == 5 else None)
+    if len(sys.argv) == 5 and sys.argv[1] == "again":
+        return again(sys.argv[2], sys.argv[3], sys.argv[4])
     if len(sys.argv) == 3 and sys.argv[1] == "offer":
         return offer(sys.argv[2])
     if len(sys.argv) == 4 and sys.argv[1] == "end" and sys.argv[3] in ("match", "mismatch"):

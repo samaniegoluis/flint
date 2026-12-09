@@ -1069,6 +1069,8 @@ export interface PhonePairView {
   expires: number;
   code: string;
   name: string;
+  /** The phone's device id from its offer; PairedDone finds its row by it. */
+  device: string;
   host: string;
   error: string;
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { codeGroups, expiresIn, linkShort, pairFailed } from './phone';
+import { codeGroups, expiresIn, linkShort, pairFailed, pairedPhone } from './phone';
 
 describe('phone pairing helpers', () => {
   it('counts down in m:ss and stops at 0:00', () => {
@@ -20,5 +20,16 @@ describe('phone pairing helpers', () => {
   it('names the failures of 29b4', () => {
     for (const s of ['expired', 'refused', 'mismatch', 'unreachable'] as const) expect(pairFailed(s)).toBe(true);
     for (const s of ['waiting', 'answered', 'paired', 'cancelled', ''] as const) expect(pairFailed(s)).toBe(false);
+  });
+  it('finds the phone just paired by its device id, not its name', () => {
+    const phones = [
+      { device: 'a1a1', name: 'iPhone', approve: true },
+      { device: 'b2b2', name: 'iPhone', approve: false },
+    ];
+    expect(pairedPhone(phones, 'b2b2')).toBe(phones[1]);
+    expect(pairedPhone(phones, 'a1a1')).toBe(phones[0]);
+    // Not in the list yet (or no id): no row, so the switch toggles no other phone.
+    expect(pairedPhone(phones, 'c3c3')).toBeUndefined();
+    expect(pairedPhone(phones, '')).toBeUndefined();
   });
 });

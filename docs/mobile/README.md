@@ -105,7 +105,10 @@ scripts/mobile/flow.sh             # the approval flow clicked through by a scri
   confirmed, reads *Paired again* (B1.2r, milestone 105). The page reads only the link's
   machine id for that line; the link itself still reaches only `pairBegin()`. In the core
   the older pairing becomes `leaving` (D-205): hidden, it tells its machine `unpair` once
-  that is online, and after seven days removes its own device on the server.
+  that is online (at once if its socket already heard so: `LinkConn.online`, the fix after
+  105's owner check), and after seven days removes its own device on the server.
+  `sim.sh --check pair` pairs its first machine again while it is online on a socket
+  the app holds, and checks the `unpair` comes on that socket.
 - A live grant (B6.1–B6.3, milestone 105) is `ui/js/views/grant.js`, opened from home's
   grant line or a result's Stop; `stop` (contract.js) is sealed, never signed, and the
   core waits for a `state` without the grant (`relay_stop`). The go steps: `grant:<id>`,
