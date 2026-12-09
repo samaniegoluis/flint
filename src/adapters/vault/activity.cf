@@ -56,14 +56,25 @@ CREATE INDEX activity_grant ON activity (grant_id) WHERE grant_id != '';
     list.push(Migration{ version: 3, name: "activity alerted", sql: `
 ALTER TABLE activity ADD COLUMN alerted INTEGER NOT NULL DEFAULT 0;
 ` })
+    // Milestone 105 (D-204, docs/mobile/protocol.md §11): what the phone's log and its
+    // grant screens show. Older rows read "" and 0.
+    list.push(Migration{ version: 4, name: "activity for the phone", sql: `
+ALTER TABLE activity ADD COLUMN jump TEXT NOT NULL DEFAULT '';
+ALTER TABLE activity ADD COLUMN waited_ms INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE activity ADD COLUMN grant_duration TEXT NOT NULL DEFAULT '';
+ALTER TABLE activity ADD COLUMN request_id TEXT NOT NULL DEFAULT '';
+ALTER TABLE activity ADD COLUMN event TEXT NOT NULL DEFAULT '';
+ALTER TABLE activity ADD COLUMN device TEXT NOT NULL DEFAULT '';
+` })
     return list
 }
 
 // The columns every read of an entry selects, in activity_row's order.
-ACTIVITY_COLUMNS: str = "id, at, caller, via, token_id, action, host, command, outcome, command_cut, grant_id, run_state, exit_status, duration_ms, result, alerted"
+ACTIVITY_COLUMNS: str = "id, at, caller, via, token_id, action, host, command, outcome, command_cut, grant_id, run_state, exit_status, duration_ms, result, alerted, jump, waited_ms, grant_duration, request_id, event, device"
 
 fn activity_row(r: []SqlCell) -> domain.ActivityEntry {
-    return domain.ActivityEntry{ id: cell_i64(r[0]), at: cell_i64(r[1]), caller: cell_str(r[2]), via: cell_str(r[3]), token: cell_str(r[4]), action: cell_str(r[5]), host: cell_str(r[6]), command: cell_str(r[7]), outcome: cell_str(r[8]), cut: cell_i64(r[9]), grant: cell_str(r[10]), state: cell_str(r[11]), exit: cell_i64(r[12]), duration_ms: cell_i64(r[13]), result: cell_str(r[14]), alerted: cell_i64(r[15]) != 0 }
+    return domain.ActivityEntry{ id: cell_i64(r[0]), at: cell_i64(r[1]), caller: cell_str(r[2]), via: cell_str(r[3]), token: cell_str(r[4]), action: cell_str(r[5]), host: cell_str(r[6]), command: cell_str(r[7]), outcome: cell_str(r[8]), cut: cell_i64(r[9]), grant: cell_str(r[10]), state: cell_str(r[11]), exit: cell_i64(r[12]), duration_ms: cell_i64(r[13]), result: cell_str(r[14]), alerted: cell_i64(r[15]) != 0,
+        jump: cell_str(r[16]), waited: cell_i64(r[17]), grant_duration: cell_str(r[18]), request: cell_str(r[19]), event: cell_str(r[20]), device: cell_str(r[21]) }
 }
 
 // A view of the activity file's connection; it does not own the handle.
@@ -247,9 +258,10 @@ fn (self: SqlVaultStore) activity_add(e: domain.ActivityEntry, keep: domain.Acti
 }
 
 fn (self: SqlVaultStore) activity_insert(e: domain.ActivityEntry, keep: domain.ActivityKeep) -> i64! {
-    try self.act().run_sql("INSERT INTO activity (at, caller, via, token_id, action, host, command, outcome, command_cut, grant_id, run_state, exit_status, duration_ms, result, alerted) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15);", [
+    try self.act().run_sql("INSERT INTO activity (at, caller, via, token_id, action, host, command, outcome, command_cut, grant_id, run_state, exit_status, duration_ms, result, alerted, jump, waited_ms, grant_duration, request_id, event, device) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21);", [
             sql_int(e.at), sql_text(e.caller), sql_text(e.via), sql_text(e.token), sql_text(e.action), sql_text(e.host), sql_text(e.command), sql_text(e.outcome), sql_int(e.cut),
             sql_text(e.grant), sql_text(e.state), sql_int(e.exit), sql_int(e.duration_ms), sql_text(e.result), sql_bool(e.alerted),
+            sql_text(e.jump), sql_int(e.waited), sql_text(e.grant_duration), sql_text(e.request), sql_text(e.event), sql_text(e.device),
     ])
     res := try self.act().query_cells("SELECT last_insert_rowid();", [])
     id := cell_i64(res[0][0])
@@ -280,6 +292,17 @@ fn (self: SqlVaultStore) activity_of_grant(grant_id: str, limit: i64) -> []domai
         list.push(activity_row(r))
     }
     return list
+}
+
+// How many commands grant `grant_id` allowed (milestone 105, §4 Grant.ran): its
+// `grant_stopped` line is not one.
+fn (self: SqlVaultStore) activity_count_of_grant(grant_id: str) -> i64! {
+    try self.require_activity()
+    if grant_id.len() == 0 {
+        return 0
+    }
+    res := try self.act().query_cells("SELECT count(*) FROM activity WHERE grant_id = ?1 AND event = '';", [sql_text(grant_id)])
+    return cell_i64(res[0][0])
 }
 
 // Deletes what `keep` no longer covers: entries older than `since_at`, then the

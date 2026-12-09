@@ -93,6 +93,10 @@ fn phone_book_key[H: ports.HolderState](h: H, t: PhoneTarget, now_ms: i64) -> st
     for ph in t.book.phones {
         k = k + "|{ph.device}={ph.approve}"
     }
+    // Milestone 105: a grant given or ended sends `state` again.
+    for g in domain.live_grants(h.access_book().grants, now_ms) {
+        k = k + "|g:{g.id}:{g.expires_ms}"
+    }
     return k
 }
 
@@ -152,7 +156,7 @@ fn phone_send_hello[P: ports.PairCrypto, N: ports.EnvelopeCrypto, K: ports.PairK
 // Sends each phone the `state` it has not seen yet (§8: always when its pending list
 // changes, so an approval waits in the server's slot; at once when it comes online or
 // the socket opens, when its key was cleared). `force` reads the catalog again.
-fn phone_push_states[C: ports.Crypto, P: ports.PairCrypto, N: ports.EnvelopeCrypto, S: ports.VaultStore, K: ports.PairKeyStore, F: ports.PairFile, X: ports.RelaySocket, H: ports.HolderState, E: ports.HolderEvents, T: ports.HolderTime](c: C, pc: P, nc: N, store: S, keys: K, files: F, h: H, mut ev: E, tm: T, t: PhoneTarget, mut desk: PhoneDesk, force: bool, mut cl: RelayClient, mut sock: X) {
+fn phone_push_states[C: ports.Crypto, P: ports.PairCrypto, N: ports.EnvelopeCrypto, S: ports.VaultStore, A: ports.TokenStore, K: ports.PairKeyStore, F: ports.PairFile, X: ports.RelaySocket, H: ports.HolderState, E: ports.HolderEvents, T: ports.HolderTime](c: C, pc: P, nc: N, store: S, tokens: A, keys: K, files: F, h: H, mut ev: E, tm: T, t: PhoneTarget, mut desk: PhoneDesk, force: bool, mut cl: RelayClient, mut sock: X) {
     bk := phone_book_key(h, t, tm.now_ms())
     if !force && bk == desk.book_key {
         return
@@ -160,6 +164,8 @@ fn phone_push_states[C: ports.Crypto, P: ports.PairCrypto, N: ports.EnvelopeCryp
     desk.book_key = bk
     cat := held_catalog(h, store)
     p := domain.desk_pending(h.access_book(), cat, h.sudo_periods(), tm.now_ms(), desk.offset)
+    grants := desk_grants(tokens, h.access_book(), cat, tm.now_ms(), desk.offset)
+    gkey := domain.desk_grants_key(grants)
     for ph in t.book.phones {
         mut mine := p
         if !ph.approve {
@@ -167,14 +173,16 @@ fn phone_push_states[C: ports.Crypto, P: ports.PairCrypto, N: ports.EnvelopeCryp
             mine = domain.DeskPending{ requests: [], desk_waits: p.desk_waits + i64(p.requests.len()) }
         }
         with := desk_nonces(c, mut desk.sent, ph.device, mine)
-        key := domain.desk_pending_key(with)
+        key := domain.desk_pending_key(with) + "#" + gkey
         if key == phone_key_of(desk, ph.device) {
             continue
         }
-        msg := desk_state_message(domain.desk_state(with, ph.approve, tm.wall_ms()))
+        mut st := domain.desk_state(with, ph.approve, tm.wall_ms())
+        st.grants = grants
+        msg := desk_state_message(st)
         if phone_seal_send(pc, nc, keys, files, mut ev, t, ph.device, domain.MOBILE_SLOT_STATE, msg, mut cl, mut sock) {
             phone_set_key(mut desk, ph.device, key)
-            ev.holder_log("relay: state for {domain.device_short(ph.device)}: {with.requests.len()} to answer, {with.desk_waits} at the desk")
+            ev.holder_log("relay: state for {domain.device_short(ph.device)}: {with.requests.len()} to answer, {with.desk_waits} at the desk, {grants.len()} grants")
         }
     }
 }
@@ -182,7 +190,7 @@ fn phone_push_states[C: ports.Crypto, P: ports.PairCrypto, N: ports.EnvelopeCryp
 // The relay's connection (§7.1): opened when there is something to connect for, closed
 // as soon as there is not (a lock, the last phone unpaired, the vault disconnected).
 // `hints` says a phone was paired (`hello:<device>`) or the phones changed (`book`).
-pub fn run_holder_relay_loop[C: ports.Crypto, P: ports.PairCrypto, N: ports.EnvelopeCrypto, S: ports.VaultStore, K: ports.PairKeyStore, F: ports.PairFile, L: ports.RemoteLinkStore, Y: ports.Keychain, X: ports.RelaySocket, V: ports.ApprovalVerifier, H: ports.HolderState, E: ports.HolderEvents, T: ports.HolderTime, Q: ports.Hints](c: C, pc: P, nc: N, store: S, keys: K, files: F, links: L, kc: Y, mut sock: X, verifier: V, h: H, mut ev: E, tm: T, hints: Q, facts: DeskFacts) {
+pub fn run_holder_relay_loop[C: ports.Crypto, P: ports.PairCrypto, N: ports.EnvelopeCrypto, S: ports.VaultStore, A: ports.TokenStore, K: ports.PairKeyStore, F: ports.PairFile, L: ports.RemoteLinkStore, Y: ports.Keychain, X: ports.RelaySocket, V: ports.ApprovalVerifier, H: ports.HolderState, E: ports.HolderEvents, T: ports.HolderTime, Q: ports.Hints](c: C, pc: P, nc: N, store: S, tokens: A, keys: K, files: F, links: L, kc: Y, mut sock: X, verifier: V, h: H, mut ev: E, tm: T, hints: Q, facts: DeskFacts) {
     mut have := false
     mut cl := RelayClient{ url: "", token: "", phone: false, open: false, attempt: 0, next_try: 0, stopped: "", outbox: [] }
     mut target := no_phone_target()
@@ -227,7 +235,7 @@ pub fn run_holder_relay_loop[C: ports.Crypto, P: ports.PairCrypto, N: ports.Enve
             phone_send_hello(pc, nc, keys, files, mut ev, tm, facts, target, dev, mut cl, mut sock)
         }
         hellos = []
-        phone_push_states(c, pc, nc, store, keys, files, h, mut ev, tm, target, mut desk, hint.len() > 0, mut cl, mut sock)
+        phone_push_states(c, pc, nc, store, tokens, keys, files, h, mut ev, tm, target, mut desk, hint.len() > 0, mut cl, mut sock)
         rev := relay_turn(mut cl, mut sock, now, HOLDER_PHONE_TURN_MS)
         if rev.kind != last_kind && rev.kind != domain.RELAY_EVENT_IDLE && rev.kind != domain.RELAY_EVENT_FRAME {
             ev.holder_log("relay: {rev.kind} {rev.reason}")
@@ -237,7 +245,7 @@ pub fn run_holder_relay_loop[C: ports.Crypto, P: ports.PairCrypto, N: ports.Enve
             // A new socket: every phone gets its state again (§7.3: the server's slots
             // may be gone with a restart).
             desk.keys = []
-            phone_push_states(c, pc, nc, store, keys, files, h, mut ev, tm, target, mut desk, true, mut cl, mut sock)
+            phone_push_states(c, pc, nc, store, tokens, keys, files, h, mut ev, tm, target, mut desk, true, mut cl, mut sock)
         }
         if rev.kind == domain.RELAY_EVENT_STOPPED {
             // A refused token or another copy of this Flint holding the socket: wait
@@ -256,12 +264,12 @@ pub fn run_holder_relay_loop[C: ports.Crypto, P: ports.PairCrypto, N: ports.Enve
             if rev.frame.online {
                 // §8: a phone coming online gets the machine's state at once.
                 phone_set_key(mut desk, rev.frame.device, "")
-                phone_push_states(c, pc, nc, store, keys, files, h, mut ev, tm, target, mut desk, true, mut cl, mut sock)
+                phone_push_states(c, pc, nc, store, tokens, keys, files, h, mut ev, tm, target, mut desk, true, mut cl, mut sock)
             }
             continue
         }
         if kind == domain.RELAY_FRAME_ENVELOPE {
-            phone_take(c, pc, nc, store, keys, files, verifier, h, mut ev, tm, target, mut desk, mut cl, mut sock, rev.frame)
+            phone_take(c, pc, nc, store, tokens, keys, files, verifier, h, mut ev, tm, target, mut desk, mut cl, mut sock, rev.frame)
         }
     }
     if have {
@@ -276,7 +284,7 @@ pub fn run_holder_relay_loop[C: ports.Crypto, P: ports.PairCrypto, N: ports.Enve
 
 // Opens and acknowledges what a phone sent, its `seq` kept; an `answer` is taken
 // (phone_answer_take).
-fn phone_take[C: ports.Crypto, P: ports.PairCrypto, N: ports.EnvelopeCrypto, S: ports.VaultStore, K: ports.PairKeyStore, F: ports.PairFile, V: ports.ApprovalVerifier, X: ports.RelaySocket, H: ports.HolderState, E: ports.HolderEvents, T: ports.HolderTime](c: C, pc: P, nc: N, store: S, keys: K, files: F, v: V, h: H, mut ev: E, tm: T, t: PhoneTarget, mut desk: PhoneDesk, mut cl: RelayClient, mut sock: X, f: domain.RelayFrame) {
+fn phone_take[C: ports.Crypto, P: ports.PairCrypto, N: ports.EnvelopeCrypto, S: ports.VaultStore, A: ports.TokenStore, K: ports.PairKeyStore, F: ports.PairFile, V: ports.ApprovalVerifier, X: ports.RelaySocket, H: ports.HolderState, E: ports.HolderEvents, T: ports.HolderTime](c: C, pc: P, nc: N, store: S, tokens: A, keys: K, files: F, v: V, h: H, mut ev: E, tm: T, t: PhoneTarget, mut desk: PhoneDesk, mut cl: RelayClient, mut sock: X, f: domain.RelayFrame) {
     mut ch := desk_pair_channel(pc, t.book, f.device) or {
         return
     }
@@ -297,8 +305,17 @@ fn phone_take[C: ports.Crypto, P: ports.PairCrypto, N: ports.EnvelopeCrypto, S: 
     book.phones[usize(i)].seq.taken = ch.seq.taken
     mut k := keys
     pair_book_save(pc, mut k, files, t.vault_id, book) or {}
-    if phone_message_type(msg) == "answer" {
-        phone_answer_take(c, pc, nc, store, keys, files, v, h, mut ev, tm, t, mut desk, book.phones[usize(i)], msg, mut cl, mut sock)
+    kind := phone_message_type(msg)
+    if kind == "stop" {
+        phone_stop_take(c, pc, nc, store, tokens, keys, files, h, mut ev, tm, t, mut desk, book.phones[usize(i)], msg, mut cl, mut sock)
+        return
+    }
+    if kind == "unpair" {
+        phone_unpair_take(pc, keys, files, mut ev, t, book.phones[usize(i)])
+        return
+    }
+    if kind == "answer" {
+        phone_answer_take(c, pc, nc, store, tokens, keys, files, v, h, mut ev, tm, t, mut desk, book.phones[usize(i)], msg, mut cl, mut sock)
     }
 }
 
@@ -307,7 +324,7 @@ fn phone_take[C: ports.Crypto, P: ports.PairCrypto, N: ports.EnvelopeCrypto, S: 
 // (`answered`) and a new state go back. Allowing needs no presence check on this
 // computer: the phone's verified signature, made behind its own Face ID or passcode,
 // stands for it (DM-010). The log names no host (main's Principle 5).
-fn phone_answer_take[C: ports.Crypto, P: ports.PairCrypto, N: ports.EnvelopeCrypto, S: ports.VaultStore, K: ports.PairKeyStore, F: ports.PairFile, V: ports.ApprovalVerifier, X: ports.RelaySocket, H: ports.HolderState, E: ports.HolderEvents, T: ports.HolderTime](c: C, pc: P, nc: N, store: S, keys: K, files: F, v: V, h: H, mut ev: E, tm: T, t: PhoneTarget, mut desk: PhoneDesk, ph: domain.PairedPhone, msg: str, mut cl: RelayClient, mut sock: X) {
+fn phone_answer_take[C: ports.Crypto, P: ports.PairCrypto, N: ports.EnvelopeCrypto, S: ports.VaultStore, A: ports.TokenStore, K: ports.PairKeyStore, F: ports.PairFile, V: ports.ApprovalVerifier, X: ports.RelaySocket, H: ports.HolderState, E: ports.HolderEvents, T: ports.HolderTime](c: C, pc: P, nc: N, store: S, tokens: A, keys: K, files: F, v: V, h: H, mut ev: E, tm: T, t: PhoneTarget, mut desk: PhoneDesk, ph: domain.PairedPhone, msg: str, mut cl: RelayClient, mut sock: X) {
     ans := json.parse[domain.MobileAnswer](msg) or {
         ev.holder_log("relay: an answer from {domain.device_short(ph.device)} does not read")
         return
@@ -343,5 +360,36 @@ fn phone_answer_take[C: ports.Crypto, P: ports.PairCrypto, N: ports.EnvelopeCryp
     }
     _ = phone_seal_send(pc, nc, keys, files, mut ev, t, ph.device, domain.MOBILE_SLOT_QUEUE, desk_answered_message(out.answered), mut cl, mut sock)
     // The request closed (or still waits after a refusal): every phone's state again.
-    phone_push_states(c, pc, nc, store, keys, files, h, mut ev, tm, t, mut desk, true, mut cl, mut sock)
+    phone_push_states(c, pc, nc, store, tokens, keys, files, h, mut ev, tm, t, mut desk, true, mut cl, mut sock)
+}
+
+// A phone's `stop` (§4, B6.2, milestone 105): the grant ends as Settings → Access ends
+// it, its `grant_stopped` line names this phone, and every phone gets a new `state`.
+// Only narrows: a grant already gone changes nothing. Any paired phone may stop any
+// grant of this vault, *Approve from this phone* on or off (stopping gives nothing).
+fn phone_stop_take[C: ports.Crypto, P: ports.PairCrypto, N: ports.EnvelopeCrypto, S: ports.VaultStore, A: ports.TokenStore, K: ports.PairKeyStore, F: ports.PairFile, X: ports.RelaySocket, H: ports.HolderState, E: ports.HolderEvents, T: ports.HolderTime](c: C, pc: P, nc: N, store: S, tokens: A, keys: K, files: F, h: H, mut ev: E, tm: T, t: PhoneTarget, mut desk: PhoneDesk, ph: domain.PairedPhone, msg: str, mut cl: RelayClient, mut sock: X) {
+    who := domain.device_short(ph.device)
+    grant := phone_stop_grant(msg)
+    if grant.len() == 0 {
+        ev.holder_log("relay: a stop from {who} does not read")
+        return
+    }
+    holder_stop_grant(store, tokens, h, mut ev, tm, grant, ph.device) or err {
+        ev.holder_log("relay: a stop from {who} changed nothing ({domain.error_code_of("{err.message()}")})")
+        return
+    }
+    ev.holder_log("stopped a grant from the phone {who}")
+    phone_push_states(c, pc, nc, store, tokens, keys, files, h, mut ev, tm, t, mut desk, true, mut cl, mut sock)
+}
+
+// A phone's `unpair` (§2.3): it deletes its own device on the server; here it is only
+// forgotten, and Settings → Phone reads the list again.
+fn phone_unpair_take[P: ports.PairCrypto, K: ports.PairKeyStore, F: ports.PairFile, E: ports.HolderEvents](pc: P, keys: K, files: F, mut ev: E, t: PhoneTarget, ph: domain.PairedPhone) {
+    mut k := keys
+    desk_phone_left(pc, mut k, files, t.vault_id, ph.device) or err {
+        ev.holder_log("relay: the unpair of {domain.device_short(ph.device)} was not kept: {err.message()}")
+        return
+    }
+    ev.holder_log("relay: {domain.device_short(ph.device)} unpaired itself")
+    ev.phone_presence(domain.PhonePresence{ device: ph.device, short: domain.device_short(ph.device), name: "", paired_at: 0, approve: false })
 }

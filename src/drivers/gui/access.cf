@@ -61,7 +61,7 @@ fn rpc_access_revoke(params: str, st: GuiState, store: vault.LockedVaultStore, p
     try st.require_open_window()
     req := try parse_req[NameReq](params)
     mut ev := uievents.new_gui_holder_events(app)
-    try application.holder_access_revoke(st.holder, mut ev, req.name)
+    try application.holder_stop_grant(store, store, st.holder, mut ev, st.clock, req.name, "")
     return json.stringify(access_state(st, store, presence))
 }
 

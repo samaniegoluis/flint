@@ -295,6 +295,10 @@ fn (self: SharedTokens) activity_of_grant(grant_id: str, limit: i64) -> []domain
     return self.inner.with_lock(|mut t: FakeTokenStore| -> []domain.ActivityEntry { return t.activity_of_grant(grant_id, limit) or [] })
 }
 
+fn (self: SharedTokens) activity_count_of_grant(grant_id: str) -> i64! {
+    return self.inner.with_lock(|mut t: FakeTokenStore| -> i64 { return t.activity_count_of_grant(grant_id) or 0 })
+}
+
 fn (mut self: SharedTokens) activity_prune(keep: domain.ActivityKeep) -> i64! {
     return self.inner.with_lock(|mut t: FakeTokenStore| -> i64 { return t.activity_prune(keep) or 0 })
 }
@@ -452,12 +456,19 @@ test "the window's Allow proves presence first, then becomes a grant; Deny and R
     g := w.h.access_book().grants[0]
     try holder_access_notify(w.h, mut ev, g.id, true)
     assert(w.h.access_book().grants[0].notify)
-    try holder_access_revoke(w.h, mut ev, "")
+    try holder_stop_grant(w.store, w.tokens, w.h, mut ev, w.h, "", "")
     assert_eq(w.h.access_book().grants.len(), usize(0))
     assert_eq(ev.count("access_changed:0"), 1)
+    assert_eq(ev.count("activity_added:stopped"), 1, "the grant stopped leaves its line")
+    stopped := try w.tokens.activity_page(0, 1)
+    assert_eq(stopped[0].event, domain.ACTIVITY_EVENT_GRANT_STOPPED)
+    assert_eq(stopped[0].grant, g.id)
+    assert_eq(stopped[0].via, domain.ACTIVITY_VIA_WINDOW)
+    assert_eq(stopped[0].device, "")
     mut missing := false
-    holder_access_revoke(w.h, mut ev, "nope") or { missing = true }
+    holder_stop_grant(w.store, w.tokens, w.h, mut ev, w.h, "nope", "") or { missing = true }
     assert(missing)
+    assert_eq(ev.count("activity_added:stopped"), 1, "nothing stopped, nothing logged")
 }
 
 // ---- Auto-lock ------------------------------------------------------------------------
@@ -533,7 +544,7 @@ test "a waiting request reaches a phone that may answer, once, and is only count
     mut sock := script_socket()
     mut desk := new_phone_desk(h.wall_ms() - h.now_ms())
     mut ev := new_fake_front()
-    phone_push_states(FakeCrypto{ derive_calls: 0 }, w.c, w.c, gw.store, w.keys, w.files, h, mut ev, h, target, mut desk, false, mut cl, mut sock)
+    phone_push_states(FakeCrypto{ derive_calls: 0 }, w.c, w.c, gw.store, gw.tokens, w.keys, w.files, h, mut ev, h, target, mut desk, false, mut cl, mut sock)
     mut to_answer := 0
     mut at_desk := 0
     for line in ev.logged {
@@ -548,6 +559,104 @@ test "a waiting request reaches a phone that may answer, once, and is only count
     assert_eq(at_desk, 1)
     // Nothing changed: nothing is sent again.
     before := ev.logged.len()
-    phone_push_states(FakeCrypto{ derive_calls: 0 }, w.c, w.c, gw.store, w.keys, w.files, h, mut ev, h, target, mut desk, false, mut cl, mut sock)
+    phone_push_states(FakeCrypto{ derive_calls: 0 }, w.c, w.c, gw.store, gw.tokens, w.keys, w.files, h, mut ev, h, target, mut desk, false, mut cl, mut sock)
     assert_eq(ev.logged.len(), before)
+}
+
+fn relay_grant(id: str, gw: GateWorld, expires_ms: i64) -> domain.Grant {
+    ap := domain.new_approval("r-{id}", gw.session.id, gate_caller(), "flint exec web", domain.AccessNeed{ action: domain.ACCESS_EXEC, host: "web", host2: "" }, 1000)
+    mut g := domain.grant_from_approval(ap, id, domain.AccessScope{ all: true, groups: [], hosts: [] }, false, true, false, "1h", 1000) or {
+        assert(false)
+        return domain.Grant{ id: "" }
+    }
+    g.expires_ms = expires_ms
+    return g
+}
+
+fn count_logged(ev: FakeFront, part: str) -> i64 {
+    mut n: i64 = 0
+    for line in ev.logged {
+        if line.contains(part) {
+            n += 1
+        }
+    }
+    return n
+}
+
+test "a grant given, used or stopped sends every phone its state again, with what it ran (milestone 105)" {
+    mut w := pair_world()
+    pair_two_phones(mut w) or { assert(false) }
+    book := try pair_book_load(w.c, w.keys, w.files, PAIR_VAULT)
+    mut gw := try gate_world()
+    h := gw.h
+    target := PhoneTarget{ ok: true, vault_id: PAIR_VAULT, url: PAIR_URL, token: "tok", book: book }
+    mut cl := try relay_client(PAIR_URL, "tok", false, book.machine)
+    mut sock := script_socket()
+    mut desk := new_phone_desk(h.wall_ms() - h.now_ms())
+    mut ev := new_fake_front()
+    phone_push_states(FakeCrypto{ derive_calls: 0 }, w.c, w.c, gw.store, gw.tokens, w.keys, w.files, h, mut ev, h, target, mut desk, false, mut cl, mut sock)
+    assert_eq(count_logged(ev, ", 0 grants"), 2, ev.logged.join(" | "))
+    mut ab := domain.empty_access_book()
+    ab.grants = [relay_grant("g1", gw, h.now_ms() + 3600000)]
+    h.put_access_book(ab)
+    phone_push_states(FakeCrypto{ derive_calls: 0 }, w.c, w.c, gw.store, gw.tokens, w.keys, w.files, h, mut ev, h, target, mut desk, false, mut cl, mut sock)
+    assert_eq(count_logged(ev, ", 1 grants"), 2, "a grant given reaches both phones")
+    // A command it allowed changes `ran`: sent again when the state is built again.
+    mut e := domain.ActivityEntry{ id: 0, at: 5, caller: "c", via: domain.ACTIVITY_VIA_GRANT, token: "", action: domain.ACCESS_EXEC, host: "web", command: "uptime", outcome: domain.ACTIVITY_ALLOWED, cut: 0 }
+    e.grant = "g1"
+    _ = try record_activity(mut gw.tokens, e, 5)
+    grants := desk_grants(gw.tokens, h.access_book(), held_catalog(h, gw.store), h.now_ms(), desk.offset)
+    assert_eq(grants.len(), usize(1))
+    assert_eq(grants[0].ran, 1)
+    assert_eq(grants[0].approved.by, domain.MOBILE_APPROVED_DESK)
+    phone_push_states(FakeCrypto{ derive_calls: 0 }, w.c, w.c, gw.store, gw.tokens, w.keys, w.files, h, mut ev, h, target, mut desk, true, mut cl, mut sock)
+    assert_eq(count_logged(ev, ", 1 grants"), 4, "the count changed: sent again")
+}
+
+test "a phone's stop ends the grant, leaves a line naming it, and a stop of a grant gone changes nothing (milestone 105)" {
+    mut w := pair_world()
+    pair_two_phones(mut w) or { assert(false) }
+    book := try pair_book_load(w.c, w.keys, w.files, PAIR_VAULT)
+    ph := book.phones[0]
+    mut gw := try gate_world()
+    h := gw.h
+    mut ab := domain.empty_access_book()
+    ab.grants = [relay_grant("g1", gw, h.now_ms() + 3600000), relay_grant("g2", gw, 0)]
+    h.put_access_book(ab)
+    target := PhoneTarget{ ok: true, vault_id: PAIR_VAULT, url: PAIR_URL, token: "tok", book: book }
+    mut cl := try relay_client(PAIR_URL, "tok", false, book.machine)
+    mut sock := script_socket()
+    mut desk := new_phone_desk(h.wall_ms() - h.now_ms())
+    mut ev := new_fake_front()
+    phone_stop_take(FakeCrypto{ derive_calls: 0 }, w.c, w.c, gw.store, gw.tokens, w.keys, w.files, h, mut ev, h, target, mut desk, ph, phone_stop_message("g1"), mut cl, mut sock)
+    assert_eq(h.access_book().grants.len(), usize(1))
+    assert_eq(h.access_book().grants[0].id, "g2")
+    line := (try gw.tokens.activity_page(0, 1))[0]
+    assert_eq(line.event, domain.ACTIVITY_EVENT_GRANT_STOPPED)
+    assert_eq(line.grant, "g1")
+    assert_eq(line.device, ph.device)
+    assert_eq(line.via, domain.ACTIVITY_VIA_PHONE)
+    assert_eq(line.grant_duration, "1h")
+    assert_eq(count_logged(ev, "stopped a grant from the phone"), 1)
+    assert_eq(count_logged(ev, ", 1 grants"), 2, "every phone gets the new state")
+
+    phone_stop_take(FakeCrypto{ derive_calls: 0 }, w.c, w.c, gw.store, gw.tokens, w.keys, w.files, h, mut ev, h, target, mut desk, ph, phone_stop_message("g1"), mut cl, mut sock)
+    phone_stop_take(FakeCrypto{ derive_calls: 0 }, w.c, w.c, gw.store, gw.tokens, w.keys, w.files, h, mut ev, h, target, mut desk, ph, "not json", mut cl, mut sock)
+    assert_eq(h.access_book().grants.len(), usize(1), "a repeated stop and one that does not read change nothing")
+    assert_eq(count_logged(ev, "changed nothing (not_found)"), 1)
+    assert_eq(count_logged(ev, "does not read"), 1)
+    assert_eq((try gw.tokens.activity_page(0, 10)).len(), usize(1), "one line for one stop")
+}
+
+test "a phone that unpairs itself is forgotten here, the other kept (milestone 105)" {
+    mut w := pair_world()
+    pair_two_phones(mut w) or { assert(false) }
+    book := try pair_book_load(w.c, w.keys, w.files, PAIR_VAULT)
+    target := PhoneTarget{ ok: true, vault_id: PAIR_VAULT, url: PAIR_URL, token: "tok", book: book }
+    mut ev := new_fake_front()
+    phone_unpair_take(w.c, w.keys, w.files, mut ev, target, book.phones[0])
+    after := try pair_book_load(w.c, w.keys, w.files, PAIR_VAULT)
+    assert_eq(after.phones.len(), usize(1))
+    assert_eq(after.phones[0].device, book.phones[1].device)
+    assert_eq(ev.count("phone_presence:"), 1, "Settings → Phone reads the list again")
 }

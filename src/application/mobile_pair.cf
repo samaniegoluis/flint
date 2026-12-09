@@ -235,6 +235,13 @@ pub fn desk_unpair[C: ports.PairCrypto, K: ports.PairKeyStore, F: ports.PairFile
         return error(domain.coded(domain.ERR_NOT_FOUND, "no phone {device} is paired"))
     }
     try api.relay_device_delete(url, token, device)
+    try desk_phone_left(c, mut keys, files, vault_id, device)
+}
+
+// Forgets phone `device` here only, once the phone unpaired itself (its `unpair`,
+// protocol §2.3: it deletes its device on the server); nothing when it is not paired.
+pub fn desk_phone_left[C: ports.PairCrypto, K: ports.PairKeyStore, F: ports.PairFile](c: C, mut keys: K, files: F, vault_id: str, device: str) -> void! {
+    mut book := try pair_book_load(c, keys, files, vault_id)
     mut kept: []domain.PairedPhone = []
     for ph in book.phones {
         if ph.device != device {

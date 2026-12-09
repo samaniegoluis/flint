@@ -480,6 +480,9 @@ pub type Approval struct {
     // Mobile milestone 17: allowed once from a paired phone, so the request runs without
     // a grant, as an `exec --sudo` allowed in the window does. Never set by the window.
     once:           bool         `json:"once"`
+    // Milestone 105: the paired phone whose signed answer allowed or denied it ("" for
+    // the window), for the activity line.
+    answered_device: str         `json:"answered_device"`
 }
 
 // The app's access state: live grants and the requests waiting for an answer.
@@ -661,4 +664,40 @@ pub fn waiting_approvals(book: AccessBook, now_ms: i64) -> []Approval {
         }
     }
     return w
+}
+
+// The activity line grant `g` leaves when it is stopped before it ends (milestone 105,
+// B6.3): its caller, its hosts by alias (`hosts`, "" for the whole vault), the grant's
+// id and duration, `device` the paired phone that stopped it ("" for this computer),
+// `at_s` Unix seconds. No command ran: `command` is "" and `event` says what it is.
+pub fn grant_stopped_entry(g: Grant, hosts: []str, device: str, at_s: i64) -> ActivityEntry {
+    mut action := ACCESS_READ
+    if g.root {
+        action = ACCESS_SUDO
+    } else if g.exec {
+        action = ACCESS_EXEC
+    }
+    mut via := ACTIVITY_VIA_WINDOW
+    if device.len() > 0 {
+        via = ACTIVITY_VIA_PHONE
+    }
+    mut e := ActivityEntry{ id: 0, at: at_s, caller: g.label, via: via, token: "", action: action, host: hosts.join(", "), command: "", outcome: ACTIVITY_STOPPED, cut: 0 }
+    e.grant = g.id
+    e.grant_duration = g.duration
+    e.event = ACTIVITY_EVENT_GRANT_STOPPED
+    e.device = device
+    return e
+}
+
+// The aliases of the hosts grant `g` names ("" ids dropped), for its lines.
+pub fn grant_host_aliases(g: Grant, cat: Catalog) -> []str {
+    mut out: []str = []
+    for id in g.scope.hosts {
+        for h in cat.hosts {
+            if h.id == id {
+                out.push(h.alias)
+            }
+        }
+    }
+    return out
 }

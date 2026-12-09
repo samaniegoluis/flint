@@ -50,6 +50,18 @@ fn desk_host_user(cat: Catalog, h: Host) -> str {
     return ""
 }
 
+// The alias of the jump host of the host `alias` names, as the activity line keeps it
+// (milestone 105): "" for none, or a host the vault no longer holds.
+pub fn desk_jump_of(cat: Catalog, alias: str) -> str {
+    if alias.len() == 0 {
+        return ""
+    }
+    h := desk_host(cat, alias) or {
+        return ""
+    }
+    return desk_host_alias(cat, h.jump_host_id)
+}
+
 // The alias of the host `id` names ("" for none).
 fn desk_host_alias(cat: Catalog, id: str) -> str {
     if id.len() == 0 {
@@ -149,6 +161,19 @@ pub fn desk_state(p: DeskPending, approve: bool, now: i64) -> MobileState {
     return st
 }
 
+// Who gave a grant, as §4's `Grant.approved.by` names it: this computer's window.
+pub MOBILE_APPROVED_DESK: str = "desk"
+
+// What of `grants` a phone would see change (milestone 105): each one's id, end and
+// count of commands, so a grant given, stopped or used sends `state` again.
+pub fn desk_grants_key(grants: []MobileGrant) -> str {
+    mut k := ""
+    for g in grants {
+        k = k + "|{g.id}:{g.expires}:{g.ran}"
+    }
+    return k
+}
+
 // A request's identity for "did the pending list change": its id and expiry.
 pub fn desk_pending_key(p: DeskPending) -> str {
     mut k := "{p.desk_waits}"
@@ -180,6 +205,11 @@ pub fn desk_apply(mut book: AccessBook, ap: Approval, cat: Catalog, device: str,
     }
     if cur.state != APPROVAL_PENDING {
         return error(MOBILE_ERR_CLOSED)
+    }
+    for i in 0..book.pending.len() {
+        if book.pending[i].id == ap.id {
+            book.pending[i].answered_device = device
+        }
     }
     if !ans.allow {
         _ = set_approval_state(mut book, ap.id, APPROVAL_DENIED)
@@ -224,6 +254,6 @@ pub fn desk_mobile_grant(g: Grant, cat: Catalog, offset: i64) -> MobileGrant {
     return MobileGrant{
         id: g.id, caller: label_program(g.label), hosts: hosts, root: g.root, duration: g.duration,
         created: g.created_ms + offset, expires: if g.expires_ms == 0 { i64(0) } else { g.expires_ms + offset },
-        approved: MobileApproved{ by: g.approved_by, device: g.approved_device, at: g.created_ms + offset }, ran: 0,
+        approved: MobileApproved{ by: if g.approved_by.len() == 0 { MOBILE_APPROVED_DESK } else { g.approved_by }, device: g.approved_device, at: g.created_ms + offset }, ran: 0,
     }
 }

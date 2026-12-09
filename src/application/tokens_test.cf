@@ -70,6 +70,16 @@ fn (self: FakeTokenStore) activity_of_grant(grant_id: str, limit: i64) -> []doma
     return page
 }
 
+fn (self: FakeTokenStore) activity_count_of_grant(grant_id: str) -> i64! {
+    mut n: i64 = 0
+    for a in self.activity {
+        if grant_id.len() > 0 && a.grant == grant_id && a.event.len() == 0 {
+            n += 1
+        }
+    }
+    return n
+}
+
 // By age only: the size cap is the store's, tested with SQLCipher.
 fn (mut self: FakeTokenStore) activity_prune(keep: domain.ActivityKeep) -> i64! {
     mut kept: []domain.ActivityEntry = []

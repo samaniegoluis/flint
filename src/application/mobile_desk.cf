@@ -117,6 +117,37 @@ pub fn desk_answer[C: ports.Crypto, V: ports.ApprovalVerifier](c: C, v: V, mut b
     return out
 }
 
+// The live grants of `book` as `state.grants` (§4, milestone 105): each with its hosts
+// by alias, its times on the wall clock (`offset`), and `ran`, how many commands it
+// allowed, from the activity log (0 when the log cannot be read). `now_ms` monotonic.
+pub fn desk_grants[K: ports.TokenStore](tokens: K, book: domain.AccessBook, cat: domain.Catalog, now_ms: i64, offset: i64) -> []domain.MobileGrant {
+    mut out: []domain.MobileGrant = []
+    for g in domain.live_grants(book.grants, now_ms) {
+        mut mg := domain.desk_mobile_grant(g, cat, offset)
+        mg.ran = tokens.activity_count_of_grant(g.id) or 0
+        out.push(mg)
+    }
+    return out
+}
+
+type PhoneStopMessage struct {
+    type_: str `json:"type"`
+    grant: str `json:"grant"`
+}
+
+// A phone's `stop` (§4, B6.2): the grant it names ("" when it does not read).
+pub fn phone_stop_grant(msg: str) -> str {
+    m := json.parse[PhoneStopMessage](msg) or {
+        return ""
+    }
+    return m.grant
+}
+
+// The phone's `stop` message (§4), for the phone's side and the tests.
+pub fn phone_stop_message(grant: str) -> str {
+    return json.stringify(PhoneStopMessage{ type_: "stop", grant: grant })
+}
+
 // ---- The messages of an approval (§4), as sealed between the ends -------------------
 
 type DeskStateMessage struct {

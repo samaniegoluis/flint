@@ -983,3 +983,53 @@ test "an activity file at version 2 gains alerted, older rows read false (milest
     store.vault_detach()
     try fs.remove(fs.dirname(path))
 }
+
+test "an activity file at version 3 gains the phone's fields, older rows read empty (milestone 105)" {
+    path := temp_vault_path("v.flint")
+    mut store := new_sql_vault_store()
+    try store.vault_create(path, test_key(7), test_salt_bytes())
+    // A file written by milestones 63-104: the first three activity migrations, one row.
+    act := activity_file(path)
+    try fs.mkdir_all(fs.dirname(act))
+    mut old := try open_cipher_db(act, test_key(8), test_salt_bytes(), true)
+    try old.exec("CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, name TEXT NOT NULL);")
+    for i in 0..3 {
+        try old.apply_migration(activity_migrations()[i])
+    }
+    try old.exec("INSERT INTO activity (at, caller, via, action, host, command, outcome, grant_id) VALUES (5, 'c', 'grant', 'exec', 'web', 'flint exec web -- true', 'allowed', 'g1');")
+    old.close_db()
+    try attach_test_activity(mut store, path, 8)
+    before := try store.activity_page(0, 10)
+    assert_eq(before.len(), 1)
+    assert_eq(before[0].jump, "")
+    assert_eq(before[0].waited, 0)
+    assert_eq(before[0].grant_duration, "")
+    assert_eq(before[0].request, "")
+    assert_eq(before[0].event, "")
+    assert_eq(before[0].device, "")
+
+    mut e := marker_entry(1)
+    e.grant = "g1"
+    e.jump = "bastion"
+    e.waited = 4200
+    e.grant_duration = "1h"
+    e.request = "9f2c4e81a7d03b56"
+    e.device = "c0ffee"
+    _ = try store.activity_add(e, domain.ActivityKeep{ since_at: 0, max_bytes: domain.ACTIVITY_MAX_BYTES })
+    mut stop := marker_entry(2)
+    stop.grant = "g1"
+    stop.event = domain.ACTIVITY_EVENT_GRANT_STOPPED
+    _ = try store.activity_add(stop, domain.ActivityKeep{ since_at: 0, max_bytes: domain.ACTIVITY_MAX_BYTES })
+    page := try store.activity_page(0, 10)
+    assert_eq(page.len(), 3)
+    assert_eq(page[0].event, domain.ACTIVITY_EVENT_GRANT_STOPPED)
+    assert_eq(page[1].jump, "bastion")
+    assert_eq(page[1].waited, 4200)
+    assert_eq(page[1].grant_duration, "1h")
+    assert_eq(page[1].request, "9f2c4e81a7d03b56")
+    assert_eq(page[1].device, "c0ffee")
+    assert_eq(try store.activity_count_of_grant("g1"), 2, "the old row and the new one; the stop line is no command")
+    assert_eq(try store.activity_count_of_grant(""), 0)
+    store.vault_detach()
+    try fs.remove(fs.dirname(path))
+}

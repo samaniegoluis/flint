@@ -113,6 +113,8 @@ pub type TokenStore interface {
     activity_page(before_id: i64, limit: i64) -> []domain.ActivityEntry!
     // The newest `limit` entries a grant allowed, newest first (milestone 56).
     activity_of_grant(grant_id: str, limit: i64) -> []domain.ActivityEntry!
+    // How many commands a grant allowed, its `grant_stopped` line apart (milestone 105).
+    activity_count_of_grant(grant_id: str) -> i64!
     // Prunes to `keep`; the number of entries removed (milestone 15).
     mut activity_prune(keep: domain.ActivityKeep) -> i64!
     // How many entries are older than `since_at` (Unix seconds).

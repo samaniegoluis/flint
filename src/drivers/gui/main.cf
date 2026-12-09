@@ -600,7 +600,7 @@ fn main() {
             mut ev := uievents.new_gui_holder_events(relay_app)
             mut sock := relaysocket.new_system_relay_socket()
             d := relay_deps
-            application.run_holder_relay_loop(d.c, d.c, d.c, d.store, d.store, d.files, d.links, d.kc, mut sock, p256.new_openssl_verifier(), relay_st.holder, mut ev, relay_st.clock, relay_st.phone_hints, desk_facts)
+            application.run_holder_relay_loop(d.c, d.c, d.c, d.store, d.store, d.store, d.files, d.links, d.kc, mut sock, p256.new_openssl_verifier(), relay_st.holder, mut ev, relay_st.clock, relay_st.phone_hints, desk_facts)
         }
         // The download's bytes so far (milestone 53), while one runs.
         progress_app := app

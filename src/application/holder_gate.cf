@@ -131,6 +131,11 @@ fn gate_go_ahead[K: ports.TokenStore, H: ports.HolderState, E: ports.HolderEvent
     mut notice := no_notice()
     if g := grant {
         e.grant = g.id
+        e.grant_duration = g.duration
+        // The phone that gave the grant, unless the request was answered on its own.
+        if e.request.len() == 0 {
+            e.device = g.approved_device
+        }
         notice.notify = g.notify
         // A root period's notice stays while it lasts and shows its time left (26a4).
         if g.root {
@@ -232,6 +237,7 @@ pub fn holder_gate[C: ports.Crypto, S: ports.VaultStore, K: ports.TokenStore, U:
     now := t.now_ms()
     logged := domain.whole_command(gate_activity_command(input.words, ask, sudo))
     mut entry := domain.ActivityEntry{ id: 0, at: t.unix_s(), caller: domain.caller_label(caller), via: domain.ACTIVITY_VIA_GRANT, token: "", action: need.action, host: domain.need_hosts(need), command: logged.text, outcome: domain.ACTIVITY_ALLOWED, cut: logged.cut }
+    entry.jump = domain.desk_jump_of(cat, need.host)
 
     if input.token.len() > 0 {
         entry.via = domain.ACTIVITY_VIA_TOKEN
@@ -311,6 +317,9 @@ pub fn holder_gate[C: ports.Crypto, S: ports.VaultStore, K: ports.TokenStore, U:
         }
         state := cur.state
         if state != domain.APPROVAL_PENDING {
+            entry.request = id
+            entry.waited = tn - now
+            entry.device = cur.answered_device
             typed := forget_approval(h, id)
             ev.access_resolved(domain.ApprovalResolved{ id: id, state: state })
             if state == domain.APPROVAL_DENIED {
@@ -343,6 +352,8 @@ pub fn holder_gate[C: ports.Crypto, S: ports.VaultStore, K: ports.TokenStore, U:
             _ = forget_approval(h, id)
             ev.access_resolved(domain.ApprovalResolved{ id: id, state: "expired" })
             entry.outcome = domain.ACTIVITY_TIMEOUT
+            entry.request = id
+            entry.waited = tn - now
             _ = holder_log_activity(h, tokens, mut ev, t, session, entry, no_notice())
             return gate_refuse(domain.coded(domain.ERR_APPROVAL_TIMEOUT, "nobody answered in Flint within {domain.wait_text(wait_ms)}; run the command again and allow it there"))
         }

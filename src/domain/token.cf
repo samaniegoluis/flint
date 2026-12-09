@@ -312,7 +312,27 @@ pub type ActivityEntry struct {
     // for the person; with `outcome` timeout, an approval missed away from the desk.
     // false before milestone 63.
     alerted:     bool `json:"alerted"`
+    // Milestone 105 (docs/mobile/protocol.md §4 Line, §11; D-204): the jump host's
+    // alias at the time ("" for none), how long the request waited for its answer
+    // (ms, 0 when it did not wait), the duration of the grant that allowed it (it
+    // outlives the grant), the approval it answered ("" for none), what the line
+    // records when it is not a command (`event`: ACTIVITY_EVENT_GRANT_STOPPED), and
+    // the paired phone that signed its approval or its Stop ("" for this computer).
+    // Entries from before milestone 105 read them empty.
+    jump:           str `json:"jump"`
+    waited:         i64 `json:"waited"`
+    grant_duration: str `json:"grant_duration"`
+    request:        str `json:"request"`
+    event:          str `json:"event"`
+    device:         str `json:"device"`
 }
+
+// The line a stopped grant leaves (milestone 105, B6.3): its caller, its hosts, the
+// grant's id and duration, and the phone that stopped it in `device` ("" for this
+// computer); no command ran.
+pub ACTIVITY_EVENT_GRANT_STOPPED: str = "grant_stopped"
+pub ACTIVITY_STOPPED: str = "stopped"
+pub ACTIVITY_VIA_PHONE: str = "phone"
 
 pub ACTIVITY_RUNNING: str = "running"
 pub ACTIVITY_ENDED: str = "ended"

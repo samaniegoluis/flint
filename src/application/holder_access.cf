@@ -152,10 +152,19 @@ pub fn holder_access_answer[C: ports.Crypto, S: ports.VaultStore, P: ports.Prese
     grants_changed(mut ev, book)
 }
 
-// Ends grant `id`, or every grant when `id` is "".
-pub fn holder_access_revoke[H: ports.HolderState, E: ports.HolderEvents](h: H, mut ev: E, id: str) -> void! {
+// Ends grant `id`, or every grant when `id` is "", from this computer (Settings →
+// Access) or from the paired phone `device` (milestone 105, `stop`). Each grant ended
+// leaves a `grant_stopped` line in the log (B6.3). Fails with `not_found` when there
+// was no such grant, changing nothing.
+pub fn holder_stop_grant[S: ports.VaultStore, K: ports.TokenStore, H: ports.HolderState, E: ports.HolderEvents, T: ports.HolderTime](store: S, tokens: K, h: H, mut ev: E, t: T, id: str, device: str) -> void! {
     h.access_hold()
     mut book := h.access_book()
+    mut stopped: []domain.Grant = []
+    for g in book.grants {
+        if id.len() == 0 || g.id == id {
+            stopped.push(g)
+        }
+    }
     if id.len() == 0 {
         book.grants = []
     } else if !domain.revoke_grant(mut book, id) {
@@ -165,6 +174,11 @@ pub fn holder_access_revoke[H: ports.HolderState, E: ports.HolderEvents](h: H, m
     h.put_access_book(book)
     h.access_release()
     grants_changed(mut ev, book)
+    cat := held_catalog(h, store)
+    session := held_session(h)
+    for g in stopped {
+        _ = holder_log_activity(h, tokens, mut ev, t, session, domain.grant_stopped_entry(g, domain.grant_host_aliases(g, cat), device, t.unix_s()), no_notice())
+    }
 }
 
 // A grant's notice on or off from now on (26d1).

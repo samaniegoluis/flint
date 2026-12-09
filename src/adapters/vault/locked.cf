@@ -318,6 +318,12 @@ fn (self: LockedVaultStore) activity_of_grant(grant_id: str, limit: i64) -> []do
     return try inner.activity_of_grant(grant_id, limit)
 }
 
+fn (self: LockedVaultStore) activity_count_of_grant(grant_id: str) -> i64! {
+    inner := self.enter()
+    defer self.leave()
+    return try inner.activity_count_of_grant(grant_id)
+}
+
 fn (self: LockedVaultStore) activity_page(before_id: i64, limit: i64) -> []domain.ActivityEntry! {
     inner := self.enter()
     defer self.leave()
