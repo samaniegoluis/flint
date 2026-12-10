@@ -145,3 +145,11 @@ test "a live view sends what it has not sent, oldest first, and a command's end 
     order := desk_live_news([two, ended], [])
     assert_eq(order[0].id, i64(8))
 }
+
+test "a stop line keeps how long its grant was open, for B5.3s's Ran" {
+    g := Grant{ id: "g1", label: "flint, started by Codex", duration: "1h", exec: true }
+    e := grant_stopped_entry(g, ["CodeBox"], "dev", 1000, 5100000)
+    assert_eq(e.duration_ms, i64(5100000))
+    assert_eq(desk_line(e).took, i64(5100000))
+    assert_eq(grant_stopped_entry(g, [], "", 1000, -5).duration_ms, i64(0))
+}

@@ -177,7 +177,7 @@ pub fn holder_stop_grant[S: ports.VaultStore, K: ports.TokenStore, H: ports.Hold
     cat := held_catalog(h, store)
     session := held_session(h)
     for g in stopped {
-        _ = holder_log_activity(h, tokens, mut ev, t, session, domain.grant_stopped_entry(g, domain.grant_host_aliases(g, cat), device, t.unix_s()), no_notice())
+        _ = holder_log_activity(h, tokens, mut ev, t, session, domain.grant_stopped_entry(g, domain.grant_host_aliases(g, cat), device, t.unix_s(), t.now_ms() - g.created_ms), no_notice())
     }
 }
 

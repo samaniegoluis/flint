@@ -670,7 +670,9 @@ pub fn waiting_approvals(book: AccessBook, now_ms: i64) -> []Approval {
 // B6.3): its caller, its hosts by alias (`hosts`, "" for the whole vault), the grant's
 // id and duration, `device` the paired phone that stopped it ("" for this computer),
 // `at_s` Unix seconds. No command ran: `command` is "" and `event` says what it is.
-pub fn grant_stopped_entry(g: Grant, hosts: []str, device: str, at_s: i64) -> ActivityEntry {
+// Milestone 107: `duration_ms` is how long the grant was open (`ran_ms`, B5.3s's
+// *Ran*); a stop line from before reads 0.
+pub fn grant_stopped_entry(g: Grant, hosts: []str, device: str, at_s: i64, ran_ms: i64) -> ActivityEntry {
     mut action := ACCESS_READ
     if g.root {
         action = ACCESS_SUDO
@@ -686,6 +688,9 @@ pub fn grant_stopped_entry(g: Grant, hosts: []str, device: str, at_s: i64) -> Ac
     e.grant_duration = g.duration
     e.event = ACTIVITY_EVENT_GRANT_STOPPED
     e.device = device
+    if ran_ms > 0 {
+        e.duration_ms = ran_ms
+    }
     return e
 }
 
