@@ -59,7 +59,8 @@ function screenKey() {
   if (pr) return `pair ${pr.step}${pr.error ? ` error ${pr.error.code}` : ''}${pr.name ? ' named' : ''}`;
   if (!state.machines.length) return 'first-run';
   const sc = state.screen;
-  if (sc?.name === 'grant') return `grant ${sc.phase} ${sc.grant.id}${sc.live?.loaded ? ` live ${sc.live.fresh.length}+${sc.live.earlier.length}` : ''}`;
+  // touch.py reads `grant <phase> <id> {…}`: the live view's lines go in their own notes.
+  if (sc?.name === 'grant') return `grant ${sc.phase} ${sc.grant.id}`;
   if (sc?.name === 'query') return `query ${sc.draft.period} ${sc.draft.total ?? '-'}`;
   if (sc?.name === 'event') return `event ${sc.line.id}${sc.line.event ? ` ${sc.line.event}` : ''}`;
   if (!sc && state.tab === 'log' && state.log) return `log ${state.selected} ${state.log.phase}${state.log.page ? ` ${state.log.page.lines.length}/${state.log.page.total}` : ''}${state.log.grant ? ' grant' : ''}`;
