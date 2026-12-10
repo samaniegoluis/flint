@@ -32,24 +32,39 @@ export function hosts(list) {
 
 /** Where a grant reaches: its hosts and groups, or the whole vault (milestone 106: a
  * grant with neither, as one for `flint vault status`, read "any command on ,"). */
+function wholeVault(g) {
+  return g.all || (!g.hosts.length && !(g.groups ?? []).length);
+}
+
 export function grantWhere(g) {
   const groups = g.groups ?? [];
-  if (g.all || (!g.hosts.length && !groups.length)) return t('grant.where.vault');
+  if (wholeVault(g)) return t('grant.where.vault');
   return [...g.hosts.map((h) => html`<span class="mono">${h}</span>`), ...groups.map((p) => t('grant.where.group', { path: p }))]
     .map((part, i) => html`${i ? ', ' : ''}${part}`);
 }
 
 /** A grant's scope line: "any command on CodeBox, no more asking" for the usual grant;
- * what else it allows (reads, changes) said by name. `sentence`: B6.1's capitalised
- * line with its full stop. A desktop before 106 sends no actions: a command grant. */
+ * what else it allows (reads, changes) said by name. A grant's reads reach the whole
+ * vault whatever its hosts (`grant_covers`), so beside commands on some hosts they
+ * are said apart. `sentence`: B6.1's capitalised line with its full stop. A desktop
+ * before 106 sends no actions: a command grant. */
 export function grantScope(g, { sentence = false } = {}) {
   const where = grantWhere(g);
   const pre = sentence ? 'grantv' : 'grant';
   if (g.root) return th(`${pre}.scope_root`, { hosts: where });
   const acts = g.actions?.length ? g.actions : ['exec'];
   if (acts.length === 1 && acts[0] === 'exec') return th(`${pre}.scope`, { hosts: where });
-  const words = new Intl.ListFormat(language(), { type: 'conjunction' }).format(acts.map((a) => t(`grant.act.${a}`)));
-  return th(`${pre}.scope_acts`, { acts: sentence ? words.charAt(0).toUpperCase() + words.slice(1) : words, where });
+  const list = (as) => new Intl.ListFormat(language(), { type: 'conjunction' }).format(as.map((a) => t(`grant.act.${a}`)));
+  const others = acts.filter((a) => a !== 'read');
+  if (others.length < acts.length && !wholeVault(g)) {
+    if (!others.length) return th(`${pre}.scope_acts`, { acts: cap(t('grant.act.read'), sentence), where: t('grant.where.vault') });
+    return th(`${pre}.scope_split`, { acts: list(others), where });
+  }
+  return th(`${pre}.scope_acts`, { acts: cap(list(acts), sentence), where });
+}
+
+function cap(words, sentence) {
+  return sentence ? words.charAt(0).toUpperCase() + words.slice(1) : words;
 }
 
 /** A command with Flint's `sudo -- ` marked, as the design's live lines show it. */
@@ -90,6 +105,11 @@ export function grantLine(g, now, { countdown = false, first = false } = {}) {
 
 /** One line of a tail: ran (✓ host or ✗ exit n), or denied (struck through, B4.2). */
 export function tailLine(r, { host = true } = {}) {
+  if (r.event === 'grant_stopped') {
+    // Not a command: the line a Stop leaves (milestone 106; B5.1's design names who
+    // stopped it, milestone 107). No hosts: a grant on the whole vault.
+    return html`<div class="tl${r.fresh ? ' fresh' : ''}"><span class="ts">${hhmm(r.at)}</span><span style="color: var(--accent-text)">■</span><span class="trunc" style="color: var(--accent-text)">${t('tail.stopped')}</span><span class="h">${r.host || t('grant.where.vault')}</span></div>`;
+  }
   if (r.denied) {
     return html`<div class="tl"><span class="ts">${hhmm(r.at)}</span><span class="no">✗</span><span class="trunc" style="text-decoration: line-through; color: var(--text-tertiary)">${r.command}</span><span class="no">${t('tail.denied')}</span></div>`;
   }

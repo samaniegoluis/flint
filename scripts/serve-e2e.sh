@@ -804,7 +804,7 @@ if [[ -n "${FLINT_E2E_KEEP:-}" && -f "$tmp/launched.log" ]]; then cp "$tmp/launc
 if [[ $win != 1 ]] && ! grep -q "^e2e: pass" "$tmp/launched.log" 2>/dev/null; then
   echo "diag: the socket went away $((launched_t1 - launched_t0)) s after the last command, the log waited $((launched_t2 - launched_t1)) s more"
   echo "diag: launched.log: $(wc -c < "$tmp/launched.log" 2>/dev/null || echo missing) bytes, $(tr -cd '\000' < "$tmp/launched.log" 2>/dev/null | wc -c) NUL; its last lines:"
-  tail -15 "$tmp/launched.log" 2>/dev/null | cat -v | cut -c1-200 | sed 's/^/diag:   /'
+  tail -15 "$tmp/launched.log" 2>/dev/null | cat -v | LC_ALL=C cut -c1-200 | sed 's/^/diag:   /'
   echo "diag: Flint processes still running:"
   ps -eo pid,ppid,etimes,args 2>/dev/null | grep -E "[F]lint|[x]vfb" | cut -c1-200 | sed 's/^/diag:   /' || true
 fi

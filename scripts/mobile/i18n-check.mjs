@@ -50,7 +50,7 @@ for (const s of ['wait', 'work', 'idle', 'lock', 'off']) used.add(`home.hero.${s
 for (const s of ['idle', 'lock', 'off']) used.add(`home.hero.${s}_lede`);
 // A grant's scope line (parts.js grantScope, milestone 106): `grant` or `grantv`, and the
 // actions it names.
-for (const pre of ['grant', 'grantv']) for (const s of ['scope', 'scope_root', 'scope_acts']) used.add(`${pre}.${s}`);
+for (const pre of ['grant', 'grantv']) for (const s of ['scope', 'scope_root', 'scope_acts', 'scope_split']) used.add(`${pre}.${s}`);
 for (const a of ['read', 'exec', 'write']) used.add(`grant.act.${a}`);
 // The core's refusals (contract.js's AnswerResult, rpc.js) and the signer's.
 const codes = contract.match(/call with one of its codes: ([^;.]*)[;.]/s)[1].replace(/\s*\*\s*/g, ' ').split(/,\s*/).map((c) => c.trim());

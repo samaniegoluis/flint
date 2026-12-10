@@ -378,6 +378,10 @@ async function homeStates(page) {
   const scopes = one(await page.text('#app'));
   check(scopes.includes(tx('grant.where.vault')), 'a grant with no host covers the whole vault', scopes);
   check(!/ (on|en) ,/.test(scopes), 'no "any command on ," left', scopes);
+  const split = one(tx('grant.scope_split', { acts: tx('grant.act.exec'), where: 'zorinos' }));
+  check(scopes.includes(split), 'reads beside one host\'s commands reach the whole vault', scopes);
+  const stopLine = await page.eval('[...document.querySelectorAll("#app .tail .tl")].map((e) => e.innerText).join("\\n")');
+  check(stopLine.includes(tx('tail.stopped')) && !stopLine.includes(tx('tail.denied')), 'a stopped grant\'s line reads so in home\'s tail, not denied', stopLine);
   await noEnglish(page, 'grant scopes');
   await page.load(`${base}/index.html?theme=dark&frame&scenario=expiring&${q}`);
   await page.click('[data-key="pane-req-1"]');

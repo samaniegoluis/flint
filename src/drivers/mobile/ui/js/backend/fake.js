@@ -15,7 +15,8 @@
 //   quiet           every Flint closed (B8.1, milestone 106)
 //   expiring        the flow's Mac request, 2 s from its end (B4.3)
 //   scopes          grants that are not one host's commands: reads of the whole vault,
-//                   a group (milestone 106's fix of "any command on ,")
+//                   a group (milestone 106's fix of "any command on ,"), reads beside
+//                   one host's commands; a stopped grant's line in home's tail
 //
 // Pairing: links made by fakeLink() pair with the fake's computers; the computer's side
 // is `globalThis.flintFakeDesk` (confirm, reject, timeout, unpair), for dev.js and flow.mjs.
@@ -79,7 +80,9 @@ function scenario(name, t0) {
     detail.mac.grants = [
       { id: 'g-r', caller: 'Claude Code', hosts: [], all: true, actions: ['read'], root: false, duration: '1h', startedAt: t0 - 5 * MIN, endsAt: t0 + 55 * MIN, approved: { by: 'desk', at: t0 - 5 * MIN }, ran: 2 },
       { id: 'g-g', caller: 'Codex', hosts: [], groups: ['ops/db'], actions: ['read', 'exec'], root: false, duration: 'lock', untilLocked: true, startedAt: t0 - 30 * MIN, approved: { by: 'desk', at: t0 - 30 * MIN }, ran: 9 },
+      { id: 'g-h', caller: 'Claude Code', hosts: ['zorinos'], actions: ['read', 'exec'], root: false, duration: '1h', startedAt: t0 - 2 * MIN, endsAt: t0 + 58 * MIN, approved: { by: 'desk', at: t0 - 2 * MIN }, ran: 1 },
     ];
+    detail.mac.recent = [{ at: t0 - 3 * MIN, ok: false, event: 'grant_stopped', command: '', host: 'CodeBox', outcome: 'stopped' }, ...detail.mac.recent];
     return { machines: [{ ...machines[0], state: 'idle' }], requests: [], detail: { mac: detail.mac } };
   }
   if (name === 'flow' || name === 'expiring') {
@@ -321,7 +324,7 @@ export function createFake(name = 'flow', { ranDelay = 600 } = {}) {
       const g = d.grants.find((x) => x.id === grantId);
       if (!g) return;
       d.grants = d.grants.filter((x) => x.id !== grantId);
-      addLine(machine, { at: now(), ok: true, stopped: true, command: '', host: g.hosts.join(', '), outcome: 'stopped' });
+      addLine(machine, { at: now(), ok: false, event: 'grant_stopped', command: '', host: g.hosts.join(', '), outcome: 'stopped' });
       emit({ type: 'changed' });
     },
 

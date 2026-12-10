@@ -96,6 +96,7 @@
  * @property {string} [grantDuration]  the duration of the grant that allowed it
  * @property {boolean} [fresh]   derived: the newest line, still highlighted
  * @property {string} [requestId] the request it answered, if any
+ * @property {string} [event]    '' for a command; 'grant_stopped' for the line a Stop leaves
  *
  * @typedef {object} MachineDetail   The machine's last `state`.
  * @property {Request[]} pending
