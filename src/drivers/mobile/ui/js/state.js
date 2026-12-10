@@ -22,6 +22,14 @@ export const state = {
   //   { step: 'ended', ..., reason: 'nomatch'|'timeout'|'phone' }
   // `link` holds the pasted link, the pairing's secret, only while the paste screen shows.
   pair: null,
+  // Milestone 107: the tab #app shows ('home' or 'log'), and the log tab's query and
+  // page: { machine, period, from, to, hosts, callers, outcomes, grant, phase, page, more }.
+  // Over it, `screen` may be { name: 'query', machine, draft } (B5.2) or
+  // { name: 'event', machine, line, live } (B5.3). A grant's or a result's screen holds
+  // its live view: `liveId` and `live` = { loaded, fresh, earlier, total, more }.
+  tab: 'home',
+  log: null,
+  pairings: [],  // the pairings' rows (B5.4 names the server), read as the log opens
 };
 
 export function set(patch) {

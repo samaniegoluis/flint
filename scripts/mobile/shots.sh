@@ -68,6 +68,18 @@ SHOTS=(
   "6-1-active-grant scenario=home&machine=forge&go=grant:g-2 6-1-active-grant"
   "6-2-stop scenario=home&machine=forge&go=grant:g-2,stopask 6-2-stop"
   "6-3-stopped scenario=home&machine=forge&go=grant:g-2,stopask,stopyes 6-3-stopped"
+  "6-1-live scenario=home&machine=forge&go=grant:g-2,wait:100,run:g-2=pg_dump,wait:100 -"
+  "5-1-log scenario=home&machine=mac&go=log,wait:100 5-1-log"
+  "5-1-log-7-days scenario=home&machine=mac&go=log,query,period:7d,apply,wait:100 -"
+  "5-1g-grant-log scenario=home&machine=forge&go=grant:g-2,wait:100,grantlog,wait:100 5-1g-grant-log"
+  "5-2-query scenario=home&machine=mac&go=log,wait:100,query,period:7d,pick:hosts=prod-api-01,pick:hosts=db1,pick:callers=Claude%20Code,pick:outcomes=failed,wait:200 5-2-query"
+  "5-3-event scenario=home&machine=mac&go=log,wait:100,event:897 5-3-event"
+  "5-3b-event-grant-ended scenario=home&machine=mac&go=log,wait:100,event:894 5-3b-event-grant-ended"
+  "5-3s-grant-stopped scenario=home&machine=mac&go=log,wait:100,event:895 5-3s-grant-stopped"
+  "5-4-loading scenario=home&machine=forge&go=hold:forge,log 5-4-loading"
+  "5-5-empty scenario=home&machine=win&go=state:win=idle,wait:50,log,wait:100 5-5-empty"
+  "5-6-machine-off scenario=home&machine=tp&go=log 5-6-machine-off"
+  "5-6b-no-answer scenario=home&machine=mac&go=mute:mac,log,wait:600 5-6b-no-answer"
 )
 # B3.5 (the ticket pulled halfway down) is a gesture, not a state: flow.mjs drives it.
 

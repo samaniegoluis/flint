@@ -13,6 +13,7 @@ import { expiredView, ticketView } from './views/ticket.js';
 import { resultView } from './views/result.js';
 import { firstRunView, pairView } from './views/pair.js';
 import { grantView } from './views/grant.js';
+import { dayStart as dayStartOf, eventView, logTabView, periodWindow, queryView } from './views/log.js';
 
 const HOLD_MS = 2000;   // root's hold (B4.1)
 const TOAST_MS = 6000;  // B3.6's "Still waiting on…", and a refused answer's words
@@ -58,7 +59,10 @@ function screenKey() {
   if (pr) return `pair ${pr.step}${pr.error ? ` error ${pr.error.code}` : ''}${pr.name ? ' named' : ''}`;
   if (!state.machines.length) return 'first-run';
   const sc = state.screen;
-  if (sc?.name === 'grant') return `grant ${sc.phase} ${sc.grant.id}`;
+  if (sc?.name === 'grant') return `grant ${sc.phase} ${sc.grant.id}${sc.live?.loaded ? ` live ${sc.live.fresh.length}+${sc.live.earlier.length}` : ''}`;
+  if (sc?.name === 'query') return `query ${sc.draft.period} ${sc.draft.total ?? '-'}`;
+  if (sc?.name === 'event') return `event ${sc.line.id}${sc.line.event ? ` ${sc.line.event}` : ''}`;
+  if (!sc && state.tab === 'log' && state.log) return `log ${state.selected} ${state.log.phase}${state.log.page ? ` ${state.log.page.lines.length}/${state.log.page.total}` : ''}${state.log.grant ? ' grant' : ''}`;
   if (sc?.name === 'expired') return `expired ${sc.request.id}`;
   if (sc) return `${sc.name} ${sc.name === 'ticket' ? sc.phase : sc.allow ? 'allowed' : 'denied'} ${sc.request.id}${sc.request.root ? ' root' : ''}`;
   return state.selected ? `home ${state.selected}${state.toast ? ' toast' : ''}` : '';
@@ -97,11 +101,11 @@ function noteScreen() {
     const sheet = sc && layer.querySelector('.faceid');
     if (sheet) targets.sheet = rect(sheet);  // the page's own Face ID sheet (browser only)
     const pick = over ? '#layer [data-action], #layer [data-duration], #layer [data-colour], #layer input'
-      : '#app [data-machine], #app [data-request], #app [data-action]';
+      : '#app [data-machine], #app [data-request], #app [data-action], #app [data-line]';
     for (const el of document.querySelectorAll(pick)) {
       const d = el.dataset;
       // The link's field by its key, never its value (it holds the pairing's secret).
-      const name = d.key === 'pairLink' ? 'field:link' : d.action ? `action:${d.action}` : d.duration ? `duration:${d.duration}`
+      const name = d.key === 'pairLink' ? 'field:link' : d.line ? `line:${d.line}` : d.action === 'tab' ? `tab:${d.tab}` : d.action ? `action:${d.action}` : d.duration ? `duration:${d.duration}`
         : d.colour ? `colour:${d.colour}` : d.machine ? `machine:${d.machine}`
         : `${el.closest('.app-toast') ? 'toast' : 'request'}:${d.request}`;
       targets[name] ??= rect(el);
@@ -118,6 +122,8 @@ const machineOf = (id) => state.machines.find((m) => m.id === id);
 function layerView(now) {
   if (state.pair) return pairView(state.pair, machineOf(state.pair.machine), state.machines);
   const sc = state.screen;
+  if (sc.name === 'query') return html`${noticeView(state.notice, now)}${queryView(sc.draft, machineOf(sc.machine))}`;
+  if (sc.name === 'event') return html`${noticeView(state.notice, now)}${eventView(sc.line, machineOf(sc.machine), sc.live)}`;
   if (sc.name === 'grant') {
     const machine = machineOf(sc.machine) ?? { id: sc.machine, name: '', colour: '', kind: 'laptop' };
     return html`${noticeView(state.notice, now)}${grantView({ ...sc, machine }, now)}`;
@@ -137,7 +143,7 @@ let chromeSent = '';
 function chrome() {
   if (!framed || parent === window) return;
   const sc = state.screen;
-  const root = !!sc && sc.name !== 'grant' && sc.request.root && (sc.name === 'ticket' || sc.allow);
+  const root = !!sc?.request?.root && (sc.name === 'ticket' || (sc.name === 'result' && sc.allow));
   const msg = { flint: 'chrome', hatch: root, glow: root && sc.name === 'ticket' };
   const key = JSON.stringify(msg);
   if (key === chromeSent) return;
@@ -155,7 +161,7 @@ function render() {
   const railScroll = app.querySelector('.mrail')?.scrollLeft ?? 0;
   // B1.0 has no dock, so no room is kept for it.
   app.classList.toggle('no-dock', !state.machines.length);
-  mount(app, state.machines.length ? homeView(state, now) : firstRunView(state.version));
+  mount(app, !state.machines.length ? firstRunView(state.version) : state.tab === 'log' ? logTabView(state, now) : homeView(state, now));
   const rail = app.querySelector('.mrail');
   if (rail) {
     rail.scrollLeft = railScroll;
@@ -208,18 +214,190 @@ async function refresh() {
     patch.screen = sc.from ?? null;
   } else if (sc?.name === 'grant' && detail && selected === sc.machine) {
     const g = detail.grants.find((x) => x.id === sc.grant.id);
-    if (g && sc.phase !== 'stopped') patch.screen = { ...sc, grant: g };
+    if (g && sc.phase !== 'stopped') patch.screen = { ...state.screen, grant: g };
   }
   set(patch);
+  logFollow();
 }
 
 async function select(id) {
   const detail = await backend.machine(id);
   set({ selected: id, detail });
+  // The log follows the rail (milestone 107): the same filter on the machine chosen.
+  if (state.tab === 'log' && state.log && state.log.machine !== id) openLog(id, { keep: true });
+}
+
+// ---------- The log (milestone 107) ----------
+
+const LOG_LIMIT = 50;
+const LOG_FOLLOW_MS = 2000;  // how often an open log of today is read again as lines arrive
+let logSeq = 0;
+
+function serverOf(machine) {
+  return state.pairings?.find((p) => p.machine === machine)?.host ?? '';
+}
+
+/** Opens the log tab on `machine`: today, unfiltered, or the filter kept (`keep`), or
+ * one grant's log (B5.1g). */
+function openLog(machine, { keep = false, grant = null } = {}) {
+  const prev = keep && state.log ? state.log : null;
+  const lg = {
+    machine, period: prev?.period ?? 'today', from: prev?.from ?? 0, to: prev?.to ?? 0,
+    hosts: prev?.hosts ?? [], callers: prev?.callers ?? [], outcomes: prev?.outcomes ?? [],
+    grant: grant ?? prev?.grant ?? null, phase: 'loading', page: null, more: false, server: serverOf(machine), liveOk: false,
+  };
+  set({ tab: 'log', log: lg });
+  loadLog();
+  backend.pairings().then((rows) => {
+    state.pairings = rows;
+    if (state.log?.machine === machine && !state.log.server) set({ log: { ...state.log, server: serverOf(machine) } });
+  }).catch(() => {});
+}
+
+function logQueryOf(lg, extra = {}) {
+  const w = lg.grant ? { from: 0, to: 0 } : periodWindow(lg, backend.now());
+  return {
+    query: `q-${++logSeq}`, from: w.from, to: w.to, hosts: lg.grant ? [] : lg.hosts, callers: lg.grant ? [] : lg.callers,
+    outcomes: lg.grant ? [] : lg.outcomes, grant: lg.grant?.id ?? '', before: 0, limit: LOG_LIMIT, ...extra,
+  };
+}
+
+/** Reads the log page the tab asks for. A machine that is off or locked is not asked
+ * (B5.6, its log lives there); one that does not answer in 10 s shows B5.6b. `quiet`:
+ * an open log read again as lines arrive keeps what it shows until the page is in. */
+async function loadLog({ more = false, quiet = false } = {}) {
+  const lg = state.log;
+  if (!lg) return;
+  const m = machineOf(lg.machine);
+  if (!m || m.state === 'off') return set({ log: { ...lg, phase: 'off', page: null } });
+  if (m.state === 'lock') return set({ log: { ...lg, phase: 'locked', page: null } });
+  const last = lg.page?.lines.at(-1);
+  const q = logQueryOf(lg, more && last ? { before: last.id } : {});
+  if (more) set({ log: { ...lg, loadingMore: true } });
+  else if (!quiet) set({ log: { ...lg, phase: 'loading', page: null } });
+  note(`log query ${lg.machine}${lg.grant ? ` grant ${lg.grant.id}` : ` ${lg.period}`}${more ? ' more' : ''}`);
+  let page;
+  try {
+    page = await backend.log(lg.machine, q);
+  } catch (err) {
+    const code = String(err?.message ?? err).split(/\s/)[0];
+    note(`log refused ${code}`);
+    if (state.log?.machine !== lg.machine) return;
+    if (quiet || more) return set({ log: { ...state.log, loadingMore: false } });
+    return set({ log: { ...state.log, phase: code === 'unreachable' ? 'off' : 'noanswer', page: null } });
+  }
+  const cur = state.log;
+  // A newer query, or another machine, since this one went out: it is not shown.
+  if (!cur || logKey(cur) !== logKey(lg)) return;
+  note(`log page ${page.lines.length} of ${page.total}${page.more ? ' more' : ''}`);
+  const merged = more ? { ...page, lines: [...(cur.page?.lines ?? []), ...page.lines], hosts: cur.page?.hosts ?? page.hosts, callers: cur.page?.callers ?? page.callers } : page;
+  set({ log: { ...cur, phase: 'ready', page: merged, more: page.more, loadingMore: false, liveOk: true, readAt: backend.now() } });
+}
+
+const logKey = (l) => JSON.stringify([l.machine, l.period, l.from, l.to, l.hosts, l.callers, l.outcomes, l.grant?.id ?? '']);
+
+// `● live` (B5.1): today's log, or a grant's, is read again as the machine's state
+// changes, at most every LOG_FOLLOW_MS, while it shows only its first page.
+let followAt = 0;
+function logFollow() {
+  const lg = state.log;
+  if (state.tab !== 'log' || !lg || lg.phase !== 'ready' || state.screen) return;
+  if (!(lg.grant || lg.period === 'today') || (lg.page?.lines.length ?? 0) > LOG_LIMIT) return;
+  if (backend.now() - followAt < LOG_FOLLOW_MS) return;
+  followAt = backend.now();
+  loadLog({ quiet: true });
+}
+
+// The B5.2 draft's count and choices, read from the machine as the filter changes.
+let countSeq = 0;
+async function countDraft() {
+  const sc = state.screen;
+  if (sc?.name !== 'query') return;
+  const mine = ++countSeq;
+  const d = sc.draft;
+  // The choices are the period's, before its host and caller filters narrow it.
+  const w = periodWindow(d, backend.now());
+  try {
+    const [narrow, all] = await Promise.all([
+      backend.log(sc.machine, { ...logQueryOf(d), limit: 1 }),
+      backend.log(sc.machine, { query: `q-${++logSeq}`, from: w.from, to: w.to, hosts: [], callers: [], outcomes: [], grant: '', before: 0, limit: 1 }),
+    ]);
+    if (mine !== countSeq || state.screen?.name !== 'query') return;
+    set({ screen: { ...state.screen, draft: { ...state.screen.draft, total: narrow.total, choices: { hosts: all.hosts, callers: all.callers } } } });
+  } catch (err) {
+    note(`log count refused ${err?.message ?? err}`);
+  }
+}
+
+function setDraft(patch) {
+  const sc = state.screen;
+  if (sc?.name !== 'query') return;
+  set({ screen: { ...sc, draft: { ...sc.draft, ...patch, total: null } } });
+  countDraft();
+}
+
+// ---------- Live views (milestone 107, DM-014) ----------
+
+// The one live view open: a grant's screen (B6.1) or a result's (B3.4, B4.1c). It ends
+// when that screen goes.
+let liveCur = null;
+
+async function startLive(machine, { grant = '', request = '' }, { result = false } = {}) {
+  stopLive();
+  const id = grant || request;
+  liveCur = { machine, id };
+  note(`live open ${id}`);
+  let page;
+  try {
+    page = await backend.live(machine, { grant, request });
+  } catch (err) {
+    note(`live refused ${err?.message ?? err}`);
+    return;
+  }
+  const sc = state.screen;
+  if (liveCur?.id !== id || sc?.liveId !== id) return;
+  // A result opened it just after the Allow: all of it ran since (B3.4: "Nothing earlier").
+  const lv = result
+    ? { loaded: true, fresh: page.lines, earlier: [], total: 0, more: false }
+    : { loaded: true, fresh: [], earlier: page.lines, total: page.total, more: page.more };
+  note(`live page ${page.lines.length} of ${page.total}`);
+  set({ screen: { ...sc, live: lv } });
+}
+
+function stopLive() {
+  if (!liveCur) return;
+  const { machine, id } = liveCur;
+  liveCur = null;
+  note(`live stop ${id}`);
+  backend.liveStop(machine).catch(() => {});
+}
+
+// A screen that is not the live view's any more ends it.
+subscribe((s) => {
+  if (liveCur && s.screen?.liveId !== liveCur.id) stopLive();
+});
+
+function takeLine(ev) {
+  const sc = state.screen;
+  if (!sc?.live?.loaded || sc.liveId !== ev.live) return;
+  const lv = sc.live;
+  const same = (l) => l.id === ev.line.id;
+  let fresh = lv.fresh;
+  let earlier = lv.earlier;
+  if (fresh.some(same)) fresh = fresh.map((l) => (same(l) ? ev.line : l));
+  else if (earlier.some(same)) earlier = earlier.map((l) => (same(l) ? ev.line : l));
+  else fresh = [ev.line, ...fresh];
+  note(`live line ${ev.line.id}${ev.line.running ? ' running' : ''}`);
+  state.screen = { ...sc, live: { ...lv, fresh, earlier } };
 }
 
 backend.onEvent((ev) => {
   const sc = state.screen;
+  if (ev.type === 'line') {
+    takeLine(ev);
+    if (state.screen !== sc) set({});
+    return;
+  }
   if (ev.type === 'ran' && sc?.name === 'result' && sc.request.id === ev.requestId) {
     state.screen = { ...sc, line: ev.line };
   }
@@ -299,7 +477,134 @@ export const actions = {
     const g = from?.grant?.id === id ? from.grant : state.detail?.grants?.find((x) => x.id === id);
     if (!g || (sc && !from)) return;
     note(`grant open ${id}${confirm ? ' stop' : ''}`);
-    set({ screen: { name: 'grant', machine, grant: g, phase: confirm ? 'confirm' : 'view', from, stoppedAt: 0 }, toast: null });
+    // B6.1's lines: the grant's live view (milestone 107).
+    set({ screen: { name: 'grant', machine, grant: g, phase: confirm ? 'confirm' : 'view', from, stoppedAt: 0, liveId: id, live: null }, toast: null });
+    startLive(machine, { grant: id });
+  },
+
+  // B6.1's *log ›*: the log tab, filtered to this grant (B5.1g).
+  grantLog() {
+    const sc = state.screen;
+    if (sc?.name !== 'grant') return;
+    const g = sc.grant;
+    const label = `${g.caller} · ${g.untilLocked ? t('log.dur.lock') : t(`log.dur.${g.duration}`)}`;
+    note(`grant log ${g.id}`);
+    set({ screen: null });
+    openLog(sc.machine, { grant: { id: g.id, caller: g.caller, label } });
+  },
+
+  // B6.1b's *Show earlier*: older lines of the grant, below the separator.
+  async liveMore() {
+    const sc = state.screen;
+    if (sc?.name !== 'grant' || !sc.live?.loaded || !sc.live.more || sc.live.loadingMore) return;
+    set({ screen: { ...sc, live: { ...sc.live, loadingMore: true } } });
+    const last = sc.live.earlier.at(-1);
+    try {
+      const page = await backend.log(sc.machine, { query: `q-${++logSeq}`, from: 0, to: 0, hosts: [], callers: [], outcomes: [], grant: sc.grant.id, before: last?.id ?? 0, limit: LOG_LIMIT });
+      const cur = state.screen;
+      if (cur?.liveId !== sc.liveId) return;
+      set({ screen: { ...cur, live: { ...cur.live, earlier: [...cur.live.earlier, ...page.lines], more: page.more, loadingMore: false } } });
+    } catch (err) {
+      note(`live more refused ${err?.message ?? err}`);
+      const cur = state.screen;
+      if (cur?.liveId === sc.liveId) set({ screen: { ...cur, live: { ...cur.live, loadingMore: false } } });
+    }
+  },
+
+  // ---- The log (B5.1–B5.6b, milestone 107) ----
+
+  tab({ tab } = {}) {
+    if (state.screen || state.pair) return;
+    if (tab === 'log') {
+      note('tab log');
+      if (state.selected) openLog(state.selected, { keep: state.log?.machine === state.selected });
+      return;
+    }
+    note('tab home');
+    set({ tab: 'home' });
+  },
+
+  logQueryOpen() {
+    const lg = state.log;
+    if (state.screen || !lg || lg.grant) return;
+    const draft = { period: lg.period, from: lg.from || dayStartOf(backend.now()) - 6 * 86_400_000, to: lg.to || backend.now(), hosts: [...lg.hosts], callers: [...lg.callers], outcomes: [...lg.outcomes], grant: null, choices: { hosts: lg.page?.hosts ?? [], callers: lg.page?.callers ?? [] }, total: lg.page?.total ?? null };
+    note('log query open');
+    set({ screen: { name: 'query', machine: lg.machine, draft } });
+    countDraft();
+  },
+
+  logQueryToggle({ kind, value } = {}) {
+    const d = state.screen?.draft;
+    if (!d || !['hosts', 'callers', 'outcomes'].includes(kind)) return;
+    setDraft({ [kind]: d[kind].includes(value) ? d[kind].filter((x) => x !== value) : [...d[kind], value] });
+  },
+
+  logQueryPeriod({ value } = {}) {
+    if (state.screen?.name === 'query') setDraft({ period: value });
+  },
+
+  logQueryDate(kind, value) {
+    const ms = new Date(`${value}T00:00:00`).getTime();
+    if (state.screen?.name === 'query' && Number.isFinite(ms)) setDraft({ [kind]: ms });
+  },
+
+  logQueryClear() {
+    if (state.screen?.name === 'query') setDraft({ period: 'today', hosts: [], callers: [], outcomes: [] });
+  },
+
+  logQueryClose() {
+    if (state.screen?.name === 'query') set({ screen: null });
+  },
+
+  logQueryApply() {
+    const sc = state.screen;
+    if (sc?.name !== 'query') return;
+    const d = sc.draft;
+    note(`log query apply ${d.period}`);
+    set({ screen: null, log: { ...state.log, period: d.period, from: d.from, to: d.to, hosts: d.hosts, callers: d.callers, outcomes: d.outcomes } });
+    loadLog();
+  },
+
+  logClearGrant() {
+    if (!state.log?.grant) return;
+    set({ log: { ...state.log, grant: null, period: 'today' } });
+    loadLog();
+  },
+
+  logWiden() {
+    if (!state.log) return;
+    set({ log: { ...state.log, period: '7d' } });
+    loadLog();
+  },
+
+  logRetry() { loadLog(); },
+
+  logMore() {
+    if (state.log?.more && !state.log.loadingMore) loadLog({ more: true });
+  },
+
+  // B5.3, B5.3b, B5.3s: one line, as the page already has it.
+  logEvent({ line } = {}) {
+    const lg = state.log;
+    const l = lg?.page?.lines.find((x) => String(x.id) === String(line));
+    if (!l || state.screen) return;
+    const live = !!l.grant && lg.machine === state.selected && !!state.detail?.grants?.some((g) => g.id === l.grant);
+    note(`log event ${l.id}${live ? ' grant live' : ''}`);
+    set({ screen: { name: 'event', machine: lg.machine, line: l, live } });
+  },
+
+  logEventBack() {
+    if (state.screen?.name === 'event') set({ screen: null });
+  },
+
+  // B5.3's Grant row, while its grant lives: B6.1.
+  logGrantOpen({ grant } = {}) {
+    const sc = state.screen;
+    if (sc?.name !== 'event') return;
+    const g = state.detail?.grants?.find((x) => x.id === grant);
+    if (!g) return;
+    set({ screen: null });
+    actions.grantOpen(sc.machine, grant);
   },
 
   // B4.3's OK: back to home.
@@ -311,8 +616,11 @@ export const actions = {
     const sc = state.screen;
     if (sc?.name !== 'grant' || sc.phase === 'stopping') return;
     // The result screen it came from shows the grant still open: once stopped, home.
-    set({ screen: sc.phase === 'stopped' ? null : sc.from ?? null });
+    const back = sc.phase === 'stopped' ? null : sc.from ?? null;
+    set({ screen: back });
     if (sc.phase === 'stopped' || !sc.from) select(sc.machine);
+    // Back on the result: its live view again (the grant's screen had taken it).
+    if (back?.liveId && back.grant) startLive(back.request.machine, { grant: back.grant.id }, { result: true });
   },
 
   grantStopAsk() {
@@ -542,7 +850,10 @@ async function answer(allow) {
     // the page's clock: a time from another clock shows as 0:00 (milestone 9).
     const left = res.grant?.endsAt ? Math.round((res.grant.endsAt - backend.now()) / 60_000) : 0;
     note(`answer ${allow ? 'allowed' : 'denied'} ${sc.request.id} grant ${left}m`);
-    set({ screen: { name: 'result', allow, request: res.request, grant: res.grant, duration: sc.duration, line: null, at: backend.now() } });
+    const liveId = allow ? (res.grant?.id ?? res.request.id) : null;
+    set({ screen: { name: 'result', allow, request: res.request, grant: res.grant, duration: sc.duration, line: null, at: backend.now(), liveId, live: null } });
+    // The result's live view (milestone 107): what runs under the grant, or the request.
+    if (allow) startLive(res.request.machine, res.grant ? { grant: res.grant.id } : { request: res.request.id }, { result: true });
   } catch (err) {
     const code = err?.message ?? String(err);
     note(`answer refused ${sc.request.id} ${code} left ${Math.round((sc.request.expiresAt - backend.now()) / 1000)}s`);
@@ -585,7 +896,13 @@ app.addEventListener('click', (e) => {
     actions.grantOpen(state.selected, act.dataset.grant, act.dataset.action === 'grantStop');
     return;
   }
-  // Log and Settings come with later milestones; links that lead nowhere do nothing.
+  // The dock's tabs and the log's controls (milestone 107) take their data-* along.
+  if (act && actions[act.dataset.action] && act.getAttribute('aria-disabled') !== 'true') {
+    e.preventDefault();
+    actions[act.dataset.action]({ ...act.dataset });
+    return;
+  }
+  // Settings comes with milestone 108; links that lead nowhere do nothing.
   if (e.target.closest('a[href="#"]')) e.preventDefault();
 });
 
@@ -607,8 +924,14 @@ layer.addEventListener('click', (e) => {
     if (sc?.name === 'result') actions.grantOpen(sc.request.machine, a.dataset.grant, a.dataset.action === 'grantStop');
     return;
   }
-  if (a && a.dataset.action !== 'hold' && a.getAttribute('aria-disabled') !== 'true') actions[a.dataset.action]?.();
+  if (a && a.tagName === 'INPUT') return;
+  if (a && a.dataset.action !== 'hold' && a.getAttribute('aria-disabled') !== 'true') actions[a.dataset.action]?.({ ...a.dataset });
 }, true);
+
+// B5.2's dates (Range).
+layer.addEventListener('change', (e) => {
+  if (e.target.dataset?.action === 'logQueryDate') actions.logQueryDate(e.target.dataset.kind, e.target.value);
+});
 
 // The pairing link's field (B1.1p): typed or pasted by hand; Go is Continue.
 layer.addEventListener('input', (e) => {

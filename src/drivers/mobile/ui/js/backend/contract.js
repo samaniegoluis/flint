@@ -31,6 +31,7 @@
  *   and a CLI waits for the vault to open (B4.4)
  * @property {number} [deskWaits]      `state.desk_waits`: approvals only the computer
  *   can answer (DM-011)
+ * @property {string} [keyId]   `hello.key_id`, the machine's key as paired (B5.4)
  * @property {boolean} [approve]       `state.approve`: *Approve from this phone* is on
  *   there; off, home says where to turn it on (mobile milestone 17)
  *
@@ -98,6 +99,29 @@
  * @property {string} [requestId] the request it answered, if any
  * @property {boolean} [running] still running: neither ok nor failed yet
  * @property {string} [event]    '' for a command; 'grant_stopped' for the line a Stop leaves
+ * @property {number} [id]       the machine's line id (milestone 107): a live view's end of
+ *   a command replaces its start; a page's `before`
+ * @property {string} [grant]    the grant that allowed it, or that a Stop ended
+ * @property {string} [device]   the phone that approved it or stopped the grant ("" for the
+ *   computer): "this iPhone" when it is Machine.device
+ *
+ * @typedef {object} LogQuery   A `log_query` (§4, milestone 107), on the phone's clock.
+ * @property {string} query     the page's own id, echoed by the answer
+ * @property {number} from      window start; 0 for none
+ * @property {number} to        window end (exclusive); 0 up to now
+ * @property {string[]} hosts
+ * @property {string[]} callers
+ * @property {Array<'allowed'|'denied'|'expired'|'failed'>} outcomes   'failed': allowed, ran, exit ≠ 0
+ * @property {string} grant     only the lines that grant allowed (B5.1g); '' for any
+ * @property {number} before    the last line id of the previous page; 0 for the first
+ * @property {number} limit     ≤ 100
+ *
+ * @typedef {object} LogPage    A `log_page` (§4).
+ * @property {ActivityLine[]} lines   newest first
+ * @property {boolean} more
+ * @property {number} total     how many lines match
+ * @property {string[]} hosts   the window's hosts, before the filters (B5.2's choices)
+ * @property {string[]} callers
  *
  * @typedef {object} MachineDetail   The machine's last `state`.
  * @property {Request[]} pending
@@ -112,8 +136,11 @@
  * @property {Grant|null} grant  the grant it opened; null for once and for a deny
  *
  * @typedef {{type: 'ran', machine: string, requestId: string, line: ActivityLine}
+ *         | {type: 'line', machine: string, live: string, line: ActivityLine}
  *         | {type: 'changed'}} BackendEvent
  *   'ran': the first `state.recent` line whose request is the one just allowed.
+ *   'line': a live view's line (§4 `line`, milestone 107), as a command starts and again
+ *   as it ends (same id); `live` is the grant's or the request's id.
  *   'changed': any other new `state` or `hello`; the page reloads what it shows.
  *
  * Pairing (B1.0–B1.3b, protocol §2, mobile milestone 16). The pasted link holds the
@@ -155,6 +182,9 @@ export const CALLS = Object.freeze([
   'request',   // (id) → Request | null (null once answered or expired)
   'answer',    // (id, Answer) → AnswerResult
   'stop',      // (machine, grantId) → void: B6.2, the grant ended; rejects `unreachable` when the machine did not end it
+  'log',       // (machine, LogQuery) → LogPage: B5.1–B5.5; rejects `unreachable` (off: B5.6) or `no_answer` (10 s: B5.6b)
+  'live',      // (machine, {grant?, request?}) → LogPage: a live view opens; its lines come as 'line' events
+  'liveStop',  // (machine) → void: the live view ends
   'onEvent',   // (fn: (BackendEvent) → void) → unsubscribe
   'now',       // () → number, sync
   'version',   // () → string | null: the app's version, from the core (null in the browser)

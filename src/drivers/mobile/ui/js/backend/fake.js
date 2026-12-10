@@ -20,6 +20,12 @@
 //
 // Pairing: links made by fakeLink() pair with the fake's computers; the computer's side
 // is `globalThis.flintFakeDesk` (confirm, reject, timeout, unpair), for dev.js and flow.mjs.
+//
+// The log (milestone 107): each machine keeps a longer log than home's tail (logOf);
+// log() answers a query from it as the core would, live() follows a grant or a request.
+// `flintFakeDesk.mute(machine)` makes a machine leave queries unanswered (B5.6b),
+// `hold(machine)` keeps them waiting (B5.4), `run(machine, grant, command)` runs a
+// command under a grant (its line starts, then ends).
 
 import { commandText, duration } from './contract.js';
 
@@ -27,8 +33,8 @@ const MIN = 60_000;
 
 function scenario(name, t0) {
   const machines = [
-    { id: 'mac', name: 'MacBook Pro', os: 'macOS', kind: 'laptop', colour: 'mac', state: 'wait', device: 'dev-mac' },
-    { id: 'forge', name: 'forge', os: 'Fedora 41', kind: 'server', colour: 'forge', state: 'work', device: 'dev-forge' },
+    { id: 'mac', name: 'MacBook Pro', os: 'macOS', kind: 'laptop', colour: 'mac', state: 'wait', device: 'dev-mac', keyId: '3c7e1a90b2d4' },
+    { id: 'forge', name: 'forge', os: 'Fedora 41', kind: 'server', colour: 'forge', state: 'work', device: 'dev-forge', keyId: '9f3a51c077e2' },
     { id: 'win', name: 'win11-vm', os: 'Windows 11', kind: 'window', colour: 'win', state: 'lock', lockWaitSince: t0 - (8 * MIN + 40_000), device: 'dev-win' },
     { id: 'tp', name: 'thinkpad', os: 'Ubuntu 24.04', kind: 'laptop', colour: 'tp', state: 'off', lastSeen: t0 - 3 * 24 * 60 * MIN, device: 'dev-tp' },
   ];
@@ -105,6 +111,50 @@ function scenario(name, t0) {
   return { machines, requests, detail };
 }
 
+// Each machine's log, newest first (B5.1 on the Mac, B5.1g's grant on forge, nothing on
+// win11-vm today, B5.5). `ago` in minutes; every value is invented.
+function logOf(name, t0) {
+  let id = 900;
+  const L = (ago, l) => ({ id: id--, at: t0 - ago * MIN, caller: 'Claude Code', host: 'prod-api-01', jump: '', root: false, outcome: 'allowed', ok: true, exit: 0, took: 1200, waited: 0, grant: '', grantDuration: '', device: '', event: '', ...l });
+  const DAY = 24 * 60;
+  const mac = [
+    L(0.2, { command: 'git log -3 --oneline', jump: 'bastion' }),
+    L(0.5, { command: 'git pull --ff-only', jump: 'bastion', device: 'dev-mac', requestId: 'req-old', grantDuration: '' }),
+    L(1, { command: 'npm run migrate', caller: 'Codex', host: 'CodeBox', outcome: 'expired', ok: false, denied: true, waited: 5 * MIN, took: 0 }),
+    L(8, { command: 'sudo -- systemctl restart nginx', host: 'db1', jump: 'bastion', root: true, ok: false, exit: 1, took: 2400, device: 'dev-mac', requestId: 'req-root' }),
+    L(16, { command: 'sudo -- rm -rf /var/cache/app', host: 'db1', root: true, outcome: 'denied', ok: false, denied: true, took: 0 }),
+    L(23, { command: '', caller: 'Codex', host: 'CodeBox', outcome: 'stopped', ok: false, event: 'grant_stopped', grant: 'g-old', grantDuration: '4h', device: 'dev-mac', took: 85 * MIN }),
+    L(26, { command: 'docker compose ps', caller: 'Codex', host: 'CodeBox', grant: 'g-old', grantDuration: '4h', took: 800 }),
+    L(28, { command: 'git status', caller: 'Codex', host: 'CodeBox', grant: 'g-1', grantDuration: '1h' }),
+    L(49, { command: 'df -h /srv', caller: 'herdr', host: 'nas' }),
+    L(66, { command: 'journalctl -u api -n 50' }),
+    L(67, { command: 'uptime' }),
+    L(DAY + 30, { command: 'make deploy', caller: 'ci-deploy', host: 'prod-api-01' }),
+    L(DAY + 95, { command: 'pg_isready', host: 'db1', ok: false, exit: 2 }),
+    L(3 * DAY, { command: 'ls -la /var/log', caller: 'Codex', host: 'CodeBox' }),
+  ];
+  const forge = [
+    L(0.1, { command: 'vacuumdb --analyze app', host: 'db1', ok: false, running: true, grant: 'g-2', grantDuration: 'lock', device: 'dev-forge' }),
+    L(1, { command: 'pg_dump -Fc app', host: 'db1', grant: 'g-2', grantDuration: 'lock', device: 'dev-forge' }),
+    L(4, { command: 'du -sh /backups', host: 'nas', grant: 'g-2', grantDuration: 'lock', device: 'dev-forge' }),
+    L(7, { command: 'ls -la /backups', host: 'nas', grant: 'g-2', grantDuration: 'lock', device: 'dev-forge' }),
+    L(25, { command: "psql -c 'select count(*) from jobs'", host: 'db1', grant: 'g-2', grantDuration: 'lock', device: 'dev-forge' }),
+    L(53, { command: 'df -h /srv', host: 'nas', grant: 'g-2', grantDuration: 'lock', device: 'dev-forge' }),
+    L(79, { command: 'pg_isready', host: 'db1', ok: false, exit: 2, grant: 'g-2', grantDuration: 'lock', device: 'dev-forge' }),
+    L(84, { command: 'systemctl status postgresql', host: 'db1', grant: 'g-2', grantDuration: 'lock', device: 'dev-forge' }),
+  ];
+  const win = [L(DAY + 35, { command: 'Get-Service sshd', host: 'win11-vm', caller: 'Codex' })];
+  return name === 'quiet' ? {} : { mac, forge, win, tp: [] };
+}
+
+// What a fake line counts as for the query's outcomes (the core's rule, §4).
+function outcomeIs(l, o) {
+  if (l.event) return false;
+  const outcome = l.outcome ?? (l.denied ? 'denied' : 'allowed');
+  if (o === 'failed') return outcome === 'allowed' && !l.ok && !l.running;
+  return outcome === o;
+}
+
 // The computers a fake link pairs with: their hello and the code both ends show.
 const COMPUTERS = {
   mac: { name: 'MacBook Pro', os: 'macOS 15', kind: 'laptop', code: '4821 7730 9152' },
@@ -135,8 +185,15 @@ export function fakeLink(kind = 'ok', now = Date.now()) {
 export function createFake(name = 'flow', { ranDelay = 600 } = {}) {
   const t0 = Date.now();
   const db = scenario(name, t0);
+  db.log = logOf(name, t0);
   const listeners = new Set();
   let seq = 0;
+  let lineId = 5000;
+  // The live view open (milestone 107): { machine, id }; machines that leave a query
+  // unanswered or waiting.
+  let watching = null;
+  const muted = new Set();
+  const held = new Set();
 
   const delay = (ms) => new Promise((r) => setTimeout(r, ms));
   const copy = (v) => structuredClone(v);
@@ -156,7 +213,18 @@ export function createFake(name = 'flow', { ranDelay = 600 } = {}) {
   function addLine(machineId, line) {
     const recent = db.detail[machineId].recent;
     recent.forEach((l) => { l.fresh = false; });
-    recent.unshift({ ...line, fresh: true });
+    const full = { id: line.id ?? ++lineId, caller: 'Claude Code', jump: '', root: false, waited: 0, grant: '', grantDuration: '', device: '', event: '', ...line };
+    const at = recent.findIndex((l) => l.id === full.id);
+    if (at >= 0) recent[at] = { ...full, fresh: true };
+    else recent.unshift({ ...full, fresh: true });
+    // The longer log keeps it too, and a live view on its grant or request gets it.
+    const log = (db.log[machineId] ??= []);
+    const li = log.findIndex((l) => l.id === full.id);
+    if (li >= 0) log[li] = full; else log.unshift(full);
+    if (watching?.machine === machineId && (full.grant === watching.id || full.requestId === watching.id)) {
+      emit({ type: 'line', machine: machineId, live: watching.id, line: full });
+    }
+    return full;
   }
 
   // At 0:00 Flint denies the request on the computer and tells the agent.
@@ -199,6 +267,37 @@ export function createFake(name = 'flow', { ranDelay = 600 } = {}) {
       delete db.detail[machine];
       emit({ type: 'changed' });
     },
+  };
+  // The log (milestone 107): a query answered from the machine's log as the core
+  // would; a machine that is off is unreachable.
+  async function logQuery(machine, q) {
+    await delay(0);
+    const m = machineOf(machine);
+    if (!m || m.state === 'off') throw new Error('unreachable');
+    if (held.has(machine)) return new Promise(() => {});
+    if (muted.has(machine)) { await delay(300); throw new Error('no_answer'); }
+    const all = (db.log[machine] ?? []).filter((l) => l.at >= (q.from || 0) && (!q.to || l.at < q.to));
+    const hosts = [...new Set(all.map((l) => l.host).filter(Boolean))];
+    const callers = [...new Set(all.map((l) => l.caller).filter(Boolean))];
+    const kept = all.filter((l) => (!q.grant || l.grant === q.grant)
+      && (!q.hosts?.length || q.hosts.some((h) => h.toLowerCase() === l.host.toLowerCase()))
+      && (!q.callers?.length || q.callers.includes(l.caller))
+      && (!q.outcomes?.length || q.outcomes.some((o) => outcomeIs(l, o))));
+    const after = q.before ? kept.filter((l) => l.id < q.before) : kept;
+    const limit = Math.min(q.limit || 50, 100);
+    return copy({ lines: after.slice(0, limit), more: after.length > limit, total: kept.length, hosts, callers });
+  }
+
+  // The log's machine side (milestone 107).
+  desk.mute = (machine) => { muted.add(machine); };
+  desk.hold = (machine) => { held.add(machine); };
+  desk.answer = (machine) => { muted.delete(machine); held.delete(machine); };
+  desk.state = (machine, st) => { const m = machineOf(machine); if (m) { m.state = st; emit({ type: 'changed' }); } };
+  desk.run = (machine, grant, command, host = 'db1') => {
+    const g = db.detail[machine]?.grants.find((x) => x.id === grant);
+    const l = addLine(machine, { at: now(), command, host, ok: false, running: true, caller: g?.caller ?? 'Claude Code', grant, grantDuration: g?.duration ?? '', device: g?.approved?.device ?? '' });
+    emit({ type: 'changed' });
+    return { end: (exit = 0) => { addLine(machine, { ...l, running: false, ok: exit === 0, exit, took: 900 }); emit({ type: 'changed' }); } };
   };
   globalThis.flintFakeDesk = desk;
 
@@ -256,7 +355,12 @@ export function createFake(name = 'flow', { ranDelay = 600 } = {}) {
 
     async pairings() {
       await delay(0);
-      return copy([...pairings.values()].map(({ desk: _desk, ...p }) => p));
+      // The scenario's machines count as paired through the example server (B5.4 names it).
+      const rows = [...pairings.values()].map(({ desk: _desk, ...p }) => p);
+      for (const m of db.machines) {
+        if (!rows.some((r) => r.machine === m.id)) rows.push({ pairing: `p-${m.id}`, machine: m.id, state: 'active', colour: m.colour, host: 'sync.example.com', code: '', expires: 0, paired_at: t0 - 30 * 24 * 60 * MIN, name: m.name, os: m.os });
+      }
+      return copy(rows);
     },
 
     async machines() {
@@ -292,8 +396,8 @@ export function createFake(name = 'flow', { ranDelay = 600 } = {}) {
         if (d.ms !== 0) {
           const t = now();
           grant = d.ms == null
-            ? { id: `g-${++seq}`, caller: r.caller, hosts: [r.host], root: r.root, duration: d.id, untilLocked: true, startedAt: t, approved: { by: 'phone', device: machineOf(r.machine).device, at: t }, ran: 0 }
-            : { id: `g-${++seq}`, caller: r.caller, hosts: [r.host], root: r.root, duration: d.id, startedAt: t, endsAt: t + d.ms, approved: { by: 'phone', device: machineOf(r.machine).device, at: t }, ran: 0 };
+            ? { id: `g-new-${++seq}`, caller: r.caller, hosts: [r.host], root: r.root, duration: d.id, untilLocked: true, startedAt: t, approved: { by: 'phone', device: machineOf(r.machine).device, at: t }, ran: 0 }
+            : { id: `g-new-${++seq}`, caller: r.caller, hosts: [r.host], root: r.root, duration: d.id, startedAt: t, endsAt: t + d.ms, approved: { by: 'phone', device: machineOf(r.machine).device, at: t }, ran: 0 };
           db.detail[r.machine].grants.unshift(grant);
         }
       }
@@ -301,11 +405,17 @@ export function createFake(name = 'flow', { ranDelay = 600 } = {}) {
       settle(r.machine);
 
       if (a.allow) {
-        // The command runs on the computer; its first line arrives a moment later.
+        // The command runs on the computer; its first line arrives a moment later, and
+        // its end a moment after (a live view replaces the one with the other).
+        const dev = machineOf(r.machine).device;
+        const base = { command: line(r), host: r.host, jump: r.jump ?? '', caller: r.caller, root: r.root, requestId: r.id, grant: grant?.id ?? '', grantDuration: grant ? a.duration : '', device: dev };
         setTimeout(() => {
-          const l = { at: now(), ok: true, exit: 0, command: line(r), host: r.host, requestId: r.id };
-          addLine(r.machine, l);
-          emit({ type: 'ran', machine: r.machine, requestId: r.id, line: { ...l, fresh: true } });
+          const l = addLine(r.machine, { ...base, at: now(), ok: false, running: true });
+          setTimeout(() => {
+            const done = addLine(r.machine, { ...l, ok: true, running: false, exit: 0, took: 400 });
+            emit({ type: 'ran', machine: r.machine, requestId: r.id, line: { ...done, fresh: true } });
+            emit({ type: 'changed' });
+          }, Math.max(200, ranDelay / 2));
         }, ranDelay);
       } else {
         addLine(r.machine, { at: now(), ok: false, denied: true, outcome: 'denied', command: line(r), host: r.host, requestId: r.id });
@@ -324,8 +434,24 @@ export function createFake(name = 'flow', { ranDelay = 600 } = {}) {
       const g = d.grants.find((x) => x.id === grantId);
       if (!g) return;
       d.grants = d.grants.filter((x) => x.id !== grantId);
-      addLine(machine, { at: now(), ok: false, event: 'grant_stopped', command: '', host: g.hosts.join(', '), outcome: 'stopped' });
+      addLine(machine, { at: now(), ok: false, event: 'grant_stopped', command: '', host: g.hosts.join(', '), outcome: 'stopped', caller: g.caller, grant: g.id, grantDuration: g.duration, device: m.device, took: now() - (g.startedAt ?? now()) });
       emit({ type: 'changed' });
+    },
+
+    log: logQuery,
+
+    async live(machine, { grant = '', request = '' } = {}) {
+      const id = grant || request;
+      if (!id) throw new Error('invalid');
+      const page = await logQuery(machine, { from: 0, to: 0, grant, limit: 50 });
+      const lines = grant ? page.lines : (db.log[machine] ?? []).filter((l) => l.requestId === request);
+      watching = { machine, id };
+      return copy({ ...page, lines, total: grant ? page.total : lines.length, hosts: [], callers: [] });
+    },
+
+    async liveStop(machine) {
+      await delay(0);
+      if (watching?.machine === machine) watching = null;
     },
 
     onEvent(fn) {

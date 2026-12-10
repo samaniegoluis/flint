@@ -35,6 +35,9 @@ pub type PhoneMachine struct {
     approve: bool `json:"approve"`
     // This phone's device id in the pairing (milestone 105, B6.1's *this iPhone*).
     device: str `json:"device"`
+    // Milestone 107: the machine's key as its `hello` named it (B5.4's *key … verified*:
+    // a hello whose key differs from the one paired is refused).
+    key_id: str `json:"keyId"`
 }
 
 // contract.js `Request`.
@@ -145,7 +148,7 @@ pub PHONE_OFF_GRACE_MS: i64 = 30000
 // `now` is the phone's clock.
 pub fn phone_machine(p: MobilePeer, h: MobileHello, st: MobileState, offset: i64, now: i64) -> PhoneMachine {
     mut m := PhoneMachine{ id: p.machine, name: h.name, os: h.os, kind: phone_machine_kind(h), colour: p.colour,
-        state: st.state, last_seen: 0, lock_wait_since: 0, off_at: 0, desk_waits: st.desk_waits, approve: st.approve, device: p.device }
+        state: st.state, last_seen: 0, lock_wait_since: 0, off_at: 0, desk_waits: st.desk_waits, approve: st.approve, device: p.device, key_id: h.key_id }
     if !p.online {
         off_at := p.last_seen + offset + PHONE_OFF_GRACE_MS
         if p.last_seen > 0 && now < off_at {

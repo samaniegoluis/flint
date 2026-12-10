@@ -23,7 +23,9 @@ export function createRpc(core) {
     const ev = parsed(data);
     const out = ev.type === 'ran'
       ? { type: 'ran', machine: ev.machine, requestId: ev.requestId, line: ev.line }
-      : { type: 'changed' };
+      : ev.type === 'line'
+        ? { type: 'line', machine: ev.machine, live: ev.live, line: ev.line }
+        : { type: 'changed' };
     listeners.forEach((fn) => fn(out));
   });
 
@@ -47,6 +49,22 @@ export function createRpc(core) {
         throw new Error(codeOf(err));
       }
     },
+    // The log (milestone 107): a refusal rejects with its code (unreachable, no_answer).
+    async log(machine, query) {
+      try {
+        return parsed(await core.mobile_log({ machine, query }));
+      } catch (err) {
+        throw new Error(codeOf(err));
+      }
+    },
+    async live(machine, { grant = '', request = '' } = {}) {
+      try {
+        return parsed(await core.mobile_live({ machine, grant, request }));
+      } catch (err) {
+        throw new Error(codeOf(err));
+      }
+    },
+    async liveStop(machine) { await core.mobile_live_stop({ machine, grant: '', request: '' }); },
     // Pairing: a refusal rejects with its code (contract.js's PairPoll).
     async pairBegin(link) {
       try {

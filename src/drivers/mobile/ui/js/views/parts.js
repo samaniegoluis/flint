@@ -103,16 +103,28 @@ export function grantLine(g, now, { countdown = false, first = false } = {}) {
   return html`<div class="gline" role="button" tabindex="0" data-action="grantOpen" data-grant="${g.id}"${style ? html` style="${style}"` : ''}><span class="ring" style="background: conic-gradient(${tone} ${pct}%, var(--surface-active) 0)"><span style="width: 28px; height: 28px; border-radius: 50%; background: ${inner}; display: grid; place-items: center${g.root ? '; color: var(--danger)' : ''}">${ring}</span></span><span class="col grow"><span><span class="info-t">${g.caller}</span> · ${g.root ? html`<span class="danger-t strong">${t('grant.root')}</span> · ` : ''}${leftText}</span><span class="faint" style="font-size: 12px">${scope}</span></span>${stop}</div>`;
 }
 
-/** One line of a tail: ran (✓ host or ✗ exit n), or denied (struck through, B4.2). */
-export function tailLine(r, { host = true } = {}) {
+/** Who stopped a grant, or approved a line: this iPhone, another phone, the computer
+ * (milestone 107, B5.1's "from this iPhone", "at forge"). */
+export function whoText(r, m) {
+  if (!m) return '';
+  if (!r.device) return t('log.who.desk', { machine: m.name });
+  return r.device === m.device ? t('log.who.this_phone') : t('log.who.other_phone');
+}
+
+/** One line of a tail: ran (✓ host or ✗ exit n), or denied (struck through, B4.2).
+ * `old`: drawn dimmer, below a live view's separator (B6.1). `machine`: whose tail it
+ * is, so a stop line says who stopped it (milestone 107). */
+export function tailLine(r, { host = true, old = false, machine = null } = {}) {
+  const cls = `tl${r.fresh && !old ? ' fresh' : ''}${old ? ' old' : ''}`;
   if (r.event === 'grant_stopped') {
-    // Not a command: the line a Stop leaves (milestone 106; B5.1's design names who
-    // stopped it, milestone 107). No hosts: a grant on the whole vault.
-    return html`<div class="tl${r.fresh ? ' fresh' : ''}"><span class="ts">${hhmm(r.at)}</span><span style="color: var(--accent-text)">■</span><span class="trunc" style="color: var(--accent-text)">${t('tail.stopped')}</span><span class="h">${r.host || t('grant.where.vault')}</span></div>`;
+    // Not a command: the line a Stop leaves (milestone 106), with who stopped it
+    // (milestone 107). No hosts: a grant on the whole vault.
+    const who = whoText(r, machine);
+    return html`<div class="${cls}"><span class="ts">${hhmm(r.at)}</span><span style="color: var(--accent-text)">■</span><span class="trunc" style="color: var(--accent-text)">${t('tail.stopped')}</span><span class="h">${[r.host || t('grant.where.vault'), who].filter(Boolean).join(' · ')}</span></div>`;
   }
   if (r.running) {
     // Still running (milestone 106: home's tail shows it live), as B5.1g's "running".
-    return html`<div class="tl${r.fresh ? ' fresh' : ''}"><span class="ts">${hhmm(r.at)}</span><span style="color: var(--accent-text)">…</span><span class="trunc">${host ? r.command : sudoMarked(r.command)}</span><span style="color: var(--accent-text)">${t('tail.running')}</span></div>`;
+    return html`<div class="${cls}"><span class="ts">${hhmm(r.at)}</span><span class="run"><span class="spin" style="width: 11px; height: 11px; border-width: 1.5px"></span></span><span class="trunc">${host ? r.command : sudoMarked(r.command)}</span><span class="run">${t('tail.running')}</span></div>`;
   }
   if (r.denied) {
     return html`<div class="tl"><span class="ts">${hhmm(r.at)}</span><span class="no">✗</span><span class="trunc" style="text-decoration: line-through; color: var(--text-tertiary)">${r.command}</span><span class="no">${t('tail.denied')}</span></div>`;
@@ -120,7 +132,18 @@ export function tailLine(r, { host = true } = {}) {
   const end = r.ok
     ? host ? html`<span class="h">${r.host}</span>` : html`<span class="ok">${t('tail.exit', { code: 0 })}</span>`
     : html`<span class="bad">${t('tail.exit', { code: r.exit })}</span>`;
-  return html`<div class="tl${r.fresh ? ' fresh' : ''}"><span class="ts">${hhmm(r.at)}</span><span class="${r.ok ? 'ok' : 'bad'}">${r.ok ? '✓' : '✗'}</span><span class="trunc">${host ? r.command : sudoMarked(r.command)}</span>${end}</div>`;
+  return html`<div class="${cls}"><span class="ts">${hhmm(r.at)}</span><span class="${r.ok ? 'ok' : 'bad'}">${r.ok ? '✓' : '✗'}</span><span class="trunc">${host ? r.command : sudoMarked(r.command)}</span>${end}</div>`;
+}
+
+/**
+ * A live view's lines (milestone 107, DM-014): what arrived since it opened, newest
+ * first, the separator, then what had run before (B6.1, B6.1b, B3.4). `lv` =
+ * { fresh, earlier, total, more, loaded }; nothing until its first page is in.
+ */
+export function liveTail(lv, { host = true, machine = null } = {}) {
+  if (!lv?.loaded) return '';
+  const sep = lv.total > 0 ? t('live.sep.earlier', { count: lv.total }) : t('live.sep.none');
+  return html`${lv.fresh.map((r) => tailLine({ ...r, fresh: true }, { host, machine }))}<div class="livesep">${sep}</div>${lv.earlier.map((r) => tailLine(r, { host, old: true, machine }))}${lv.more ? html`<button class="showmore" data-action="liveMore" data-key="liveMore"${lv.loadingMore ? html` aria-disabled="true"` : ''}>${t('log.show_earlier')}</button>` : ''}`;
 }
 
 export const liveDot = html`<span class="pip" style="width: 7px; height: 7px; border-radius: 50%; background: var(--success)"></span>`;

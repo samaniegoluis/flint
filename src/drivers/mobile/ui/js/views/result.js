@@ -5,7 +5,7 @@
 
 import { html, icon, clock } from '../dom.js';
 import { commandText } from '../backend/contract.js';
-import { grantLine, hatch, hhmm, liveDot, rootBand, tailLine } from './parts.js';
+import { grantLine, hatch, hhmm, liveDot, liveTail, rootBand, tailLine } from './parts.js';
 import { t, th } from '../i18n.js';
 
 // The title for the duration: `result.allowed.<id>`, `result.root.<id>`.
@@ -36,11 +36,18 @@ function buttons(res) {
   </div>`;
 }
 
+// The live view the result opens (milestone 107, DM-014): what ran under the grant or
+// the request, as it starts and ends, over the separator. Before its first page (or
+// without one), the first line the machine's state brought (`ran`).
 function live(res, first) {
-  if (!res.line) return '';
+  const lv = res.live;
+  if (!lv?.loaded && !res.line) return '';
+  const body = lv?.loaded
+    ? liveTail(lv.fresh.length || !res.line ? lv : { ...lv, fresh: [res.line] }, { host: false })
+    : tailLine(res.line, { host: false });
   return html`<div class="pane" style="margin-top: ${first ? 26 : 12}px">
     <div class="pane-h">${liveDot}<span class="sect grow" style="padding: 0">${t('home.live')}</span></div>
-    <div class="tail">${tailLine(res.line, { host: false })}</div>
+    <div class="tail">${body}</div>
   </div>`;
 }
 

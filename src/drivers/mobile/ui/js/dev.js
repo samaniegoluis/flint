@@ -6,6 +6,9 @@
 // Pairing (with scenario=pair or paired): pair  link:<kind> (fake.js's fakeLink)
 //   continue  confirm  reject  timeout  nomatch  colour:<c>  done  again  close
 // A live grant (milestone 105): grant:<id> (home's machine)  stopask  stopkeep  stopyes
+// The log (milestone 107): log  query  period:<p>  pick:<kind>=<value>  apply  event:<line id>
+//   grantlog  clear  widen  state:<machine>=<state>  mute:<machine>  hold:<machine>  run:<grant>=<command>  end
+//   wait:<ms>
 
 import { dev } from './faceid.js';
 import { fakeLink } from './backend/fake.js';
@@ -15,6 +18,8 @@ const desk = (what, actions) => async () => {
   globalThis.flintFakeDesk[what]();
   await actions.pairPollNow();
 };
+
+let ran = null;
 
 export async function go(spec, actions) {
   const steps = spec.split(',').filter(Boolean);
@@ -46,6 +51,21 @@ export async function go(spec, actions) {
       stopask: () => actions.grantStopAsk(),
       stopkeep: () => actions.grantStopKeep(),
       stopyes: () => actions.grantStopYes(),
+      log: () => actions.tab({ tab: 'log' }),
+      query: () => actions.logQueryOpen(),
+      period: () => actions.logQueryPeriod({ value: arg }),
+      pick: () => { const [kind, value] = arg.split('='); actions.logQueryToggle({ kind, value }); },
+      apply: () => actions.logQueryApply(),
+      event: () => actions.logEvent({ line: arg }),
+      grantlog: () => actions.grantLog(),
+      clear: () => actions.logClearGrant(),
+      widen: () => actions.logWiden(),
+      mute: () => globalThis.flintFakeDesk.mute(arg),
+      state: () => { const [m, st] = arg.split('='); globalThis.flintFakeDesk.state(m, st); },
+      hold: () => globalThis.flintFakeDesk.hold(arg),
+      run: () => { const [g, cmd] = arg.split('='); ran = globalThis.flintFakeDesk.run(new URLSearchParams(location.search).get('machine'), g, cmd); },
+      end: () => ran?.end(),
+      wait: () => new Promise((r) => setTimeout(r, Number(arg))),
     }[name];
     if (!run) throw new Error(`go: unknown step ${step}`);
     // A frozen Face ID never resolves: do not wait for it.

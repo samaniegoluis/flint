@@ -40,7 +40,7 @@ const files = ['js', 'js/views', 'js/backend'].flatMap((d) =>
 const sources = Object.fromEntries(files.map((f) => [f, read(f)]));
 const all = Object.values(sources).join('\n');
 // A key is named as a quoted literal: `t('a.b')`, or `t(root ? 'a.b' : 'a.c')`.
-const used = new Set([...all.matchAll(/'([a-z_]+(?:\.[\w]+)+)'/g)].map((m) => m[1]).filter((k) => /^(app|ago|dock|home|grant|grantv|tail|root|duration|ticket|result|error|pair|expired)\./.test(k)));
+const used = new Set([...all.matchAll(/'([a-z_]+(?:\.[\w]+)+)'/g)].map((m) => m[1]).filter((k) => /^(app|ago|dock|home|grant|grantv|tail|root|duration|ticket|result|error|pair|expired|log|live)\./.test(k)));
 for (const m of all.matchAll(/label: '([\w.]+)'/g)) used.add(m[1]);  // contract.js's DURATIONS
 const contract = read('js/backend/contract.js');
 const ids = (kind) => [...contract.slice(contract.indexOf(`${kind}: [`)).split(']')[0].matchAll(/id: '(\w+)'/g)].map((m) => m[1]);
@@ -59,6 +59,11 @@ for (const c of [...codes, 'signer_unavailable', 'unknown']) used.add(`error.${c
 const pairCodes = contract.match(/rejects with one of the codes: ([^;]*);/s)[1].replace(/\s*\*\s*/g, ' ').split(/,\s*/).map((c) => c.trim());
 for (const c of pairCodes) used.add(`pair.err.${c}`);
 for (const r of ['nomatch', 'timeout', 'phone']) used.add(`pair.ended.${r}`);
+// The log (milestone 107, views/log.js): periods, durations and outcomes by their id.
+for (const p of ['today', 'yesterday', '7d', 'range']) used.add(`log.period.${p}`).add(`log.empty.title.${p}`);
+used.add('log.empty.title.grant');
+for (const d of ['once', '15m', '1h', '4h', 'lock', '2m', '5m']) used.add(`log.dur.${d}`);
+for (const o of ['allowed', 'denied', 'expired', 'failed']) used.add(`log.outcome.${o}`).add(`log.outcome_long.${o}`);
 const has = (k) => k in en || `${k}.other` in en;
 const missing = [...used].filter((k) => !has(k));
 check(!missing.length, `every key the page names is in the catalog (${used.size})`, missing.join(', '));

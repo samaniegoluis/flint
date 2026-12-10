@@ -2,14 +2,14 @@
 // B6.2 (Stop it now?, no Face ID: stopping gives nothing) and B6.3 (stopped). Markup
 // follows docs/mobile/design/screens/b/6-*; it only draws.
 //
-// gs = { grant, machine, phase: 'view'|'confirm'|'stopping'|'stopped', stoppedAt }
+// gs = { grant, machine, phase: 'view'|'confirm'|'stopping'|'stopped', stoppedAt, live }
 //
-// The lines that ran under it (B6.1's tail and its separator) come with the live view
-// (milestone 107); B6.3's tail shows the stop's own line until the machine's recent
-// lines reach the phone (milestone 106).
+// B6.1's tail is the grant's live view (milestone 107): what ran under it, the
+// separator, and each command as it starts and ends (gs.live, contract.js `live`);
+// B6.3's tail shows the stop's own line.
 
 import { html, icon, clock } from '../dom.js';
-import { grantScope, grantWhere, hhmm, longClock } from './parts.js';
+import { grantScope, grantWhere, hhmm, liveTail, longClock } from './parts.js';
 import { t, th } from '../i18n.js';
 
 function nav(m) {
@@ -68,7 +68,8 @@ function viewOf(gs, now) {
       <dt>${t('grantv.approved')}</dt><dd>${approvedOf(g, m)}</dd>
     </dl>
     <div class="pane">
-      <div class="pane-h"><span class="sect grow" style="padding: 0" data-key="grantRan">${t('grantv.ran_under', { count: g.ran ?? 0 })}</span></div>
+      <div class="pane-h"><span class="sect grow" style="padding: 0" data-key="grantRan">${t('grantv.ran_under', { count: g.ran ?? 0 })}</span><button class="mono accent-t" data-action="grantLog" data-key="grantLog" style="font-size: 11.5px; padding: 0">${t('grantv.log')}</button></div>
+      ${gs.live?.loaded ? html`<div class="tail">${liveTail(gs.live, { machine: m })}</div>` : ''}
     </div>
     <div style="margin: auto 16px 40px"><button class="btn btn-danger" data-action="grantStopAsk" data-key="grantStopAsk" style="width: 100%; height: 58px; border-radius: 29px">${icon('stop', 'i i-s')}${t('grantv.stop')}</button></div>`;
 }
@@ -114,7 +115,7 @@ function stoppedOf(gs) {
         <div class="tl fresh"><span class="ts">${hhmm(gs.stoppedAt)}</span><span style="color: var(--accent-text)">■</span><span class="trunc">${t('grantv.stopped.line')}</span><span class="h">${g.hosts.join(', ')}</span></div>
       </div>
     </div>
-    <p style="padding: 4px 20px 0; font-size: 13.5px; color: var(--text-tertiary); line-height: 1.45">${t('grantv.stopped.note', { caller: g.caller, machine: m.name })}</p>`;
+    <p style="padding: 4px 20px 0; font-size: 13.5px; color: var(--text-tertiary); line-height: 1.45">${t('grantv.stopped.note', { caller: g.caller, hosts: g.all || (!g.hosts.length && !(g.groups ?? []).length) ? t('grant.where.vault') : [...g.hosts, ...(g.groups ?? [])].join(', ') })}</p>`;
 }
 
 export function grantView(gs, now) {

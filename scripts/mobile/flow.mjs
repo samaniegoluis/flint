@@ -223,9 +223,14 @@ async function allowOneHour(page) {
   const lede = await page.text('#layer .lede');
   check(lede === tx('result.lede.grant', { caller: 'Claude Code', host: 'prod-api-01', until: end }), `allowed: until ${end}`, lede);
   await noEnglish(page, 'allowed');
+  // Milestone 107: the result's live view: the command running, then its end in its place,
+  // over the separator (B3.4: "Nothing earlier · new since you opened").
   await page.waitFor('document.querySelector("#layer .tl.fresh")', 'the first live line');
+  await page.waitFor(`[...document.querySelectorAll("#layer .tl.fresh")].some((e) => e.innerText.includes(${JSON.stringify(tx('tail.exit', { code: 0 }))}))`, 'the live line ends');
   const live = await page.text('#layer .tl.fresh');
   check(live.includes('git pull --ff-only') && live.includes(tx('tail.exit', { code: 0 })), 'the first live line arrives after the result', live);
+  check((await page.eval('document.querySelectorAll("#layer .tl.fresh").length')) === 1, 'its end replaces its start: one line');
+  check((await page.text('#layer .livesep')).trim() === tx('live.sep.none'), 'the separator: nothing earlier');
   check((await page.text('[data-action="next"]')).trim() === tx('result.next', { count: 1 }), 'Next request · 1 waiting');
 
   await page.click('[data-action="back"]');
@@ -402,6 +407,112 @@ async function homeStates(page) {
   await page.waitFor('document.getElementById("layer").hidden', 'home after OK');
 }
 
+// The log, read from the machine when asked (milestone 107): B5.1 with who approved and
+// who stopped, B5.2's filter and its count, B5.3/B5.3b/B5.3s, a machine locked, off,
+// silent (B5.6b) and empty (B5.5), and a grant's live view (B6.1) into its log (B5.1g).
+async function theLog(page) {
+  diag('run: the log');
+  const lines = () => page.eval('[...document.querySelectorAll("#app [data-line]")].map((e) => e.innerText.replace(/\\s+/g, " ")).join("\\n")');
+  await page.load(`${base}/index.html?theme=dark&frame&scenario=home&machine=mac&${q}`);
+  await page.click('[data-key="dock-log"]');
+  await page.waitFor('document.querySelector("#app [data-line]")', 'the log (B5.1)');
+  const rule = one(await page.text('#app .dayrule'));
+  // Today's count depends on the hour (the fixture reaches back 67 minutes): the rule's
+  // number is what the page must show.
+  const today = Number((/· (\d+)/.exec(rule) ?? [])[1]);
+  check(rule.toLowerCase().includes(tx('log.live').toLowerCase()) && today === await page.eval('document.querySelectorAll("#app [data-line]").length'), 'live, today · N, every line shown', rule);
+  const all = await lines();
+  check(all.includes(`■ ${tx('tail.stopped')}`) && all.includes(tx('log.who.this_phone')), 'a stopped grant\'s line says who stopped it', all);
+  check(await page.eval('document.querySelectorAll("#app [data-line] svg[role=img]").length') === 2, 'the phone glyph on the two lines this iPhone approved');
+  check(all.includes(tx('log.meta.waited', { clock: '5:00' })) && all.includes(tx('log.badge.expired')), 'an expired line with its wait', all);
+  await noEnglish(page, 'the log');
+  // B5.2: failed only, counted before it is applied.
+  await page.click('[data-key="logQueryOpen"]');
+  await page.waitFor('document.querySelector("#layer [data-key=logQueryApply]")', 'the query (B5.2)');
+  await page.click('[data-key="q-outcomes-failed"]');
+  await page.waitFor(`document.querySelector("#layer [data-key=logQueryApply]")?.innerText.trim() === ${JSON.stringify(tx('log.q.show', { count: 1 }))}`, 'the narrowed count');
+  check(true, 'B5.2 counts what the filter keeps: Show 1 event');
+  await noEnglish(page, 'the query');
+  await page.click('[data-key="logQueryApply"]');
+  await page.waitFor('document.getElementById("layer").hidden && document.querySelectorAll("#app [data-line]").length === 1', 'the failed line alone');
+  check((await lines()).includes('systemctl restart nginx'), 'failed: the root command that exited 1');
+  // B5.3: one event, its grant row as the design says it.
+  await page.click('[data-key="logLine-897"]');
+  await page.waitFor('document.querySelector("#layer [data-key=logEventBack]")', 'the event (B5.3)');
+  const ev = one(await page.text('#layer'));
+  check(ev.includes(tx('log.event.failed', { code: 1 })) && ev.includes(`${tx('log.event.root_word')} · ${tx('log.dur.once')} · ${tx('log.grantby.this_phone')}`), 'B5.3: failed, root once from this iPhone', ev);
+  check(!ev.includes('db1.lan') && ev.includes(tx('log.event.note', { machine: 'MacBook Pro' })), 'no address, metadata only', ev);
+  await noEnglish(page, 'the event');
+  await page.click('[data-key="logEventBack"]');
+  await page.click('[data-key="logQueryOpen"]');
+  await page.waitFor('document.querySelector("#layer [data-key=logQueryClear]")', 'the query again');
+  await page.click('[data-key="logQueryClear"]');
+  await page.click('[data-key="logQueryApply"]');
+  await page.waitFor(`document.querySelectorAll("#app [data-line]").length === ${today}`, 'today, unfiltered');
+  // B5.3s and B5.3b.
+  await page.click('[data-key="logLine-895"]');
+  await page.waitFor('document.querySelector("#layer [data-key=logEventBack]")', 'a stopped grant (B5.3s)');
+  const st = one(await page.text('#layer'));
+  check(st.includes(tx('log.stopped.title')) && st.includes(one(tx('grantv.ran.hours', { h: 1, m: 25 }))) && st.includes(tx('log.stopped.this_phone')), 'B5.3s: how long it ran, stopped from this iPhone', st);
+  await page.click('[data-key="logEventBack"]');
+  await page.click('[data-key="logLine-894"]');
+  await page.waitFor('document.querySelector("#layer [data-key=logEventBack]")', 'an ended grant\'s event (B5.3b)');
+  const ended = one(await page.text('#layer'));
+  check(ended.includes(tx('log.dur.4h')) && !ended.includes(tx('log.grantby.this_phone')) && !(await page.eval('!!document.querySelector("#layer [data-action=logGrantOpen]")')), 'B5.3b: an ended grant shows its duration alone', ended);
+  await page.click('[data-key="logEventBack"]');
+  // Locked, off, silent, empty.
+  await page.click('[data-machine="win"]');
+  await page.waitFor(`document.querySelector("#app")?.innerText.includes(${JSON.stringify(tx('log.locked.title', { machine: 'win11-vm' }))})`, 'a locked machine\'s log');
+  check(true, 'a locked vault reads nothing');
+  await page.click('[data-machine="tp"]');
+  await page.waitFor(`document.querySelector("#app")?.innerText.includes(${JSON.stringify(tx('log.off.title', { machine: 'thinkpad' }))})`, 'the log of a machine that is off (B5.6)');
+  check(true, 'off: the log lives there');
+  await noEnglish(page, 'machine off');
+  await page.eval('flintFakeDesk.mute("mac")');
+  await page.click('[data-machine="mac"]');
+  await page.waitFor('document.querySelector("#app [data-key=logRetry]")', 'no answer (B5.6b)');
+  await noEnglish(page, 'no answer');
+  await page.eval('flintFakeDesk.answer("mac")');
+  await page.click('[data-key="logRetry"]');
+  await page.waitFor(`document.querySelectorAll("#app [data-line]").length === ${today}`, 'Try again reads it');
+  check(true, 'B5.6b: Try again reads the log');
+  await page.eval('flintFakeDesk.state("win", "idle")');
+  await page.click('[data-machine="win"]');
+  await page.waitFor('document.querySelector("#app [data-key=logWiden]")', 'empty today (B5.5)');
+  await noEnglish(page, 'empty');
+  await page.click('[data-key="logWiden"]');
+  await page.waitFor('document.querySelectorAll("#app [data-line]").length === 1', 'widened to 7 days');
+  check((await lines()).includes('Get-Service sshd'), 'Widen to 7 days finds yesterday\'s line');
+  // B6.1's live view, then its log (B5.1g).
+  await page.click('[data-key="dock-home"]');
+  await page.waitFor('!document.querySelector("#app .qbar")', 'home again');
+  await page.click('[data-machine="forge"]');
+  await page.waitFor('document.querySelector(\'#app [data-action="grantOpen"][data-grant="g-2"]\')', 'forge\'s home with its grant');
+  await page.click('[data-action="grantOpen"][data-grant="g-2"]');
+  await page.waitFor('document.querySelector("#layer .livesep")', 'the grant\'s live view');
+  check(one(await page.text('#layer .livesep')) === one(tx('live.sep.earlier', { count: 8 })), '8 earlier · new since you opened');
+  await page.eval('globalThis.__run = flintFakeDesk.run("forge", "g-2", "pg_dump -Fc app")');
+  await page.waitFor('document.querySelector("#layer .tl.fresh")?.innerText.includes("pg_dump")', 'a new line, running');
+  check(one(await page.text('#layer .tl.fresh')).includes(tx('tail.running')), 'it arrives running, above the separator');
+  await page.eval('globalThis.__run.end(0)');
+  await page.waitFor(`document.querySelectorAll("#layer .tl.fresh").length === 1 && !document.querySelector("#layer .tl.fresh").innerText.includes(${JSON.stringify(tx('tail.running'))})`, 'its end in its place');
+  check(true, 'a command\'s end replaces its start');
+  await noEnglish(page, 'the live grant');
+  await page.click('[data-key="grantLog"]');
+  await page.waitFor('document.querySelector("#app [data-key=logClearGrant]")', 'the grant\'s log (B5.1g)');
+  await page.waitFor('document.querySelector("#app [data-line]")', 'the grant\'s lines');
+  const g = one(await page.text('#app .dayrule'));
+  check(g.toLowerCase().includes(one(tx('log.this_grant', { count: 9 })).toLowerCase()), 'this grant · 9', g);
+  await noEnglish(page, 'the grant\'s log');
+  await page.click('[data-key="logClearGrant"]');
+  await page.waitFor('!document.querySelector("#app [data-key=logClearGrant]") && document.querySelector("#app [data-line]")', 'the chip cleared: today\'s log');
+  check(true, 'the grant chip\'s × goes back to the log');
+  // Home's tail says who stopped a grant (ROADMAP §11).
+  await page.load(`${base}/index.html?theme=dark&frame&scenario=scopes&machine=mac&${q}`);
+  const tail = one(await page.text('#app .tail'));
+  check(tail.includes(tx('log.who.desk', { machine: 'MacBook Pro' })), 'home\'s tail: the grant was stopped at the computer', tail);
+}
+
 async function typeInto(page, selector, text) {
   await page.eval(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); el.focus(); el.select(); })()`);
   await page.send('Input.insertText', { text });
@@ -531,6 +642,7 @@ try {
   await stopFromHome(page);
   await stopFromResult(page);
   await homeStates(page);
+  await theLog(page);
   await pairing(page);
 
   for (const e of page.errors) check(false, 'no errors in the page', e);

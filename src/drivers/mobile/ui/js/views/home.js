@@ -20,7 +20,7 @@ const HERO = {
   off: { cls: 'faint', lede: true },
 };
 
-function rail(machines, selected, toast) {
+export function rail(machines, selected, toast) {
   return html`<div class="mrail" role="tablist" aria-label="${t('home.rail')}"${toast ? html` style="margin-top: 72px"` : ''}>${machines.map((m) => html`
     <button class="mt ${m.colour}${m.id === selected ? ' on' : ''}" role="tab"
       aria-selected="${m.id === selected}" data-machine="${m.id}">
@@ -105,17 +105,19 @@ function activityPane(m, recent, first) {
   const live = m.state === 'work';
   const title = live ? t('home.live') : t('home.last_on', { machine: m.os === 'macOS' ? t('home.this_mac') : m.name });
   return html`<div class="pane" style="margin-top: ${first ? 16 : 12}px">
-    <div class="pane-h">${live ? html`<span class="pip" style="width: 7px; height: 7px; border-radius: 50%; background: var(--success); box-shadow: 0 0 0 3px color-mix(in srgb, var(--success) 25%, transparent)"></span>` : ''}<span class="sect grow" style="padding: 0">${title}</span><span class="mono faint" style="font-size: 11px">${t('home.see_log')}</span></div>
-    <div class="tail">${recent.map((r) => tailLine(r))}</div>
+    <div class="pane-h">${live ? html`<span class="pip" style="width: 7px; height: 7px; border-radius: 50%; background: var(--success); box-shadow: 0 0 0 3px color-mix(in srgb, var(--success) 25%, transparent)"></span>` : ''}<span class="sect grow" style="padding: 0">${title}</span><button class="mono faint" data-action="tab" data-tab="log" data-key="seeLog" style="font-size: 11px; padding: 0">${t('home.see_log')}</button></div>
+    <div class="tail">${recent.map((r) => tailLine(r, { machine: m }))}</div>
   </div>`;
 }
 
-function dock(pending, now) {
+/** The dock: Machines and Log (milestone 107); Settings comes with milestone 108. */
+export function dock(pending, now, tab = 'home') {
   const p = pending[0];
+  const on = (id) => (tab === id ? html` on" aria-current="page` : '');
   return html`<nav class="dock" aria-label="${t('dock.label')}">
     ${p ? html`<a class="dk pend" href="#" data-request="${p.id}" data-key="dock-pend">${icon('bell', 'i i-s')}${pending.length} · ${clock((p.expiresAt - now) / 1000)}</a>` : ''}
-    <a class="dk on" href="#" aria-label="${t('dock.machines')}" aria-current="page">${icon('laptop')}</a>
-    <a class="dk" href="#" aria-label="${t('dock.log')}" aria-disabled="true">${icon('log')}</a>
+    <a class="dk${on('home')}" href="#" data-action="tab" data-tab="home" data-key="dock-home" aria-label="${t('dock.machines')}">${icon('laptop')}</a>
+    <a class="dk${on('log')}" href="#" data-action="tab" data-tab="log" data-key="dock-log" aria-label="${t('dock.log')}">${icon('log')}</a>
     <a class="dk" href="#" aria-label="${t('dock.settings')}" aria-disabled="true">${icon('gear')}</a>
   </nav>`;
 }
