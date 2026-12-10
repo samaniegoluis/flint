@@ -416,7 +416,8 @@ with no answer in 10 s shows the same.
 ```
 
 The desktop answers with a `log_page` of what already ran under it since it was given
-(newest 50, `more` for *Show earlier*, never before the grant's `created`), then a `line`
+(newest 50, `more` for *Show earlier*; every line that carries its id, the command its own
+approval let run among them, logged when it asked), then a `line`
 for each command that starts or ends under it, until `live_stop`
 (`{"type":"live_stop"}`), the phone going offline (§8), or the grant ending; a request's view ends once its command has ended. A phone has one live
 view at a time: a new `live` replaces the last. The desktop looks for new lines on each

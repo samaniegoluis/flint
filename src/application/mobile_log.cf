@@ -151,14 +151,17 @@ pub type DeskLiveOpen struct {
 }
 
 pub fn desk_live_open[A: ports.TokenStore](tokens: A, book: domain.AccessBook, device: str, l: domain.MobileLive, now_ms: i64, offset: i64) -> DeskLiveOpen {
-    mut since_s: i64 = 0
+    // Every line of a grant's view carries its id: none is from before it, though the
+    // command its own approval let run was logged when it asked, before the grant was
+    // made (gui-e2e `phone`, milestone 107), so no time bound is added.
+    _ = offset
+    since_s: i64 = 0
     mut open := true
     if l.grant.len() > 0 {
         open = false
         for g in domain.live_grants(book.grants, now_ms) {
             if g.id == l.grant {
                 open = true
-                since_s = (g.created_ms + offset) / 1000
             }
         }
     }

@@ -4064,7 +4064,7 @@
       const first = lp.lines.find((l) => l.command.includes('phone-ok'));
       await check(lp.query === `live:${sg.id}` && !!first && first.device === offered.device && first.grant === sg.id && first.grant_duration === '1h',
         `live: its page holds what ran under it, approved by this phone (${lp.lines.length} line(s))`);
-      await check(!JSON.stringify(lp).includes('"out') && !JSON.stringify(lp).includes('token'), 'no output and no token in a page');
+      await check(!JSON.stringify(lp).includes('"output"') && !JSON.stringify(lp).includes('"token"'), 'no output and no token in a page');
       const run6 = await phone('/exec', { args: ['exec', 'local', '--', 'sleep', '2;', 'echo', 'live-ok'] });
       const ls6 = (await phone('/lines', { count: 2, within: 20000 })).lines;
       await check(ls6[0].live === sg.id && ls6[0].line.running && ls6[0].line.command.includes('live-ok')

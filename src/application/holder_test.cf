@@ -870,7 +870,11 @@ test "a live view sends its page, then each line as it starts and ends, and ends
     mut ab := domain.empty_access_book()
     ab.grants = [relay_grant("g1", gw, h.now_ms() + 3600000)]
     h.put_access_book(ab)
-    _ = try record_activity(mut gw.tokens, live_entry(gw, "g1", "uptime", domain.ACTIVITY_ENDED), 5)
+    // The command the grant's own approval let run was logged when it asked, before the
+    // grant was made: it is the grant's all the same (gui-e2e `phone`'s first run).
+    mut asked := live_entry(gw, "g1", "uptime", domain.ACTIVITY_ENDED)
+    asked.at = asked.at - 3600
+    _ = try record_activity(mut gw.tokens, asked, 5)
     mut target := PhoneTarget{ ok: true, vault_id: PAIR_VAULT, url: PAIR_URL, token: "tok", book: book, locked: false, ceilings: [] }
     mut cl := try relay_client(PAIR_URL, "tok", false, book.machine)
     mut sock := script_socket()
