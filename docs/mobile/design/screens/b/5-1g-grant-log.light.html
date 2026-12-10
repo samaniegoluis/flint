@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flint iOS · B Signal · B5.1g Grant log — light</title>
+<link rel="stylesheet" href="../../assets/css/fonts.css">
+<link rel="stylesheet" href="../../assets/css/flint-ios.css">
+<link rel="stylesheet" href="../../assets/css/direction-b.css">
+</head>
+<body class="fx B screen" data-theme="light">
+<!-- B5.1g · Grant log — from B6.1 · × clears back to B5.1 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true">
+<symbol id="gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></symbol>
+<symbol id="laptop" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2 19h20"/></symbol>
+<symbol id="log" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/></symbol>
+<symbol id="wifi" viewBox="0 0 24 24"><path d="M2 9a15 15 0 0 1 20 0M5.5 12.5a10 10 0 0 1 13 0M9 16a5 5 0 0 1 6 0M12 19.5h.01"/></symbol>
+<symbol id="x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+</svg>
+<div class="phone">
+<div class="sb"><span>11:05</span><span class="sbr"><i class="sig"></i><svg class="i i-s" style="stroke-width: 2.4" aria-hidden="true"><use href="#wifi"></use></svg><i class="bat"></i></span></div><div class="island"></div>
+<div class="scr">
+<div class="mrail"><button class="mt mac"><span class="pip idle"></span>MacBook Pro</button><button class="mt on forge"><span class="pip work"></span>forge</button><button class="mt win"><span class="pip lock"></span>win11-vm</button><button class="mt tp"><span class="pip"></span>thinkpad</button></div>
+<div class="qbar"><span class="q acc"><span class="k">grant:</span>Claude Code · until locked<a href="5-1-log.light.html" aria-label="Clear the grant filter" style="display: inline-grid; place-items: center; width: 20px; height: 20px; margin-left: 2px; margin-right: -4px; border-radius: 5px; color: inherit"><svg class="i i-xs" style="stroke-width: 2.4" aria-hidden="true"><use href="#x"></use></svg></a></span></div>
+<div class="dayrule"><span style="color: var(--success)">● live</span><span>this grant · 16</span></div>
+<a class="lg fresh" href="#" style="color: inherit"><span class="ts">11:05</span><span class="col" style="min-width: 0"><span class="c trunc">vacuumdb --analyze app</span><span class="m trunc">db1</span></span><span class="badge accent">running</span></a>
+<a class="lg fresh" href="#" style="color: inherit"><span class="ts">11:04</span><span class="col" style="min-width: 0"><span class="c trunc">pg_dump -Fc app</span><span class="m trunc">db1</span></span><span class="badge ok">0</span></a>
+<a class="lg" href="#" style="color: inherit"><span class="ts">11:01</span><span class="col" style="min-width: 0"><span class="c trunc">du -sh /backups</span><span class="m trunc">nas</span></span><span class="badge ok">0</span></a>
+<a class="lg" href="#" style="color: inherit"><span class="ts">10:58</span><span class="col" style="min-width: 0"><span class="c trunc">ls -la /backups</span><span class="m trunc">nas</span></span><span class="badge ok">0</span></a>
+<a class="lg" href="#" style="color: inherit"><span class="ts">10:40</span><span class="col" style="min-width: 0"><span class="c trunc">psql -c 'select count(*) from jobs'</span><span class="m trunc">db1</span></span><span class="badge ok">0</span></a>
+<a class="lg" href="#" style="color: inherit"><span class="ts">10:12</span><span class="col" style="min-width: 0"><span class="c trunc">df -h /srv</span><span class="m trunc">nas</span></span><span class="badge ok">0</span></a>
+<a class="lg" href="#" style="color: inherit"><span class="ts">09:46</span><span class="col" style="min-width: 0"><span class="c trunc">pg_isready</span><span class="m trunc">db1</span></span><span class="badge danger">exit 2</span></a>
+<a class="lg" href="#" style="color: inherit"><span class="ts">09:41</span><span class="col" style="min-width: 0"><span class="c trunc">systemctl status postgresql</span><span class="m trunc">db1</span></span><span class="badge ok">0</span></a>
+</div>
+<nav class="dock" aria-label="Main"><a class="dk" href="2-1-home.light.html" aria-label="Machines"><svg class="i" aria-hidden="true"><use href="#laptop"></use></svg></a><a class="dk on" href="5-1-log.light.html" aria-label="Log"><svg class="i" aria-hidden="true"><use href="#log"></use></svg></a><a class="dk" href="8-1-nothing-to-show.light.html" aria-label="Settings"><svg class="i" aria-hidden="true"><use href="#gear"></use></svg></a></nav>
+<div class="homebar"></div>
+</div>
+</body>
+</html>
