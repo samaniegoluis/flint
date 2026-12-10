@@ -812,7 +812,7 @@ is `docs/mobile/protocol.md`; `DM-NNN` are `docs/mobile/decisions.md`.
   background by a notification, or a proxy that refuses the upgrade. They come with push.
 - **`done` (milestone 105, migration 4, D-205 (3)):** **The activity file's new fields** (`protocol.md` §11: `jump`, `waited`,
   `grant_duration`, `request`, `grant_stopped`): an appended migration, with the log.
-- **`mvp` (v22, milestone 106; the book kept across a lock, D-204 (1)):** **The phone sees a locked machine as off** (milestone 15): the pairing file's key lives
+- **`done` (milestone 106, D-204 (1), D-206):** **The phone sees a locked machine as off** (milestone 15): the pairing file's key lives
   in the activity file, which opens only with the vault, so the desktop's relay loop
   connects only while the vault is unlocked. `state` `lock` (protocol §8) and an
   approval waiting on an unlock need the socket while locked: the machine's relay
@@ -834,12 +834,18 @@ is `docs/mobile/protocol.md`; `DM-NNN` are `docs/mobile/decisions.md`.
 - **Two gui-e2e steps failed once each, cause unknown** (milestone 15, rule 9; neither touches the app's code): on the Mac, the `vault` run's *browser keys* ("Ctrl+R and F5 echoed by the remote"; known on Windows, never seen on the Mac before) passed in the next run, which now logs the terminal's tail when it times out (`diag:`); on the Windows VM, the `terminal` run's *files view* ("a file's path opens its folder with the file selected") passed in the diagnosis run of `terminal` and `phone` alone. Moved here with the app (milestone 97).
 - **The pairing QR is never scanned yet** (milestone 15): the page draws it, the app takes
   the link pasted (DM-034); the camera is the roadmap's item above.
-- **`bug` A grant with no host reads "any command on , …" on the phone** (the same
+- **`done` (milestone 106, D-206 (4)):** **A grant with no host reads "any command on , …" on the phone** (the same
   check). `grantLine` (`views/parts.js`) and `scopeOf` (`views/grant.js`) put
   `g.hosts` straight into `grant.scope`. A whole-vault grant has none, and a read
   grant (from `flint vault status`, *Lectura* in Settings → Access) is called *any
   command*. B6.1's Hosts row already says *the whole vault*. Fix: the scope line reads
   the grant's actions and *the whole vault*, in both languages.
+- **B4.4's drain under *Agent waits*** (milestone 106): the design draws how much of the
+  waiting CLI's time is spent; `state` carries only `lock_wait_since`, so the phone shows
+  the count up without the bar. A `lock_wait_until` (the ask's deadline) would draw it.
+- **The machine's last `state` as Flint quits, checked end to end** (milestone 106): the
+  loop sends it (`idle` or `lock`, nothing pending) and closes, but no e2e quits the app
+  while the scripted phone listens; a gui-e2e step that quits and reads it would.
 - **A `state` older than a queued message, at a reconnect** (milestone 14): the relay
   sends a mailbox's queue, then its `state` slot, while `seq` is one counter per direction
   (§3.2); a `state` sealed before the last queued message arrives after it, at or below

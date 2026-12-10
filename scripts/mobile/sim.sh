@@ -607,7 +607,7 @@ if [[ "$check" == approve ]]; then
     grep -q "MechanismPearl.*will start matching" "$scans" || say "approve: Face ID never started scanning (30 s)" >&2
     bio -p com.apple.BiometricKit_Sim.pearl.match >/dev/null
   fi
-  for _ in $(seq 1 240); do grep -q "flint-mobile: approve check done" "$log" 2>/dev/null && break; sleep 0.5; done
+  for _ in $(seq 1 400); do grep -q "flint-mobile: approve check done" "$log" 2>/dev/null && break; sleep 0.5; done
   kill "$console" 2>/dev/null || true
   wait "$console" 2>/dev/null || true
   console=
@@ -615,7 +615,7 @@ if [[ "$check" == approve ]]; then
   wait "$desk_pid" || desk_status=$?
   grep '^flint-mobile: \(approve\|pair\|link\) ' "$log" | tr -d '\r' | sed 's/^flint-mobile: /  /'
   sed 's/^/  /' "$desk_log"
-  grep -q "flint-mobile: approve check done" "$log" || { say "approve: the check did not finish (120 s)"; exit 1; }
+  grep -q "flint-mobile: approve check done" "$log" || { say "approve: the check did not finish (200 s)"; exit 1; }
   status=0
   acheck() {  # <what> <pattern> <file>
     if grep -q "$2" "$3"; then say "approve: $1"; else say "approve: NOT $1" >&2; status=1; fi
@@ -629,6 +629,11 @@ if [[ "$check" == approve ]]; then
   acheck "a request closed on the desktop leaves the phone" "approve then waiting: 0" "$log"
   acheck "a new one shows while the desktop is online" "approve third shown: 1" "$log"
   acheck "and not once the desktop is offline" "approve offline: online false, shown 0" "$log"
+  acheck "the machine reads work while a command runs (milestone 106)" "approve state work: work" "$log"
+  acheck "lock with how long an agent has waited" "approve state lock: lock, waiting 6[0-9] s" "$log"
+  acheck "and idle once open" "approve state idle: idle" "$log"
+  acheck "a machine just gone keeps its last state" "approve away: idle" "$log"
+  acheck "and reads off after 30 s" "approve off: off" "$log"
   [[ $desk_status -eq 0 ]] || { say "approve: the desktop's end failed" >&2; status=1; }
   if grep -qF "$token" "$log" "$atmp/relay.log" || grep -q "flint-pair:" "$log"; then
     say "approve: a token or a link is in a log" >&2; status=1

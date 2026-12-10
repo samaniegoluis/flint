@@ -282,13 +282,27 @@ def approve(path):
     print(f"desk: second answer allow={a2['allow']} sig={'none' if not a2.get('sig') else 'present'}", flush=True)
     d.send({"type": "answered", "request": r2["id"], "ok": True, "grant": None, "error": ""})
     d.send(state([], int(time.time() * 1000)), "state")
-    # A third request, then the desktop goes offline: the phone stops showing it.
+    # Milestone 106: the machine works (a command running), locks with an agent waiting
+    # for a minute, then opens again idle.
     time.sleep(2)
+    now = int(time.time() * 1000)
+    line = {"id": 7, "at": now, "caller": "Claude Code", "host": "prod-api-01", "jump": "", "command": "uptime", "root": False,
+            "outcome": "allowed", "running": True, "exit": 0, "took": 0, "waited": 0, "grant": "", "grant_duration": "", "request": "", "event": ""}
+    d.send(dict(state([], now), state="work", recent=[line]), "state")
+    time.sleep(3)
+    now = int(time.time() * 1000)
+    d.send(dict(state([], now), state="lock", lock_wait_since=now - 60000), "state")
+    time.sleep(3)
+    d.send(state([], int(time.time() * 1000)), "state")
+    print("desk: work, lock, idle", flush=True)
+    # A third request, then the desktop goes offline: the phone stops showing it.
+    time.sleep(3)
     d.send(state([request("c3c3c3c3c3c3c3c3", ["uptime"], int(time.time() * 1000))], int(time.time() * 1000)), "state")
     time.sleep(4)
     d.s.close()
     print("desk: offline", flush=True)
-    time.sleep(20)
+    # The phone reads it off 30 s after it left (milestone 106).
+    time.sleep(45)
     print(json.dumps({"ok": ok, "denied": not a2["allow"]}), flush=True)
 
 

@@ -4094,7 +4094,8 @@
       // Milestone 106: the machine's state (§8), home's lines, and the book kept across a
       // lock: the phone reads `lock`, then when a CLI starts waiting, then the unlock.
       await setStep('the phone reads the machine working, with its lines (milestone 106)');
-      const wk = await phone('/until', { state: 'work', within: 15000 });
+      // The first `work` may come before the allowed-once command's line is logged.
+      const wk = await waitForAsync(async () => { const x = await phone('/until', { state: 'work', within: 2000 }); return x.recent[0]?.command.includes('once-ok') ? x : null; }, 'a work state whose newest line is the command just run', 15000);
       await check(wk.recent.length > 0 && wk.recent.length <= 5 && wk.recent[0].command.includes('once-ok') && !wk.recent[0].running && wk.recent[0].outcome === 'allowed',
         `state work, the newest line the command just run (${wk.recent[0]?.command})`);
       await check(wk.recent.some((l) => l.event === 'grant_stopped'), "the stop's line is among home's lines");

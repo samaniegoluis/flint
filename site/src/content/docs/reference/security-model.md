@@ -364,6 +364,15 @@ answer what an agent asks for. What it can and cannot do:
   *unpair* removes that phone; neither is signed (they give nothing), both are sealed and
   taken only from a phone paired with this vault. An Allow stays the one message that can
   give anything.
+- **A locked vault keeps only the relay's keys.** So that a phone can read *Vault locked*
+  rather than *Not running*, Flint keeps the pairing book it read at the last unlock in
+  memory while the vault is locked: this computer's relay key, each phone's public keys
+  and message counters. Never the vault key, a password or anything from the vault; the
+  lock wipes the vault key as before. While locked it tells the phones only that it is
+  locked (and since when a command waits for the unlock), reads nothing they send until
+  the vault opens, and answers nothing. Message counters used while locked come from a
+  reserve that each unlock moves past, so a restart never reuses one. The book goes when
+  Flint quits.
 - **Unpairing** removes the phone on the server, which closes its connection, and then on
   the computer. A pairing the phone replaced with a newer one of the same computer asks
   that computer to unpair it; if the computer never comes back, the phone removes its own

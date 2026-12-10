@@ -209,7 +209,8 @@ so the server cannot tell a short command from a long one by size.
 
 Each end keeps the last `seq` it sent and took per direction, in its own storage (the
 desktop beside the pairing, the phone in the Keychain item), so a restart never reuses
-or accepts an old one.
+or accepts an old one. A locked desktop seals from a reserve above the last `seq` it kept
+(§8, D-206).
 
 ### 3.3 What a message cannot prove
 
@@ -300,20 +301,24 @@ quoted where they must be (`echo '$HOME'`); a `read`'s one element is shown as i
 What is signed is the argv either way (§5.2).
 
 **Only while the machine is online** (milestone 17): the phone shows a machine's
-requests only while its Flint holds its socket (the `machine` frame, §7.1). The
-desktop's relay connects only while its vault is unlocked (the roadmap's *locked
-machine*), and a lock clears every pending approval, so a `state` left in the slot by a
-machine gone offline is not offered.
+requests only while its Flint holds its socket (the `machine` frame, §7.1). A lock
+clears every pending approval, and a `state` left in the slot by a machine gone offline
+is not offered. Since v22 (milestone 106, D-204 (1)) the socket stays open while the
+vault is locked, and its `state` says `lock` (§8).
 
 A **Grant** (one live grant or root period):
 
 ```json
-{"id":"a41c…","caller":"Codex","hosts":["CodeBox"],"root":false,"duration":"1h",
+{"id":"a41c…","caller":"Codex","hosts":["CodeBox"],"all":false,"groups":[],"actions":["exec"],
+ "root":false,"duration":"1h",
  "created":1795689180000,"expires":1795692780000,
  "approved":{"by":"phone","device":"c0ff…","at":1795689180000},"ran":14}
 ```
 
-`expires` 0 = until the vault locks. `hosts` are aliases (`grant_view`). `approved.by` is
+`expires` 0 = until the vault locks. `hosts` are aliases (`grant_view`). `all` (the
+whole vault), `groups` (by path) and `actions` (`read`, `exec`, `write`; a root period
+says `exec`) came with v22's milestone 106, so a grant with no host says what it covers;
+a desktop before it sends none of them, which the phone reads as a command grant. `approved.by` is
 `phone` (with the device that signed) or `desk` †. `ran` is how many activity lines carry
 this grant's id.
 
@@ -711,7 +716,16 @@ stops sending until the next `presence` online.
 
 While the vault is locked the desktop keeps its socket open on the pairing book it read
 at the last unlock (v22, D-204 (1)), so `lock` reaches the phone; a Flint never unlocked
-since it started has no book and reads as `off`. When several apply, the first in the table wins. Flint quitting closes its socket after
+since it started has no book and reads as `off`. While locked it sends only `state` and
+opens nothing the phone sends: those envelopes wait, unacknowledged, until the vault
+opens (at most 32 in memory; older ones the relay sends again on the next socket). The
+`seq` it seals with then cannot be kept beside the pairing, which only opens with the
+vault: it takes them from a reserve of 10,000 above the last one kept, and every unlock
+moves each phone's kept `seq` past that reserve before anything else is sealed, so a
+restart while locked never reuses one (D-206). A phone online is sent the machine's
+`state`, its grants and its lines on each change; one that is not, only when what it may
+answer changes. The phone shows a machine whose socket closed under 30 s ago with its last
+state (`wait` as `idle`, as nothing is offered while it is away). When several apply, the first in the table wins. Flint quitting closes its socket after
 a last `state` with nothing pending; a machine that dies is dropped at the missed pongs
 and shows `off` 30 s later.
 

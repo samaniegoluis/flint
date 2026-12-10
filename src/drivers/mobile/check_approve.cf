@@ -6,8 +6,9 @@ package main
 // flint-vault-server on its loopback, which then sends a `state` with one request: the
 // app takes it from links.cf, allows it for an hour behind the simulator's Face ID (the
 // real signer, AppleSigner), and the desktop checks the signature with openssl; a
-// second request is denied; a third shows while the desktop is online and goes when it
-// goes offline. One `flint-mobile: approve <step>: <value>` line per step; never a key,
+// second request is denied; the machine then reads work, lock with an agent waiting
+// and idle (milestone 106); a third shows while the desktop is online and goes when it
+// goes offline, which reads as its last state for 30 s, then off. One `flint-mobile: approve <step>: <value>` line per step; never a key,
 // a token or a link. The pairing is forgotten at the end, its signing key too.
 
 import "core:os"
@@ -50,6 +51,37 @@ fn approve_wait(links: PhoneLinks, n: usize, within_ms: i64) -> []domain.PhoneRe
         time.sleep_ms(200)
     }
     return got
+}
+
+// The machine `pairing` names as home shows it now ("" when it is not listed).
+fn approve_machine(links: PhoneLinks, pairing: str) -> domain.PhoneMachine? {
+    for m in (application.phone_machines(links, time.now().unix_millis()) or []) {
+        for p in (links.relay_peers() or []) {
+            if p.pairing == pairing && p.machine == m.id {
+                return m
+            }
+        }
+    }
+    return none
+}
+
+// Waits up to `within_ms` for that machine to read `want`; what it read last.
+fn approve_wait_state(links: PhoneLinks, pairing: str, want: str, within_ms: i64) -> str {
+    deadline := time.now_ms() + within_ms
+    mut last := ""
+    for time.now_ms() < deadline {
+        if m := approve_machine(links, pairing) {
+            last = m.state
+            if m.state == want {
+                if want == "lock" {
+                    return "lock, waiting {(time.now().unix_millis() - m.lock_wait_since) / 1000} s"
+                }
+                return want
+            }
+        }
+        time.sleep_ms(200)
+    }
+    return "NOT {want} (last {last})"
 }
 
 fn run_approve_check(c: flint_crypto.Sodium, keys: signer.AppleSigner, api: relayhttp.AppleRelayApi, links: PhoneLinks) {
@@ -95,6 +127,10 @@ fn run_approve_check(c: flint_crypto.Sodium, keys: signer.AppleSigner, api: rela
     }
     none_ := approve_wait(links, 0, 15000)
     approve_say("then waiting", "{none_.len()}")
+    // Milestone 106: the machine's state as home reads it.
+    approve_say("state work", approve_wait_state(links, pairing, "work", 15000))
+    approve_say("state lock", approve_wait_state(links, pairing, "lock", 15000))
+    approve_say("state idle", approve_wait_state(links, pairing, "idle", 15000))
     third := approve_wait(links, 1, 15000)
     approve_say("third shown", "{third.len()}")
     gone := approve_wait(links, 0, 20000)
@@ -106,6 +142,11 @@ fn run_approve_check(c: flint_crypto.Sodium, keys: signer.AppleSigner, api: rela
         }
     }
     approve_say("offline", "online {online}, shown {gone.len()}")
+    // Under 30 s away it keeps its last state (idle: its request is not offered), then off.
+    if m := approve_machine(links, pairing) {
+        approve_say("away", "{m.state}")
+    }
+    approve_say("off", approve_wait_state(links, pairing, "off", 45000))
     application.phone_pair_forget(keys, mut store, pairing)
     say("approve check done")
 }

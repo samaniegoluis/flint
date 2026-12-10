@@ -23,7 +23,8 @@ to come back. A paired iPhone can answer.
   that server's relay ([Self-host a remote vault](/guides/vault-server/#the-relay-for-phones)).
   A vault kept only on this computer shows *Pairing a phone needs a vault server*, with a
   link to **Settings → Vault**.
-- The vault **unlocked**: the relay's connection is open only while it is.
+- The vault **unlocked once** since Flint started: the relay's connection opens then, and
+  stays open while the vault is locked again (below), until Flint quits.
 - **On Linux**, a libcurl with WebSocket support (`curl --version` lists `ws` and `wss`
   under *Protocols*): Debian 13 has it; **Ubuntu 24.04 and its derivatives
   do not**, so there a phone pairs but Flint cannot reach the relay to send it requests.
@@ -70,11 +71,39 @@ Flint offers. Answer on either side; the first answer counts.
   with every rule of a root period from the desk.
 - **Deny** ends the request, as at the computer.
 
+## Home on the phone
+
+Each paired computer has a page on the phone's home, and a dot in the rail at the top that
+says how it is:
+
+| Home says | When |
+|---|---|
+| **Waiting for you** | a request waits for an answer (on the phone, or one only the computer can answer) |
+| **Agent working** | a command runs, or one ended in the last minute |
+| **Idle** | Flint is open and unlocked, and nothing of the above |
+| **Vault locked** | the vault is locked; with *An agent is waiting here* and how long when a `flint` command waits for you to unlock it |
+| **Not running** | Flint is closed on that computer (or it has been unreachable for 30 seconds), with when it was last seen |
+
+When every paired computer's Flint is closed, home says **All quiet** and lists when each
+was last seen. Below the state come the computer's live grants and its last five lines of
+activity.
+
+**A locked vault still reaches the phone.** Flint keeps the phones' pairing keys it read at
+the last unlock in memory while the vault is locked, so the phone can say *Vault locked*
+instead of *Not running*. It holds nothing of the vault: no key, password or host, and
+while locked it sends the phone only that it is locked. The phone cannot unlock it: a
+request waiting on the unlock shows up on the phone the moment you unlock at the computer.
+What a phone sends while the vault is locked (a Stop, say) is read once it opens.
+
+**A request that runs out** while it is open on the phone turns into *Expired*: Flint
+denied it on the computer at 0:00, the agent got `approval_timeout`, and nothing ran.
+
 ## Grants on the phone
 
 The phone shows every live grant and root period of each computer, whether it was given
-on the phone or at the desk: the program it is for, its hosts, when it ends (or *until
-locked*), who approved it and how many commands ran under it. Tap one to see it whole.
+on the phone or at the desk: the program it is for, what it allows and where (its hosts,
+its groups or the whole vault), when it ends (or *until locked*), who approved it and how
+many commands ran under it. Tap one to see it whole.
 
 **Stop** (on the grant, on home's grant line, or beside the grant on the screen an Allow
 leads to) asks *Stop it now?* first, with no Face ID: stopping never gives anything. The
