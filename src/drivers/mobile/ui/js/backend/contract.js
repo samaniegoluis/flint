@@ -26,6 +26,8 @@
  * @property {string} [device]   this phone's device id in that pairing (B6.1: "this iPhone")
  * @property {number} [lastSeen]       the relay's `last_seen`, when state is 'off'
  * @property {number} [lockWaitSince]  `state.lock_wait_since`, when state is 'lock'
+ * @property {number} [offAt]          its socket closed under 30 s ago: it keeps its last
+ *   state until then, when the page asks again (§8, milestone 106)
  *   and a CLI waits for the vault to open (B4.4)
  * @property {number} [deskWaits]      `state.desk_waits`: approvals only the computer
  *   can answer (DM-011)
@@ -65,6 +67,9 @@
  * @property {string} id
  * @property {string} caller
  * @property {string[]} hosts
+ * @property {boolean} [all]       it covers the whole vault (milestone 106)
+ * @property {string[]} [groups]   the groups it covers, by path
+ * @property {string[]} [actions]  `read`, `exec`, `write`; none from a desktop before 106
  * @property {boolean} root
  * @property {Duration|RootDuration} [duration]
  * @property {boolean} [untilLocked]   `expires` 0: it ends when the vault locks

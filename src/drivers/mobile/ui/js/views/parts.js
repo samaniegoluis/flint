@@ -2,7 +2,7 @@
 // Markup from the design's screens (docs/mobile/design/screens/b); they only draw.
 
 import { html, icon, clock } from '../dom.js';
-import { t, th } from '../i18n.js';
+import { language, t, th } from '../i18n.js';
 
 export function hhmm(ms) {
   const d = new Date(ms);
@@ -30,6 +30,28 @@ export function hosts(list) {
   return list.map((h, i) => html`${i ? ', ' : ''}<span class="mono">${h}</span>`);
 }
 
+/** Where a grant reaches: its hosts and groups, or the whole vault (milestone 106: a
+ * grant with neither, as one for `flint vault status`, read "any command on ,"). */
+export function grantWhere(g) {
+  const groups = g.groups ?? [];
+  if (g.all || (!g.hosts.length && !groups.length)) return t('grant.where.vault');
+  return [...g.hosts.map((h) => html`<span class="mono">${h}</span>`), ...groups.map((p) => t('grant.where.group', { path: p }))]
+    .map((part, i) => html`${i ? ', ' : ''}${part}`);
+}
+
+/** A grant's scope line: "any command on CodeBox, no more asking" for the usual grant;
+ * what else it allows (reads, changes) said by name. `sentence`: B6.1's capitalised
+ * line with its full stop. A desktop before 106 sends no actions: a command grant. */
+export function grantScope(g, { sentence = false } = {}) {
+  const where = grantWhere(g);
+  const pre = sentence ? 'grantv' : 'grant';
+  if (g.root) return th(`${pre}.scope_root`, { hosts: where });
+  const acts = g.actions?.length ? g.actions : ['exec'];
+  if (acts.length === 1 && acts[0] === 'exec') return th(`${pre}.scope`, { hosts: where });
+  const words = new Intl.ListFormat(language(), { type: 'conjunction' }).format(acts.map((a) => t(`grant.act.${a}`)));
+  return th(`${pre}.scope_acts`, { acts: sentence ? words.charAt(0).toUpperCase() + words.slice(1) : words, where });
+}
+
 /** A command with Flint's `sudo -- ` marked, as the design's live lines show it. */
 export function sudoMarked(command) {
   return command.startsWith('sudo -- ')
@@ -43,7 +65,7 @@ export function sudoMarked(command) {
  * Root always counts down in m:ss. Until locked has no clock at all.
  */
 export function grantLine(g, now, { countdown = false, first = false } = {}) {
-  const scope = th(g.root ? 'grant.scope_root' : 'grant.scope', { hosts: hosts(g.hosts) });
+  const scope = grantScope(g);
   const top = first ? 'border-top: 0' : '';
   // Stop opens B6.2; the line itself opens B6.1 (milestone 105).
   const stop = html`<button class="stopb" data-action="grantStop" data-grant="${g.id}" data-key="grantStop-${g.id}">${icon('stop', 'i i-xs')}${t('grant.stop')}</button>`;

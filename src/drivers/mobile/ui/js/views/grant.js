@@ -9,7 +9,7 @@
 // lines reach the phone (milestone 106).
 
 import { html, icon, clock } from '../dom.js';
-import { hhmm, hosts, longClock } from './parts.js';
+import { grantScope, grantWhere, hhmm, longClock } from './parts.js';
 import { t, th } from '../i18n.js';
 
 function nav(m) {
@@ -27,7 +27,7 @@ export function ranFor(ms) {
 }
 
 function scopeOf(g) {
-  return th(g.root ? 'grantv.scope_root' : 'grantv.scope', { hosts: hosts(g.hosts) });
+  return grantScope(g, { sentence: true });
 }
 
 // Who gave it, as B6.1's Approved row says: this iPhone (Face ID), another phone, or
@@ -63,7 +63,7 @@ function viewOf(gs, now) {
     </div>
     <p class="scope">${scopeOf(g)}</p>
     <dl class="kvb" style="margin-top: 4px">
-      <dt>${t('grantv.hosts')}</dt><dd>${g.hosts.length ? g.hosts.map((h) => html`<span class="mono">${h}</span>`) : t('grantv.whole_vault')}</dd>
+      <dt>${t('grantv.hosts')}</dt><dd>${g.all || (!g.hosts.length && !(g.groups ?? []).length) ? t('grantv.whole_vault') : grantWhere(g)}</dd>
       <dt>${t('grantv.root')}</dt><dd>${g.root ? html`<span class="danger-t strong">${t('grantv.yes')}</span>` : t('grantv.no')}</dd>
       <dt>${t('grantv.approved')}</dt><dd>${approvedOf(g, m)}</dd>
     </dl>

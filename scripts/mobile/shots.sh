@@ -23,8 +23,12 @@ P=scenario=pair\&go=pair             # nothing paired yet: the paste screen (mil
 SHOTS=(
   "2-1-home scenario=home&machine=mac 2-1-home"
   "2-2-home scenario=home&machine=forge 2-2-home"
-  "home-lock scenario=home&machine=win -"
+  "4-4-vault-locked scenario=home&machine=win 4-4-vault-locked"
   "home-off scenario=home&machine=tp -"
+  "8-1-nothing-to-show scenario=quiet 8-1-nothing-to-show"
+  "4-3-expired scenario=expiring&go=open:req-1 4-3-expired"
+  "home-scopes scenario=scopes&machine=mac -"
+  "6-1-scope-vault scenario=scopes&machine=mac&go=grant:g-r -"
   "3-2-ticket $M 3-2-ticket"
   "3-2a-allow-once $M,dur:once 3-2a-allow-once"
   "3-2b-allow-15-min $M,dur:15m 3-2b-allow-15-min"

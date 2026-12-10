@@ -355,6 +355,41 @@ async function stopFromResult(page) {
   await page.waitFor('document.getElementById("layer").hidden', 'home after the result\'s stop');
 }
 
+// Home's states (milestone 106): a locked machine with an agent waiting (B4.4), one not
+// running, every Flint closed (B8.1), a ticket that runs out while open (B4.3), and a
+// grant with no host that says what it covers ("any command on ," before).
+async function homeStates(page) {
+  diag('run: home in each state, and a ticket that runs out');
+  const big = async () => one(await page.text('#app .bigst'));
+  await page.load(`${base}/index.html?theme=dark&frame&scenario=home&machine=win&${q}`);
+  check(await big() === one(tx('home.hero.lock')), 'a locked machine reads Vault locked', await big());
+  const lockText = one(await page.text('#app'));
+  check(lockText.includes(one(tx('home.hero.lock_wait_lede'))), 'with an agent waiting, it says so');
+  check(lockText.includes(tx('home.agent_waits').toUpperCase()) || lockText.includes(tx('home.agent_waits')), 'the agent waits pane', lockText);
+  check(/\b8:4\d\b/.test(lockText), 'the wait counts up from 8:40', lockText);
+  await noEnglish(page, 'vault locked');
+  await page.load(`${base}/index.html?theme=dark&frame&scenario=home&machine=tp&${q}`);
+  check(await big() === one(tx('home.hero.off')), 'a machine not running reads so', await big());
+  await page.load(`${base}/index.html?theme=light&frame&scenario=quiet&${q}`);
+  check(await big() === one(tx('home.quiet')), 'every Flint closed: all quiet (B8.1)', await big());
+  check(await page.eval('document.querySelectorAll("#app .rowb").length') === 4, 'each machine with when it was last seen');
+  await noEnglish(page, 'all quiet');
+  await page.load(`${base}/index.html?theme=dark&frame&scenario=scopes&machine=mac&${q}`);
+  const scopes = one(await page.text('#app'));
+  check(scopes.includes(tx('grant.where.vault')), 'a grant with no host covers the whole vault', scopes);
+  check(!/ (on|en) ,/.test(scopes), 'no "any command on ," left', scopes);
+  await noEnglish(page, 'grant scopes');
+  await page.load(`${base}/index.html?theme=dark&frame&scenario=expiring&${q}`);
+  await page.click('[data-key="pane-req-1"]');
+  await page.waitFor('document.querySelector("#layer [data-duration]")', 'the ticket about to run out');
+  await page.waitFor('document.querySelector("#layer [data-key=expiredOk]")', 'Expired (B4.3)', 6000);
+  const expired = one(await page.text('#layer'));
+  check(expired.includes(tx('expired.title')) && expired.includes('approval_timeout'), 'it says the request ran out and what the agent got', expired);
+  await noEnglish(page, 'expired');
+  await page.click('[data-key="expiredOk"]');
+  await page.waitFor('document.getElementById("layer").hidden', 'home after OK');
+}
+
 async function typeInto(page, selector, text) {
   await page.eval(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); el.focus(); el.select(); })()`);
   await page.send('Input.insertText', { text });
@@ -483,6 +518,7 @@ try {
   await rootHold(page);
   await stopFromHome(page);
   await stopFromResult(page);
+  await homeStates(page);
   await pairing(page);
 
   for (const e of page.errors) check(false, 'no errors in the page', e);

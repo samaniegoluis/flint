@@ -12,6 +12,10 @@
 //   home            milestone 2's data, for the B2.1 and B2.2 screenshots
 //   pair            nothing paired yet (B1.0): the pairing screens
 //   paired          the Mac alone, paired (B1.3): the second pairing
+//   quiet           every Flint closed (B8.1, milestone 106)
+//   expiring        the flow's Mac request, 2 s from its end (B4.3)
+//   scopes          grants that are not one host's commands: reads of the whole vault,
+//                   a group (milestone 106's fix of "any command on ,")
 //
 // Pairing: links made by fakeLink() pair with the fake's computers; the computer's side
 // is `globalThis.flintFakeDesk` (confirm, reject, timeout, unpair), for dev.js and flow.mjs.
@@ -24,7 +28,7 @@ function scenario(name, t0) {
   const machines = [
     { id: 'mac', name: 'MacBook Pro', os: 'macOS', kind: 'laptop', colour: 'mac', state: 'wait', device: 'dev-mac' },
     { id: 'forge', name: 'forge', os: 'Fedora 41', kind: 'server', colour: 'forge', state: 'work', device: 'dev-forge' },
-    { id: 'win', name: 'win11-vm', os: 'Windows 11', kind: 'window', colour: 'win', state: 'lock', device: 'dev-win' },
+    { id: 'win', name: 'win11-vm', os: 'Windows 11', kind: 'window', colour: 'win', state: 'lock', lockWaitSince: t0 - (8 * MIN + 40_000), device: 'dev-win' },
     { id: 'tp', name: 'thinkpad', os: 'Ubuntu 24.04', kind: 'laptop', colour: 'tp', state: 'off', lastSeen: t0 - 3 * 24 * 60 * MIN, device: 'dev-tp' },
   ];
   const requests = [{
@@ -60,7 +64,25 @@ function scenario(name, t0) {
     tp: { grants: [], recent: [] },
   };
 
-  if (name === 'flow') {
+  if (name === 'quiet') {
+    const ago = [12 * MIN, 2 * 60 * MIN, 0, 3 * 24 * 60 * MIN];
+    const yesterday = new Date(t0 - 24 * 60 * MIN);
+    yesterday.setHours(18, 20, 0, 0);
+    ago[2] = t0 - yesterday.getTime();
+    return {
+      machines: machines.map((m, i) => ({ ...m, state: 'off', lastSeen: t0 - ago[i], lockWaitSince: undefined })),
+      requests: [],
+      detail: { mac: { grants: [], recent: [] }, forge: { grants: [], recent: [] }, win: { grants: [], recent: [] }, tp: { grants: [], recent: [] } },
+    };
+  }
+  if (name === 'scopes') {
+    detail.mac.grants = [
+      { id: 'g-r', caller: 'Claude Code', hosts: [], all: true, actions: ['read'], root: false, duration: '1h', startedAt: t0 - 5 * MIN, endsAt: t0 + 55 * MIN, approved: { by: 'desk', at: t0 - 5 * MIN }, ran: 2 },
+      { id: 'g-g', caller: 'Codex', hosts: [], groups: ['ops/db'], actions: ['read', 'exec'], root: false, duration: 'lock', untilLocked: true, startedAt: t0 - 30 * MIN, approved: { by: 'desk', at: t0 - 30 * MIN }, ran: 9 },
+    ];
+    return { machines: [{ ...machines[0], state: 'idle' }], requests: [], detail: { mac: detail.mac } };
+  }
+  if (name === 'flow' || name === 'expiring') {
     // forge asks for root after the Mac's request (root waits 3 minutes, not 5); its
     // root grant would already cover it, so it is not there.
     requests.push({
@@ -70,6 +92,7 @@ function scenario(name, t0) {
     });
     machines[1].state = 'wait';
     detail.forge.grants = detail.forge.grants.filter((g) => !g.root);
+    if (name === 'expiring') requests[0].expiresAt = t0 + 2000;
   } else if (name === 'pair' || name === 'paired') {
     const mac = { ...machines[0], os: 'macOS 15', state: 'idle' };
     return { machines: name === 'paired' ? [mac] : [], requests: [], detail: name === 'paired' ? { mac: { grants: [], recent: [] } } : {} };

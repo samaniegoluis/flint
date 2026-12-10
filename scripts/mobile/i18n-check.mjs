@@ -40,7 +40,7 @@ const files = ['js', 'js/views', 'js/backend'].flatMap((d) =>
 const sources = Object.fromEntries(files.map((f) => [f, read(f)]));
 const all = Object.values(sources).join('\n');
 // A key is named as a quoted literal: `t('a.b')`, or `t(root ? 'a.b' : 'a.c')`.
-const used = new Set([...all.matchAll(/'([a-z_]+(?:\.[\w]+)+)'/g)].map((m) => m[1]).filter((k) => /^(app|ago|dock|home|grant|grantv|tail|root|duration|ticket|result|error|pair)\./.test(k)));
+const used = new Set([...all.matchAll(/'([a-z_]+(?:\.[\w]+)+)'/g)].map((m) => m[1]).filter((k) => /^(app|ago|dock|home|grant|grantv|tail|root|duration|ticket|result|error|pair|expired)\./.test(k)));
 for (const m of all.matchAll(/label: '([\w.]+)'/g)) used.add(m[1]);  // contract.js's DURATIONS
 const contract = read('js/backend/contract.js');
 const ids = (kind) => [...contract.slice(contract.indexOf(`${kind}: [`)).split(']')[0].matchAll(/id: '(\w+)'/g)].map((m) => m[1]);
@@ -48,6 +48,10 @@ for (const id of ids('normal')) used.add(`ticket.allow.${id}`).add(`result.allow
 for (const id of ids('root')) used.add(`ticket.root.${id}`).add(`result.root.${id}`);
 for (const s of ['wait', 'work', 'idle', 'lock', 'off']) used.add(`home.hero.${s}`);
 for (const s of ['idle', 'lock', 'off']) used.add(`home.hero.${s}_lede`);
+// A grant's scope line (parts.js grantScope, milestone 106): `grant` or `grantv`, and the
+// actions it names.
+for (const pre of ['grant', 'grantv']) for (const s of ['scope', 'scope_root', 'scope_acts']) used.add(`${pre}.${s}`);
+for (const a of ['read', 'exec', 'write']) used.add(`grant.act.${a}`);
 // The core's refusals (contract.js's AnswerResult, rpc.js) and the signer's.
 const codes = contract.match(/call with one of its codes: ([^;.]*)[;.]/s)[1].replace(/\s*\*\s*/g, ' ').split(/,\s*/).map((c) => c.trim());
 for (const c of [...codes, 'signer_unavailable', 'unknown']) used.add(`error.${c}`);

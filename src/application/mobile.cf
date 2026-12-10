@@ -53,7 +53,7 @@ pub fn phone_machines[R: ports.Relay](r: R, now: i64) -> []domain.PhoneMachine! 
     for p in peers {
         h := try r.relay_hello(p.machine)
         st := try r.relay_state(p.machine)
-        out.push(domain.phone_machine(p, h, st, phone_offset(st, now)))
+        out.push(domain.phone_machine(p, h, st, phone_offset(st, now), now))
     }
     return out
 }

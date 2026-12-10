@@ -9,7 +9,7 @@ import { verify } from './faceid.js';
 import { has, languageOf, t, useLanguage } from './i18n.js';
 import { homeView } from './views/home.js';
 import { noticeView } from './views/parts.js';
-import { ticketView } from './views/ticket.js';
+import { expiredView, ticketView } from './views/ticket.js';
 import { resultView } from './views/result.js';
 import { firstRunView, pairView } from './views/pair.js';
 import { grantView } from './views/grant.js';
@@ -18,6 +18,9 @@ const HOLD_MS = 2000;   // root's hold (B4.1)
 const TOAST_MS = 6000;  // B3.6's "Still waiting on…", and a refused answer's words
 const SWIPE_PX = 140;   // how far a ticket is pulled down before it counts as Later
 const POLL_MS = 2500;   // B1.2a: how often the phone asks whether the computer confirmed
+// A request that left the queue this close to its end ran out (B4.3): the state that
+// says so takes a moment to arrive, and the clocks of the two ends differ a little.
+const EXPIRY_SLACK_MS = 3000;
 
 const params = new URLSearchParams(location.search);
 const framed = params.has('frame');
@@ -56,6 +59,7 @@ function screenKey() {
   if (!state.machines.length) return 'first-run';
   const sc = state.screen;
   if (sc?.name === 'grant') return `grant ${sc.phase} ${sc.grant.id}`;
+  if (sc?.name === 'expired') return `expired ${sc.request.id}`;
   if (sc) return `${sc.name} ${sc.name === 'ticket' ? sc.phase : sc.allow ? 'allowed' : 'denied'} ${sc.request.id}${sc.request.root ? ' root' : ''}`;
   return state.selected ? `home ${state.selected}${state.toast ? ' toast' : ''}` : '';
 }
@@ -119,6 +123,7 @@ function layerView(now) {
     return html`${noticeView(state.notice, now)}${grantView({ ...sc, machine }, now)}`;
   }
   const machine = machineOf(sc.request.machine);
+  if (sc.name === 'expired') return html`${noticeView(state.notice, now)}${expiredView({ ...sc, machine })}`;
   if (sc.name === 'ticket') {
     const i = state.queue.findIndex((r) => r.id === sc.request.id);
     return html`${noticeView(state.notice, now)}${ticketView({ ...sc, machine, index: i < 0 ? 1 : i + 1, total: Math.max(state.queue.length, 1), sheet: !backend.signsWithFaceId }, now)}`;
@@ -188,11 +193,13 @@ async function refresh() {
   if (selected !== state.selected) note(`machine gone ${state.selected ?? '-'} → ${selected ?? 'first run'}`);
   const detail = selected ? await backend.machine(selected) : null;
   const patch = { machines, queue, selected, detail };
-  // A ticket whose request is gone (it ran out at 0:00) closes. B4.3, the expired
-  // screen, comes with a later milestone.
+  // A ticket whose request is gone closes: answered at the computer or withdrawn. One
+  // that ran out at 0:00 while open says so (B4.3, milestone 106).
   const sc = state.screen;
   if (sc?.name === 'ticket' && sc.phase === 'choose' && !queue.some((r) => r.id === sc.request.id)) {
-    patch.screen = null;
+    const ranOut = backend.now() >= sc.request.expiresAt - EXPIRY_SLACK_MS;
+    note(`request gone ${sc.request.id}${ranOut ? ' expired' : ''}`);
+    patch.screen = ranOut ? { name: 'expired', request: sc.request } : null;
   }
   // A grant on screen that ended meanwhile (it ran out, or was stopped at the computer):
   // back to where it was opened from. The machine's detail tells, when it is home's.
@@ -293,6 +300,11 @@ export const actions = {
     if (!g || (sc && !from)) return;
     note(`grant open ${id}${confirm ? ' stop' : ''}`);
     set({ screen: { name: 'grant', machine, grant: g, phase: confirm ? 'confirm' : 'view', from, stoppedAt: 0 }, toast: null });
+  },
+
+  // B4.3's OK: back to home.
+  expiredOk() {
+    if (state.screen?.name === 'expired') set({ screen: null });
   },
 
   grantBack() {
@@ -790,7 +802,11 @@ async function boot() {
   // Countdowns, drains and grant rings move once a second, but never under a finger:
   // the redraw replaces the nodes, and iOS WebKit sends no touchend and no click for a
   // touch whose node went away (milestone 8). The tick waits until the click is in.
-  setInterval(() => { if (!fingerDown && !state.pair) render(); }, 1000);
+  setInterval(() => {
+    // A machine away under 30 s keeps its state until `offAt` (§8): then ask again.
+    if (state.machines.some((m) => m.offAt && m.offAt <= backend.now())) refresh();
+    if (!fingerDown && !state.pair) render();
+  }, 1000);
   // Development only: ?go= walks the flow to a screen, for the screenshots (dev.js).
   if (params.has('go')) await (await import('./dev.js')).go(params.get('go'), actions);
   document.body.dataset.ready = '1';

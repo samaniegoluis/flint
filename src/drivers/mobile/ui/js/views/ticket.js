@@ -110,3 +110,24 @@ export function ticketView(tk, now) {
   if (!duration(tk.request.root, tk.duration)) throw new Error(`ticket: ${tk.duration} is not offered`);
   return tk.request.root ? root(tk, now) : normal(tk, now);
 }
+
+// B4.3: the request ran out (0:00) while its ticket was open. Flint denied it on the
+// computer and told the agent `approval_timeout`; nothing ran (milestone 106).
+export function expiredView(ex) {
+  const r = ex.request;
+  const m = ex.machine ?? { name: '', kind: 'laptop', colour: '' };
+  const lede = r.host
+    ? th('expired.lede', { caller: r.caller, waited: clock((r.expiresAt - r.askedAt) / 1000), code: html`<span class="mono" style="color: var(--text-primary)">approval_timeout</span>`, host: r.host })
+    : th('expired.lede_vault', { caller: r.caller, waited: clock((r.expiresAt - r.askedAt) / 1000), code: html`<span class="mono" style="color: var(--text-primary)">approval_timeout</span>` });
+  const meta = [r.host, r.caller, t(r.root ? 'home.root' : 'home.not_root')].filter(Boolean).join(' · ');
+  return html`<div class="layer-body ticket ${m.colour}" style="gap: 12px">
+    <div class="drain"><i style="width: 0%"></i></div>
+    <div class="mband ${m.colour}" style="opacity: .7"><span class="mav">${icon(m.kind)}</span><span class="col grow"><span class="nm">${m.name}</span><span class="sm">${t('expired.band', { asked: hhmm(r.askedAt), expired: hhmm(r.expiresAt) })}</span></span><span class="timer" style="color: var(--text-tertiary)">0:00</span></div>
+    <div class="hero" style="padding-top: 26px">
+      <span class="bigst warn-t">${t('expired.title')}</span>
+      <span class="lede">${lede}</span>
+    </div>
+    <div class="term" style="opacity: .55; margin-top: 8px"><div class="cmd" style="text-decoration: line-through"><span class="p">$ </span>${r.root ? 'sudo -- ' : ''}${commandText(r.argv, r.kind)}</div><div class="meta">${meta}</div></div>
+    <div style="margin: auto 16px 40px"><button class="btn btn-secondary" data-action="expiredOk" data-key="expiredOk" style="width: 100%; height: 58px; border-radius: 29px">${t('expired.ok')}</button></div>
+  </div>`;
+}

@@ -16,12 +16,25 @@ test "a machine's icon comes from its OS family and battery" {
 
 test "an offline machine is off, its last seen on the phone's clock" {
     p := MobilePeer{ machine: "m", pairing: "m", device: "d", colour: "forge", online: false, last_seen: 500 }
-    m := phone_machine(p, hello_of("linux", false), state_of("work"), 100)
+    m := phone_machine(p, hello_of("linux", false), state_of("work"), 100, 99999)
     assert_eq(m.state, "off")
     assert_eq(m.last_seen, 600)
     mut on := p
     on.online = true
-    assert_eq(phone_machine(on, hello_of("linux", false), state_of("work"), 100).state, "work")
+    assert_eq(phone_machine(on, hello_of("linux", false), state_of("work"), 100, 99999).state, "work")
+}
+
+test "a machine away under 30 s keeps its last state, then reads off (milestone 106)" {
+    p := MobilePeer{ machine: "m", pairing: "m", device: "d", colour: "forge", online: false, last_seen: 500 }
+    // Closed at 600 on the phone's clock: until 30,600 it is not off.
+    m := phone_machine(p, hello_of("linux", false), state_of("lock"), 100, 20000)
+    assert_eq(m.state, "lock")
+    assert_eq(m.off_at, 30600)
+    assert_eq(phone_machine(p, hello_of("linux", false), state_of("wait"), 100, 20000).state, "idle", "nothing to answer while away")
+    assert_eq(phone_machine(p, hello_of("linux", false), state_of("lock"), 100, 30600).state, "off")
+    mut never := p
+    never.last_seen = 0
+    assert_eq(phone_machine(never, hello_of("linux", false), state_of("idle"), 100, 1).state, "off")
 }
 
 test "home learns the requests waiting at the desk and whether this phone may approve" {
@@ -29,7 +42,7 @@ test "home learns the requests waiting at the desk and whether this phone may ap
     mut st := state_of("wait")
     st.desk_waits = 2
     st.approve = false
-    m := phone_machine(p, hello_of("linux", false), st, 100)
+    m := phone_machine(p, hello_of("linux", false), st, 100, 99999)
     assert_eq(m.desk_waits, 2)
     assert(!m.approve)
 }
