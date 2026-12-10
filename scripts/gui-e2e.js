@@ -4159,6 +4159,11 @@
       await waitFor(() => q('[data-phone-empty]'), 'back to 29a2', 10000);
       const closed = await waitForAsync(async () => { const c = (await phone('/closed')).code; return c ? c : null; }, "the phone's socket closed", 15000);
       await check(closed === 4001, `the phone's socket closed as unpaired (${closed})`);
+      // gui-e2e.sh checks the desktop's socket closed once no phone is paired: the relay
+      // loop reads the unpair's hint at its next turn (HOLDER_PHONE_TURN_MS, 500 ms), and
+      // quitting before it does leaves no "relay: closed" line (milestone 106's run quit
+      // 0.3 s after the unpair). Two turns and the state's build are let pass first.
+      await sleep(2000);
       // The server's token leaves the OS keychain with the link (its own e2e service).
       await window.backend.vault_remote_disconnect({});
     }
