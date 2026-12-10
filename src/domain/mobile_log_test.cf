@@ -153,3 +153,17 @@ test "a stop line keeps how long its grant was open, for B5.3s's Ran" {
     assert_eq(desk_line(e).took, i64(5100000))
     assert_eq(grant_stopped_entry(g, [], "", 1000, -5).duration_ms, i64(0))
 }
+
+test "a line carries at most MOBILE_LINE_COMMAND_MAX bytes of its command, cut on a character" {
+    short := "uptime"
+    assert_eq(mobile_line_command(short), short)
+    edge := "x".repeat(usize(MOBILE_LINE_COMMAND_MAX))
+    assert_eq(mobile_line_command(edge), edge)
+    long := "é".repeat(usize(MOBILE_LINE_COMMAND_MAX))
+    cut := mobile_line_command(long)
+    assert(i64(cut.len()) <= MOBILE_LINE_COMMAND_MAX)
+    assert(cut.ends_with("é…"))
+    mut e := log_entry(1, "Codex", "db1", ACTIVITY_ENDED, 0)
+    e.command = "cat <<'EOF'\n" + "y".repeat(20000)
+    assert(i64(desk_line(e).command.len()) <= MOBILE_LINE_COMMAND_MAX)
+}

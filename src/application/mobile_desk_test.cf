@@ -152,3 +152,26 @@ test "the messages carry their type and read back as the phone and the desktop p
     }
     assert(a.allow && a.duration == "1h" && a.sig == "AA")
 }
+
+fn fit_line(id: i64, command: str) -> domain.MobileLine {
+    return domain.MobileLine{ id: id, at: 1000, caller: "Codex", host: "db1", jump: "", command: command, root: false,
+        outcome: "ok", running: false, exit: 0, took: 5, waited: 0, grant: "", grant_duration: "", request: "", event: "", device: "" }
+}
+
+test "a page of long commands is cut to fit one frame, its rest left for more" {
+    mut lines: []domain.MobileLine = []
+    for i in 0..50 {
+        lines.push(fit_line(i64(100 - i), domain.mobile_line_command("z".repeat(20000))))
+    }
+    page := domain.MobileLogPage{ query: "q-1", lines: lines, more: false, total: 60, hosts: ["db1"], callers: ["Codex"], error: "" }
+    fit := desk_log_page_fit(page)
+    assert(desk_log_page_message(fit).len() <= domain.MOBILE_MESSAGE_MAX)
+    assert(fit.lines.len() > 0 && fit.lines.len() < 50)
+    assert(fit.more)
+    assert_eq(fit.lines[0].id, i64(100))
+    assert_eq(fit.total, i64(60))
+    small := domain.MobileLogPage{ query: "q-2", lines: [fit_line(1, "uptime")], more: false, total: 1, hosts: [], callers: [], error: "" }
+    kept := desk_log_page_fit(small)
+    assert_eq(kept.lines.len(), usize(1))
+    assert(!kept.more)
+}

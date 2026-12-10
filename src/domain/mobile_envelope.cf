@@ -18,6 +18,11 @@ pub MOBILE_SLOT_QUEUE: str = "queue"
 pub MOBILE_SLOT_STATE: str = "state"
 // The relay closes a socket that sends a frame over this (§7.1, 1009).
 pub MOBILE_FRAME_MAX: usize = 65536
+// The most a message may take before it is sealed (milestone 107's owner check: a page of
+// the log over it was never sent). Its box is padded to MOBILE_PAD_BLOCK, grows by its
+// tag and by a third in base64url, inside a header of a few hundred bytes:
+// (45056 + 512 + 16) × 4/3 + 1024 stays under MOBILE_FRAME_MAX.
+pub MOBILE_MESSAGE_MAX: usize = 45056
 
 // What the server sees and routes (§3.2). `nonce` and `box` are base64url without
 // padding: 24 random bytes, and the XChaCha20-Poly1305 box of the padded message.
@@ -79,16 +84,25 @@ pub fn mobile_dir_from(phone: bool) -> str {
     return MOBILE_DIR_M2P
 }
 
-// One end's `seq` counters for one pair (§3.2): the last it sent in its own direction
-// and the last it took in the other. Each end keeps them in its own storage, so a
-// restart never reuses or accepts an old one.
+// One end's `seq` counters for one pair (§3.2): the last it sent in its own direction,
+// and the last it took in the other, one per slot. Each end keeps them in its own
+// storage, so a restart never reuses or accepts an old one.
+//
+// One per slot (milestone 107's owner check): the relay sends a turn's queue before its
+// `state` slot, so a state sealed just before a queue message (the `state` after a Stop,
+// then the live view's stop line) comes after it, and one counter for both dropped that
+// state as old. Each slot's own still refuses a repeat or a replay, and the slot is in
+// the box's additional data: the server cannot pass a queued message off as a state.
 pub type MobileSeq struct {
     sent:  i64 `json:"sent"`
     taken: i64 `json:"taken"`
+    // The last `state` taken. -1 in a pairing kept before milestone 107: its `taken`
+    // stands for both until the first message, which fixes the state's start there.
+    taken_state: i64 `json:"taken_state" default:"-1"`
 }
 
 pub fn mobile_seq_new() -> MobileSeq {
-    return MobileSeq{ sent: 0, taken: 0 }
+    return MobileSeq{ sent: 0, taken: 0, taken_state: 0 }
 }
 
 // The `seq` of the next message this end sends (starts at 1, only grows).
@@ -97,13 +111,30 @@ fn (mut self: MobileSeq) seq_next() -> i64 {
     return self.sent
 }
 
-// Whether a received `seq` is new: above the last taken. A repeat (the relay sends a
-// mailbox again on each new socket until acknowledged) or a replay is not.
-fn (self: MobileSeq) seq_is_new(seq: i64) -> bool {
-    return seq > self.taken
+// The last `seq` taken in `slot`.
+fn (self: MobileSeq) seq_last(slot: str) -> i64 {
+    if slot == MOBILE_SLOT_STATE && self.taken_state >= 0 {
+        return self.taken_state
+    }
+    return self.taken
 }
 
-fn (mut self: MobileSeq) seq_took(seq: i64) {
+// Whether a received `seq` is new in its slot: above the last taken there. A repeat (the
+// relay sends a mailbox again on each new socket until acknowledged) or a replay is not.
+fn (self: MobileSeq) seq_is_new(seq: i64, slot: str) -> bool {
+    return seq > self.seq_last(slot)
+}
+
+fn (mut self: MobileSeq) seq_took(seq: i64, slot: str) {
+    if slot == MOBILE_SLOT_STATE {
+        if seq > self.seq_last(slot) {
+            self.taken_state = seq
+        }
+        return
+    }
+    if self.taken_state < 0 {
+        self.taken_state = self.taken
+    }
     if seq > self.taken {
         self.taken = seq
     }

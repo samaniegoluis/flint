@@ -351,3 +351,25 @@ test "an envelope is taken once and acknowledged, a repeat acknowledged again; a
     assert(failed)
     assert_eq(s.sent.len(), usize(2))
 }
+
+test "a message of MOBILE_MESSAGE_MAX bytes seals to a frame under the relay's limit" {
+    c := env_crypto()
+    mut desk := desk_channel()
+    e := try mobile_seal(c, mut desk, "queue", "x".repeat(domain.MOBILE_MESSAGE_MAX))
+    assert(json.stringify(e).len() <= domain.MOBILE_FRAME_MAX, "a page that fits is a frame the relay takes")
+}
+
+test "a state the desktop sealed before a queued line opens when the relay sends the line first" {
+    c := env_crypto()
+    mut desk := desk_channel()
+    mut phone := phone_channel()
+    st := try mobile_seal(c, mut desk, "state", "{\"type\":\"state\",\"n\":1}")
+    line := try mobile_seal(c, mut desk, "queue", "{\"type\":\"line\"}")
+    assert_eq(try mobile_open(c, mut phone, line), "{\"type\":\"line\"}")
+    assert_eq(try mobile_open(c, mut phone, st), "{\"type\":\"state\",\"n\":1}")
+    mut got := ""
+    mobile_open(c, mut phone, st) or err {
+        got = err.message()
+    }
+    assert_eq(got, MOBILE_OPEN_OLD)
+}

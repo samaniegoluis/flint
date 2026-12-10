@@ -507,11 +507,13 @@ fn phone_take[C: ports.Crypto, P: ports.PairCrypto, N: ports.EnvelopeCrypto, S: 
         return
     }
     book.phones[usize(i)].seq.taken = ch.seq.taken
+    book.phones[usize(i)].seq.taken_state = ch.seq.taken_state
     mut k := keys
     pair_book_save(pc, mut k, files, t.vault_id, book) or {}
     j := domain.pair_book_find(t.book, f.device)
     if j >= 0 {
         t.book.phones[usize(j)].seq.taken = ch.seq.taken
+        t.book.phones[usize(j)].seq.taken_state = ch.seq.taken_state
     }
     kind := phone_message_type(msg)
     if kind == "stop" {

@@ -195,7 +195,7 @@ What the server sees and routes:
 | `v` | envelope version, 1 |
 | `machine`, `device` | the pair it travels between |
 | `dir` | `m2p` (machine to phone) or `p2m` |
-| `seq` | per direction, starts at 1 and only grows; the receiver refuses a `seq` at or below the last it took |
+| `seq` | per direction, starts at 1 and only grows; the receiver refuses a `seq` at or below the last it took in that `slot` |
 | `slot` | `queue` (kept in order until delivered) or `state` (replaces the previous `state` message of this pair: states never pile up) |
 | `nonce` | 24 random bytes |
 | `box` | XChaCha20-Poly1305 (`crypto_aead_xchacha20poly1305_ietf`) of the padded message, with the header as additional data |
@@ -207,9 +207,14 @@ direction, renumber it or change its slot.
 Plaintext = the message's JSON (§4), padded with `sodium_pad` to a multiple of 512 bytes,
 so the server cannot tell a short command from a long one by size.
 
-Each end keeps the last `seq` it sent and took per direction, in its own storage (the
-desktop beside the pairing, the phone in the Keychain item), so a restart never reuses
-or accepts an old one. A locked desktop seals from a reserve above the last `seq` it kept
+Each end keeps the last `seq` it sent per direction, and the last it took per direction
+and slot, in its own storage (the desktop beside the pairing, the phone in the Keychain
+item), so a restart never reuses or accepts an old one. One taken per slot (milestone
+107, D-208): the relay sends a mailbox's queue before its `state` slot (§7.1), so a
+`state` sealed just before a queued message arrives after it; each slot's own counter
+still refuses a repeat or a replay, and the slot is in the additional data, so a queued
+message cannot be passed off as a state. A pairing kept before 107 starts its states at
+the one `taken` it had. A locked desktop seals from a reserve above the last `seq` it kept
 (§8, D-206).
 
 ### 3.3 What a message cannot prove
@@ -374,6 +379,11 @@ lines of the period (D-207); past that, older ones are not searched. `error` is 
 phone sends (§8), so a query waits until the vault opens; the phone sends none to a
 machine whose state is `lock` and says its log is read once it is unlocked.
 It also answers a `live` (below), with `query` set to `live:<id>`.
+A page holds as many of its lines as keep the message within 44 KiB before sealing
+(`MOBILE_MESSAGE_MAX`, so the sealed frame stays under the relay's 64 KiB, §7.1), at
+least one; the rest set `more`, read with `before` as any next page. A `Line`'s
+`command` is at most 4 KiB, ending in "…" when cut (milestone 107's owner check: a
+week of an agent's heredocs was one frame too big and never left).
 
 **`line`** (slot `queue`): one line of a live view (DM-014), as it starts and again as it
 ends, with the same `id`: the phone replaces it.

@@ -50,13 +50,41 @@ test "seq starts at 1, only grows, and a repeat or an older one is not new" {
     mut s := mobile_seq_new()
     assert_eq(s.seq_next(), i64(1))
     assert_eq(s.seq_next(), i64(2))
-    assert(s.seq_is_new(1))
-    s.seq_took(5)
-    assert(!s.seq_is_new(5))
-    assert(!s.seq_is_new(3))
-    assert(s.seq_is_new(6))
-    s.seq_took(4)
+    assert(s.seq_is_new(1, MOBILE_SLOT_QUEUE))
+    s.seq_took(5, MOBILE_SLOT_QUEUE)
+    assert(!s.seq_is_new(5, MOBILE_SLOT_QUEUE))
+    assert(!s.seq_is_new(3, MOBILE_SLOT_QUEUE))
+    assert(s.seq_is_new(6, MOBILE_SLOT_QUEUE))
+    s.seq_took(4, MOBILE_SLOT_QUEUE)
     assert_eq(s.taken, i64(5))
+}
+
+test "each slot keeps its own last seq: a state sealed before a queued line still opens after it" {
+    mut s := mobile_seq_new()
+    // the desktop seals the state 7, then the stop line 8; the relay sends the queue first
+    s.seq_took(8, MOBILE_SLOT_QUEUE)
+    assert(s.seq_is_new(7, MOBILE_SLOT_STATE))
+    s.seq_took(7, MOBILE_SLOT_STATE)
+    assert(!s.seq_is_new(7, MOBILE_SLOT_STATE))
+    assert(!s.seq_is_new(6, MOBILE_SLOT_STATE))
+    assert(!s.seq_is_new(8, MOBILE_SLOT_QUEUE))
+    assert(s.seq_is_new(9, MOBILE_SLOT_STATE))
+    assert_eq(s.taken, i64(8))
+    assert_eq(s.taken_state, i64(7))
+}
+
+test "a pairing kept before one counter per slot starts its states at what it had taken" {
+    old := json.parse[MobileSeq]("\{\"sent\":3,\"taken\":20\}") or {
+        assert(false)
+        return
+    }
+    assert_eq(old.taken_state, i64(-1))
+    assert(!old.seq_is_new(20, MOBILE_SLOT_STATE))
+    mut s := old
+    s.seq_took(22, MOBILE_SLOT_QUEUE)
+    assert_eq(s.taken_state, i64(20))
+    assert(s.seq_is_new(21, MOBILE_SLOT_STATE))
+    assert(!s.seq_is_new(19, MOBILE_SLOT_STATE))
 }
 
 test "the relay's frames are told apart by one parse" {

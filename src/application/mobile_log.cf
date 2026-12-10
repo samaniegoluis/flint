@@ -61,6 +61,27 @@ pub fn desk_log_page_message(p: domain.MobileLogPage) -> str {
     return json.stringify(DeskLogPageMessage{ type_: "log_page", query: p.query, lines: p.lines, more: p.more, total: p.total, hosts: p.hosts, callers: p.callers, error: p.error })
 }
 
+// `p` with as many of its lines, newest first, as keep its `log_page` within
+// domain.MOBILE_MESSAGE_MAX (at least one: a line's command is capped, so one always
+// fits); `more` when lines were left out, which the phone reads with `before` as for any
+// page (milestone 107's owner check: a week of an agent's long commands was one frame
+// over 64 KiB and never left).
+pub fn desk_log_page_fit(p: domain.MobileLogPage) -> domain.MobileLogPage {
+    mut out := p
+    out.lines = []
+    mut size := desk_log_page_message(out).len()
+    for l in p.lines {
+        n := json.stringify(l).len() + 1
+        if size + n > domain.MOBILE_MESSAGE_MAX && out.lines.len() > 0 {
+            out.more = true
+            break
+        }
+        size += n
+        out.lines.push(l)
+    }
+    return out
+}
+
 // One `line` of the live view `live` (§4).
 pub fn desk_line_message(live: str, l: domain.MobileLine) -> str {
     return json.stringify(DeskLineMessage{ type_: "line", live: live, line: l })
@@ -110,7 +131,7 @@ pub fn desk_log_answer[A: ports.TokenStore](tokens: A, q: domain.MobileLogQuery)
     entries := tokens.activity_window(q.from / 1000, to_s, domain.MOBILE_LOG_SCAN_MAX) or {
         return domain.MobileLogPage{ query: q.query, lines: [], more: false, total: 0, hosts: [], callers: [], error: "unavailable" }
     }
-    return domain.desk_log_page(q, entries)
+    return desk_log_page_fit(domain.desk_log_page(q, entries))
 }
 
 // One live view a phone has open (§4 `live`): what it watches, since when (Unix
@@ -166,7 +187,7 @@ pub fn desk_live_open[A: ports.TokenStore](tokens: A, book: domain.AccessBook, d
         }
     }
     entries := desk_live_entries(tokens, l)
-    page := domain.desk_live_page(l, entries, since_s)
+    page := desk_log_page_fit(domain.desk_live_page(l, entries, since_s))
     mut seen: []str = []
     for e in entries {
         seen.push(domain.desk_live_key(e))

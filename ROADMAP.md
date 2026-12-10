@@ -873,12 +873,27 @@ is `docs/mobile/protocol.md`; `DM-NNN` are `docs/mobile/decisions.md`.
   Flint there to read its log.* (en, es); for the next Claude Design run.
 - **B5.2's Range uses the system's date fields** (milestone 107): two `<input type=date>`
   in B5.2's tiles; a picker of the design's own if the system's looks out of place.
-- **A `state` older than a queued message, at a reconnect** (milestone 14): the relay
-  sends a mailbox's queue, then its `state` slot, while `seq` is one counter per direction
-  (§3.2); a `state` sealed before the last queued message arrives after it, at or below
-  the last `seq` taken, and is dropped as old. Harmless while the desktop sends its state
-  again on each connect (§7.3); if a phone's own state or a long-lived one ever matters,
-  take `seq` per slot, or let the relay send in `seq` order.
+- **`done` (milestone 107, owner check, D-208):** **A `state` older than a queued
+  message** (milestone 14): the relay sends a mailbox's queue, then its `state` slot, and
+  `seq` was one counter per direction (§3.2), so a `state` sealed before the next queued
+  message came after it and was dropped as old. Called harmless at milestone 14; the live
+  view made it real: a Stop's `state` (the grant gone) is followed at once by the stop
+  `line`, and the owner's iPhone said *the stop did not reach* while the desktop had
+  stopped it. Each end now keeps the last `seq` taken per slot.
+- **`done` (milestone 107, owner check):** **A page of the log over a relay frame**: a
+  week of an agent's long commands made a `log_page` over 64 KiB, which the relay client
+  refuses (`invalid: a relay frame over 65536 bytes`), so the phone said *no answer*. A
+  page now keeps as many lines as fit `MOBILE_MESSAGE_MAX` (44 KiB before sealing), the
+  rest left for *more*, and a `Line` carries at most 4 KiB of its command, ending in "…".
+- **A `state` with long pending commands over a relay frame** (found with the row
+  above): `state` carries each pending request's whole `argv` (up to 16 KiB each, §4);
+  four long ones would pass 64 KiB and the state would not leave. Fit or cap them as
+  `log_page` is.
+- **Home's tail, easier to read** (owner, 2026-12-10, the iPhone check): B4's *Latest on
+  <machine>* packs time, glyph, command and host into one tight row, which the owner
+  found cramped beside the log's two-line rows; *see log* already opens those. Ideas:
+  the log's two-line row (command, then caller · host) for fewer lines, or a tap on a
+  line opening its detail (B5.3). Not now: for a Claude Design run.
 - **The relay's mailboxes across a restart** (protocol §7.3): in memory by design; a
   restart loses them and the desktop sends its `state` again. If an approval ever waits
   across a server update, keep the `state` slots on disk.

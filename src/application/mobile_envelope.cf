@@ -11,7 +11,7 @@ import "core:encoding/base64"
 import "../domain"
 import "../ports"
 
-// What `mobile_open` fails with for a `seq` at or below the last taken: a repeat of what
+// What `mobile_open` fails with for a `seq` at or below the last taken in its slot: a repeat of what
 // was already taken (the relay sends its mailbox again on each new socket until
 // acknowledged) or a replay. The caller acknowledges it again and drops it.
 pub MOBILE_OPEN_OLD: str = "mobile_open_old"
@@ -67,7 +67,7 @@ pub fn mobile_open[C: ports.EnvelopeCrypto](c: C, mut ch: MobileChannel, e: doma
     if e.dir != domain.mobile_dir_from(!ch.phone) {
         return error("invalid: an envelope in this end's own direction")
     }
-    if !ch.seq.seq_is_new(e.seq) {
+    if !ch.seq.seq_is_new(e.seq, e.slot) {
         return error(MOBILE_OPEN_OLD)
     }
     nonce := base64.decode(e.nonce) or {
@@ -88,6 +88,6 @@ pub fn mobile_open[C: ports.EnvelopeCrypto](c: C, mut ch: MobileChannel, e: doma
     }
     padded := try c.unseal(ch.rx, sealed, domain.envelope_ad(e.machine, e.device, e.dir, e.seq, e.slot))
     message := try c.unpad(padded, domain.MOBILE_PAD_BLOCK)
-    ch.seq.seq_took(e.seq)
+    ch.seq.seq_took(e.seq, e.slot)
     return str(message)
 }

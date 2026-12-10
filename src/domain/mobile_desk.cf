@@ -17,6 +17,10 @@ pub MOBILE_STATE_LOCK: str = "lock"
 pub MOBILE_WORK_MS: i64 = 60000
 // How many activity lines home's tail shows (`state.recent`, §4).
 pub MOBILE_RECENT_LINES: i64 = 5
+// The most of a command a `Line` carries (milestone 107's owner check): a phone shows a
+// command, it does not need an agent's whole heredoc, and five of them in `state` or a
+// page of fifty must fit a frame. A longer one ends in "…".
+pub MOBILE_LINE_COMMAND_MAX: i64 = 4096
 
 // The kinds a phone may answer (DM-011).
 pub MOBILE_KIND_EXEC: str = "exec"
@@ -266,9 +270,18 @@ pub fn desk_line(e: ActivityEntry) -> MobileLine {
     if outcome == ACTIVITY_TIMEOUT {
         outcome = "expired"
     }
-    return MobileLine{ id: e.id, at: e.at * 1000, caller: label_program(e.caller), host: e.host, jump: e.jump, command: e.command,
+    return MobileLine{ id: e.id, at: e.at * 1000, caller: label_program(e.caller), host: e.host, jump: e.jump, command: mobile_line_command(e.command),
         root: e.action == ACCESS_SUDO, outcome: outcome, running: e.state == ACTIVITY_RUNNING, exit: e.exit, took: e.duration_ms,
         waited: e.waited, grant: e.grant, grant_duration: e.grant_duration, request: e.request, event: e.event, device: e.device }
+}
+
+// `s` cut to MOBILE_LINE_COMMAND_MAX bytes on a UTF-8 boundary, "…" (3 bytes) ending
+// one that was cut.
+pub fn mobile_line_command(s: str) -> str {
+    if i64(s.len()) <= MOBILE_LINE_COMMAND_MAX {
+        return s
+    }
+    return utf8_prefix(s, MOBILE_LINE_COMMAND_MAX - 3) + "…"
 }
 
 // The newest MOBILE_RECENT_LINES of `lines` (newest first) as home's tail.
