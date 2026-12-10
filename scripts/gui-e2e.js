@@ -4091,6 +4091,36 @@
       const again = await phone('/answer', { request: r3.id, allow: true, duration: 'once' }).catch((e) => ({ error: String(e) }));
       await check(/not in the newest state|closed/.test(again.error ?? ''), 'the same request cannot be answered again');
 
+      // Milestone 106: the machine's state (§8), home's lines, and the book kept across a
+      // lock: the phone reads `lock`, then when a CLI starts waiting, then the unlock.
+      await setStep('the phone reads the machine working, with its lines (milestone 106)');
+      const wk = await phone('/until', { state: 'work', within: 15000 });
+      await check(wk.recent.length > 0 && wk.recent.length <= 5 && wk.recent[0].command.includes('once-ok') && !wk.recent[0].running && wk.recent[0].outcome === 'allowed',
+        `state work, the newest line the command just run (${wk.recent[0]?.command})`);
+      await check(wk.recent.some((l) => l.event === 'grant_stopped'), "the stop's line is among home's lines");
+
+      await setStep('the vault locks: the phone reads lock, then an agent waiting (milestone 106)');
+      await click('.statusbar .sb-btn', 'Lock');
+      await waitFor(() => q('.lock-screen'), 'the lock screen');
+      const lk = await phone('/until', { state: 'lock', waiting: false, within: 15000 });
+      await check(lk.pending.length === 0 && lk.grants.length === 0 && lk.recent.length === 0 && lk.desk_waits === 0,
+        'a locked machine stays online and says lock, with nothing of the vault');
+      const asked5 = Date.now();
+      const run5 = await phone('/exec', { args: ['exec', 'local', '--', 'echo', 'after-unlock'] });
+      const lw = await phone('/until', { state: 'lock', waiting: true, within: 15000 });
+      await check(lw.lock_wait_since >= asked5 - 5000 && lw.lock_wait_since <= Date.now() + 5000,
+        `a CLI waiting for the vault gives lock_wait_since (${Math.round((Date.now() - lw.lock_wait_since) / 1000)} s ago)`);
+      // The unlock screen allows the caller for an hour by default: it runs at once.
+      await fill('#pw', MASTER);
+      await click('button[type="submit"]', 'Unlock');
+      await waitFor(() => !q('.lock-screen'), 'the unlock', 30000);
+      const done5 = await phone('/exec_wait', { id: run5.id, within: 30000 });
+      await check(done5.done && done5.code === 0 && done5.out.includes('after-unlock'), `the waiting command ran after the unlock (exit ${done5.code})`);
+      const op = await waitForAsync(async () => { const g = (await phone('/grants', { count: 1, within: 2000 })); return g.state !== 'lock' ? g : null; }, 'a state after the unlock with the unlock screen\'s grant', 15000);
+      await check(op.grants[0].approved.by === 'desk' && op.state !== 'lock', `open again: ${op.state}, the unlock screen's grant approved at the desk`);
+      await phone('/stop', { grant: op.grants[0].id });
+      await phone('/grants', { count: 0, within: 15000 });
+
       await setStep('Approve from this phone off: the request waits at the desk (mobile 17)');
       await click(`[data-phone-approve="${offered.device}"]`);
       await waitFor(() => q(`[data-phone-approve="${offered.device}"]`)?.getAttribute('aria-checked') === 'false', 'Approve from this phone turns off');

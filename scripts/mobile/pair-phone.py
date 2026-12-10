@@ -17,6 +17,9 @@ server on loopback:
   POST /hello   → {"hello": {...}} the first envelope from the machine, opened
   GET  /closed  → {"code": n} how the phone's socket ended (0 while open)
   POST /state   {"pending": n, "within": ms} → the newest `state` once it has n pending
+  POST /until   {"state": "lock", "waiting": true, "within": ms} → the newest `state`
+                once its machine state is that one (milestone 106); `waiting`: with
+                `lock_wait_since` set (true) or 0 (false)
   POST /answer  {"request", "allow", "duration", "tamper"} → the machine's `answered`.
                 An allow signs protocol §5.2's bytes rebuilt from the request as the
                 state showed it; `tamper` sends another `duration` than the one signed
@@ -186,7 +189,7 @@ def take(s, rx, data):
     send_text(s, json.dumps({"ctl": "ack", "seq": f["seq"]}))
     padded = len(plain)
     msg = json.loads(env.unpad(plain))
-    print(f"pair-phone: took {msg.get('type')} seq {f['seq']}" + (f" pending {len(msg.get('pending', []))} desk {msg.get('desk_waits')}" if msg.get("type") == "state" else ""), file=sys.stderr, flush=True)
+    print(f"pair-phone: took {msg.get('type')} seq {f['seq']}" + (f" {msg.get('state')} pending {len(msg.get('pending', []))} desk {msg.get('desk_waits')} grants {len(msg.get('grants', []))} recent {len(msg.get('recent', []))}" if msg.get("type") == "state" else ""), file=sys.stderr, flush=True)
     with LOCK:
         if msg.get("type") == "hello" and STATE.get("hello") is None:
             STATE["hello"] = {"hello": msg, "seq": f["seq"], "padded": padded}
@@ -235,6 +238,19 @@ def wait_grants(count, within):
             return last
         time.sleep(0.1)
     raise TimeoutError(f"no state with {count} grants within {within} ms (last: {last and len(last.get('grants', []))})")
+
+
+def wait_until(want, waiting, within):
+    # The newest state whose machine state is `want` (milestone 106).
+    deadline = time.time() + within / 1000
+    last = None
+    while time.time() < deadline:
+        with LOCK:
+            last = STATE["states"][-1] if STATE["states"] else None
+        if last is not None and last.get("state") == want and (waiting is None or (last.get("lock_wait_since", 0) > 0) == waiting):
+            return last
+        time.sleep(0.1)
+    raise TimeoutError(f"no state {want} (waiting {waiting}) within {within} ms (last: {last and last.get('state')}, {last and last.get('lock_wait_since')})")
 
 
 def stop(body):
@@ -340,6 +356,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(200, hello())
             if self.path == "/state":
                 return self.reply(200, wait_state(int(body["pending"]), int(body.get("within", 10000))))
+            if self.path == "/until":
+                return self.reply(200, wait_until(body["state"], body.get("waiting"), int(body.get("within", 10000))))
             if self.path == "/answer":
                 return self.reply(200, answer(body))
             if self.path == "/grants":
