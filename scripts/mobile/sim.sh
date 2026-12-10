@@ -632,6 +632,11 @@ if [[ "$check" == approve ]]; then
   acheck "the machine reads work while a command runs (milestone 106)" "approve state work: work" "$log"
   acheck "lock with how long an agent has waited" "approve state lock: lock, waiting 6[0-9] s" "$log"
   acheck "and idle once open" "approve state idle: idle" "$log"
+  acheck "the phone reads the machine's log, with who approved (milestone 107)" "approve log: 1 of 1, git status, approved by this phone" "$log"
+  acheck "the desktop is asked for a day's window" "desk: log query from=True outcomes=any limit=50" "$desk_log"
+  acheck "a grant's live view opens on its page" "approve live page: 1 earlier" "$log"
+  acheck "and a line streams in as it starts" "approve live line: g1: git pull --ff-only running" "$log"
+  acheck "the live view ends with live_stop" "desk: live view g1, then live_stop" "$desk_log"
   acheck "a machine just gone keeps its last state" "approve away: idle" "$log"
   acheck "and reads off after 30 s" "approve off: off" "$log"
   [[ $desk_status -eq 0 ]] || { say "approve: the desktop's end failed" >&2; status=1; }

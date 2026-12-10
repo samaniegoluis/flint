@@ -131,6 +131,37 @@ fn run_approve_check(c: flint_crypto.Sodium, keys: signer.AppleSigner, api: rela
     approve_say("state work", approve_wait_state(links, pairing, "work", 15000))
     approve_say("state lock", approve_wait_state(links, pairing, "lock", 15000))
     approve_say("state idle", approve_wait_state(links, pairing, "idle", 15000))
+    // Milestone 107: the log, read from the machine, and the grant's live view.
+    if m := approve_machine(links, pairing) {
+        now := time.now().unix_millis()
+        q := application.PhoneLogQuery{ query: "q-approve", from: now - 86400000, to: 0, hosts: [], callers: [], outcomes: [], grant: "", before: 0, limit: 50 }
+        match application.phone_log(links, m.id, q, now) {
+            Ok(p) => {
+                mut mine := "another"
+                if p.lines.len() > 0 && p.lines[0].device == m.device {
+                    mine = "this phone"
+                }
+                approve_say("log", "{p.lines.len()} of {p.total}, {if p.lines.len() > 0 { p.lines[0].command } else { "-" }}, approved by {mine}")
+            },
+            Err(e) => { approve_say("log", "refused {e.message()}") },
+        }
+        match application.phone_live(links, m.id, "g1", "", time.now().unix_millis()) {
+            Ok(p) => { approve_say("live page", "{p.lines.len()} earlier") },
+            Err(e) => { approve_say("live page", "refused {e.message()}") },
+        }
+        deadline := time.now_ms() + 15000
+        mut got := "none within 15 s"
+        for time.now_ms() < deadline {
+            lines := application.phone_live_lines(links, time.now().unix_millis())
+            if lines.len() > 0 {
+                got = "{lines[0].live}: {lines[0].line.command}{if lines[0].line.running { " running" } else { "" }}"
+                break
+            }
+            time.sleep_ms(200)
+        }
+        approve_say("live line", got)
+        application.phone_live_stop(links, m.id) or {}
+    }
     third := approve_wait(links, 1, 15000)
     approve_say("third shown", "{third.len()}")
     gone := approve_wait(links, 0, 20000)

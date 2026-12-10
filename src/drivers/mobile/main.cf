@@ -433,9 +433,12 @@ fn main() {
                 if changed.len() == 0 {
                     continue
                 }
-                // Milestone 107: a live view's lines, each its own event.
-                for ll in application.phone_live_lines(links, time.now().unix_millis()) {
-                    app.emit("mobile:event", BackendEvent{ kind: "line", machine: ll.machine, request_id: "", line: ll.line, live: ll.live })
+                // Milestone 107: a live view's lines, each its own event; the approve check
+                // takes them itself (check_approve.cf), so the page does not.
+                if mode != "approve" {
+                    for ll in application.phone_live_lines(links, time.now().unix_millis()) {
+                        app.emit("mobile:event", BackendEvent{ kind: "line", machine: ll.machine, request_id: "", line: ll.line, live: ll.live })
+                    }
                 }
                 for m in changed {
                     ran := watch.with_lock(|mut w: []str| -> []application.PhoneRan {

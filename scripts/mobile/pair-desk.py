@@ -313,6 +313,19 @@ def approve(path):
     d.linger(3)
     d.send(state([], int(time.time() * 1000)), "state")
     print("desk: work, lock, idle", flush=True)
+    # Milestone 107: the phone asks for the log, then opens the grant's live view.
+    q = d.take(30)
+    assert q.get("type") == "log_query", f"not a log query: {q}"
+    print(f"desk: log query from={q['from'] > 0} outcomes={','.join(q['outcomes']) or 'any'} limit={q['limit']}", flush=True)
+    done = dict(line, id=6, running=False, took=900, command="git status", grant="g1", grant_duration="1h", device=st["device"])
+    d.send({"type": "log_page", "query": q["query"], "lines": [done], "more": False, "total": 1, "hosts": ["prod-api-01"], "callers": ["Claude Code"]})
+    lv = d.take(30)
+    assert lv.get("type") == "live" and lv.get("grant") == "g1", f"not a live view of g1: {lv}"
+    d.send({"type": "log_page", "query": "live:g1", "lines": [done], "more": False, "total": 1, "hosts": [], "callers": []})
+    d.linger(1)
+    d.send({"type": "line", "live": "g1", "line": dict(done, id=8, command="git pull --ff-only", running=True)})
+    stop = d.take(30)
+    print(f"desk: live view {lv['grant']}, then {stop.get('type')}", flush=True)
     # A third request, then the desktop goes offline: the phone stops showing it.
     d.linger(3)
     d.send(state([request("c3c3c3c3c3c3c3c3", ["uptime"], int(time.time() * 1000))], int(time.time() * 1000)), "state")
