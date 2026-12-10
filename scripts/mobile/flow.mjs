@@ -108,9 +108,16 @@ class Page {
 
   async load(url) {
     const started = Date.now();
+    // The run's first start may meet a cold Chromium (seen twice after the Mac sat idle
+    // or busy, ROADMAP §11): it waits up to 15 s and says when it took over 5 s; every
+    // later start keeps the 5 s wait.
+    const first = !this.started;
+    this.started = true;
     await this.send('Page.navigate', { url });
     try {
-      await this.waitFor('document.body?.dataset.ready === "1"', 'the page to start');
+      await this.waitFor('document.body?.dataset.ready === "1"', 'the page to start', first ? 15000 : 5000);
+      const took = Date.now() - started;
+      if (first && took > 5000) console.log(`diag: the first start took ${took} ms`);
     } catch (e) {
       // Rule 9: a start that times out says where the page was (milestone 14's run).
       const where = await this.eval('JSON.stringify({ state: document.readyState, url: location.href, body: !!document.body, ready: document.body?.dataset.ready ?? null, scripts: document.scripts.length })').catch((x) => `eval failed: ${x.message}`);

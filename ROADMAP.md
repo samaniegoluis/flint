@@ -731,6 +731,10 @@ is `docs/mobile/protocol.md`; `DM-NNN` are `docs/mobile/decisions.md`.
   5038 ms (the document loaded, `main.js`'s module graph not done), after the Mac had
   been idle in a long owner check; the Spanish run and the next English run passed. Two
   of two at a cold first start: to decide with the owner (a longer first wait).
+  **Decided** (owner, 2026-12-10, option A): the run's first start waits up to 15 s, every
+  later start keeps 5 s; a first start over 5 s prints `diag: the first start took N ms`
+  and passes, one past 15 s fails with the diag above. If the `took` line shows up often,
+  or near 15 s, the cold start itself is the thing to look at.
 - **`sim.sh`'s light launch did not say the page was ready** (2026-12-10, milestone 106's
   fix, rule 9, first sighting): the dark launch was ready; the light one logged the core's
   version and language and no `page ready` within 30 s (`app.light.log`: three lines, none
