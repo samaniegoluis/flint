@@ -234,3 +234,76 @@ pub fn desk_check_answer[C: ports.Crypto, V: ports.ApprovalVerifier](c: C, v: V,
     }
     return DeskCheck{ code: "", message: msg }
 }
+
+// ---- The log, read from the machine when asked (milestone 107) ---------------------
+
+// A query as the page writes it (contract.js `LogQuery`): times on the phone's clock.
+pub type PhoneLogQuery struct {
+    query: str `json:"query"`
+    from: i64 `json:"from"`
+    to: i64 `json:"to"`
+    hosts: []str `json:"hosts"`
+    callers: []str `json:"callers"`
+    outcomes: []str `json:"outcomes"`
+    grant: str `json:"grant"`
+    before: i64 `json:"before"`
+    limit: i64 `json:"limit"`
+}
+
+// A live view's line for the page (contract.js's `line` event).
+pub type PhoneLiveLine struct {
+    machine: str
+    live: str
+    line: domain.PhoneLine
+}
+
+// The log page of `machine` the page asks for (B5.1–B5.5): its times turned to the
+// machine's clock by the offset of its last state, and the page's back. Fails
+// `unreachable` (the machine is not online: B5.6) or `no_answer` (it did not answer in
+// 10 s: B5.6b).
+pub fn phone_log[R: ports.Relay](r: R, machine: str, q: PhoneLogQuery, now: i64) -> domain.PhoneLogPage! {
+    st := try r.relay_state(machine)
+    offset := phone_offset(st, now)
+    mut to: i64 = 0
+    if q.to > 0 {
+        to = q.to - offset
+    }
+    mq := domain.MobileLogQuery{ query: q.query, from: if q.from > 0 { q.from - offset } else { i64(0) }, to: to, hosts: q.hosts, callers: q.callers,
+        outcomes: q.outcomes, grant: q.grant, before: q.before, limit: q.limit }
+    page := try r.relay_log(machine, mq)
+    if page.error.len() > 0 {
+        return error(domain.MOBILE_ERR_NO_ANSWER)
+    }
+    return domain.phone_log_page(page, offset, now)
+}
+
+// Opens the live view of grant `grant` or request `request` of `machine` (B6.1, B3.4,
+// B4.1c): what already ran under it; its new lines come through phone_live_lines.
+pub fn phone_live[R: ports.Relay](r: R, machine: str, grant: str, request: str, now: i64) -> domain.PhoneLogPage! {
+    if grant.len() == 0 && request.len() == 0 {
+        return error(domain.coded(domain.ERR_INVALID, "no grant or request to watch"))
+    }
+    st := try r.relay_state(machine)
+    offset := phone_offset(st, now)
+    page := try r.relay_live(machine, domain.MobileLive{ grant: grant, request: request })
+    if page.error.len() > 0 {
+        return error(domain.MOBILE_ERR_NO_ANSWER)
+    }
+    return domain.phone_log_page(page, offset, now)
+}
+
+pub fn phone_live_stop[R: ports.Relay](r: R, machine: str) -> void! {
+    try r.relay_live_stop(machine)
+}
+
+// The live lines that arrived, on the phone's clock, for the page's `line` events.
+pub fn phone_live_lines[R: ports.Relay](r: R, now: i64) -> []PhoneLiveLine {
+    mut out: []PhoneLiveLine = []
+    for ll in r.relay_lines() {
+        st := r.relay_state(ll.machine) or {
+            continue
+        }
+        out.push(PhoneLiveLine{ machine: ll.machine, live: ll.live, line: domain.phone_line(ll.line, phone_offset(st, now), false, now) })
+    }
+    return out
+}

@@ -21,6 +21,16 @@ pub type Relay interface {
     // Sends a `stop` (§4, B6.2, milestone 105) and waits for a `state` without that
     // grant; fails when the machine cannot be reached or does not end it in time.
     relay_stop(machine: str, grant: str) -> void!
+    // Milestone 107 (§4): sends a `log_query` and waits up to 10 s for its `log_page`;
+    // fails `unreachable` when the machine is not online, `no_answer` when it did not
+    // answer in time. Times are the machine's clock.
+    relay_log(machine: str, query: domain.MobileLogQuery) -> domain.MobileLogPage!
+    // Opens the live view of one grant or one request (§4 `live`): its first page, as
+    // relay_log; its lines then come through relay_lines until relay_live_stop.
+    relay_live(machine: str, live: domain.MobileLive) -> domain.MobileLogPage!
+    relay_live_stop(machine: str) -> void!
+    // The live views' `line`s that arrived since the last call, oldest first.
+    relay_lines() -> []domain.MobileLiveLine
     // Pairing's last step as the desktop sees it (§2.2): this device's signing key `S`
     // (65 bytes, X9.63) for `machine`.
     relay_pair(machine: str, device: str, sign_key: []byte) -> void!

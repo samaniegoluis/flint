@@ -364,6 +364,55 @@ fn (self: FakeRelay) relay_stop(machine: str, grant: str) -> void! {
     }
 }
 
+// Milestone 107: the fake desktops answer a query from the lines they keep (home's
+// tail), as the real one does from its activity file.
+fn (self: FakeRelay) relay_log(machine: str, query: domain.MobileLogQuery) -> domain.MobileLogPage! {
+    now := wall_ms()
+    page := self.desks.with_lock(|mut d: FakeDesks| -> domain.MobileLogPage? {
+        advance(mut d, now)
+        mi := find_machine(d, machine)
+        if mi < 0 || !d.machines[usize(mi)].peer.online {
+            return none
+        }
+        return domain.mobile_log_page(query, domain.mobile_log_window(d.machines[usize(mi)].recent, query.from, query.to))
+    })
+    if p := page {
+        return p
+    }
+    return error("unreachable")
+}
+
+fn (self: FakeRelay) relay_live(machine: str, live: domain.MobileLive) -> domain.MobileLogPage! {
+    now := wall_ms()
+    page := self.desks.with_lock(|mut d: FakeDesks| -> domain.MobileLogPage? {
+        advance(mut d, now)
+        mi := find_machine(d, machine)
+        if mi < 0 || !d.machines[usize(mi)].peer.online {
+            return none
+        }
+        mut mine: []domain.MobileLine = []
+        for l in d.machines[usize(mi)].recent {
+            if (live.grant.len() > 0 && l.grant == live.grant) || (live.request.len() > 0 && l.request == live.request) {
+                mine.push(l)
+            }
+        }
+        q := domain.MobileLogQuery{ query: "live:" + domain.mobile_live_id(live), from: 0, to: 0, hosts: [], callers: [], outcomes: [], grant: "", before: 0, limit: domain.MOBILE_LOG_LIMIT }
+        return domain.mobile_log_page(q, mine)
+    })
+    if p := page {
+        return p
+    }
+    return error("unreachable")
+}
+
+fn (self: FakeRelay) relay_live_stop(_machine: str) -> void! {
+}
+
+// The check modes read an allowed command's line through `state` (`ran`), not a live view.
+fn (self: FakeRelay) relay_lines() -> []domain.MobileLiveLine {
+    return []
+}
+
 fn (self: FakeRelay) relay_pair(machine: str, device: str, sign_key: []byte) -> void! {
     ok := self.desks.with_lock(|mut d: FakeDesks| -> bool {
         i := find_machine(d, machine)

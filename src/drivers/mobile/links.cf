@@ -52,6 +52,10 @@ type LinkBook struct {
     outbox: []LinkOut
     // The computers' `answered` replies, until the call that waits takes its own.
     answered: []domain.MobileAnswered
+    // Milestone 107: the `log_page`s until the call that waits takes its own, and the
+    // live views' `line`s until the page's event thread takes them.
+    pages: []domain.MobileLogPage
+    lines: []domain.MobileLiveLine
 }
 
 type PhoneLinks struct {
@@ -59,7 +63,7 @@ type PhoneLinks struct {
 }
 
 fn new_phone_links() -> PhoneLinks {
-    return PhoneLinks{ book: make(sync.Mutex[LinkBook], LinkBook{ peers: [], changed: [], outbox: [], answered: [] }) }
+    return PhoneLinks{ book: make(sync.Mutex[LinkBook], LinkBook{ peers: [], changed: [], outbox: [], answered: [], pages: [], lines: [] }) }
 }
 
 fn link_state_none(now: i64) -> domain.MobileState {
@@ -189,6 +193,98 @@ fn (self: PhoneLinks) relay_stop(machine: str, grant: str) -> void! {
     }
     link_say("no state without the stopped grant within {LINK_ANSWER_MS / 1000} s")
     return error(LINK_UNREACHABLE)
+}
+
+// Sends `msg` to `machine` and waits up to MOBILE_LOG_WAIT_MS for the `log_page` whose
+// `query` is `query` (milestone 107).
+fn (self: PhoneLinks) log_ask(machine: str, query: str, msg: str) -> domain.MobileLogPage! {
+    p := self.peer_of(machine) or {
+        return error(domain.coded(domain.ERR_NOT_FOUND, "no machine {machine} is paired"))
+    }
+    if !p.online {
+        return error(LINK_UNREACHABLE)
+    }
+    self.book.with_lock(|mut b: LinkBook| {
+        mut kept: []domain.MobileLogPage = []
+        for pg in b.pages {
+            if pg.query != query {
+                kept.push(pg)
+            }
+        }
+        b.pages = kept
+        b.outbox.push(LinkOut{ pairing: p.rec.pairing, msg: msg })
+    })
+    deadline := time.now_ms() + domain.MOBILE_LOG_WAIT_MS
+    for time.now_ms() < deadline {
+        got := self.book.with_lock(|mut b: LinkBook| -> domain.MobileLogPage? {
+            mut found: domain.MobileLogPage? = none
+            mut kept: []domain.MobileLogPage = []
+            for pg in b.pages {
+                if pg.query == query && found == none {
+                    found = pg
+                } else {
+                    kept.push(pg)
+                }
+            }
+            b.pages = kept
+            return found
+        })
+        if pg := got {
+            return pg
+        }
+        time.sleep_ms(50)
+    }
+    link_say("no log_page for {query} within {domain.MOBILE_LOG_WAIT_MS / 1000} s")
+    return error(domain.MOBILE_ERR_NO_ANSWER)
+}
+
+fn (self: PhoneLinks) relay_log(machine: str, query: domain.MobileLogQuery) -> domain.MobileLogPage! {
+    return try self.log_ask(machine, query.query, application.phone_log_query_message(query))
+}
+
+fn (self: PhoneLinks) relay_live(machine: str, live: domain.MobileLive) -> domain.MobileLogPage! {
+    return try self.log_ask(machine, "live:" + domain.mobile_live_id(live), application.phone_live_message(live))
+}
+
+fn (self: PhoneLinks) relay_live_stop(machine: str) -> void! {
+    p := self.peer_of(machine) or {
+        return
+    }
+    if !p.online {
+        return
+    }
+    self.book.with_lock(|mut b: LinkBook| {
+        b.outbox.push(LinkOut{ pairing: p.rec.pairing, msg: application.phone_live_stop_message() })
+    })
+}
+
+fn (self: PhoneLinks) relay_lines() -> []domain.MobileLiveLine {
+    return self.book.with_lock(|mut b: LinkBook| -> []domain.MobileLiveLine {
+        out := b.lines
+        b.lines = []
+        return out
+    })
+}
+
+fn (self: PhoneLinks) put_page(p: domain.MobileLogPage) {
+    self.book.with_lock(|mut b: LinkBook| {
+        b.pages.push(p)
+        if b.pages.len() > 8 {
+            b.pages.remove(0)
+        }
+    })
+}
+
+fn (self: PhoneLinks) put_line(machine: str, live: str, l: domain.MobileLine) {
+    self.book.with_lock(|mut b: LinkBook| {
+        b.lines.push(domain.MobileLiveLine{ machine: machine, live: live, line: l })
+        if b.lines.len() > 200 {
+            b.lines.remove(0)
+        }
+        if !domain.str_in(b.changed, machine) {
+            b.changed.push(machine)
+        }
+    })
 }
 
 // The messages waiting for `pairing`'s socket, taken.
@@ -414,6 +510,23 @@ fn link_take(c: flint_crypto.Sodium, links: PhoneLinks, mut store: phonestore.Ke
         }
         link_say("answered {a.request} {if a.ok { "ok" } else { a.error }}")
         links.put_answered(a)
+        return
+    }
+    if kind == "log_page" {
+        pg := json.parse[domain.MobileLogPage](msg) or {
+            link_say("a log_page that does not read")
+            return
+        }
+        link_say("log_page {pg.query}: {pg.lines.len()} of {pg.total}")
+        links.put_page(pg)
+        return
+    }
+    if kind == "line" {
+        ln := json.parse[application.DeskLine](msg) or {
+            link_say("a line that does not read")
+            return
+        }
+        links.put_line(conn.rec.machine, ln.live, ln.line)
         return
     }
     links.set_rec(conn.rec)

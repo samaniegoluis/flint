@@ -100,6 +100,9 @@ type TestDesk struct {
     grants: []domain.MobileGrant
     recent: []domain.MobileLine
     rebuilt: [][]byte
+    // Milestone 107: the queries sent, and the live lines waiting for the page.
+    queries: []domain.MobileLogQuery
+    lines: []domain.MobileLiveLine
 }
 
 type TestRelay struct {
@@ -125,7 +128,7 @@ fn new_test_relay(reqs: []domain.MobileRequest, tamper: bool) -> TestRelay {
         aps.push(domain.DeskApproval{ machine: MACHINE, device: DEVICE, request: r, pending: true, nonce_used: false })
     }
     return TestRelay{ desk: make(sync.Mutex[TestDesk], TestDesk{ approvals: aps, key: [], tamper: tamper, sent: [],
-        grants: [], recent: [], rebuilt: [] }) }
+        grants: [], recent: [], rebuilt: [], queries: [], lines: [] }) }
 }
 
 fn (self: TestRelay) relay_peers() -> []domain.MobilePeer! {
@@ -200,6 +203,30 @@ fn (self: TestRelay) relay_stop(machine: str, grant: str) -> void! {
 fn (self: TestRelay) relay_pair(machine: str, device: str, sign_key: []byte) -> void! {
     self.desk.with_lock(|mut d: TestDesk| {
         d.key = sign_key
+    })
+}
+
+fn (self: TestRelay) relay_log(_machine: str, query: domain.MobileLogQuery) -> domain.MobileLogPage! {
+    recent := self.desk.with_lock(|mut d: TestDesk| -> []domain.MobileLine {
+        d.queries.push(query)
+        return d.recent
+    })
+    return domain.mobile_log_page(query, domain.mobile_log_window(recent, query.from, query.to))
+}
+
+fn (self: TestRelay) relay_live(_machine: str, live: domain.MobileLive) -> domain.MobileLogPage! {
+    q := domain.MobileLogQuery{ query: "live:" + domain.mobile_live_id(live), from: 0, to: 0, hosts: [], callers: [], outcomes: [], grant: live.grant, before: 0, limit: 0 }
+    return try self.relay_log("", q)
+}
+
+fn (self: TestRelay) relay_live_stop(_machine: str) -> void! {
+}
+
+fn (self: TestRelay) relay_lines() -> []domain.MobileLiveLine {
+    return self.desk.with_lock(|mut d: TestDesk| -> []domain.MobileLiveLine {
+        out := d.lines
+        d.lines = []
+        return out
     })
 }
 
@@ -403,4 +430,50 @@ test "the line a request allowed ran is reported once" {
     assert_eq(watch.len(), 1)
     assert_eq(watch[0], "r2")
     assert_eq((phone_ran(r, MACHINE, mut watch, T_NOW) or []).len(), 0)
+}
+
+// ---- Milestone 107: the log and the live view, on the phone's side --------------------
+
+test "a log query goes out on the machine's clock and comes back on the phone's, with its ids and device" {
+    r := new_test_relay([], false)
+    mut l := domain.MobileLine{ id: 7, at: T_NOW - 60000, caller: "Claude Code", host: "web", jump: "", command: "ls", root: false,
+        outcome: "allowed", running: false, exit: 0, took: 0, waited: 0, grant: "g1", grant_duration: "1h", request: "", event: "" }
+    l.device = DEVICE
+    add_line(r, l)
+    // The phone's clock runs 5 s ahead of the machine's.
+    q := PhoneLogQuery{ query: "q-1", from: T_NOW + 5000 - 3600000, to: T_NOW + 5000, hosts: [], callers: [], outcomes: [], grant: "", before: 0, limit: 0 }
+    page := phone_log(r, MACHINE, q, T_NOW + 5000) or {
+        assert(false)
+        return
+    }
+    sent := r.desk.with_lock(|mut d: TestDesk| -> []domain.MobileLogQuery { return d.queries })
+    assert_eq(sent[0].from, T_NOW - 3600000)
+    assert_eq(sent[0].to, T_NOW)
+    assert_eq(page.total, i64(1))
+    assert_eq(page.lines[0].at, T_NOW - 55000)
+    assert_eq(page.lines[0].id, i64(7))
+    assert_eq(page.lines[0].grant, "g1")
+    assert_eq(page.lines[0].device, DEVICE)
+    assert_eq(page.hosts, ["web"])
+}
+
+test "a live view needs a grant or a request, and its lines reach the page on the phone's clock" {
+    r := new_test_relay([], false)
+    mut refused := false
+    phone_live(r, MACHINE, "", "", T_NOW) or { refused = true }
+    assert(refused)
+    _ = phone_live(r, MACHINE, "g1", "", T_NOW) or {
+        assert(false)
+        return
+    }
+    r.desk.with_lock(|mut d: TestDesk| {
+        d.lines.push(domain.MobileLiveLine{ machine: MACHINE, live: "g1", line: domain.MobileLine{ id: 9, at: T_NOW, caller: "c", host: "web", jump: "", command: "uptime", root: false,
+            outcome: "allowed", running: true, exit: 0, took: 0, waited: 0, grant: "g1", grant_duration: "1h", request: "", event: "" } })
+    })
+    got := phone_live_lines(r, T_NOW + 2000)
+    assert_eq(got.len(), usize(1))
+    assert_eq(got[0].live, "g1")
+    assert_eq(got[0].line.at, T_NOW + 2000)
+    assert(got[0].line.running)
+    assert_eq(phone_live_lines(r, T_NOW).len(), usize(0), "taken once")
 }

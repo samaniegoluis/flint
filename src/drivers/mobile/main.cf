@@ -63,6 +63,17 @@ type StopReq struct {
     grant: str `json:"grant"`
 }
 
+type LogReq struct {
+    machine: str `json:"machine"`
+    query: application.PhoneLogQuery `json:"query"`
+}
+
+type LiveReq struct {
+    machine: str `json:"machine"`
+    grant: str `json:"grant"`
+    request: str `json:"request"`
+}
+
 type PairBeginReq struct {
     link: str `json:"link"`
 }
@@ -141,6 +152,35 @@ fn (self: AppRelay) relay_stop(machine: str, grant: str) -> void! {
     try self.real.relay_stop(machine, grant)
 }
 
+fn (self: AppRelay) relay_log(machine: str, query: domain.MobileLogQuery) -> domain.MobileLogPage! {
+    if self.use_fake {
+        return try self.fake.relay_log(machine, query)
+    }
+    return try self.real.relay_log(machine, query)
+}
+
+fn (self: AppRelay) relay_live(machine: str, live: domain.MobileLive) -> domain.MobileLogPage! {
+    if self.use_fake {
+        return try self.fake.relay_live(machine, live)
+    }
+    return try self.real.relay_live(machine, live)
+}
+
+fn (self: AppRelay) relay_live_stop(machine: str) -> void! {
+    if self.use_fake {
+        try self.fake.relay_live_stop(machine)
+        return
+    }
+    try self.real.relay_live_stop(machine)
+}
+
+fn (self: AppRelay) relay_lines() -> []domain.MobileLiveLine {
+    if self.use_fake {
+        return self.fake.relay_lines()
+    }
+    return self.real.relay_lines()
+}
+
 fn (self: AppRelay) relay_pair(machine: str, device: str, sign_key: []byte) -> void! {
     if self.use_fake {
         try self.fake.relay_pair(machine, device, sign_key)
@@ -172,6 +212,8 @@ type BackendEvent struct {
     machine: str `json:"machine"`
     request_id: str `json:"requestId"`
     line: domain.PhoneLine? `json:"line"`
+    // Milestone 107: the live view a `line` event belongs to (its grant or request id).
+    live: str `json:"live"`
 }
 
 fn version_json(mode: str, tag: str) -> str! {
@@ -331,6 +373,17 @@ fn main() {
             }
             return "{\}"
         }
+        // Milestone 107: the log, read from the machine when asked, and the live view.
+        app.bind_async[LogReq]("mobile_log") |req| {
+            return json.stringify(try application.phone_log(links, req.machine, req.query, time.now().unix_millis()))
+        }
+        app.bind_async[LiveReq]("mobile_live") |req| {
+            return json.stringify(try application.phone_live(links, req.machine, req.grant, req.request, time.now().unix_millis()))
+        }
+        app.bind_async[LiveReq]("mobile_live_stop") |req| {
+            try application.phone_live_stop(links, req.machine)
+            return "null"
+        }
         app.bind_raw("mobile_pending") |params| {
             return json.stringify(try application.phone_pending(links, time.now().unix_millis()))
         }
@@ -380,18 +433,22 @@ fn main() {
                 if changed.len() == 0 {
                     continue
                 }
+                // Milestone 107: a live view's lines, each its own event.
+                for ll in application.phone_live_lines(links, time.now().unix_millis()) {
+                    app.emit("mobile:event", BackendEvent{ kind: "line", machine: ll.machine, request_id: "", line: ll.line, live: ll.live })
+                }
                 for m in changed {
                     ran := watch.with_lock(|mut w: []str| -> []application.PhoneRan {
                         return application.phone_ran(links, m, mut w, time.now().unix_millis()) or []
                     })
                     for r in ran {
-                        app.emit("mobile:event", BackendEvent{ kind: "ran", machine: r.machine, request_id: r.request_id, line: r.line })
+                        app.emit("mobile:event", BackendEvent{ kind: "ran", machine: r.machine, request_id: r.request_id, line: r.line, live: "" })
                         if flow_check {
                             say("flow ran {r.request_id}")
                         }
                     }
                 }
-                app.emit("mobile:event", BackendEvent{ kind: "changed", machine: "", request_id: "", line: none })
+                app.emit("mobile:event", BackendEvent{ kind: "changed", machine: "", request_id: "", line: none, live: "" })
             }
         }
         app.run()

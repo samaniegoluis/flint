@@ -90,6 +90,29 @@ pub type PhoneLine struct {
     request_id: str `json:"requestId"`
     event: str `json:"event"`
     running: bool `json:"running"`
+    // Milestone 107: the line's id (a live view's end of a command replaces its start),
+    // the grant that allowed it, and the phone that approved it or stopped the grant
+    // ("" for the computer).
+    id: i64 `json:"id"`
+    grant: str `json:"grant"`
+    device: str `json:"device"`
+}
+
+// contract.js `LogPage` (milestone 107): a `log_page` on the phone's clock.
+pub type PhoneLogPage struct {
+    lines: []PhoneLine `json:"lines"`
+    more: bool `json:"more"`
+    total: i64 `json:"total"`
+    hosts: []str `json:"hosts"`
+    callers: []str `json:"callers"`
+}
+
+pub fn phone_log_page(p: MobileLogPage, offset: i64, now: i64) -> PhoneLogPage {
+    mut lines: []PhoneLine = []
+    for l in p.lines {
+        lines.push(phone_line(l, offset, false, now))
+    }
+    return PhoneLogPage{ lines: lines, more: p.more, total: p.total, hosts: p.hosts, callers: p.callers }
 }
 
 // contract.js `MachineDetail`.
@@ -168,7 +191,8 @@ pub fn phone_line(l: MobileLine, offset: i64, newest: bool, now: i64) -> PhoneLi
     return PhoneLine{ at: at, command: l.command, host: l.host, caller: l.caller, jump: l.jump, root: l.root,
         outcome: l.outcome, ok: command && l.outcome == "allowed" && !l.running && l.exit == 0, exit: l.exit,
         denied: command && l.outcome != "allowed", took: l.took, waited: l.waited, grant_duration: l.grant_duration,
-        fresh: newest && now - at < PHONE_FRESH_MS, request_id: l.request, event: l.event, running: l.running }
+        fresh: newest && now - at < PHONE_FRESH_MS, request_id: l.request, event: l.event, running: l.running,
+        id: l.id, grant: l.grant, device: l.device }
 }
 
 pub fn phone_detail(machine: str, st: MobileState, offset: i64, now: i64) -> PhoneDetail {

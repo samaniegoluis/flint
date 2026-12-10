@@ -27,6 +27,12 @@ type DeskLineMessage struct {
     line: domain.MobileLine `json:"line"`
 }
 
+// A `line` as the phone reads it (its `type` aside).
+pub type DeskLine struct {
+    live: str `json:"live"`
+    line: domain.MobileLine `json:"line"`
+}
+
 type PhoneLogQueryMessage struct {
     type_: str `json:"type"`
     query: str `json:"query"`

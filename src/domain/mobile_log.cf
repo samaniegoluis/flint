@@ -14,6 +14,11 @@ pub MOBILE_LOG_LIMIT: i64 = 50
 // it only the newest are searched, so a query over a year stays a bounded read.
 pub MOBILE_LOG_SCAN_MAX: i64 = 20000
 
+// What the phone's log calls fail with when the machine did not answer in time (B5.6b).
+pub MOBILE_ERR_NO_ANSWER: str = "no_answer"
+// How long the phone waits for a `log_page` (§4: *a query with no answer in 10 s*).
+pub MOBILE_LOG_WAIT_MS: i64 = 10000
+
 // The outcome a phone filters by that is not an activity outcome: allowed, ran, and
 // ended with an exit status other than 0.
 pub MOBILE_OUTCOME_FAILED: str = "failed"
@@ -123,14 +128,22 @@ pub fn mobile_log_limit(q: MobileLogQuery) -> i64 {
 // with an id below `before` (0: from the newest), at most the limit; `more` when older
 // kept lines remain.
 pub fn desk_log_page(q: MobileLogQuery, entries: []ActivityEntry) -> MobileLogPage {
+    mut lines: []MobileLine = []
+    for e in entries {
+        lines.push(desk_line(e))
+    }
+    return mobile_log_page(q, lines)
+}
+
+// desk_log_page over lines already in the phone's shape (the fake relay's desktops).
+pub fn mobile_log_page(q: MobileLogQuery, all: []MobileLine) -> MobileLogPage {
     limit := mobile_log_limit(q)
     mut lines: []MobileLine = []
     mut hosts: []str = []
     mut callers: []str = []
     mut total: i64 = 0
     mut more := false
-    for e in entries {
-        l := desk_line(e)
+    for l in all {
         if l.host.len() > 0 && !str_in_fold(hosts, l.host) {
             hosts.push(l.host)
         }
@@ -151,6 +164,25 @@ pub fn desk_log_page(q: MobileLogQuery, entries: []ActivityEntry) -> MobileLogPa
         }
     }
     return MobileLogPage{ query: q.query, lines: lines, more: more, total: total, hosts: hosts, callers: callers, error: "" }
+}
+
+// The lines of `all` inside the window `from` ≤ `at` < `to` (`to` 0: no end), for a
+// relay that keeps lines rather than the activity file (the fake desktops).
+pub fn mobile_log_window(all: []MobileLine, from: i64, to: i64) -> []MobileLine {
+    mut out: []MobileLine = []
+    for l in all {
+        if l.at >= from && (to <= 0 || l.at < to) {
+            out.push(l)
+        }
+    }
+    return out
+}
+
+// One `line` of a live view as the phone keeps it until the page takes it (§4).
+pub type MobileLiveLine struct {
+    machine: str
+    live: str
+    line: MobileLine
 }
 
 // A live view's first page (§4): what ran under the grant or the request since it was
