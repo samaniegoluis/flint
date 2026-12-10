@@ -4057,6 +4057,28 @@
       const sg = await waitForAsync(async () => { const g = (await phone('/grants', { count: 1, within: 2000 })).grants[0]; return g?.ran === 1 ? g : null; }, 'a state whose grant ran 1', 15000);
       await check(sg.id === ok1.grant.id && sg.duration === '1h' && sg.hosts.join(',') === 'local' && sg.approved.by === 'phone'
         && sg.approved.device === offered.device && sg.ran === 1, `state.grants: the 1 h grant, approved by this phone, ran 1 (${JSON.stringify({ ran: sg.ran, by: sg.approved.by })})`);
+      // Milestone 107: the phone reads the log, and the grant's live view while the CLI
+      // runs under it.
+      await setStep('the phone reads the log and a live grant (milestone 107)');
+      const lp = await phone('/live', { grant: sg.id });
+      const first = lp.lines.find((l) => l.command.includes('phone-ok'));
+      await check(lp.query === `live:${sg.id}` && !!first && first.device === offered.device && first.grant === sg.id && first.grant_duration === '1h',
+        `live: its page holds what ran under it, approved by this phone (${lp.lines.length} line(s))`);
+      await check(!JSON.stringify(lp).includes('"out') && !JSON.stringify(lp).includes('token'), 'no output and no token in a page');
+      const run6 = await phone('/exec', { args: ['exec', 'local', '--', 'sleep', '2;', 'echo', 'live-ok'] });
+      const ls6 = (await phone('/lines', { count: 2, within: 20000 })).lines;
+      await check(ls6[0].live === sg.id && ls6[0].line.running && ls6[0].line.command.includes('live-ok')
+        && ls6[1].line.id === ls6[0].line.id && !ls6[1].line.running && ls6[1].line.exit === 0,
+        `a line as the command starts, and again as it ends, under one id (${ls6.map((x) => (x.line.running ? 'running' : `exit ${x.line.exit}`)).join(', ')})`);
+      const done6 = await phone('/exec_wait', { id: run6.id, within: 20000 });
+      await check(done6.done && done6.code === 0, 'the command under the grant ran without asking');
+      await phone('/live_stop', {});
+      const hour = Date.now() - 3600000;
+      const lq = await phone('/log', { from: hour, grant: sg.id });
+      await check(lq.total === 2 && lq.lines[0].command.includes('live-ok') && lq.hosts.includes('local'), `log_query by grant: its two commands, newest first (${lq.total})`);
+      const lf = await phone('/log', { from: hour, outcomes: ['failed'] });
+      const lh = await phone('/log', { from: hour, hosts: ['no-such-host'] });
+      await check(lf.lines.every((l) => l.exit !== 0) && lh.total === 0 && lh.hosts.includes('local'), `filters narrow total; the choices stay the window's (failed ${lf.total}, other host ${lh.total})`);
       await phone('/stop', { grant: sg.id });
       await phone('/grants', { count: 0, within: 15000 });
       await check(true, 'the phone is sent a state without the grant');

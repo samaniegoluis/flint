@@ -197,6 +197,10 @@ def take(s, rx, data):
             STATE["states"].append(msg)
         elif msg.get("type") == "answered":
             STATE["answered"].append(msg)
+        elif msg.get("type") == "log_page":
+            STATE.setdefault("pages", []).append(msg)
+        elif msg.get("type") == "line":
+            STATE.setdefault("lines", []).append(msg)
 
 
 def send_text(s, text_):
@@ -257,6 +261,44 @@ def stop(body):
     # B6.2 (milestone 105): only sealed, nothing signed.
     send_message({"type": "stop", "grant": body["grant"]})
     return {"sent": True}
+
+
+def wait_page(query, within):
+    # The log_page whose `query` is `query` (milestone 107).
+    deadline = time.time() + within / 1000
+    while time.time() < deadline:
+        with LOCK:
+            got = [p for p in STATE.get("pages", []) if p["query"] == query]
+        if got:
+            return got[-1]
+        time.sleep(0.1)
+    raise TimeoutError(f"no log_page {query} within {within} ms")
+
+
+def log_query(body):
+    q = {"type": "log_query", "query": body.get("query", f"q-{time.time_ns()}"), "from": body.get("from", 0), "to": body.get("to", 0),
+         "hosts": body.get("hosts", []), "callers": body.get("callers", []), "outcomes": body.get("outcomes", []),
+         "grant": body.get("grant", ""), "before": body.get("before", 0), "limit": body.get("limit", 50)}
+    send_message(q)
+    return wait_page(q["query"], int(body.get("within", 10000)))
+
+
+def live(body):
+    with LOCK:
+        STATE["lines"] = []
+    send_message({"type": "live", "grant": body.get("grant", ""), "request": body.get("request", "")})
+    return wait_page("live:" + (body.get("grant") or body.get("request")), int(body.get("within", 10000)))
+
+
+def wait_lines(body):
+    deadline = time.time() + int(body.get("within", 10000)) / 1000
+    while time.time() < deadline:
+        with LOCK:
+            got = list(STATE.get("lines", []))
+        if len(got) >= int(body["count"]):
+            return {"lines": got}
+        time.sleep(0.1)
+    raise TimeoutError(f"{len(got)} of {body['count']} live lines")
 
 
 def answer(body):
@@ -364,6 +406,15 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(200, wait_grants(int(body["count"]), int(body.get("within", 10000))))
             if self.path == "/stop":
                 return self.reply(200, stop(body))
+            if self.path == "/log":
+                return self.reply(200, log_query(body))
+            if self.path == "/live":
+                return self.reply(200, live(body))
+            if self.path == "/lines":
+                return self.reply(200, wait_lines(body))
+            if self.path == "/live_stop":
+                send_message({"type": "live_stop"})
+                return self.reply(200, {"sent": True})
             if self.path == "/exec":
                 return self.reply(200, run_flint(body))
             if self.path == "/exec_wait":
