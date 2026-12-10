@@ -74,7 +74,7 @@ fn fake_line(id: i64, at: i64, command: str, host: str, outcome: str, exit: i64,
 }
 
 fn fake_grant(id: str, caller: str, hosts: []str, root: bool, duration: str, created: i64, expires: i64) -> domain.MobileGrant {
-    return domain.MobileGrant{ id: id, caller: caller, hosts: hosts, root: root, duration: duration, created: created,
+    return domain.MobileGrant{ id: id, caller: caller, hosts: hosts, all: false, groups: [], actions: [domain.ACCESS_EXEC], root: root, duration: duration, created: created,
         expires: expires, approved: domain.MobileApproved{ by: "desk", device: "", at: created }, ran: 0 }
 }
 

@@ -9,7 +9,14 @@ package domain
 
 // The machine's states a `state` names (§8); `off` is never sent.
 pub MOBILE_STATE_WAIT: str = "wait"
+pub MOBILE_STATE_WORK: str = "work"
 pub MOBILE_STATE_IDLE: str = "idle"
+pub MOBILE_STATE_LOCK: str = "lock"
+
+// How long a machine still reads as `work` after its last command ended (§8).
+pub MOBILE_WORK_MS: i64 = 60000
+// How many activity lines home's tail shows (`state.recent`, §4).
+pub MOBILE_RECENT_LINES: i64 = 5
 
 // The kinds a phone may answer (DM-011).
 pub MOBILE_KIND_EXEC: str = "exec"
@@ -60,6 +67,38 @@ pub fn desk_jump_of(cat: Catalog, alias: str) -> str {
         return ""
     }
     return desk_host_alias(cat, h.jump_host_id)
+}
+
+// The path of the group `id` names ("ops/db"), "" for none or a group gone.
+fn desk_group_path(groups: []Group, id: str) -> str {
+    mut parts: []str = []
+    mut cur := id
+    mut guard := 0
+    for cur.len() > 0 && guard < 64 {
+        mut found := false
+        for g in groups {
+            if g.id == cur {
+                parts.push(g.name)
+                cur = g.parent_id
+                found = true
+                break
+            }
+        }
+        if !found {
+            break
+        }
+        guard += 1
+    }
+    mut path := ""
+    mut i := parts.len()
+    for i > 0 {
+        i -= 1
+        if path.len() > 0 {
+            path = path + "/"
+        }
+        path = path + parts[i]
+    }
+    return path
 }
 
 // The alias of the host `id` names ("" for none).
@@ -146,8 +185,8 @@ pub fn desk_pending(book: AccessBook, cat: Catalog, sudo_periods: bool, now: i64
 
 // The `state` one phone is sent (§4, §8): with *Approve from this phone* off
 // (`approve` false) nothing reaches it to answer, and every request waits at the desk.
-// Grants and recent lines are not sent yet (the roadmap's home states). `now` is the
-// wall clock.
+// `now` is the wall clock. The machine's state is `wait` or `idle` here;
+// desk_machine_state orders the rest.
 pub fn desk_state(p: DeskPending, approve: bool, now: i64) -> MobileState {
     mut st := MobileState{ now: now, state: MOBILE_STATE_IDLE, lock_wait_since: 0, pending: [], desk_waits: p.desk_waits, approve: approve, grants: [], recent: [] }
     if approve {
@@ -159,6 +198,99 @@ pub fn desk_state(p: DeskPending, approve: bool, now: i64) -> MobileState {
         st.state = MOBILE_STATE_WAIT
     }
     return st
+}
+
+// What the desktop knows of itself beyond its approvals (milestone 106, §8): whether
+// an agent works (desk_working), the newest activity lines, its grants.
+pub type DeskMachine struct {
+    working: bool
+    grants: []MobileGrant
+    recent: []MobileLine
+}
+
+// The unlocked machine's `state` (§8): `wait` first, then `work`, then `idle`.
+pub fn desk_machine_state(p: DeskPending, approve: bool, m: DeskMachine, now: i64) -> MobileState {
+    mut st := desk_state(p, approve, now)
+    st.grants = m.grants
+    st.recent = m.recent
+    if st.state == MOBILE_STATE_IDLE && m.working {
+        st.state = MOBILE_STATE_WORK
+    }
+    return st
+}
+
+// The locked machine's `state` (§4, §8, D-204 (1)): `lock`, nothing pending, no grant
+// and no line (nothing of a locked vault is shown), and `lock_wait_since` when a CLI
+// waits for the vault to open.
+pub fn desk_locked_state(lock_wait_since: i64, approve: bool, now: i64) -> MobileState {
+    return MobileState{ now: now, state: MOBILE_STATE_LOCK, lock_wait_since: lock_wait_since, pending: [], desk_waits: 0, approve: approve, grants: [], recent: [] }
+}
+
+// When the oldest CLI still waiting for the vault to open started (`book.asking`,
+// milestone 61), on the wall clock (`offset` from the book's monotonic one), or 0 for
+// none: an ask past its deadline waits no more. `now` is monotonic.
+pub fn desk_lock_wait_since(book: AccessBook, now: i64, offset: i64) -> i64 {
+    mut since: i64 = 0
+    for ap in book.asking {
+        if ap.deadline_ms > 0 && ap.deadline_ms <= now {
+            continue
+        }
+        if since == 0 || ap.created_ms < since {
+            since = ap.created_ms
+        }
+    }
+    if since == 0 {
+        return 0
+    }
+    return since + offset
+}
+
+// Whether an agent works (§8): a command of `lines` runs, or one ended under
+// MOBILE_WORK_MS before `now` (wall ms). A refusal never ran.
+pub fn desk_working(lines: []ActivityEntry, now: i64) -> bool {
+    for e in lines {
+        if e.state == ACTIVITY_RUNNING {
+            return true
+        }
+        if e.state == ACTIVITY_ENDED && e.at * 1000 + e.duration_ms > now - MOBILE_WORK_MS {
+            return true
+        }
+    }
+    return false
+}
+
+// Activity entry `e` as a phone's `Line` (§4): the caller by its program, the time in
+// ms, `timeout` as the design's `expired`.
+pub fn desk_line(e: ActivityEntry) -> MobileLine {
+    mut outcome := e.outcome
+    if outcome == ACTIVITY_TIMEOUT {
+        outcome = "expired"
+    }
+    return MobileLine{ id: e.id, at: e.at * 1000, caller: label_program(e.caller), host: e.host, jump: e.jump, command: e.command,
+        root: e.action == ACCESS_SUDO, outcome: outcome, running: e.state == ACTIVITY_RUNNING, exit: e.exit, took: e.duration_ms,
+        waited: e.waited, grant: e.grant, grant_duration: e.grant_duration, request: e.request, event: e.event }
+}
+
+// The newest MOBILE_RECENT_LINES of `lines` (newest first) as home's tail.
+pub fn desk_recent(lines: []ActivityEntry) -> []MobileLine {
+    mut out: []MobileLine = []
+    for e in lines {
+        if i64(out.len()) >= MOBILE_RECENT_LINES {
+            break
+        }
+        out.push(desk_line(e))
+    }
+    return out
+}
+
+// What of the machine a phone would see change beyond its approvals and grants: its
+// state, and the newest line's id and whether it still runs.
+pub fn desk_machine_key(st: MobileState) -> str {
+    mut k := "{st.state}:{st.lock_wait_since}"
+    for l in st.recent {
+        k = k + "|l{l.id}:{l.running}:{l.outcome}"
+    }
+    return k
 }
 
 // Who gave a grant, as §4's `Grant.approved.by` names it: this computer's window.
@@ -241,9 +373,36 @@ pub fn desk_apply(mut book: AccessBook, ap: Approval, cat: Catalog, device: str,
     return DeskApplied{ grant: g, given: true }
 }
 
-// Grant `g` as `answered.grant` (§4): its hosts by alias, its times on the wall clock
+// What grant `g` allows (§4 Grant.actions, milestone 106): `read`, `exec`, `write`, in
+// that order; a root period allows `exec` as root alone.
+pub fn grant_actions(g: Grant) -> []str {
+    if g.root {
+        return [ACCESS_EXEC]
+    }
+    mut out: []str = []
+    if g.read {
+        out.push(ACCESS_READ)
+    }
+    if g.exec {
+        out.push(ACCESS_EXEC)
+    }
+    if g.write {
+        out.push(ACCESS_WRITE)
+    }
+    return out
+}
+
+// Grant `g` as `answered.grant` (§4): its hosts by alias, its groups by path, whether
+// it covers the whole vault, what it allows, its times on the wall clock
 // (`offset` from the book's monotonic ones; 0 stays until locked).
 pub fn desk_mobile_grant(g: Grant, cat: Catalog, offset: i64) -> MobileGrant {
+    mut groups: []str = []
+    for id in g.scope.groups {
+        p := desk_group_path(cat.groups, id)
+        if p.len() > 0 {
+            groups.push(p)
+        }
+    }
     mut hosts: []str = []
     for id in g.scope.hosts {
         a := desk_host_alias(cat, id)
@@ -252,7 +411,7 @@ pub fn desk_mobile_grant(g: Grant, cat: Catalog, offset: i64) -> MobileGrant {
         }
     }
     return MobileGrant{
-        id: g.id, caller: label_program(g.label), hosts: hosts, root: g.root, duration: g.duration,
+        id: g.id, caller: label_program(g.label), hosts: hosts, all: g.scope.all, groups: groups, actions: grant_actions(g), root: g.root, duration: g.duration,
         created: g.created_ms + offset, expires: if g.expires_ms == 0 { i64(0) } else { g.expires_ms + offset },
         approved: MobileApproved{ by: if g.approved_by.len() == 0 { MOBILE_APPROVED_DESK } else { g.approved_by }, device: g.approved_device, at: g.created_ms + offset }, ran: 0,
     }

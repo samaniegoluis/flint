@@ -35,7 +35,7 @@ test "home learns the requests waiting at the desk and whether this phone may ap
 }
 
 test "times move by the offset; until locked has no end" {
-    g := MobileGrant{ id: "g", caller: "c", hosts: ["h"], root: false, duration: "lock", created: 10, expires: 0,
+    g := MobileGrant{ id: "g", caller: "c", hosts: ["h"], all: false, groups: [], actions: ["exec"], root: false, duration: "lock", created: 10, expires: 0,
         approved: MobileApproved{ by: "phone", device: "d", at: 10 }, ran: 0 }
     pg := phone_grant(g, 5)
     assert(pg.until_locked)

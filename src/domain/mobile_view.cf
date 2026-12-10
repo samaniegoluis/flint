@@ -55,6 +55,9 @@ pub type PhoneGrant struct {
     id: str `json:"id"`
     caller: str `json:"caller"`
     hosts: []str `json:"hosts"`
+    all: bool `json:"all"`
+    groups: []str `json:"groups"`
+    actions: []str `json:"actions"`
     root: bool `json:"root"`
     duration: str `json:"duration"`
     until_locked: bool `json:"untilLocked"`
@@ -130,7 +133,7 @@ pub fn phone_grant(g: MobileGrant, offset: i64) -> PhoneGrant {
     if a.at > 0 {
         a.at = a.at + offset
     }
-    return PhoneGrant{ id: g.id, caller: g.caller, hosts: g.hosts, root: g.root, duration: g.duration,
+    return PhoneGrant{ id: g.id, caller: g.caller, hosts: g.hosts, all: g.all, groups: g.groups, actions: g.actions, root: g.root, duration: g.duration,
         until_locked: g.expires == 0, started_at: g.created + offset,
         ends_at: if g.expires == 0 { i64(0) } else { g.expires + offset }, approved: a, ran: g.ran }
 }

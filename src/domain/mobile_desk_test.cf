@@ -219,3 +219,128 @@ test "an answer to a request no longer waiting changes nothing" {
         Err(e) => { assert_eq(e.message(), MOBILE_ERR_CLOSED) },
     }
 }
+
+// ---- Milestone 106: the machine's state (§8), home's tail, a grant's scope ----------
+
+fn desk_entry(id: i64, at_s: i64, state: str, took: i64) -> ActivityEntry {
+    mut e := ActivityEntry{ id: id, at: at_s, caller: "flint, started by Claude Code", via: ACTIVITY_VIA_WINDOW, token: "", action: ACCESS_EXEC, host: "prod-api-01", command: "ls", outcome: ACTIVITY_ALLOWED, cut: 0 }
+    e.state = state
+    e.duration_ms = took
+    return e
+}
+
+fn desk_idle_machine() -> DeskMachine {
+    return DeskMachine{ working: false, grants: [], recent: [] }
+}
+
+test "the machine's state follows §8's order: wait, then work, then idle" {
+    none_ := DeskPending{ requests: [], desk_waits: 0 }
+    mut m := desk_idle_machine()
+    assert_eq(desk_machine_state(none_, true, m, 1).state, MOBILE_STATE_IDLE)
+    m.working = true
+    assert_eq(desk_machine_state(none_, true, m, 1).state, MOBILE_STATE_WORK)
+    waits := DeskPending{ requests: [], desk_waits: 1 }
+    assert_eq(desk_machine_state(waits, true, m, 1).state, MOBILE_STATE_WAIT)
+    // A request held back from a phone with Approve off still waits.
+    r := desk_request(desk_exec("a1"), desk_cat(), false, 0) or {
+        assert(false)
+        return
+    }
+    one := DeskPending{ requests: [r], desk_waits: 0 }
+    off := desk_machine_state(one, false, m, 1)
+    assert_eq(off.state, MOBILE_STATE_WAIT)
+    assert_eq(off.desk_waits, 1)
+}
+
+test "an agent works while a command runs and for 60 s after the last one ended" {
+    now: i64 = 1_000_000_000
+    assert(!desk_working([], now))
+    assert(desk_working([desk_entry(1, 1, ACTIVITY_RUNNING, 0)], now))
+    // Started 100 s ago, took 50 s: ended 50 s ago.
+    assert(desk_working([desk_entry(1, now / 1000 - 100, ACTIVITY_ENDED, 50_000)], now))
+    // Started 100 s ago, took 30 s: ended 70 s ago.
+    assert(!desk_working([desk_entry(1, now / 1000 - 100, ACTIVITY_ENDED, 30_000)], now))
+    // A refusal never ran.
+    assert(!desk_working([desk_entry(1, now / 1000, "", 0)], now))
+}
+
+test "a locked machine sends lock, nothing of the vault, and when a CLI started waiting" {
+    st := desk_locked_state(7000, true, 9000)
+    assert_eq(st.state, MOBILE_STATE_LOCK)
+    assert_eq(st.lock_wait_since, 7000)
+    assert_eq(st.pending.len(), 0)
+    assert_eq(st.grants.len(), 0)
+    assert_eq(st.recent.len(), 0)
+    mut book := empty_access_book()
+    assert_eq(desk_lock_wait_since(book, 5000, 100), 0)
+    mut a := desk_exec("u1")
+    a.created_ms = 3000
+    a.deadline_ms = 8000
+    mut b := desk_exec("u2")
+    b.created_ms = 2000
+    b.deadline_ms = 4000
+    book.asking = [a, b]
+    // The older ask gave up at 4000: the one still waiting counts, on the wall clock.
+    assert_eq(desk_lock_wait_since(book, 5000, 100), 3100)
+    assert_eq(desk_lock_wait_since(book, 3500, 100), 2100)
+    assert_eq(desk_lock_wait_since(book, 9000, 100), 0)
+}
+
+test "home's tail is the newest five lines, a timeout reads expired and sudo is root" {
+    mut lines: []ActivityEntry = []
+    for i in 0..7 {
+        lines.push(desk_entry(i64(10 - i), 100, ACTIVITY_ENDED, 2400))
+    }
+    lines[1].outcome = ACTIVITY_TIMEOUT
+    lines[1].state = ""
+    lines[2].action = ACCESS_SUDO
+    lines[0].waited = 300
+    lines[0].jump = "bastion"
+    recent := desk_recent(lines)
+    assert_eq(recent.len(), 5)
+    assert_eq(recent[0].id, 10)
+    assert_eq(recent[0].at, 100_000)
+    assert_eq(recent[0].caller, "Claude Code")
+    assert_eq(recent[0].took, 2400)
+    assert_eq(recent[0].waited, 300)
+    assert_eq(recent[0].jump, "bastion")
+    assert_eq(recent[1].outcome, "expired")
+    assert(recent[2].root)
+    assert(!recent[0].running)
+}
+
+test "the machine key changes with its state, a new line and a line that ends" {
+    mut st := desk_locked_state(0, true, 1)
+    k1 := desk_machine_key(st)
+    st.lock_wait_since = 5
+    assert(desk_machine_key(st) != k1)
+    mut l := desk_line(desk_entry(1, 1, ACTIVITY_RUNNING, 0))
+    st.recent = [l]
+    k2 := desk_machine_key(st)
+    l.running = false
+    st.recent = [l]
+    assert(desk_machine_key(st) != k2)
+}
+
+test "a grant says what it allows and what it covers: hosts, groups or the whole vault" {
+    mut cat := desk_cat()
+    cat.groups = [Group{ id: "g1", parent_id: "", name: "ops", updated_at: 0 }, Group{ id: "g2", parent_id: "g1", name: "db", updated_at: 0 }]
+    mut g := Grant{ id: "x" }
+    g.read = true
+    g.scope = AccessScope{ all: true, groups: [], hosts: [] }
+    mg := desk_mobile_grant(g, cat, 0)
+    assert(mg.all)
+    assert_eq(mg.actions.join(","), "read")
+    assert_eq(mg.hosts.len(), 0)
+    g.exec = true
+    g.write = true
+    g.scope = AccessScope{ all: false, groups: ["g2", "gone"], hosts: ["h-api"] }
+    mg2 := desk_mobile_grant(g, cat, 0)
+    assert(!mg2.all)
+    assert_eq(mg2.actions.join(","), "read,exec,write")
+    assert_eq(mg2.groups.join(","), "ops/db")
+    assert_eq(mg2.hosts.join(","), "prod-api-01")
+    mut root := Grant{ id: "r" }
+    root.root = true
+    assert_eq(grant_actions(root).join(","), "exec")
+}

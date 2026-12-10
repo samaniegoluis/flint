@@ -539,19 +539,19 @@ test "a waiting request reaches a phone that may answer, once, and is only count
     ap.argv = ["uptime"]
     ab.pending = [ap]
     h.put_access_book(ab)
-    target := PhoneTarget{ ok: true, vault_id: PAIR_VAULT, url: PAIR_URL, token: "tok", book: book }
+    mut target := PhoneTarget{ ok: true, vault_id: PAIR_VAULT, url: PAIR_URL, token: "tok", book: book, locked: false, ceilings: [] }
     mut cl := try relay_client(PAIR_URL, "tok", false, book.machine)
     mut sock := script_socket()
     mut desk := new_phone_desk(h.wall_ms() - h.now_ms())
     mut ev := new_fake_front()
-    phone_push_states(FakeCrypto{ derive_calls: 0 }, w.c, w.c, gw.store, gw.tokens, w.keys, w.files, h, mut ev, h, target, mut desk, false, mut cl, mut sock)
+    phone_push_states(FakeCrypto{ derive_calls: 0 }, w.c, w.c, gw.store, gw.tokens, w.keys, w.files, h, mut ev, h, mut target, mut desk, false, mut cl, mut sock)
     mut to_answer := 0
     mut at_desk := 0
     for line in ev.logged {
-        if line.contains(": 1 to answer, 0 at the desk") {
+        if line.contains(", 1 to answer, 0 at the desk") {
             to_answer += 1
         }
-        if line.contains(": 0 to answer, 1 at the desk") {
+        if line.contains(", 0 to answer, 1 at the desk") {
             at_desk += 1
         }
     }
@@ -559,7 +559,7 @@ test "a waiting request reaches a phone that may answer, once, and is only count
     assert_eq(at_desk, 1)
     // Nothing changed: nothing is sent again.
     before := ev.logged.len()
-    phone_push_states(FakeCrypto{ derive_calls: 0 }, w.c, w.c, gw.store, gw.tokens, w.keys, w.files, h, mut ev, h, target, mut desk, false, mut cl, mut sock)
+    phone_push_states(FakeCrypto{ derive_calls: 0 }, w.c, w.c, gw.store, gw.tokens, w.keys, w.files, h, mut ev, h, mut target, mut desk, false, mut cl, mut sock)
     assert_eq(ev.logged.len(), before)
 }
 
@@ -571,6 +571,12 @@ fn relay_grant(id: str, gw: GateWorld, expires_ms: i64) -> domain.Grant {
     }
     g.expires_ms = expires_ms
     return g
+}
+
+fn relay_both_online(mut desk: PhoneDesk, book: domain.PairBook) {
+    for ph in book.phones {
+        phone_set_online(mut desk, ph.device, true)
+    }
 }
 
 fn count_logged(ev: FakeFront, part: str) -> i64 {
@@ -589,17 +595,18 @@ test "a grant given, used or stopped sends every phone its state again, with wha
     book := try pair_book_load(w.c, w.keys, w.files, PAIR_VAULT)
     mut gw := try gate_world()
     h := gw.h
-    target := PhoneTarget{ ok: true, vault_id: PAIR_VAULT, url: PAIR_URL, token: "tok", book: book }
+    mut target := PhoneTarget{ ok: true, vault_id: PAIR_VAULT, url: PAIR_URL, token: "tok", book: book, locked: false, ceilings: [] }
     mut cl := try relay_client(PAIR_URL, "tok", false, book.machine)
     mut sock := script_socket()
     mut desk := new_phone_desk(h.wall_ms() - h.now_ms())
+    relay_both_online(mut desk, book)
     mut ev := new_fake_front()
-    phone_push_states(FakeCrypto{ derive_calls: 0 }, w.c, w.c, gw.store, gw.tokens, w.keys, w.files, h, mut ev, h, target, mut desk, false, mut cl, mut sock)
+    phone_push_states(FakeCrypto{ derive_calls: 0 }, w.c, w.c, gw.store, gw.tokens, w.keys, w.files, h, mut ev, h, mut target, mut desk, false, mut cl, mut sock)
     assert_eq(count_logged(ev, ", 0 grants"), 2, ev.logged.join(" | "))
     mut ab := domain.empty_access_book()
     ab.grants = [relay_grant("g1", gw, h.now_ms() + 3600000)]
     h.put_access_book(ab)
-    phone_push_states(FakeCrypto{ derive_calls: 0 }, w.c, w.c, gw.store, gw.tokens, w.keys, w.files, h, mut ev, h, target, mut desk, false, mut cl, mut sock)
+    phone_push_states(FakeCrypto{ derive_calls: 0 }, w.c, w.c, gw.store, gw.tokens, w.keys, w.files, h, mut ev, h, mut target, mut desk, false, mut cl, mut sock)
     assert_eq(count_logged(ev, ", 1 grants"), 2, "a grant given reaches both phones")
     // A command it allowed changes `ran`: sent again when the state is built again.
     mut e := domain.ActivityEntry{ id: 0, at: 5, caller: "c", via: domain.ACTIVITY_VIA_GRANT, token: "", action: domain.ACCESS_EXEC, host: "web", command: "uptime", outcome: domain.ACTIVITY_ALLOWED, cut: 0 }
@@ -609,7 +616,7 @@ test "a grant given, used or stopped sends every phone its state again, with wha
     assert_eq(grants.len(), usize(1))
     assert_eq(grants[0].ran, 1)
     assert_eq(grants[0].approved.by, domain.MOBILE_APPROVED_DESK)
-    phone_push_states(FakeCrypto{ derive_calls: 0 }, w.c, w.c, gw.store, gw.tokens, w.keys, w.files, h, mut ev, h, target, mut desk, true, mut cl, mut sock)
+    phone_push_states(FakeCrypto{ derive_calls: 0 }, w.c, w.c, gw.store, gw.tokens, w.keys, w.files, h, mut ev, h, mut target, mut desk, true, mut cl, mut sock)
     assert_eq(count_logged(ev, ", 1 grants"), 4, "the count changed: sent again")
 }
 
@@ -623,12 +630,13 @@ test "a phone's stop ends the grant, leaves a line naming it, and a stop of a gr
     mut ab := domain.empty_access_book()
     ab.grants = [relay_grant("g1", gw, h.now_ms() + 3600000), relay_grant("g2", gw, 0)]
     h.put_access_book(ab)
-    target := PhoneTarget{ ok: true, vault_id: PAIR_VAULT, url: PAIR_URL, token: "tok", book: book }
+    mut target := PhoneTarget{ ok: true, vault_id: PAIR_VAULT, url: PAIR_URL, token: "tok", book: book, locked: false, ceilings: [] }
     mut cl := try relay_client(PAIR_URL, "tok", false, book.machine)
     mut sock := script_socket()
     mut desk := new_phone_desk(h.wall_ms() - h.now_ms())
+    relay_both_online(mut desk, book)
     mut ev := new_fake_front()
-    phone_stop_take(FakeCrypto{ derive_calls: 0 }, w.c, w.c, gw.store, gw.tokens, w.keys, w.files, h, mut ev, h, target, mut desk, ph, phone_stop_message("g1"), mut cl, mut sock)
+    phone_stop_take(FakeCrypto{ derive_calls: 0 }, w.c, w.c, gw.store, gw.tokens, w.keys, w.files, h, mut ev, h, mut target, mut desk, ph, phone_stop_message("g1"), mut cl, mut sock)
     assert_eq(h.access_book().grants.len(), usize(1))
     assert_eq(h.access_book().grants[0].id, "g2")
     line := (try gw.tokens.activity_page(0, 1))[0]
@@ -640,8 +648,8 @@ test "a phone's stop ends the grant, leaves a line naming it, and a stop of a gr
     assert_eq(count_logged(ev, "stopped a grant from the phone"), 1)
     assert_eq(count_logged(ev, ", 1 grants"), 2, "every phone gets the new state")
 
-    phone_stop_take(FakeCrypto{ derive_calls: 0 }, w.c, w.c, gw.store, gw.tokens, w.keys, w.files, h, mut ev, h, target, mut desk, ph, phone_stop_message("g1"), mut cl, mut sock)
-    phone_stop_take(FakeCrypto{ derive_calls: 0 }, w.c, w.c, gw.store, gw.tokens, w.keys, w.files, h, mut ev, h, target, mut desk, ph, "not json", mut cl, mut sock)
+    phone_stop_take(FakeCrypto{ derive_calls: 0 }, w.c, w.c, gw.store, gw.tokens, w.keys, w.files, h, mut ev, h, mut target, mut desk, ph, phone_stop_message("g1"), mut cl, mut sock)
+    phone_stop_take(FakeCrypto{ derive_calls: 0 }, w.c, w.c, gw.store, gw.tokens, w.keys, w.files, h, mut ev, h, mut target, mut desk, ph, "not json", mut cl, mut sock)
     assert_eq(h.access_book().grants.len(), usize(1), "a repeated stop and one that does not read change nothing")
     assert_eq(count_logged(ev, "changed nothing (not_found)"), 1)
     assert_eq(count_logged(ev, "does not read"), 1)
@@ -652,7 +660,7 @@ test "a phone that asks to be unpaired is unpaired on the server and here, the o
     mut w := pair_world()
     pair_two_phones(mut w) or { assert(false) }
     book := try pair_book_load(w.c, w.keys, w.files, PAIR_VAULT)
-    target := PhoneTarget{ ok: true, vault_id: PAIR_VAULT, url: PAIR_URL, token: "tok", book: book }
+    mut target := PhoneTarget{ ok: true, vault_id: PAIR_VAULT, url: PAIR_URL, token: "tok", book: book, locked: false, ceilings: [] }
     mut ev := new_fake_front()
     phone_unpair_take(w.c, w.keys, w.files, w.api, mut ev, target, book.phones[0])
     after := try pair_book_load(w.c, w.keys, w.files, PAIR_VAULT)
@@ -663,4 +671,152 @@ test "a phone that asks to be unpaired is unpaired on the server and here, the o
     // Asked again (the message came twice): nothing left to do, nothing broken.
     phone_unpair_take(w.c, w.keys, w.files, w.api, mut ev, target, book.phones[0])
     assert_eq(ev.count("phone_presence:"), 1)
+}
+
+// ---- Milestone 106: the machine's state, and the phones' book across a lock -----------
+
+fn relay_target(book: domain.PairBook) -> PhoneTarget {
+    return PhoneTarget{ ok: true, vault_id: PAIR_VAULT, url: PAIR_URL, token: "tok", book: book, locked: false, ceilings: [] }
+}
+
+test "a lock keeps the book read at the last unlock; a Flint never unlocked has none" {
+    mut w := pair_world()
+    pair_two_phones(mut w) or { assert(false) }
+    book := try pair_book_load(w.c, w.keys, w.files, PAIR_VAULT)
+    assert(!phone_hold_locked(no_phone_target()).ok, "never unlocked: off for the phones")
+    held := phone_hold_locked(relay_target(book))
+    assert(held.ok)
+    assert(held.locked)
+    assert_eq(held.ceilings.len(), usize(2))
+    assert_eq(held.ceilings[0], book.phones[0].seq.sent + PAIR_SEQ_RESERVE)
+    // Held again: the same reserve, not a new one.
+    again := phone_hold_locked(held)
+    assert_eq(again.ceilings[0], held.ceilings[0])
+    // The pairing book alone: the relay's keys and counters, nothing of the vault.
+    assert_eq(json.stringify(held.book), json.stringify(book))
+    // A new unlock reserves again; a reload while unlocked does not.
+    assert(phone_needs_reserve(no_phone_target(), relay_target(book)))
+    assert(phone_needs_reserve(held, relay_target(book)))
+    assert(!phone_needs_reserve(relay_target(book), relay_target(book)))
+    mut other := relay_target(book)
+    other.vault_id = "fedcba9876543210fedcba9876543210"
+    assert(phone_needs_reserve(relay_target(book), other))
+    assert(!phone_needs_reserve(relay_target(book), no_phone_target()))
+}
+
+test "what a locked vault seals is never sealed again after a restart while locked (D-206)" {
+    mut w := pair_world()
+    pair_two_phones(mut w) or { assert(false) }
+    dev := "00ffee11d2e34f56a7b8c9d0e1f2a3b4"
+    // Unlocked: two messages, kept in the pairing file.
+    mut start := try pair_book_reserve(w.c, mut w.keys, w.files, PAIR_VAULT)
+    assert_eq(start.phones[0].seq.sent, PAIR_SEQ_RESERVE)
+    _ = try desk_seal(w.c, w.c, mut w.keys, w.files, PAIR_VAULT, dev, domain.MOBILE_SLOT_STATE, "{}")
+    last := try desk_seal(w.c, w.c, mut w.keys, w.files, PAIR_VAULT, dev, domain.MOBILE_SLOT_STATE, "{}")
+    start.phones[0].seq.sent = last.seq
+    // The vault locks: sealed from memory, nothing written.
+    file_before := try w.files.pair_file_read(PAIR_VAULT)
+    mut held := phone_hold_locked(relay_target(start))
+    mut top: i64 = 0
+    for _ in 0..3 {
+        env := try desk_seal_held(w.c, w.c, mut held.book, held.ceilings, dev, domain.MOBILE_SLOT_STATE, "{}")
+        assert(env.seq > last.seq)
+        top = env.seq
+    }
+    assert_eq(try w.files.pair_file_read(PAIR_VAULT), file_before, "nothing written while locked")
+    // Flint quits while locked and starts again: the first unlock moves past the reserve.
+    _ = try pair_book_reserve(w.c, mut w.keys, w.files, PAIR_VAULT)
+    next := try desk_seal(w.c, w.c, mut w.keys, w.files, PAIR_VAULT, dev, domain.MOBILE_SLOT_STATE, "{}")
+    assert(next.seq > top)
+    assert(next.seq > held.ceilings[0], "above every seq the locked vault could have used")
+}
+
+test "a phone's reserve spent while locked sends nothing more to it" {
+    mut w := pair_world()
+    pair_two_phones(mut w) or { assert(false) }
+    book := try pair_book_load(w.c, w.keys, w.files, PAIR_VAULT)
+    mut held := phone_hold_locked(relay_target(book))
+    held.ceilings[0] = held.book.phones[0].seq.sent + 1
+    dev := held.book.phones[0].device
+    _ = try desk_seal_held(w.c, w.c, mut held.book, held.ceilings, dev, domain.MOBILE_SLOT_STATE, "{}")
+    mut refused := false
+    desk_seal_held(w.c, w.c, mut held.book, held.ceilings, dev, domain.MOBILE_SLOT_STATE, "{}") or { refused = true }
+    assert(refused)
+}
+
+test "a locked machine sends every phone lock, and again when a CLI starts waiting for it" {
+    mut w := pair_world()
+    pair_two_phones(mut w) or { assert(false) }
+    book := try pair_book_load(w.c, w.keys, w.files, PAIR_VAULT)
+    gw := try gate_world()
+    h := gw.h
+    file_before := try w.files.pair_file_read(PAIR_VAULT)
+    mut target := phone_hold_locked(relay_target(book))
+    mut cl := try relay_client(PAIR_URL, "tok", false, book.machine)
+    mut sock := script_socket()
+    mut desk := new_phone_desk(h.wall_ms() - h.now_ms())
+    mut ev := new_fake_front()
+    phone_push_states(FakeCrypto{ derive_calls: 0 }, w.c, w.c, gw.store, gw.tokens, w.keys, w.files, h, mut ev, h, mut target, mut desk, true, mut cl, mut sock)
+    assert_eq(count_logged(ev, ": locked"), 2, ev.logged.join(" | "))
+    phone_push_states(FakeCrypto{ derive_calls: 0 }, w.c, w.c, gw.store, gw.tokens, w.keys, w.files, h, mut ev, h, mut target, mut desk, true, mut cl, mut sock)
+    assert_eq(count_logged(ev, ": locked"), 2, "nothing changed: nothing sent")
+    // A CLI asks to unlock: `lock_wait_since` changes.
+    mut ab := domain.empty_access_book()
+    mut ask := domain.new_approval("u1", "", gate_caller(), "flint exec web", domain.AccessNeed{ action: domain.ACCESS_EXEC, host: "web", host2: "" }, h.now_ms())
+    ask.deadline_ms = h.now_ms() + 60000
+    ab.asking = [ask]
+    h.put_access_book(ab)
+    phone_push_states(FakeCrypto{ derive_calls: 0 }, w.c, w.c, gw.store, gw.tokens, w.keys, w.files, h, mut ev, h, mut target, mut desk, true, mut cl, mut sock)
+    assert_eq(count_logged(ev, ": locked"), 4)
+    assert_eq(try w.files.pair_file_read(PAIR_VAULT), file_before, "the pairing file untouched while locked")
+    assert(target.book.phones[0].seq.sent > book.phones[0].seq.sent, "the held book's seq moved")
+}
+
+test "an unlocked machine reads work while a command runs and a minute after, then idle" {
+    mut w := pair_world()
+    pair_two_phones(mut w) or { assert(false) }
+    book := try pair_book_load(w.c, w.keys, w.files, PAIR_VAULT)
+    mut gw := try gate_world()
+    h := gw.h
+    mut target := relay_target(book)
+    mut cl := try relay_client(PAIR_URL, "tok", false, book.machine)
+    mut sock := script_socket()
+    mut desk := new_phone_desk(h.wall_ms() - h.now_ms())
+    relay_both_online(mut desk, book)
+    mut ev := new_fake_front()
+    phone_push_states(FakeCrypto{ derive_calls: 0 }, w.c, w.c, gw.store, gw.tokens, w.keys, w.files, h, mut ev, h, mut target, mut desk, true, mut cl, mut sock)
+    assert_eq(count_logged(ev, ": idle,"), 2, ev.logged.join(" | "))
+    mut e := domain.ActivityEntry{ id: 0, at: h.unix_s(), caller: "c", via: domain.ACTIVITY_VIA_WINDOW, token: "", action: domain.ACCESS_EXEC, host: "web", command: "uptime", outcome: domain.ACTIVITY_ALLOWED, cut: 0 }
+    e.state = domain.ACTIVITY_RUNNING
+    id := try record_activity(mut gw.tokens, e, 5)
+    phone_push_states(FakeCrypto{ derive_calls: 0 }, w.c, w.c, gw.store, gw.tokens, w.keys, w.files, h, mut ev, h, mut target, mut desk, true, mut cl, mut sock)
+    assert_eq(count_logged(ev, ": work,"), 2)
+    _ = try gw.tokens.activity_finish(id, domain.ActivityEnd{ exit: 0, duration_ms: 1000, result: "" })
+    phone_push_states(FakeCrypto{ derive_calls: 0 }, w.c, w.c, gw.store, gw.tokens, w.keys, w.files, h, mut ev, h, mut target, mut desk, true, mut cl, mut sock)
+    assert_eq(count_logged(ev, ": work,"), 4, "the line ended: sent again, still work")
+    h.advance(62000)
+    phone_push_states(FakeCrypto{ derive_calls: 0 }, w.c, w.c, gw.store, gw.tokens, w.keys, w.files, h, mut ev, h, mut target, mut desk, true, mut cl, mut sock)
+    assert_eq(count_logged(ev, ": idle,"), 4, "a minute after it ended: idle")
+}
+
+test "a phone that is not online is sent its state only when what it may answer changes" {
+    mut w := pair_world()
+    pair_two_phones(mut w) or { assert(false) }
+    book := try pair_book_load(w.c, w.keys, w.files, PAIR_VAULT)
+    mut gw := try gate_world()
+    h := gw.h
+    mut target := relay_target(book)
+    mut cl := try relay_client(PAIR_URL, "tok", false, book.machine)
+    mut sock := script_socket()
+    mut desk := new_phone_desk(h.wall_ms() - h.now_ms())
+    phone_set_online(mut desk, book.phones[0].device, true)
+    mut ev := new_fake_front()
+    phone_push_states(FakeCrypto{ derive_calls: 0 }, w.c, w.c, gw.store, gw.tokens, w.keys, w.files, h, mut ev, h, mut target, mut desk, true, mut cl, mut sock)
+    assert_eq(count_logged(ev, "relay: state for"), 2)
+    mut e := domain.ActivityEntry{ id: 0, at: h.unix_s(), caller: "c", via: domain.ACTIVITY_VIA_WINDOW, token: "", action: domain.ACCESS_EXEC, host: "web", command: "uptime", outcome: domain.ACTIVITY_ALLOWED, cut: 0 }
+    e.state = domain.ACTIVITY_RUNNING
+    _ = try record_activity(mut gw.tokens, e, 5)
+    phone_push_states(FakeCrypto{ derive_calls: 0 }, w.c, w.c, gw.store, gw.tokens, w.keys, w.files, h, mut ev, h, mut target, mut desk, true, mut cl, mut sock)
+    assert_eq(count_logged(ev, "relay: state for"), 3, "only the phone online hears of the work")
+    assert_eq(count_logged(ev, "relay: state for {domain.device_short(book.phones[0].device)}: work"), 1)
 }

@@ -61,10 +61,16 @@ pub type MobileApproved struct {
 }
 
 // A live grant or root period (§4 Grant). `expires` 0: until the vault locks.
+// Milestone 106: `all` (the whole vault), `groups` (by path) and `actions` (`read`,
+// `exec`, `write`) say what a grant with no host covers; a desktop before 106 sends
+// none of them.
 pub type MobileGrant struct {
     id: str `json:"id"`
     caller: str `json:"caller"`
     hosts: []str `json:"hosts"`
+    all: bool `json:"all"`
+    groups: []str `json:"groups"`
+    actions: []str `json:"actions"`
     root: bool `json:"root"`
     duration: str `json:"duration"`
     created: i64 `json:"created"`
@@ -321,8 +327,15 @@ pub fn mobile_grant_for(ap: DeskApproval, duration: str, id: str, now: i64) -> M
     if ms == 0 {
         return mobile_no_grant()
     }
+    read := ap.request.kind == MOBILE_KIND_READ
+    mut hosts: []str = [ap.request.host]
+    mut actions: []str = [ACCESS_EXEC]
+    if read {
+        hosts = []
+        actions = [ACCESS_READ]
+    }
     return MobileGrant{
-        id: id, caller: ap.request.caller, hosts: [ap.request.host], root: ap.request.root,
+        id: id, caller: ap.request.caller, hosts: hosts, all: read, groups: [], actions: actions, root: ap.request.root,
         duration: duration, created: now, expires: if ms < 0 { i64(0) } else { now + ms },
         approved: MobileApproved{ by: "phone", device: ap.device, at: now }, ran: 0,
     }
@@ -330,7 +343,7 @@ pub fn mobile_grant_for(ap: DeskApproval, duration: str, id: str, now: i64) -> M
 
 // No grant: what `answered.grant` is for once, a deny or a refusal.
 pub fn mobile_no_grant() -> MobileGrant {
-    return MobileGrant{ id: "", caller: "", hosts: [], root: false, duration: "", created: 0, expires: 0,
+    return MobileGrant{ id: "", caller: "", hosts: [], all: false, groups: [], actions: [], root: false, duration: "", created: 0, expires: 0,
         approved: MobileApproved{ by: "", device: "", at: 0 }, ran: 0 }
 }
 
