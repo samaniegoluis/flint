@@ -185,6 +185,8 @@ fn pair_again(c: flint_crypto.Sodium, keys: signer.AppleSigner, api: relayhttp.A
     for time.now_ms() < deadline && !pair_gone(store, old) {
         time.sleep_ms(250)
     }
-    pair_say("again old gone", "{pair_gone(store, old)}")
-    pair_say("again new kept", "{!pair_gone(store, pairing)}")
+    old_gone := pair_gone(store, old)
+    new_kept := !pair_gone(store, pairing)
+    pair_say("again old gone", "{old_gone}")
+    pair_say("again new kept", "{new_kept}")
 }
