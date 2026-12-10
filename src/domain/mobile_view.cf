@@ -89,6 +89,7 @@ pub type PhoneLine struct {
     fresh: bool `json:"fresh"`
     request_id: str `json:"requestId"`
     event: str `json:"event"`
+    running: bool `json:"running"`
 }
 
 // contract.js `MachineDetail`.
@@ -159,14 +160,15 @@ pub fn phone_grant(g: MobileGrant, offset: i64) -> PhoneGrant {
 }
 
 // `ok`: allowed, ended, exit 0. `denied`: it never ran (denied, or expired at 0:00).
-// A line that is not a command (`event`, a stopped grant's) is neither.
+// A line that is not a command (`event`, a stopped grant's) is neither; a command still
+// running is not denied either, and not ok until it ends.
 pub fn phone_line(l: MobileLine, offset: i64, newest: bool, now: i64) -> PhoneLine {
     at := l.at + offset
     command := l.event.len() == 0
     return PhoneLine{ at: at, command: l.command, host: l.host, caller: l.caller, jump: l.jump, root: l.root,
         outcome: l.outcome, ok: command && l.outcome == "allowed" && !l.running && l.exit == 0, exit: l.exit,
         denied: command && l.outcome != "allowed", took: l.took, waited: l.waited, grant_duration: l.grant_duration,
-        fresh: newest && now - at < PHONE_FRESH_MS, request_id: l.request, event: l.event }
+        fresh: newest && now - at < PHONE_FRESH_MS, request_id: l.request, event: l.event, running: l.running }
 }
 
 pub fn phone_detail(machine: str, st: MobileState, offset: i64, now: i64) -> PhoneDetail {

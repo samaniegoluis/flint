@@ -382,6 +382,7 @@ async function homeStates(page) {
   check(scopes.includes(split), 'reads beside one host\'s commands reach the whole vault', scopes);
   const stopLine = await page.eval('[...document.querySelectorAll("#app .tail .tl")].map((e) => e.innerText).join("\\n")');
   check(stopLine.includes(tx('tail.stopped')) && !stopLine.includes(tx('tail.denied')), 'a stopped grant\'s line reads so in home\'s tail, not denied', stopLine);
+  check(stopLine.includes(tx('tail.running')) && !/exit 0/.test(stopLine), 'a command still running reads so, not as failed', stopLine);
   await noEnglish(page, 'grant scopes');
   await page.load(`${base}/index.html?theme=dark&frame&scenario=expiring&${q}`);
   await page.click('[data-key="pane-req-1"]');

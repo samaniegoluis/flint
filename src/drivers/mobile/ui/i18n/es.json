@@ -191,6 +191,7 @@
   "root.band.sudo": "SUDO",
   "tail.denied": "denegado",
   "tail.exit": "exit {code}",
+  "tail.running": "en curso",
   "tail.stopped": "permiso detenido",
   "ticket.allow.15m": "Permitir 15 min",
   "ticket.allow.1h": "Permitir 1 hora",

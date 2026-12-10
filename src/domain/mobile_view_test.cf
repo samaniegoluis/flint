@@ -79,6 +79,11 @@ test "a line is ok only allowed, ended and exit 0; only the newest is fresh" {
     mut failed := l
     failed.exit = 1
     assert(!phone_line(failed, 0, true, 2000).ok)
+    mut running := l
+    running.running = true
+    assert(phone_line(running, 0, true, 2000).running)
+    assert(!phone_line(running, 0, true, 2000).ok)
+    assert(!phone_line(running, 0, true, 2000).denied)
     mut expired := l
     expired.outcome = "expired"
     assert(phone_line(expired, 0, true, 2000).denied)

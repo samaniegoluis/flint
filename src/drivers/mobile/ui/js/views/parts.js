@@ -110,6 +110,10 @@ export function tailLine(r, { host = true } = {}) {
     // stopped it, milestone 107). No hosts: a grant on the whole vault.
     return html`<div class="tl${r.fresh ? ' fresh' : ''}"><span class="ts">${hhmm(r.at)}</span><span style="color: var(--accent-text)">■</span><span class="trunc" style="color: var(--accent-text)">${t('tail.stopped')}</span><span class="h">${r.host || t('grant.where.vault')}</span></div>`;
   }
+  if (r.running) {
+    // Still running (milestone 106: home's tail shows it live), as B5.1g's "running".
+    return html`<div class="tl${r.fresh ? ' fresh' : ''}"><span class="ts">${hhmm(r.at)}</span><span style="color: var(--accent-text)">…</span><span class="trunc">${host ? r.command : sudoMarked(r.command)}</span><span style="color: var(--accent-text)">${t('tail.running')}</span></div>`;
+  }
   if (r.denied) {
     return html`<div class="tl"><span class="ts">${hhmm(r.at)}</span><span class="no">✗</span><span class="trunc" style="text-decoration: line-through; color: var(--text-tertiary)">${r.command}</span><span class="no">${t('tail.denied')}</span></div>`;
   }
