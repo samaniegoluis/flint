@@ -186,6 +186,24 @@ class Desk:
         ws.send_text(self.s, json.dumps({"v": 1, "machine": self.st["machine"], "device": self.st["device"], "dir": "m2p",
                                          "seq": self.seq, "slot": slot, "nonce": b64u(nonce), "box": b64u(box)}))
 
+    def linger(self, secs):
+        """Waits `secs` with the socket up: the relay's pings answered (it drops a socket
+        silent for two), anything else left (milestone 106: a 3 s sleep was dropped)."""
+        import socket as socket_
+        deadline = time.monotonic() + secs
+        while True:
+            left = deadline - time.monotonic()
+            if left <= 0:
+                return
+            self.s.settimeout(left)
+            try:
+                op, data = self.r.frame()
+            except (socket_.timeout, TimeoutError):
+                return
+            if op == 9:
+                mask = os.urandom(4)
+                self.s.sendall(bytes([0x8A, 0x80 | len(data)]) + mask + bytes(b ^ mask[i % 4] for i, b in enumerate(data)))
+
     def take(self, within):
         """The next message from the phone, opened (pings answered, control frames skipped).
 
@@ -284,21 +302,21 @@ def approve(path):
     d.send(state([], int(time.time() * 1000)), "state")
     # Milestone 106: the machine works (a command running), locks with an agent waiting
     # for a minute, then opens again idle.
-    time.sleep(2)
+    d.linger(2)
     now = int(time.time() * 1000)
     line = {"id": 7, "at": now, "caller": "Claude Code", "host": "prod-api-01", "jump": "", "command": "uptime", "root": False,
             "outcome": "allowed", "running": True, "exit": 0, "took": 0, "waited": 0, "grant": "", "grant_duration": "", "request": "", "event": ""}
     d.send(dict(state([], now), state="work", recent=[line]), "state")
-    time.sleep(3)
+    d.linger(3)
     now = int(time.time() * 1000)
     d.send(dict(state([], now), state="lock", lock_wait_since=now - 60000), "state")
-    time.sleep(3)
+    d.linger(3)
     d.send(state([], int(time.time() * 1000)), "state")
     print("desk: work, lock, idle", flush=True)
     # A third request, then the desktop goes offline: the phone stops showing it.
-    time.sleep(3)
+    d.linger(3)
     d.send(state([request("c3c3c3c3c3c3c3c3", ["uptime"], int(time.time() * 1000))], int(time.time() * 1000)), "state")
-    time.sleep(4)
+    d.linger(4)
     d.s.close()
     print("desk: offline", flush=True)
     # The phone reads it off 30 s after it left (milestone 106).
