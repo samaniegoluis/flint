@@ -328,7 +328,7 @@ A **Line** (one activity entry):
 {"id":1832,"at":1795689540000,"caller":"Claude Code","host":"prod-api-01",
  "jump":"bastion","command":"git pull --ff-only","root":false,"outcome":"allowed",
  "running":false,"exit":0,"took":2400,"waited":0,"grant":"a41c…","grant_duration":"1h",
- "request":"9f2c4e81a7d03b56","event":""}
+ "request":"9f2c4e81a7d03b56","event":"","device":"c0ff…"}
 ```
 
 | Field | Source |
@@ -343,6 +343,10 @@ A **Line** (one activity entry):
 | `grant`, `grant_duration` | the grant that allowed it, and that grant's duration † (it outlives the grant) |
 | `request` | the approval it answered, if any † |
 | `event` | `""` for a command; `grant_stopped` for the line a Stop leaves (B6.3) † |
+| `device` | the paired phone that signed its approval or its Stop, `""` for this computer (milestone 107, D-207): the phone says *this iPhone* for its own id, *another phone* for any other, *at <machine>* for none † |
+
+A `grant_stopped` line's `took` is how long the grant was open (B5.3s's *Ran*; 0 on a line
+from before milestone 107).
 
 **`answered`**: the desktop's reply to an `answer`, sent once it acted.
 
@@ -364,7 +368,11 @@ reply, not from its own guess: the end time it shows is the grant's real `expire
 ```
 
 `hosts` and `callers` are the values found in the queried period, for the filter's
-choices (B5.2). `total` counts what matches. `error: "locked"` when the vault is locked.
+choices (B5.2). `total` counts what matches. The desktop reads at most the newest 20,000
+lines of the period (D-207); past that, older ones are not searched. `error` is `""`, or
+`unavailable` when the activity file could not be read. A locked desktop opens nothing a
+phone sends (§8), so a query waits until the vault opens; the phone sends none to a
+machine whose state is `lock` and says its log is read once it is unlocked.
 It also answers a `live` (below), with `query` set to `live:<id>`.
 
 **`line`** (slot `queue`): one line of a live view (DM-014), as it starts and again as it
@@ -410,10 +418,12 @@ with no answer in 10 s shows the same.
 The desktop answers with a `log_page` of what already ran under it since it was given
 (newest 50, `more` for *Show earlier*, never before the grant's `created`), then a `line`
 for each command that starts or ends under it, until `live_stop`
-(`{"type":"live_stop"}`), the phone going offline (§8), or the grant ending. The phone
-draws the page and the streamed lines apart: *N earlier · new since you opened*. The
-result screen after an Allow (B3.4, B4.1c) opens it by itself, so nothing that ran
-between the Allow and a look at the phone is missed.
+(`{"type":"live_stop"}`), the phone going offline (§8), or the grant ending; a request's view ends once its command has ended. A phone has one live
+view at a time: a new `live` replaces the last. The desktop looks for new lines on each
+turn of its relay loop (500 ms). The phone draws the page and the streamed lines apart:
+*N earlier · new since you opened*. The result screen after an Allow (B3.4, B4.1c) opens
+it by itself, so nothing that ran between the Allow and a look at the phone is missed;
+there everything in its first page ran after the Allow (*Nothing earlier*).
 
 **`stop`**: B6.2. `{"type":"stop","grant":"a41c…"}`. The desktop ends it as Settings →
 Access does, logs the `grant_stopped` line, and sends a new `state`.
@@ -800,11 +810,14 @@ carries, the design is corrected (DM-007) and the row says so.
 | B4.2 Denied | the denied line | `state.recent` (`outcome` denied) |
 | B4.3 Expired | `asked 10:41 · expired 10:46`, `Codex waited 5:00`, `approval_timeout`, `Nothing ran on CodeBox`, the command, `not root` | `asked`, `expires`, `caller`, `host`, `argv`, `root` of the request the phone held, closed by a `state` without it past its `expires`; `approval_timeout` is Flint's error code for it |
 | B4.4 Vault locked | `win11-vm · Windows 11`, *Agent waits 8:40* | `hello`; `state.state` `lock`, `lock_wait_since` |
-| B5.1 Log | the filter line, `today · 14`, each line: time, command, caller, host, `via`, `waited 5:00`, `expired`, `ROOT`, `exit 1`, `denied`, `grant 1 h` | `log_query`; `log_page.total`, `lines[]`: `at`, `command`, `caller`, `host`, `jump`, `waited`, `outcome`, `root`, `exit`, `grant_duration` |
+| B5.1 Log | the filter line, `today · 14`, each line: time, command, caller, host, `via`, `waited 5:00`, `expired`, `ROOT`, `exit 1`, `denied`, `grant 1 h`, the phone glyph, `■ grant stopped · from this iPhone` | `log_query`; `log_page.total`, `lines[]`: `at`, `command`, `caller`, `host`, `jump`, `waited`, `outcome`, `root`, `exit`, `grant_duration`, `device`, `event` |
+| B5.1g Grant's log | `grant: Claude Code · until locked ×`, `this grant · 16` | `log_query` with `grant` |
 | | `● live` | `state.recent` while today is shown and a phone is online |
 | B5.2 Query | the host and caller choices | `log_page.hosts`, `callers`; the outcomes are fixed |
 | | `Show 6 events` | `total` of the narrowed query |
-| B5.3 Event | when, host, via, agent, root, `Failed · exit 1`, `Took 2.4 s`, grant `Root · once · this iPhone` | a `Line`: `at`, `host`, `jump`, `caller`, `root`, `exit`, `took`, `grant_duration`, and the grant's `approved` while it lives |
+| B5.3 Event | when, host, via, agent, root, `Failed · exit 1`, `Took 2.4 s`, grant `Root · once · this iPhone` | a `Line`: `at`, `host`, `jump`, `caller`, `root`, `exit`, `took`, `grant_duration` (*once* for a `request` with no grant), and its `device` while the grant lives (B5.3b: once ended, the duration alone) |
+| B5.3s Grant stopped | when, agent, hosts, `Ran 1 h 25 m`, *Stopped from this iPhone* | the `grant_stopped` line: `at`, `caller`, `host`, `took`, `device` |
+| B5.6, B5.6b | *The log lives on forge*, *forge didn't answer* | the machine `off` (no query sent); no `log_page` in 10 s |
 | | `db1.lan` (the host's address) | **not carried**, corrected (DM-007): the log keeps the alias, not the address |
 | | `claude › zsh › flint` (the caller's chain) | **not carried**, corrected (DM-007): the log does not keep the chain |
 | B5.4 Loading | `reaching forge through sync.example.com`, `key 9F3A 51C0 77E2 verified` | local: the server URL, `hello.key_id` checked against the key paired |
@@ -819,8 +832,8 @@ carries, the design is corrected (DM-007) and the row says so.
 | B8.4 Unpair | `Fedora 41 · Flint 1.4.0`, `Key 9F3A 51C0 77E2`, *Paired 12 Nov 2026*, *Alerts On* | `hello.os`, `hello.flint`, `hello.key_id`; local |
 
 Two additions the table shows: a `grant` filter on `log_query`, and the live view of a
-grant (DM-014), whose separator between what ran before and what arrives now is not in
-the design yet (roadmap).
+grant (DM-014), whose separator between what ran before and what arrives now came with
+the design's v22 run (milestone 107).
 
 ## 11. What the desktop and the server must add
 

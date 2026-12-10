@@ -113,6 +113,34 @@ stopped on this computer or from a phone. A phone can stop grants with **Approve
 phone** off too. If the computer cannot be reached, the phone says so and the grant stays
 on.
 
+**What ran under a grant shows live** on its screen: what had already run, a dashed line,
+and above it each command as it starts and again as it ends. The screen an Allow leads to
+does the same for what you just allowed. **log ›** opens the grant's own log.
+
+## The log on the phone
+
+The **Log** tab reads each computer's activity log **from that computer, when you open
+it**: nothing of it is kept on the phone or on the server. For each line: the time, the
+command, the program that ran it, the host (and the jump host), how it ended (exit 0, the
+exit code, *denied*, *expired* with how long it waited) and whether it ran as root. A phone
+icon marks the lines this iPhone approved; a *Grant stopped* line says where the grant was
+stopped (from this iPhone, from another phone, or at the computer).
+
+- **The filter** (tap the query line): today, yesterday, the last 7 days or a range; the
+  hosts and programs found in that period; allowed, denied, expired, or failed (ran, exit
+  not 0). It counts what matches before you apply it.
+- **Today's log is live**: new lines appear as they arrive while it is open.
+- **A line opens its details**: when, the host, the jump host, the program, root, the
+  grant that allowed it and who approved it (while the grant lives; once it has ended,
+  only its duration), how long it took. A *Grant stopped* line shows how long the grant
+  ran and who stopped it.
+- **A computer whose Flint is closed** has no log on the phone: *The log lives on …*.
+  One that does not answer within 10 seconds offers **Try again**, and a locked vault is
+  read once you unlock it.
+
+The log never carries what a command printed, a host's address or the chain of programs
+that called Flint: only the activity line's fields above.
+
 ## Unpair
 
 **Unpair** on a phone's row removes it from the server, so its connection closes, then

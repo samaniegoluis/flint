@@ -360,10 +360,13 @@ answer what an agent asks for. What it can and cannot do:
   phone token's BLAKE2b hash and times on disk, and sealed messages in memory only,
   capped and dropped after 30 minutes. It never logs a token or a message's body, and
   cannot read, approve or forge an answer.
-- **What a phone sends besides an answer only narrows.** A *Stop* ends a grant and an
-  *unpair* removes that phone; neither is signed (they give nothing), both are sealed and
-  taken only from a phone paired with this vault. An Allow stays the one message that can
-  give anything.
+- **What a phone sends besides an answer only narrows or reads.** A *Stop* ends a grant
+  and an *unpair* removes that phone; a log query and a live view only read the activity
+  log's lines (program, command, host alias, jump host, root, times, outcomes, which phone
+  approved), never a command's output, a token or a host's address. None is signed (they
+  give nothing); all are sealed and taken only from a phone paired with this vault. An
+  Allow stays the one message that can give anything. The log stays on this computer: it
+  travels, sealed, only when a phone asks, and the server keeps none of it.
 - **A locked vault keeps only the relay's keys.** So that a phone can read *Vault locked*
   rather than *Not running*, Flint keeps the pairing book it read at the last unlock in
   memory while the vault is locked: this computer's relay key, each phone's public keys

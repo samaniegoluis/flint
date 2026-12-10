@@ -633,10 +633,10 @@ is `docs/mobile/protocol.md`; `DM-NNN` are `docs/mobile/decisions.md`.
 - **Request access to the beta from *Settings → Phone*** (owner, 2026-12-02, at milestone 97; weighed for v22 and left out until TestFlight's public link exists, D-204 (5)): while the app is only on TestFlight, the screen says so and offers *Request access*, which opens a page where a person asks to join and the owner is told. TestFlight's own **public link** (external testers, after Apple's beta review) may be that page; if not, a small form or an email link. Settled when 98's TestFlight is in place; the screen's copy in both languages.
 - **`mvp` (v22, milestone 106):** **Home and heartbeat** per machine: agent working, waiting for you, idle, vault locked,
   Flint not running (B2.1, B2.2, B8.1).
-- **`mvp` (v22, milestone 107):** **The log**, read from the desktop's activity database on demand (B5.1–B5.5), with the live view (DM-014).
+- **`done` (milestone 107, D-207):** **The log**, read from the desktop's activity database on demand (B5.1–B5.6b, B5.1g, B5.3b, B5.3s), with the live view (DM-014) on B6.1 and the result screens.
 - **`mvp` (v22, milestone 106):** **A ticket that runs out** while it is open: the expired screen (B4.3). Spec 1 only
   closes the ticket and goes home.
-- **`done` (milestone 105; B6.1's lines with 107's live view):** **Active grants and Stop** (B6.1–B6.3); the Stop buttons on the result screens.
+- **`done` (milestone 105; B6.1's lines with 107's live view, done):** **Active grants and Stop** (B6.1–B6.3); the Stop buttons on the result screens.
 - **`mvp` (v22, milestone 108; ntfy read-only on the phone, D-204 (3)):** **Settings, ntfy, unpair** (B8.2–B8.4): the phone's side; spec 3 unpairs from the
   desktop only.
 - **Push** through APNs, only by the owner's hosted service (DM-054): the open server
@@ -648,7 +648,7 @@ is `docs/mobile/protocol.md`; `DM-NNN` are `docs/mobile/decisions.md`.
   can do on its own besides ntfy.
 - **Unlocking from the phone** (in `mobile-approver.md`): only after approving works, and
   only with its own threat-model pass.
-- **Design gaps the protocol found** (milestone 4), for the Claude Design chat (v22's run, D-203, takes the live view's separator and the log's *open Flint there*; the others stay): a home
+- **Design gaps the protocol found** (milestone 4), for the Claude Design chat (v22's run, D-203, took the live view's separator and the log's *open Flint there*, built in milestone 107; the others stay): a home
   or ticket for an approval that only the computer can answer (`desk_waits`, DM-011), the
   root ticket when Flint has no sudo password (*Allow it at the computer*), the
   Face ID step when the phone uses Touch ID or the passcode (DM-012), the message when a
@@ -863,14 +863,16 @@ is `docs/mobile/protocol.md`; `DM-NNN` are `docs/mobile/decisions.md`.
 - **The machine's last `state` as Flint quits, checked end to end** (milestone 106): the
   loop sends it (`idle` or `lock`, nothing pending) and closes, but no e2e quits the app
   while the scripted phone listens; a gui-e2e step that quits and reads it would. The
-  owner's iPhone check (2026-12-10) saw the 30 s grace read *Idle* with no tail: the last
-  `state` carries no `recent`, so home's lines go at quit; it could keep them.
-- **B6.3 names the machine, not the grant's hosts** (milestone 105, seen at 106's owner
-  check): *If Claude Code needs Luiss-MacBook-Pro again, it has to ask* (`grantv.stopped.note`)
-  for a grant on zorinos; the hosts (or *the whole vault*) are what it would ask for.
-- **Home's tail does not say who stopped a grant** (milestone 106): the stop line reads
-  *■ grant stopped* and its hosts; `Line` carries no device (§4), so *from this iPhone* /
-  *at forge* waits for B5.1's stop line in milestone 107, which needs it in the log too.
+  owner's iPhone check (2026-12-10) saw the 30 s grace read *Idle* with no tail: since
+  milestone 107 the last `state` keeps `recent` (unlocked), so home's lines stay; the
+  e2e is still owed.
+- **`done` (milestone 107):** B6.3's note names the grant's hosts (or *the whole vault*),
+  not the machine; home's tail and the log say who stopped a grant (`Line.device`, D-207).
+- **A locked machine's log has no screen of its own in the design** (milestone 107): the
+  log tab draws B5.6's shape with the lock tile, *<machine>'s vault is locked. Unlock
+  Flint there to read its log.* (en, es); for the next Claude Design run.
+- **B5.2's Range uses the system's date fields** (milestone 107): two `<input type=date>`
+  in B5.2's tiles; a picker of the design's own if the system's looks out of place.
 - **A `state` older than a queued message, at a reconnect** (milestone 14): the relay
   sends a mailbox's queue, then its `state` slot, while `seq` is one counter per direction
   (§3.2); a `state` sealed before the last queued message arrives after it, at or below
