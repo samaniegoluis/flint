@@ -1,0 +1,202 @@
+package application
+
+// The log a phone reads from this machine when it asks, and the live view of one grant
+// or one request allowed once (milestone 107; docs/mobile/protocol.md §4 `log_query`,
+// `log_page`, `live`, `line`, `live_stop`; §8). Only reads: nothing here changes a
+// grant, the access book or the activity file, and a `Line` carries no output (the log
+// holds none) and no token (Principle 23). The relay loop seals what these return.
+
+import "core:json"
+import "../domain"
+import "../ports"
+
+type DeskLogPageMessage struct {
+    type_: str `json:"type"`
+    query: str `json:"query"`
+    lines: []domain.MobileLine `json:"lines"`
+    more: bool `json:"more"`
+    total: i64 `json:"total"`
+    hosts: []str `json:"hosts"`
+    callers: []str `json:"callers"`
+    error: str `json:"error"`
+}
+
+type DeskLineMessage struct {
+    type_: str `json:"type"`
+    live: str `json:"live"`
+    line: domain.MobileLine `json:"line"`
+}
+
+type PhoneLogQueryMessage struct {
+    type_: str `json:"type"`
+    query: str `json:"query"`
+    from: i64 `json:"from"`
+    to: i64 `json:"to"`
+    hosts: []str `json:"hosts"`
+    callers: []str `json:"callers"`
+    outcomes: []str `json:"outcomes"`
+    grant: str `json:"grant"`
+    before: i64 `json:"before"`
+    limit: i64 `json:"limit"`
+}
+
+type PhoneLiveMessage struct {
+    type_: str `json:"type"`
+    grant: str `json:"grant"`
+    request: str `json:"request"`
+}
+
+type PhoneTypeOnly struct {
+    type_: str `json:"type"`
+}
+
+// The machine's `log_page` (§4).
+pub fn desk_log_page_message(p: domain.MobileLogPage) -> str {
+    return json.stringify(DeskLogPageMessage{ type_: "log_page", query: p.query, lines: p.lines, more: p.more, total: p.total, hosts: p.hosts, callers: p.callers, error: p.error })
+}
+
+// One `line` of the live view `live` (§4).
+pub fn desk_line_message(live: str, l: domain.MobileLine) -> str {
+    return json.stringify(DeskLineMessage{ type_: "line", live: live, line: l })
+}
+
+// The phone's `log_query` (§4), for the phone's side and the tests.
+pub fn phone_log_query_message(q: domain.MobileLogQuery) -> str {
+    return json.stringify(PhoneLogQueryMessage{ type_: "log_query", query: q.query, from: q.from, to: q.to, hosts: q.hosts, callers: q.callers, outcomes: q.outcomes, grant: q.grant, before: q.before, limit: q.limit })
+}
+
+// The phone's `live` and `live_stop` (§4).
+pub fn phone_live_message(l: domain.MobileLive) -> str {
+    return json.stringify(PhoneLiveMessage{ type_: "live", grant: l.grant, request: l.request })
+}
+
+pub fn phone_live_stop_message() -> str {
+    return json.stringify(PhoneTypeOnly{ type_: "live_stop" })
+}
+
+// A `log_query` as the desktop reads it; none when it does not read.
+pub fn desk_read_log_query(msg: str) -> domain.MobileLogQuery? {
+    m := json.parse[PhoneLogQueryMessage](msg) or {
+        return none
+    }
+    return domain.MobileLogQuery{ query: m.query, from: m.from, to: m.to, hosts: m.hosts, callers: m.callers, outcomes: m.outcomes, grant: m.grant, before: m.before, limit: m.limit }
+}
+
+// A `live` as the desktop reads it; none when it names neither a grant nor a request.
+pub fn desk_read_live(msg: str) -> domain.MobileLive? {
+    m := json.parse[PhoneLiveMessage](msg) or {
+        return none
+    }
+    if m.grant.len() == 0 && m.request.len() == 0 {
+        return none
+    }
+    return domain.MobileLive{ grant: m.grant, request: m.request }
+}
+
+// The page a `log_query` asks for (§4), from the activity file: its window read newest
+// first, at most domain.MOBILE_LOG_SCAN_MAX lines (D-207), then filtered and paged.
+// The window's times are this machine's wall clock in ms; the file keeps seconds.
+pub fn desk_log_answer[A: ports.TokenStore](tokens: A, q: domain.MobileLogQuery) -> domain.MobileLogPage {
+    mut to_s: i64 = 0
+    if q.to > 0 {
+        to_s = (q.to + 999) / 1000
+    }
+    entries := tokens.activity_window(q.from / 1000, to_s, domain.MOBILE_LOG_SCAN_MAX) or {
+        return domain.MobileLogPage{ query: q.query, lines: [], more: false, total: 0, hosts: [], callers: [], error: "unavailable" }
+    }
+    return domain.desk_log_page(q, entries)
+}
+
+// One live view a phone has open (§4 `live`): what it watches, since when (Unix
+// seconds, the grant's `created`), and the lines already sent (domain.desk_live_key).
+pub type PhoneLive struct {
+    device: str
+    live: domain.MobileLive
+    since_s: i64
+    seen: []str
+}
+
+// How many of a request's lines are looked for among the newest (an allowed once runs
+// one command, at once).
+pub DESK_LIVE_REQUEST_LINES: i64 = 50
+
+// The lines a live view watches, newest first: the grant's, or those that answered the
+// request.
+pub fn desk_live_entries[A: ports.TokenStore](tokens: A, l: domain.MobileLive) -> []domain.ActivityEntry {
+    if l.grant.len() > 0 {
+        return tokens.activity_of_grant(l.grant, domain.MOBILE_LOG_LIMIT) or []
+    }
+    mut out: []domain.ActivityEntry = []
+    for e in tokens.activity_page(0, DESK_LIVE_REQUEST_LINES) or [] {
+        if e.request == l.request {
+            out.push(e)
+        }
+    }
+    return out
+}
+
+// Opens a live view for `device` (§4): its first page and what the loop keeps. A grant
+// gone (or never of this vault) still gets its page, of what ran under it, and the view
+// ends at once (`open` false); the phone has its lines and nothing more arrives.
+pub type DeskLiveOpen struct {
+    page: domain.MobileLogPage
+    live: PhoneLive
+    open: bool
+}
+
+pub fn desk_live_open[A: ports.TokenStore](tokens: A, book: domain.AccessBook, device: str, l: domain.MobileLive, now_ms: i64, offset: i64) -> DeskLiveOpen {
+    mut since_s: i64 = 0
+    mut open := true
+    if l.grant.len() > 0 {
+        open = false
+        for g in domain.live_grants(book.grants, now_ms) {
+            if g.id == l.grant {
+                open = true
+                since_s = (g.created_ms + offset) / 1000
+            }
+        }
+    }
+    entries := desk_live_entries(tokens, l)
+    page := domain.desk_live_page(l, entries, since_s)
+    mut seen: []str = []
+    for e in entries {
+        seen.push(domain.desk_live_key(e))
+    }
+    return DeskLiveOpen{ page: page, live: PhoneLive{ device: device, live: l, since_s: since_s, seen: seen }, open: open }
+}
+
+// What a live view sends this turn, oldest first, marked seen; and whether it stays
+// open: a grant's ends with the grant (after its last lines, its stop line among them),
+// a request's once its command has ended.
+pub type DeskLiveTurn struct {
+    lines: []domain.MobileLine
+    open: bool
+}
+
+pub fn desk_live_turn[A: ports.TokenStore](tokens: A, book: domain.AccessBook, mut lv: PhoneLive, now_ms: i64) -> DeskLiveTurn {
+    entries := desk_live_entries(tokens, lv.live)
+    news := domain.desk_live_news(entries, lv.seen)
+    mut lines: []domain.MobileLine = []
+    for e in news {
+        if e.at >= lv.since_s {
+            lines.push(domain.desk_line(e))
+        }
+        lv.seen.push(domain.desk_live_key(e))
+    }
+    mut open := false
+    if lv.live.grant.len() > 0 {
+        for g in domain.live_grants(book.grants, now_ms) {
+            if g.id == lv.live.grant {
+                open = true
+            }
+        }
+    } else {
+        open = true
+        for e in entries {
+            if e.state != domain.ACTIVITY_RUNNING {
+                open = false
+            }
+        }
+    }
+    return DeskLiveTurn{ lines: lines, open: open }
+}

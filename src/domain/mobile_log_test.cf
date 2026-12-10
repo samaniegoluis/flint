@@ -1,0 +1,147 @@
+package domain
+
+// Milestone 107: the log a phone reads when it asks, and the live view.
+
+fn log_entry(id: i64, caller: str, host: str, outcome: str, exit: i64) -> ActivityEntry {
+    mut e := ActivityEntry{ id: id, at: 1000 + id, caller: "flint, started by " + caller, via: ACTIVITY_VIA_GRANT, token: "", action: ACCESS_EXEC, host: host, command: "cmd {id}", outcome: outcome, cut: 0 }
+    if outcome == ACTIVITY_ALLOWED {
+        e.state = ACTIVITY_ENDED
+        e.exit = exit
+    }
+    return e
+}
+
+// Newest first, as the activity file is read.
+fn log_fixture() -> []ActivityEntry {
+    mut a := log_entry(6, "Codex", "db1", ACTIVITY_ALLOWED, 0)
+    a.grant = "g1"
+    mut b := log_entry(5, "Claude Code", "prod-api-01", ACTIVITY_ALLOWED, 1)
+    b.grant = "g1"
+    b.device = "dev-phone"
+    return [a, b, log_entry(4, "Claude Code", "db1", ACTIVITY_DENIED, 0), log_entry(3, "Claude Code", "prod-api-01", ACTIVITY_TIMEOUT, 0),
+        log_entry(2, "Codex", "CodeBox", ACTIVITY_ALLOWED, 0), log_entry(1, "Claude Code", "prod-api-01", ACTIVITY_ALLOWED, 0)]
+}
+
+fn log_q() -> MobileLogQuery {
+    return MobileLogQuery{ query: "q-1", from: 0, to: 0, hosts: [], callers: [], outcomes: [], grant: "", before: 0, limit: 0 }
+}
+
+test "a query with no filter keeps every line, newest first, with the window's hosts and callers" {
+    p := desk_log_page(log_q(), log_fixture())
+    assert_eq(p.query, "q-1")
+    assert_eq(p.total, i64(6))
+    assert_eq(p.lines.len(), usize(6))
+    assert_eq(p.lines[0].id, i64(6))
+    assert(!p.more)
+    assert_eq(p.hosts, ["db1", "prod-api-01", "CodeBox"])
+    assert_eq(p.callers, ["Codex", "Claude Code"])
+    // The phone's word for a timeout, and the device that signed.
+    assert_eq(p.lines[3].outcome, "expired")
+    assert_eq(p.lines[1].device, "dev-phone")
+}
+
+test "host, caller, outcome and grant each narrow total, and the choices stay the window's" {
+    mut q := log_q()
+    q.hosts = ["PROD-API-01"]
+    p := desk_log_page(q, log_fixture())
+    assert_eq(p.total, i64(3))
+    assert_eq(p.hosts.len(), usize(3))
+    q.callers = ["Claude Code"]
+    q.outcomes = [MOBILE_OUTCOME_FAILED]
+    f := desk_log_page(q, log_fixture())
+    assert_eq(f.total, i64(1))
+    assert_eq(f.lines[0].id, i64(5))
+    mut g := log_q()
+    g.grant = "g1"
+    assert_eq(desk_log_page(g, log_fixture()).total, i64(2))
+    mut two := log_q()
+    two.outcomes = ["denied", "expired"]
+    assert_eq(desk_log_page(two, log_fixture()).total, i64(2))
+}
+
+test "pages go by before and limit, total stays the whole match, and limit is capped" {
+    mut q := log_q()
+    q.limit = 2
+    p1 := desk_log_page(q, log_fixture())
+    assert_eq(p1.lines.len(), usize(2))
+    assert(p1.more)
+    assert_eq(p1.total, i64(6))
+    q.before = p1.lines[1].id
+    p2 := desk_log_page(q, log_fixture())
+    assert_eq(p2.lines[0].id, i64(4))
+    assert(p2.more)
+    q.before = 2
+    p3 := desk_log_page(q, log_fixture())
+    assert_eq(p3.lines.len(), usize(1))
+    assert(!p3.more)
+    q.limit = 5000
+    assert_eq(mobile_log_limit(q), MOBILE_LOG_LIMIT_MAX)
+}
+
+test "a stopped grant's line has no outcome a filter names, but its grant keeps it" {
+    mut s := ActivityEntry{ id: 7, at: 2000, caller: "flint, started by Codex", via: ACTIVITY_VIA_PHONE, token: "", action: ACCESS_EXEC, host: "db1", command: "", outcome: ACTIVITY_STOPPED, cut: 0 }
+    s.event = ACTIVITY_EVENT_GRANT_STOPPED
+    s.grant = "g1"
+    s.device = "dev-phone"
+    // CF-247: the list's type is written out.
+    mut list: []ActivityEntry = [s]
+    for e in log_fixture() {
+        list.push(e)
+    }
+    mut q := log_q()
+    q.outcomes = ["allowed"]
+    assert_eq(desk_log_page(q, list).total, i64(4))
+    mut g := log_q()
+    g.grant = "g1"
+    p := desk_log_page(g, list)
+    assert_eq(p.total, i64(3))
+    assert_eq(p.lines[0].event, ACTIVITY_EVENT_GRANT_STOPPED)
+    assert_eq(p.lines[0].device, "dev-phone")
+}
+
+test "no line carries a command's output or a secret: only the entry's own fields" {
+    mut e := log_entry(9, "Claude Code", "prod-api-01", ACTIVITY_ALLOWED, 0)
+    e.token = "tok-secret"
+    e.result = "sudo_password"
+    l := desk_log_page(log_q(), [e]).lines[0]
+    s := json.stringify(l)
+    assert(!s.contains("tok-secret"))
+    assert(!s.contains("sudo_password"))
+    assert(!s.contains("\"token\""))
+}
+
+test "a live view's first page never reaches before the grant and carries no choices" {
+    lv := MobileLive{ grant: "g1", request: "" }
+    p := desk_live_page(lv, log_fixture(), 1004)
+    assert_eq(p.query, "live:g1")
+    assert_eq(p.lines.len(), usize(3))
+    assert_eq(p.hosts.len(), usize(0))
+    assert_eq(mobile_live_id(MobileLive{ grant: "", request: "r9" }), "r9")
+}
+
+test "a live view sends what it has not sent, oldest first, and a command's end again" {
+    mut run := log_entry(8, "Codex", "db1", ACTIVITY_ALLOWED, 0)
+    run.state = ACTIVITY_RUNNING
+    mut list: []ActivityEntry = [run]
+    for e in log_fixture() {
+        list.push(e)
+    }
+    mut seen: []str = []
+    for e in log_fixture() {
+        seen.push(desk_live_key(e))
+    }
+    news := desk_live_news(list, seen)
+    assert_eq(news.len(), usize(1))
+    assert_eq(news[0].id, i64(8))
+    seen.push(desk_live_key(news[0]))
+    mut ended := run
+    ended.state = ACTIVITY_ENDED
+    list[0] = ended
+    again := desk_live_news(list, seen)
+    assert_eq(again.len(), usize(1))
+    assert_eq(again[0].state, ACTIVITY_ENDED)
+    mut two := log_entry(9, "Codex", "db1", ACTIVITY_DENIED, 0)
+    two.grant = "g1"
+    order := desk_live_news([two, ended], [])
+    assert_eq(order[0].id, i64(8))
+}

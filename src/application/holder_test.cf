@@ -295,6 +295,10 @@ fn (self: SharedTokens) activity_of_grant(grant_id: str, limit: i64) -> []domain
     return self.inner.with_lock(|mut t: FakeTokenStore| -> []domain.ActivityEntry { return t.activity_of_grant(grant_id, limit) or [] })
 }
 
+fn (self: SharedTokens) activity_window(from_at: i64, to_at: i64, limit: i64) -> []domain.ActivityEntry! {
+    return self.inner.with_lock(|mut t: FakeTokenStore| -> []domain.ActivityEntry { return t.activity_window(from_at, to_at, limit) or [] })
+}
+
 fn (self: SharedTokens) activity_count_of_grant(grant_id: str) -> i64! {
     return self.inner.with_lock(|mut t: FakeTokenStore| -> i64 { return t.activity_count_of_grant(grant_id) or 0 })
 }
@@ -819,4 +823,136 @@ test "a phone that is not online is sent its state only when what it may answer 
     phone_push_states(FakeCrypto{ derive_calls: 0 }, w.c, w.c, gw.store, gw.tokens, w.keys, w.files, h, mut ev, h, mut target, mut desk, true, mut cl, mut sock)
     assert_eq(count_logged(ev, "relay: state for"), 3, "only the phone online hears of the work")
     assert_eq(count_logged(ev, "relay: state for {domain.device_short(book.phones[0].device)}: work"), 1)
+}
+
+// ---- Milestone 107: the log on demand and the live view --------------------------
+
+fn live_entry(gw: GateWorld, grant: str, command: str, state: str) -> domain.ActivityEntry {
+    mut e := domain.ActivityEntry{ id: 0, at: gw.h.wall_ms() / 1000, caller: "flint, started by Claude Code", via: domain.ACTIVITY_VIA_GRANT, token: "flint-token-marker", action: domain.ACCESS_EXEC, host: "web", command: command, outcome: domain.ACTIVITY_ALLOWED, cut: 0 }
+    e.grant = grant
+    e.state = state
+    return e
+}
+
+test "a phone's log query is answered with its page, filtered, and one that does not read with nothing" {
+    mut w := pair_world()
+    pair_two_phones(mut w) or { assert(false) }
+    book := try pair_book_load(w.c, w.keys, w.files, PAIR_VAULT)
+    mut gw := try gate_world()
+    for cmd in ["uptime", "ls", "df -h"] {
+        _ = try record_activity(mut gw.tokens, live_entry(gw, "g1", cmd, domain.ACTIVITY_ENDED), 5)
+    }
+    mut target := PhoneTarget{ ok: true, vault_id: PAIR_VAULT, url: PAIR_URL, token: "tok", book: book, locked: false, ceilings: [] }
+    mut cl := try relay_client(PAIR_URL, "tok", false, book.machine)
+    mut sock := script_socket()
+    mut ev := new_fake_front()
+    q := domain.MobileLogQuery{ query: "q-1", from: 0, to: 0, hosts: ["WEB"], callers: ["Claude Code"], outcomes: [], grant: "", before: 0, limit: 2 }
+    phone_log_take(w.c, w.c, gw.tokens, w.keys, w.files, mut ev, mut target, book.phones[0], phone_log_query_message(q), mut cl, mut sock)
+    assert_eq(count_logged(ev, "a log page for"), 1, ev.logged.join(" | "))
+    assert_eq(count_logged(ev, ": 2 of 3"), 1)
+    assert_eq(cl.outbox.len(), usize(1))
+    page := desk_log_answer(gw.tokens, q)
+    assert_eq(page.lines[0].command, "df -h")
+    assert(page.more)
+    assert(!desk_log_page_message(page).contains("flint-token-marker"), "no token in a page")
+    phone_log_take(w.c, w.c, gw.tokens, w.keys, w.files, mut ev, mut target, book.phones[0], "{\"type\":\"log_query\",\"limit\":\"x\"}", mut cl, mut sock)
+    assert_eq(count_logged(ev, "a log query from"), 1)
+    assert_eq(cl.outbox.len(), usize(1), "nothing sent for a query that does not read")
+}
+
+test "a live view sends its page, then each line as it starts and ends, and ends with the grant" {
+    mut w := pair_world()
+    pair_two_phones(mut w) or { assert(false) }
+    book := try pair_book_load(w.c, w.keys, w.files, PAIR_VAULT)
+    ph := book.phones[0]
+    mut gw := try gate_world()
+    h := gw.h
+    mut ab := domain.empty_access_book()
+    ab.grants = [relay_grant("g1", gw, h.now_ms() + 3600000)]
+    h.put_access_book(ab)
+    _ = try record_activity(mut gw.tokens, live_entry(gw, "g1", "uptime", domain.ACTIVITY_ENDED), 5)
+    mut target := PhoneTarget{ ok: true, vault_id: PAIR_VAULT, url: PAIR_URL, token: "tok", book: book, locked: false, ceilings: [] }
+    mut cl := try relay_client(PAIR_URL, "tok", false, book.machine)
+    mut sock := script_socket()
+    mut desk := new_phone_desk(h.wall_ms() - h.now_ms())
+    relay_both_online(mut desk, book)
+    mut ev := new_fake_front()
+    phone_live_take(w.c, w.c, gw.tokens, w.keys, w.files, h, mut ev, h, mut target, mut desk, ph, phone_live_message(domain.MobileLive{ grant: "g1", request: "" }), mut cl, mut sock)
+    assert_eq(count_logged(ev, "a live view for"), 1, ev.logged.join(" | "))
+    assert_eq(count_logged(ev, ": 1 earlier"), 1)
+    assert_eq(desk.lives.len(), usize(1))
+    assert_eq(cl.outbox.len(), usize(1))
+    // Nothing new: nothing sent.
+    phone_live_turns(w.c, w.c, gw.tokens, w.keys, w.files, h, mut ev, h, mut target, mut desk, mut cl, mut sock)
+    assert_eq(cl.outbox.len(), usize(1))
+    // A command starts under it, then ends: two lines, the same id.
+    id := try record_activity(mut gw.tokens, live_entry(gw, "g1", "git pull", domain.ACTIVITY_RUNNING), 5)
+    phone_live_turns(w.c, w.c, gw.tokens, w.keys, w.files, h, mut ev, h, mut target, mut desk, mut cl, mut sock)
+    assert_eq(cl.outbox.len(), usize(2))
+    _ = try gw.tokens.activity_finish(id, domain.ActivityEnd{ exit: 0, duration_ms: 1200, result: "" })
+    phone_live_turns(w.c, w.c, gw.tokens, w.keys, w.files, h, mut ev, h, mut target, mut desk, mut cl, mut sock)
+    assert_eq(cl.outbox.len(), usize(3))
+    // Another grant's command is not this view's.
+    _ = try record_activity(mut gw.tokens, live_entry(gw, "g9", "whoami", domain.ACTIVITY_ENDED), 5)
+    phone_live_turns(w.c, w.c, gw.tokens, w.keys, w.files, h, mut ev, h, mut target, mut desk, mut cl, mut sock)
+    assert_eq(cl.outbox.len(), usize(3))
+    // The grant stopped: its stop line goes, then the view ends.
+    try holder_stop_grant(gw.store, gw.tokens, h, mut ev, h, "g1", ph.device)
+    phone_live_turns(w.c, w.c, gw.tokens, w.keys, w.files, h, mut ev, h, mut target, mut desk, mut cl, mut sock)
+    assert_eq(cl.outbox.len(), usize(4), "the grant_stopped line")
+    assert_eq(desk.lives.len(), usize(0))
+    assert_eq(count_logged(ev, "ended with what it watched"), 1)
+}
+
+test "a live view ends with live_stop or the phone leaving, and a grant gone gets its page and no view" {
+    mut w := pair_world()
+    pair_two_phones(mut w) or { assert(false) }
+    book := try pair_book_load(w.c, w.keys, w.files, PAIR_VAULT)
+    mut gw := try gate_world()
+    h := gw.h
+    mut ab := domain.empty_access_book()
+    ab.grants = [relay_grant("g1", gw, h.now_ms() + 3600000)]
+    h.put_access_book(ab)
+    mut target := PhoneTarget{ ok: true, vault_id: PAIR_VAULT, url: PAIR_URL, token: "tok", book: book, locked: false, ceilings: [] }
+    mut cl := try relay_client(PAIR_URL, "tok", false, book.machine)
+    mut sock := script_socket()
+    mut desk := new_phone_desk(h.wall_ms() - h.now_ms())
+    mut ev := new_fake_front()
+    for ph in book.phones {
+        phone_live_take(w.c, w.c, gw.tokens, w.keys, w.files, h, mut ev, h, mut target, mut desk, ph, phone_live_message(domain.MobileLive{ grant: "g1", request: "" }), mut cl, mut sock)
+    }
+    assert_eq(desk.lives.len(), usize(2))
+    // A second live from the same phone replaces its first.
+    phone_live_take(w.c, w.c, gw.tokens, w.keys, w.files, h, mut ev, h, mut target, mut desk, book.phones[0], phone_live_message(domain.MobileLive{ grant: "g1", request: "" }), mut cl, mut sock)
+    assert_eq(desk.lives.len(), usize(2))
+    phone_end_live(mut desk, book.phones[0].device)
+    assert_eq(desk.lives.len(), usize(1))
+    assert_eq(desk.lives[0].device, book.phones[1].device)
+    phone_live_take(w.c, w.c, gw.tokens, w.keys, w.files, h, mut ev, h, mut target, mut desk, book.phones[0], phone_live_message(domain.MobileLive{ grant: "gone", request: "" }), mut cl, mut sock)
+    assert_eq(desk.lives.len(), usize(1), "a grant gone: its page, no view")
+    assert_eq(count_logged(ev, ", ended"), 1)
+    phone_live_take(w.c, w.c, gw.tokens, w.keys, w.files, h, mut ev, h, mut target, mut desk, book.phones[0], "{\"type\":\"live\"}", mut cl, mut sock)
+    assert_eq(count_logged(ev, "does not read"), 1)
+}
+
+test "a request allowed once is watched until its command ends" {
+    mut gw := try gate_world()
+    h := gw.h
+    l := domain.MobileLive{ grant: "", request: "r7" }
+    o := desk_live_open(gw.tokens, h.access_book(), "dev", l, h.now_ms(), 0)
+    assert(o.open, "its line has not come yet")
+    assert_eq(o.page.query, "live:r7")
+    mut e := live_entry(gw, "", "git pull", domain.ACTIVITY_RUNNING)
+    e.request = "r7"
+    id := try record_activity(mut gw.tokens, e, 5)
+    mut lv := o.live
+    t1 := desk_live_turn(gw.tokens, h.access_book(), mut lv, h.now_ms())
+    assert_eq(t1.lines.len(), usize(1))
+    assert(t1.lines[0].running)
+    assert(t1.open)
+    _ = try gw.tokens.activity_finish(id, domain.ActivityEnd{ exit: 1, duration_ms: 2400, result: "" })
+    t2 := desk_live_turn(gw.tokens, h.access_book(), mut lv, h.now_ms())
+    assert_eq(t2.lines.len(), usize(1))
+    assert_eq(t2.lines[0].exit, 1)
+    assert(!t2.open)
 }

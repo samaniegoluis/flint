@@ -127,10 +127,24 @@ pub type PhoneDesk struct {
     // machine's state, grants and lines on each change (§8); the rest only when what
     // they may answer changes.
     online: []str
+    // The live views the phones have open (milestone 107, §4 `live`): at most one per
+    // phone, ended by `live_stop`, the phone going offline, or what it watches ending.
+    lives: []PhoneLive
 }
 
 pub fn new_phone_desk(offset: i64) -> PhoneDesk {
-    return PhoneDesk{ sent: [], keys: [], offset: offset, book_key: "", built_at: 0, online: [] }
+    return PhoneDesk{ sent: [], keys: [], offset: offset, book_key: "", built_at: 0, online: [], lives: [] }
+}
+
+// Ends `device`'s live view, if it has one.
+pub fn phone_end_live(mut desk: PhoneDesk, device: str) {
+    mut kept: []PhoneLive = []
+    for l in desk.lives {
+        if l.device != device {
+            kept.push(l)
+        }
+    }
+    desk.lives = kept
 }
 
 pub fn phone_set_online(mut desk: PhoneDesk, device: str, online: bool) {
@@ -354,6 +368,7 @@ pub fn run_holder_relay_loop[C: ports.Crypto, P: ports.PairCrypto, N: ports.Enve
                 relay_stop(mut cl, mut sock)
                 have = false
                 desk.online = []
+                desk.lives = []
                 ev.holder_log("relay: closed (no phone, no server or another vault)")
             }
             if !target.ok {
@@ -394,6 +409,9 @@ pub fn run_holder_relay_loop[C: ports.Crypto, P: ports.PairCrypto, N: ports.Enve
             desk.built_at = now
         }
         phone_push_states(c, pc, nc, store, tokens, keys, files, h, mut ev, tm, mut target, mut desk, hint.len() > 0 || regrants || flipped, mut cl, mut sock)
+        if !target.locked && desk.lives.len() > 0 {
+            phone_live_turns(pc, nc, tokens, keys, files, h, mut ev, tm, mut target, mut desk, mut cl, mut sock)
+        }
         rev := relay_turn(mut cl, mut sock, now, HOLDER_PHONE_TURN_MS)
         if rev.kind != last_kind && rev.kind != domain.RELAY_EVENT_IDLE && rev.kind != domain.RELAY_EVENT_FRAME {
             ev.holder_log("relay: {rev.kind} {rev.reason}")
@@ -404,6 +422,7 @@ pub fn run_holder_relay_loop[C: ports.Crypto, P: ports.PairCrypto, N: ports.Enve
             // may be gone with a restart), and says again whether it is online.
             desk.keys = []
             desk.online = []
+            desk.lives = []
             phone_push_states(c, pc, nc, store, tokens, keys, files, h, mut ev, tm, mut target, mut desk, true, mut cl, mut sock)
         }
         if rev.kind == domain.RELAY_EVENT_STOPPED {
@@ -412,6 +431,7 @@ pub fn run_holder_relay_loop[C: ports.Crypto, P: ports.PairCrypto, N: ports.Enve
             have = false
             target.ok = false
             desk.online = []
+            desk.lives = []
             loaded_at = now + HOLDER_PHONE_RELOAD_MS
             continue
         }
@@ -422,6 +442,10 @@ pub fn run_holder_relay_loop[C: ports.Crypto, P: ports.PairCrypto, N: ports.Enve
         if kind == domain.RELAY_FRAME_PRESENCE {
             ev.phone_presence(domain.PhonePresence{ device: rev.frame.device, short: domain.device_short(rev.frame.device), name: "", paired_at: 0, approve: rev.frame.online })
             phone_set_online(mut desk, rev.frame.device, rev.frame.online)
+            if !rev.frame.online {
+                // §8: a phone leaving ends its live views.
+                phone_end_live(mut desk, rev.frame.device)
+            }
             if rev.frame.online {
                 // §8: a phone coming online gets the machine's state at once.
                 phone_set_key(mut desk, rev.frame.device, "")
@@ -444,8 +468,15 @@ pub fn run_holder_relay_loop[C: ports.Crypto, P: ports.PairCrypto, N: ports.Enve
     if have {
         // §8: Flint quitting leaves a last state with nothing pending (`lock` while
         // locked), then the held book goes with the loop.
+        // Unlocked, it keeps home's tail (milestone 107: the phone's 30 s of grace read
+        // *Idle* with no lines before).
+        mut recent: []domain.MobileLine = []
+        if !target.locked {
+            recent = domain.desk_recent(tokens.activity_page(0, HOLDER_PHONE_LINES) or [])
+        }
         for ph in target.book.phones {
             mut last := domain.desk_state(domain.DeskPending{ requests: [], desk_waits: 0 }, ph.approve, tm.wall_ms())
+            last.recent = recent
             if target.locked {
                 last = domain.desk_locked_state(0, ph.approve, tm.wall_ms())
             }
@@ -489,6 +520,19 @@ fn phone_take[C: ports.Crypto, P: ports.PairCrypto, N: ports.EnvelopeCrypto, S: 
     }
     if kind == "unpair" {
         phone_unpair_take(pc, keys, files, api, mut ev, t, book.phones[usize(i)])
+        return
+    }
+    if kind == "log_query" {
+        phone_log_take(pc, nc, tokens, keys, files, mut ev, mut t, book.phones[usize(i)], msg, mut cl, mut sock)
+        return
+    }
+    if kind == "live" {
+        phone_live_take(pc, nc, tokens, keys, files, h, mut ev, tm, mut t, mut desk, book.phones[usize(i)], msg, mut cl, mut sock)
+        return
+    }
+    if kind == "live_stop" {
+        phone_end_live(mut desk, f.device)
+        ev.holder_log("relay: the live view of {domain.device_short(f.device)} ended")
         return
     }
     if kind == "answer" {
@@ -571,4 +615,59 @@ fn phone_unpair_take[P: ports.PairCrypto, K: ports.PairKeyStore, F: ports.PairFi
     }
     ev.holder_log("relay: {who} asked to be unpaired, and was")
     ev.phone_presence(domain.PhonePresence{ device: ph.device, short: who, name: "", paired_at: 0, approve: false })
+}
+
+// A phone's `log_query` (§4, milestone 107): the page it asks for, from the activity
+// file, sealed back on the queue. Only reads. The log names no host (Principle 5).
+fn phone_log_take[P: ports.PairCrypto, N: ports.EnvelopeCrypto, A: ports.TokenStore, K: ports.PairKeyStore, F: ports.PairFile, X: ports.RelaySocket, E: ports.HolderEvents](pc: P, nc: N, tokens: A, keys: K, files: F, mut ev: E, mut t: PhoneTarget, ph: domain.PairedPhone, msg: str, mut cl: RelayClient, mut sock: X) {
+    who := domain.device_short(ph.device)
+    q := desk_read_log_query(msg) or {
+        ev.holder_log("relay: a log query from {who} does not read")
+        return
+    }
+    page := desk_log_answer(tokens, q)
+    if phone_seal_send(pc, nc, keys, files, mut ev, mut t, ph.device, domain.MOBILE_SLOT_QUEUE, desk_log_page_message(page), mut cl, mut sock) {
+        ev.holder_log("relay: a log page for {who}: {page.lines.len()} of {page.total}")
+    }
+}
+
+// A phone's `live` (§4, milestone 107): the first page of what ran under the grant or
+// the request, then its lines each turn (phone_live_turns). A phone has one live view:
+// a new one replaces the last.
+fn phone_live_take[P: ports.PairCrypto, N: ports.EnvelopeCrypto, A: ports.TokenStore, K: ports.PairKeyStore, F: ports.PairFile, X: ports.RelaySocket, H: ports.HolderState, E: ports.HolderEvents, T: ports.HolderTime](pc: P, nc: N, tokens: A, keys: K, files: F, h: H, mut ev: E, tm: T, mut t: PhoneTarget, mut desk: PhoneDesk, ph: domain.PairedPhone, msg: str, mut cl: RelayClient, mut sock: X) {
+    who := domain.device_short(ph.device)
+    l := desk_read_live(msg) or {
+        ev.holder_log("relay: a live view from {who} does not read")
+        return
+    }
+    phone_end_live(mut desk, ph.device)
+    o := desk_live_open(tokens, h.access_book(), ph.device, l, tm.now_ms(), desk.offset)
+    if !phone_seal_send(pc, nc, keys, files, mut ev, mut t, ph.device, domain.MOBILE_SLOT_QUEUE, desk_log_page_message(o.page), mut cl, mut sock) {
+        return
+    }
+    if o.open {
+        desk.lives.push(o.live)
+    }
+    ev.holder_log("relay: a live view for {who}: {o.page.lines.len()} earlier{if o.open { "" } else { ", ended" }}")
+}
+
+// Each live view's new lines, sealed for its phone; a view whose grant or request has
+// ended goes once its last lines are sent.
+fn phone_live_turns[P: ports.PairCrypto, N: ports.EnvelopeCrypto, A: ports.TokenStore, K: ports.PairKeyStore, F: ports.PairFile, X: ports.RelaySocket, H: ports.HolderState, E: ports.HolderEvents, T: ports.HolderTime](pc: P, nc: N, tokens: A, keys: K, files: F, h: H, mut ev: E, tm: T, mut t: PhoneTarget, mut desk: PhoneDesk, mut cl: RelayClient, mut sock: X) {
+    book := h.access_book()
+    mut kept: []PhoneLive = []
+    for lv0 in desk.lives {
+        mut lv := lv0
+        turn := desk_live_turn(tokens, book, mut lv, tm.now_ms())
+        id := domain.mobile_live_id(lv.live)
+        for line in turn.lines {
+            _ = phone_seal_send(pc, nc, keys, files, mut ev, mut t, lv.device, domain.MOBILE_SLOT_QUEUE, desk_line_message(id, line), mut cl, mut sock)
+        }
+        if turn.open {
+            kept.push(lv)
+        } else {
+            ev.holder_log("relay: the live view of {domain.device_short(lv.device)} ended with what it watched")
+        }
+    }
+    desk.lives = kept
 }

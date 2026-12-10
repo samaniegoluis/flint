@@ -111,6 +111,9 @@ pub type TokenStore interface {
     // entry is gone or was not running.
     mut activity_finish(id: i64, end: domain.ActivityEnd) -> bool!
     activity_page(before_id: i64, limit: i64) -> []domain.ActivityEntry!
+    // The newest `limit` entries with `from_at` ≤ `at` < `to_at` (Unix seconds; `to_at`
+    // 0: up to now), newest first: the window a phone's `log_query` reads (milestone 107).
+    activity_window(from_at: i64, to_at: i64, limit: i64) -> []domain.ActivityEntry!
     // The newest `limit` entries a grant allowed, newest first (milestone 56).
     activity_of_grant(grant_id: str, limit: i64) -> []domain.ActivityEntry!
     // How many commands a grant allowed, its `grant_stopped` line apart (milestone 105).

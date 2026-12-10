@@ -70,6 +70,18 @@ fn (self: FakeTokenStore) activity_of_grant(grant_id: str, limit: i64) -> []doma
     return page
 }
 
+fn (self: FakeTokenStore) activity_window(from_at: i64, to_at: i64, limit: i64) -> []domain.ActivityEntry! {
+    mut page: []domain.ActivityEntry = []
+    n := self.activity.len()
+    for k in 0..n {
+        a := self.activity[n - 1 - k]
+        if i64(page.len()) < limit && a.at >= from_at && (to_at <= 0 || a.at < to_at) {
+            page.push(a)
+        }
+    }
+    return page
+}
+
 fn (self: FakeTokenStore) activity_count_of_grant(grant_id: str) -> i64! {
     mut n: i64 = 0
     for a in self.activity {

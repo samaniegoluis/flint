@@ -330,6 +330,12 @@ fn (self: LockedVaultStore) activity_page(before_id: i64, limit: i64) -> []domai
     return try inner.activity_page(before_id, limit)
 }
 
+fn (self: LockedVaultStore) activity_window(from_at: i64, to_at: i64, limit: i64) -> []domain.ActivityEntry! {
+    inner := self.enter()
+    defer self.leave()
+    return try inner.activity_window(from_at, to_at, limit)
+}
+
 fn (self: LockedVaultStore) activity_prune(keep: domain.ActivityKeep) -> i64! {
     inner := self.enter()
     defer self.leave()

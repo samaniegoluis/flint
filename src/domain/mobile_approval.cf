@@ -106,6 +106,10 @@ pub type MobileLine struct {
     grant_duration: str `json:"grant_duration"`
     request: str `json:"request"`
     event: str `json:"event"`
+    // Milestone 107 (D-207): the paired phone that signed the line's approval or its
+    // Stop, "" for this computer; the phone says *this iPhone*, *another phone* or *at
+    // <machine>* by it (B5.1, B5.3).
+    device: str `json:"device"`
 }
 
 // A machine as it is now (`state`, §4).

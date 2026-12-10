@@ -1033,3 +1033,22 @@ test "an activity file at version 3 gains the phone's fields, older rows read em
     store.vault_detach()
     try fs.remove(fs.dirname(path))
 }
+
+test "a phone's window reads the entries of its period, newest first, at most the limit (milestone 107)" {
+    path := temp_vault_path("v.flint")
+    mut store := new_sql_vault_store()
+    try store.vault_create(path, test_key(7), test_salt_bytes())
+    try attach_test_activity(mut store, path, 8)
+    for n in 0..6 {
+        _ = try store.activity_add(marker_entry(n), domain.ActivityKeep{ since_at: 0, max_bytes: domain.ACTIVITY_MAX_BYTES })
+    }
+    w := try store.activity_window(1001, 1004, 10)
+    assert_eq(w.len(), 3)
+    assert_eq(w[0].at, 1003)
+    assert_eq(w[2].at, 1001)
+    open := try store.activity_window(1002, 0, 2)
+    assert_eq(open.len(), 2)
+    assert_eq(open[0].at, 1005, "to 0 reaches the newest")
+    store.vault_detach()
+    try fs.remove(fs.dirname(path))
+}

@@ -382,6 +382,22 @@ fn (self: SqlVaultStore) activity_page(before_id: i64, limit: i64) -> []domain.A
     return list
 }
 
+// The newest `limit` entries in the window, newest first (milestone 107, a phone's
+// `log_query`).
+fn (self: SqlVaultStore) activity_window(from_at: i64, to_at: i64, limit: i64) -> []domain.ActivityEntry! {
+    try self.require_activity()
+    mut to := to_at
+    if to <= 0 {
+        to = 9223372036854775807
+    }
+    res := try self.act().query_cells("SELECT {ACTIVITY_COLUMNS} FROM activity WHERE at >= ?1 AND at < ?2 ORDER BY id DESC LIMIT ?3;", [sql_int(from_at), sql_int(to), sql_int(limit)])
+    mut list: []domain.ActivityEntry = []
+    for r in res {
+        list.push(activity_row(r))
+    }
+    return list
+}
+
 // Copies the file as it is, still encrypted. Every write to it is a whole statement
 // under the store's lock and the journal is `DELETE`, so between two calls the file
 // on disk is complete.

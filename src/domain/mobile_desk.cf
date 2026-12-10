@@ -268,7 +268,7 @@ pub fn desk_line(e: ActivityEntry) -> MobileLine {
     }
     return MobileLine{ id: e.id, at: e.at * 1000, caller: label_program(e.caller), host: e.host, jump: e.jump, command: e.command,
         root: e.action == ACCESS_SUDO, outcome: outcome, running: e.state == ACTIVITY_RUNNING, exit: e.exit, took: e.duration_ms,
-        waited: e.waited, grant: e.grant, grant_duration: e.grant_duration, request: e.request, event: e.event }
+        waited: e.waited, grant: e.grant, grant_duration: e.grant_duration, request: e.request, event: e.event, device: e.device }
 }
 
 // The newest MOBILE_RECENT_LINES of `lines` (newest first) as home's tail.
