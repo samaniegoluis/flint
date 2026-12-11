@@ -64,13 +64,13 @@ The table below links the latest release's files (`scripts/release.sh` writes it
 
 <!-- downloads:start -->
 
-Flint 0.45.0:
+Flint 0.46.0:
 
 | System | Download | Good to know |
 |---|---|---|
-| macOS 13.3+, Apple silicon | [.dmg](https://github.com/samaniegoluis/flint/releases/download/v0.45.0/Flint-0.45.0-macos-arm64.dmg) · [.zip](https://github.com/samaniegoluis/flint/releases/download/v0.45.0/Flint-0.45.0-macos-arm64.zip) | Signed with a Developer ID and notarized: open the disk image and drag Flint to Applications |
-| Windows 10 and 11, x64 | [.zip](https://github.com/samaniegoluis/flint/releases/download/v0.45.0/Flint-0.45.0-windows-x86_64.zip) | A portable folder; SmartScreen asks once (**More info** → **Run anyway**); needs the WebView2 Runtime, which Windows 11 has |
-| Ubuntu 24.04+, Debian 13+, Fedora 43+, x64 | [.deb](https://github.com/samaniegoluis/flint/releases/download/v0.45.0/flint_0.45.0_amd64.deb) · [.rpm](https://github.com/samaniegoluis/flint/releases/download/v0.45.0/flint-0.45.0.x86_64.rpm) | Installed with `apt` or `dnf`; a new version is installed the same way |
+| macOS 13.3+, Apple silicon | [.dmg](https://github.com/samaniegoluis/flint/releases/download/v0.46.0/Flint-0.46.0-macos-arm64.dmg) · [.zip](https://github.com/samaniegoluis/flint/releases/download/v0.46.0/Flint-0.46.0-macos-arm64.zip) | Signed with a Developer ID and notarized: open the disk image and drag Flint to Applications |
+| Windows 10 and 11, x64 | [.zip](https://github.com/samaniegoluis/flint/releases/download/v0.46.0/Flint-0.46.0-windows-x86_64.zip) | A portable folder; SmartScreen asks once (**More info** → **Run anyway**); needs the WebView2 Runtime, which Windows 11 has |
+| Ubuntu 24.04+, Debian 13+, Fedora 43+, x64 | [.deb](https://github.com/samaniegoluis/flint/releases/download/v0.46.0/flint_0.46.0_amd64.deb) · [.rpm](https://github.com/samaniegoluis/flint/releases/download/v0.46.0/flint-0.46.0.x86_64.rpm) | Installed with `apt` or `dnf`; a new version is installed the same way |
 
 <!-- downloads:end -->
 

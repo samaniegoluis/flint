@@ -4,6 +4,35 @@ What changed in each version of Flint, newest first. Versions follow
 [SemVer](https://semver.org): a release with a new feature bumps the minor version, one
 with only fixes the patch. Written by `scripts/release.sh` from the commit history.
 
+## 0.46.0 — 2026-12-11
+
+Flint 0.46.0 — the phone, beyond approving. The iPhone app now does more than answer an agent's request. It shows each computer's state at a glance (idle, working, waiting, locked) with its latest commands, lists the active grants and stops one with a tap, and reads the activity log with filters and a live view of a grant while it runs. It has its own Settings: each machine's page with its key and alerts, the language (English or Español, Face ID's prompt included), and unpairing from the phone itself. On Linux systems whose libcurl lacks WebSocket support (Ubuntu 24.04 and derivatives), Settings → Phone now says so instead of failing silently.
+
+### Added
+
+- **phone:** The desktop sends its grants to the phone and takes a stop (milestone 105)
+- **phone:** A phone's unpair is done on the server too; Settings -> Access reads a stopped grant (milestone 105)
+- **phone:** Active grants and Stop on the phone; a computer paired again replaces its old pairing (milestone 105)
+- **phone:** The machine's state, home's lines and the phones' book kept across a lock (milestone 106)
+- **phone:** Home per state, all quiet, the expired ticket, and a grant's real scope (milestone 106)
+- **phone:** The desktop answers a phone's log query and keeps its live view (milestone 107)
+- **phone:** The phone's core asks a machine for its log and keeps a live view (milestone 107)
+- **phone:** A stopped grant's line keeps how long the grant was open (milestone 107)
+- **phone:** The log tab, its filter and events, and the live views of a grant and a result (milestone 107)
+- **phone:** The phone's own settings, unpair from the phone, alerts read-only, and the libcurl notice (milestone 108)
+
+### Fixed
+
+- **phone:** A grant's count of commands reaches the phone within two seconds (milestone 105)
+- **phone:** A replaced pairing unpairs with its socket up; the paired dialog's switch finds its phone by id
+- **phone:** Home's tail says a stopped grant, and a grant's reads reach the whole vault (milestone 106)
+- **phone:** Home's tail shows a command still running as running, not failed (milestone 106)
+- **phone:** A grant's screen note keeps the shape touch.py reads (milestone 107)
+- **phone:** A grant's live view keeps the command its own approval let run (milestone 107)
+- **phone:** A log page fits one relay frame, and a state sealed before a queued line still opens (milestone 107)
+- **phone:** A gear for Settings, the alerts note names Notifications, a re-pair's real date, and an unpaired phone leaves the relay loop at once (milestone 108)
+
+
 ## 0.45.0 — 2026-12-08
 
 Files in RDP. Copy files and folders on this computer and paste them on the remote desktop, and save what the remote copied into a folder here with Save copied files… (big files and folders of thousands of entries, in ranges, never over a file already there). A folder of this computer can be shared with a host as \\tsclient\Flint, from Settings → Remote desktop. A changed RDP certificate is replaced from its card, and Known hosts gains a filter. In a terminal, ⌘-click (Ctrl+click on Windows and Linux) opens a link in this computer's browser. Under the hood, the vault holder (the key, the socket, grants, auto-lock, sync and the phone's relay) no longer depends on the window, the first step toward Flint on a headless machine. On Windows, file names outside ASCII are now written as named.
