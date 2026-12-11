@@ -1012,3 +1012,68 @@ The rules (owner, hard, Principle 19):
 README: add a section for spec v15 · milestone 63 listing the 27* screens; keep every
 existing line unchanged.
 ```
+
+## Message 14: short chords, Settings as a floating panel, the light theme (spec v23, milestones 110-111, to send)
+
+Written on 2026-12-11 from spec v23 (D-210). Send it in the same chat as messages 1-13
+(canvas "Flint — Desktop UI (2)").
+
+```
+New screens 31* and 32* for Flint v23, "The desktop, polished". Same visual language as the
+base design (tokens.css, the tab bar, 11c, 12*, 13b, the palette 09, toasts 24*). Dark/light
+pairs, 1280×800, plus 900×600 where noted. Text in Spanish where noted: it is the longer
+language and where the layouts break today.
+
+── 31 · Short chords on Windows and Linux ──────────────────────────────────────────────
+Context: on the Mac chords are short (⌘K, ⇧⌘P). On Windows and Linux nearly every Flint
+chord is Ctrl+Shift+<key>, some Ctrl+Alt+Shift+<key>, written in full on every chip. It is
+verbose and it breaks layouts in Spanish: on 11c "Reconectar ahora  Ctrl+Shift+R" runs past
+the card's right edge; on 13b the hints break "ir al host" and "cambiar de bóveda" onto two
+lines beside their chips. Like tmux's prefix (Ctrl+B), Flint gets one BASE KEY: a single
+compact chip that stands for Ctrl+Shift, followed by the key. Ctrl+Shift+P → [base] P;
+Ctrl+Alt+Shift+O → [base] Alt+O. Chords that do not use the base stay in full
+(Ctrl+Alt+Enter, Shift+X, the terminal's Ctrl+C/Ctrl+V). The Mac does not change.
+
+31a · The base chip: three options side by side (e.g. a small glyph, Flint's mark, a compact
+      "⌃⇧"), each shown in the three sizes it lives at: inside a button, an inline hint and
+      the tab bar's chord. Readable at 11 px, distinct from a letter key, not an emoji.
+31b · Hover: any chord chip shows the full chord in the app's tooltip ("Ctrl+Shift+P").
+31c · Settings → Shortcuts (12*) with the base: a line at the top saying what it is
+      ("◆ = Ctrl+Shift" with the chosen chip; Spanish and English), the list using it.
+31d · 11c, the lost-connection card, Windows notation, in Spanish: "Cerrar pestaña",
+      "Dejar de reintentar", "Reconectar ahora" with their chips, all inside the card, at
+      1280×800 and 900×600. Show where the actions wrap when the card is narrow (a whole
+      button moves to the next row; a label and its chip never split).
+31e · 13b, the empty page's hints, Windows notation, in Spanish ("ir al host",
+      "nuevo host", "cambiar de bóveda", …): each label on one line beside its chip, at
+      1280×800 and 900×600.
+31f · The tab bar with four tabs, Windows notation: the inactive tabs' chords as base +
+      digit, one inactive tab hovered showing a ✕ in place of its chord.
+31g · The palette (09) footer and a few action rows with chords, Windows notation.
+
+── 32 · Settings as a floating panel ───────────────────────────────────────────────────
+Context: Settings today replaces the whole window; its column is capped at 860 px, so a
+wide monitor shows it narrow beside empty space, nothing shows what was behind, and Esc does
+nothing. It becomes a centred panel over what was open.
+
+32a · ⌘, over a terminal tab at 1280×800: a panel of about 85–90 % of the window with its
+      sidebar and sections as today (Appearance open), over a dimmed view of the tab that
+      stays visible; a close button and its Esc hint; the panel's edges and shadow.
+32b · The same at 1920×1080, to see the width it takes on a wide monitor.
+32c · At 900×600: the panel fills the window.
+32d · A nested dialog over the panel (Change master password): its own layer above the
+      panel; Esc closes it first.
+32e · Opened on a section from elsewhere: Settings → Access from an approval's link, the
+      section selected in the panel's sidebar.
+
+── 33 · The light theme, polished, and more accents ────────────────────────────────────
+33a · The main window in the light theme: sidebar, tab bar, a terminal tab, the status bar,
+      a toast and a drawer open, with stronger contrast between surfaces and text (AA for
+      text on every surface) and borders that read on white. Propose the token changes.
+33b · Settings → Appearance (12a) with more accents beside Ember, Sapphire, Moss and Iris
+      (propose how many and which), in both themes, each accent shown on a primary button,
+      the focus ring and the active tab.
+
+README: add a section for spec v23 · milestones 110-111 listing the 31*, 32* and 33*
+screens; keep every existing line unchanged.
+```

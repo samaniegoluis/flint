@@ -1,6 +1,6 @@
-# Flint — v22 Technical Specification: The phone, beyond approving
+# Flint — v23 Technical Specification: The desktop, polished
 
-**Scope of this document:** version 22 only. The versions it builds on are archived in
+**Scope of this document:** version 23 only. The versions it builds on are archived in
 [`spec-v1.md`](./spec-v1.md) (MVP), [`spec-v2.md`](./spec-v2.md) (daily driver),
 [`spec-v3.md`](./spec-v3.md) (Flint holds the vault), [`spec-v4.md`](./spec-v4.md) (Files),
 [`spec-v5.md`](./spec-v5.md) (Between servers), [`spec-v6.md`](./spec-v6.md) (Tunnels),
@@ -14,71 +14,71 @@ for you), [`spec-v16.md`](./spec-v16.md) (Hardening and polish),
 [`spec-v17.md`](./spec-v17.md) (The app in English and Spanish),
 [`spec-v18.md`](./spec-v18.md) (Tunnels and the remote vault, in daily use),
 [`spec-v19.md`](./spec-v19.md) (Many hosts in one tab),
-[`spec-v20.md`](./spec-v20.md) (Daily use polish) and
-[`spec-v21.md`](./spec-v21.md) (The vault holder on its own, and files in RDP); everything
-beyond v22 lives in [`ROADMAP.md`](../ROADMAP.md). The app's own protocol is
-[`mobile/protocol.md`](./mobile/protocol.md). This file is static: a decision that changes
-goes into [`decisions.md`](./decisions.md), which supersedes the line here.
+[`spec-v20.md`](./spec-v20.md) (Daily use polish),
+[`spec-v21.md`](./spec-v21.md) (The vault holder on its own, and files in RDP) and
+[`spec-v22.md`](./spec-v22.md) (The phone, beyond approving); everything beyond v23 lives
+in [`ROADMAP.md`](../ROADMAP.md). This file is static: a decision that changes goes into
+[`decisions.md`](./decisions.md), which supersedes the line here.
 
 ## Problem
 
-v21 shipped as `v0.45.0` on 2026-12-08. The iOS app (adopted at milestone 97, on
-TestFlight since 98) does one thing: it answers an approval with Face ID. Everything else
-the design draws and the protocol defines (`protocol.md` §4, §8, §10) is missing, because
-the desktop sends only half of `state`: its `pending` and `desk_waits`, with `grants` and
-`recent` empty and only `wait` or `idle` as the machine's state; it reads no `stop`,
-`log_query`, `live` or `unpair`. So, on the phone today (owner, 2026-12-09, D-203):
+v22 shipped as `v0.46.0` on 2026-12-11. The last four specs went to the holder, RDP and the
+phone; the desktop's own page has gathered small faults that show every day, most of them
+on Windows and Linux and in Spanish (owner, 2026-12-11, D-210):
 
-- **A grant given from the phone cannot be seen or stopped from it.** An *Allow for 4
-  hours* lives on the desktop until it ends or someone opens Settings → Access there.
-- **Home cannot tell a machine's state**: an agent working, one waiting, a locked vault
-  (which reads as *Flint is closed*, since the relay loop closes with the vault) and Flint
-  not running all look alike; a ticket that runs out while open just closes.
-- **The log stays on the desk.** What an agent ran under a grant cannot be read away from
-  it.
-- **The phone has no settings of its own**: it cannot unpair a computer, show whether a
-  machine alerts, or choose its language.
-- **One bug from milestone 98:** two pairings of the same computer on one phone keep a
-  request the person already answered on screen.
+- **Chords are long off the Mac, and they break layouts.** Almost every app chord there is
+  `Ctrl+Shift+<key>`, some `Ctrl+Alt+Shift+<key>`, written in full on every chip (the tab
+  bar, cards, hints, the palette, Settings → Shortcuts). With Spanish labels they no
+  longer fit: on the lost-connection card (11c, milestone 92) *Reconectar ahora
+  Ctrl+Shift+R* runs past the card's right edge; the empty page's hints (13b, milestone 93)
+  break *ir al host* and *cambiar de bóveda* onto two lines beside their chips. The Mac's
+  `⌘`/`⇧⌘` are short and known; Windows and Linux repeat one prefix, as tmux's `Ctrl+B`.
+- **Settings takes the whole window.** Its column is capped at 860 px, so a wide monitor
+  shows it narrow beside empty space; nothing shows what was behind (a tab reconnecting, a
+  transfer), and Esc does nothing: only a click on another rail item leaves it (ROADMAP §6,
+  owner, 2026-12-10).
+- **The light theme and the accents** were never polished past the base design (§6,
+  `next` since v2).
+- **Small faults in the window:** only the active tab shows a ✕, so another tab is
+  closed only by first opening it or by a middle click nobody discovers; ⌘K over an open
+  drawer opens the palette under it, out of sight, and still runs what is typed; a drag
+  over panel heads, breadcrumbs and the transfer queue's header paints half the window in
+  the selection colour; a row's native tooltip can outlive its pane.
 
 ## Scope
 
-**In scope (v22), four milestones sized for one session each, in this order (owner,
-D-203):**
-- **Active grants and Stop on the phone** (105): B6.1–B6.3 and the Stop of the result
-  screens and home; the activity file's appended migration for the lines the phone shows;
-  a second pairing of the same computer replaces the first. **Pending design** for its one
-  line under the paste field.
-- **Home and the machine's state** (106): working, waiting, idle, vault locked, Flint not
-  running (B2.1, B2.2, B4.4, B8.1, and the idle, locked and not-running heroes the app
-  already draws, accepted at mobile milestone 2); the desktop keeps the phone's book across
-  a lock (D-204 (1)); the ticket that runs out while open (B4.3).
-- **The log, read from the desktop when asked** (107): B5.1–B5.5, and the live view of a
-  grant or an allowed request (B6.1's lines, B3.4's and B4.1c's). **Pending design.**
-- **The phone's own settings** (108): B8.2–B8.4: unpair from the phone, each machine's
-  alerts shown read-only, the app's language (English, Spanish or the system's); and on
-  the desktop, Settings → Phone saying when the system's libcurl has no WebSockets.
+**In scope (v23), three milestones sized for one session each, in this order (owner,
+D-210):**
+- **Small faults in the window** (109): a ✕ on inactive tabs on hover, the palette over
+  drawers, text selection where nobody copies, the tooltip that stays. No design.
+- **Short chords and layouts that hold** (110): on Windows and Linux one compact *base
+  key* chip in place of `Ctrl+Shift`, the full chord on hover, its meaning in Settings →
+  Shortcuts; the Mac unchanged; every screen with a chord swept in both languages and both
+  notations, the two faults above among them, and a gui-e2e check that fails on overflow.
   **Pending design.**
+- **Settings as a floating panel, and the light theme polished** (111): a centred panel
+  over a dimmed view of what was open, closed with Esc or a click outside; the light
+  theme's contrast and surfaces and more accents. **Pending design**, in the same Claude
+  Design run as 110.
 - Docs site, the landing and the CLI demo follow every user-visible change (CLAUDE.md rules
   5 and 6). One release at the spec's close (rule 10).
 
-**Every system:** each milestone runs the quick tier (`scripts/checks-for-diff.sh`), the
-app's checks among it (`sim.sh`, `flow.sh`, `i18n-check.mjs`, gui-e2e `phone`); the whole
-set at the close. The iPhone gets a short final pass after the simulator's.
+**Every system:** each milestone runs the quick tier (`scripts/checks-for-diff.sh`); the
+whole set at the close. 110 is about Windows and Linux first: its screens are checked in
+both notations on the Mac (vitest over `chordLabel`, and the page's notation forced for a
+test, which the plan adds: today `os` comes only from the core), then on the VM and Zorin
+at the whole set.
 
-**Out of scope (v22), tracked in the roadmap:** push through APNs and with it the
-content-free lock-screen notice, Live Activities and the Dynamic Island (B3.1, B7.1–B7.3);
-the iPad layout; unlocking from the phone; forward secrecy for the relay; a local
-notification with no APNs (D-204 (5)); *Request access to the beta* (waits for TestFlight's
-public link); the phone choosing its own ntfy server and topic (D-204 (3)); what a phone may
-approve, chosen per kind; scanning the pairing QR; *Give me more time*; *Signing on macOS,
-the rest*, now v23 (desktop ids on Linux, the core's messages by area; D-203); signing and
-an installer on Windows (waits on SignPath).
+**Out of scope (v23), tracked in the roadmap:** shortcuts the person can change (§6,
+`idea`), and with them a base key the person picks; macOS one title bar and the side panel
+pinned or floating (§6, `next`: each needs design of its own); the tray relabelled live
+(waits on cfire); *Signing on macOS, the rest* (desktop ids on Linux, the core's messages by
+area), moved to *Later* (D-210); signing and an installer on Windows (waits on SignPath);
+the phone's APNs and the rest of §11.
 
 ## Stack
 
-v21's. No new dependency: the phone's side is the app's page and core, the desktop's the
-holder's relay loop and the activity file.
+v22's. No new dependency: v23 is the page's components, styles and catalogs.
 
 | Layer | Choice | Why | Rejected |
 |---|---|---|---|
@@ -105,64 +105,43 @@ holder's relay loop and the activity file.
 
 ## Architecture
 
-Hexagonal, as in v21. v22 fills in what `protocol.md` already defines; it adds no relay
-route, no server API and no vault format change. The one file format change is the
-activity file's appended migration (105).
+Hexagonal, as in v22. v23 changes the page (`ui/`) only: no RPC, event, socket, vault,
+CLI or server change is expected; one that a plan finds needed is named there.
 
-- **The desktop's side, in the holder** (`application/holder_phone.cf`, milestone 100's
-  layout). The `state` it builds (`domain.desk_state`) gains `grants` (each `Grant` of
-  §4: `caller`, `created`, `expires`, `hosts`, `root`, `approved`, `ran`), `recent` (the
-  newest five lines), the machine's `state` as §8's table orders it (`wait`, `work`,
-  `idle`, `lock`) and `lock_wait_since`. It is sent on every change while a phone is
-  online (§8), not only when `pending` changes. The loop takes `stop` (105), `log_query`,
-  `live` and `live_stop` (107) and `unpair` (108); each is only sealed (§3.3) and goes
-  through one use case.
-- **The phone's book across a lock** (106, D-204 (1)). Today the relay loop closes as
-  the vault locks, because the pairing file's key lives in the activity file. The holder
-  keeps the book it read at the last unlock in memory (each phone's `P`, `S`, device id
-  and `seq`, the machine's `D`, never the vault key or anything from the vault), so the
-  socket stays open while locked and `state` says `lock`, with `pending`, `grants` and
-  `recent` empty as §4 says. Flint quitting sends a last `state` and closes. A Flint
-  started and never unlocked has no book and stays `off` for the phone.
-- **The activity file's new fields** (105, `protocol.md` §11): `jump`, `waited`,
-  `grant_duration`, `request` and a `grant_stopped` entry, as one appended migration
-  (Principles 5 and 10), filled from then on; an older line reads them as empty.
-- **The log on demand** (107). `log_query` is answered by a `log_page` from the activity
-  file (filters by day, host, caller and outcome; pages of at most 100 by `before`;
-  `total`, `hosts`, `callers`); `live` sends the grant's or request's page, then a
-  `line` per command that starts or ends under it until `live_stop`, the phone leaving or
-  the grant ending. Nothing of a command's output is read or sent (Principle 23).
-- **The phone's side** (`src/drivers/mobile/`). Each pairing keeps its machine's state
-  apart (105); a new pairing whose payload names a machine already paired replaces the
-  old pairing once the computer confirms (D-204 (2)). Home, the grant screens, the log
-  and Settings are views of the page over `contract.js`'s calls, the fake first
-  (`flow.sh`, `shots.sh`), then the core (`sim.sh`). The language setting is kept on the
-  phone and read by the core in place of the device's tag (`domain.app_language`), for
-  the page and the Face ID prompt (108).
-- **Alerts, read-only on the phone** (108, D-204 (3)). The phone shows whether a machine
-  alerts through ntfy and where to change it (Settings → Alerts on that computer), from a
-  flag the desktop's `hello` or `state` carries; the phone sends no `alerts` and the
-  desktop publishes nothing new (Principle 19 unchanged).
-- **libcurl without WebSockets** (108). The desktop's relay socket on Linux and Windows is
-  libcurl's (DM-045); a system libcurl built without WebSockets (Ubuntu 24.04's) cannot
-  open it. The adapter reports it (`curl_version_info`'s protocols), and Settings → Phone
-  says so in place of pairing.
+- **One place writes a chord** (110). `ui/src/lib/keymap.ts`'s `chordLabel` and
+  `modLabel`, drawn by `ui/src/ui/Kbd.tsx`, already produce every chord the page shows.
+  They gain a structured form (the base, the extra modifier, the key) beside today's
+  string; `Kbd` draws the base as one chip on Windows and Linux and gives the full chord
+  as its tooltip and accessible name. A chord written outside them (an `aria-label`, a
+  catalog string with `{chordLabel}`, a hint) is moved onto them, so nothing still spells
+  `Ctrl+Shift` by hand; the Mac's notation does not change. Chords that do not use the
+  base (`Ctrl+Alt+Enter`, `Shift+<key>`, the terminal's own copy and paste) stay written
+  in full.
+- **Settings as a layer** (111). Settings leaves the rail's pages and opens over the
+  current view as a modal layer (the existing `Modal` layers and `useTrapFocus`'s stack),
+  so what was open keeps running and drawing behind the scrim. Opening a section from
+  elsewhere (an approval's *Settings → Access*, a toast's link, the palette) opens the
+  panel on that section. Esc closes the innermost dialog first (pairing, change password,
+  the RDP certificate), then the panel; the focus returns where it was.
+- **Which layer takes a key** (109): the palette and every app chord ask the focus-trap
+  stack first, so a chord never acts on a layer the person cannot see.
+- **Themes are tokens** (111): `ui/src/styles/tokens.css`'s light block and the
+  `data-accent` sets; new accents are sets there and swatches in Settings → Appearance,
+  never a colour written in a component.
 
-Contracts (v21's, plus):
-- **A message from the phone only narrows or reads**: an `answer` is the only one that
-  gives anything (§4, Principle 12); `stop`, `log_query`, `live` and `unpair` never
-  widen a grant, and each is refused from a device that is not paired with this vault.
-- **The book kept across a lock holds no vault secret** (Principle 23 on the desktop's
-  side): only the relay's keys and counters; a lock still wipes the vault key, and a
-  locked machine answers nothing but `state` and `unpair`.
+Contracts (v22's, plus):
+- **A chord is shown only through `keymap.ts`**: no component or catalog string writes a
+  modifier name itself.
+- **A layer the person cannot see takes no key.**
 
 ## Principles
 
 Checkable rules. Every milestone is checked against them before it is closed. Rules marked
-**(owner review)** stop `lean-build` for the owner whenever a diff touches them. v21's
+**(owner review)** stop `lean-build` for the owner whenever a diff touches them. v22's
 unchanged: v19's, with the app's joined at milestone 97 (4, 12 and 13 extended, 23-29
-added; D-185). Milestone 105 touches Principle 5 (the activity file's migration), and 106 keeps relay keys
-in memory past a lock (D-204 (1)): both plans stop for the owner.
+added; D-185). v23 is the desktop page's look and layout: no milestone is expected to
+touch an (owner review) rule; a plan that finds it does stops for the owner as always.
+Principle 21 holds every new label (the base key's line, the tooltips) to the catalogs.
 
 1. The domain and application layers import no adapter and no I/O module (`ext:webui`,
    `ext:db/sqlite`, sockets, HTTP, keychain, files).
@@ -287,37 +266,37 @@ in memory past a lock (D-204 (1)): both plans stop for the owner.
 
 Each milestone is built **whole** with `lean-build` and verified by the agent, sized to fit
 one session; each commits per area so a cut session resumes from `git log`. Owner checks
-happen only where a human is required (see `CLAUDE.md`): here, the app on the owner's
-iPhone after the simulator's checks, and the screens' look in the simulator (the owner's
-eyes, memory *mobile checks in the simulator*). Progress is recorded in
-`docs/build-log.md`, not here. Numbering continues from v21. **Order: 105, 106, 107, 108**
-(owner, D-203).
+happen only where a human is required (see `CLAUDE.md`): here, the look of the new screens
+on Windows and in both themes (the owner's eyes). Progress is recorded in
+`docs/build-log.md`, not here. Numbering continues from v22. **Order: 109, 110, 111**
+(owner, D-210): 109 needs no design and goes while the Claude Design run for 110 and 111
+is out.
 
-**Pending design** marks a milestone whose screens are not all in `docs/mobile/design/`
-yet: `lean-build` does not start it until the Claude Design run lands them there
-(`docs/mobile/design/README.md`), and its plan names each new screen it builds.
+**Pending design** marks a milestone whose screens are not all in `docs/design/screens/`
+yet: `lean-build` does not start it until the Claude Design run lands them there (with
+their rows in `docs/design/README.md`), and its plan names each new screen it builds.
 
 | # | Milestone | Delivers |
 |---|---|---|
-| 105 | **Active grants and Stop on the phone** · *pending design (B1.1r only)* | **Desktop:** `state.grants` in full (§4's `Grant`, with `approved` and `ran`) and `state` sent on each grant's change; `stop` ends the grant as Settings → Access does, logs `grant_stopped` and sends a new `state`; a `stop` for a grant gone, or from a device not paired with this vault, changes nothing. The activity file's appended migration: `jump`, `waited`, `grant_duration`, `request`, `grant_stopped` (§11), filled from then on. **Phone:** home's grant rows with Stop (B2.1, B2.2's grant panes), B6.1 (its *Ran under it · N*; its lines come with 107's live view), B6.2's confirmation, B6.3; Stop on the timed results (B3.4b, B4.1c); a Stop that cannot reach the machine says so (B3.6's toast). Each pairing keeps its machine's state apart, and a pasted link whose machine id is already paired says so under the field (B1.1r) and replaces the old pairing once the computer confirms (D-204 (2)). Verified: `cfire test` (the grants in `state`, `stop` applied, refused and repeated; the migration on an older activity file; the replaced pairing); gui-e2e `phone` (`pair-phone.py` stops a grant: gone from Settings → Access, the `grant_stopped` line); `flow.sh` and `shots.sh` on the fake (B6.1–B6.3, both themes, both languages); `sim.sh --check flow` gains Allow 1 h → Stop; `i18n-check.mjs`; docs (the phone page of the site, the security model's line on what a phone can do) |
-| 106 | **Home and the machine's state** | **Desktop:** `state.state` as §8 orders it (`wait`, `work`: a command running or ended under 60 s ago, `idle`, `lock`), `lock_wait_since`, `recent` (the newest five lines); the book kept across a lock (D-204 (1)), so a locked machine stays online and says `lock`; a last `state` as Flint quits. **Phone:** home per machine: *Waiting for you* (B2.1), *Agent working* (B2.2), idle, *Vault locked* with and without an agent waiting (B4.4), *Flint not running · last seen* for one machine and *All quiet* for all (B8.1), the tail of recent lines; the rail's dot per state; the ticket that runs out while open (B4.3). Verified: `cfire test` (§8's order, the 60 s of `work`, `lock` with `lock_wait_since`, the book kept and wiped: a lock keeps it, a quit and an unpair drop it, no vault key in it); gui-e2e `phone` (lock the vault: the scripted phone gets `lock`, then a CLI waiting gives `lock_wait_since`; unlock: `idle`; quit: the last `state`); `flow.sh` and `shots.sh` for each home state and B4.3; `sim.sh` home in each state against `link-check`'s desktop; docs (the phone page) |
-| 107 | **The log, read from the desktop when asked** · *pending design* | **Desktop:** `log_query` answered by `log_page` from the activity file (day, host, caller, outcome; `before` pages of at most 100; `total`, `hosts`, `callers`; the `grant` filter); `live` on a grant or a request allowed once: its page, then a `line` per command until `live_stop`, the phone leaving or the grant ending. **Phone:** B5.1 (the log, `● live` while today is shown), B5.2 (the query), B5.3 (one event, without the host's address and the caller's chain, `protocol.md` §10), B5.4 (loading), B5.5 (empty, *Widen to 7 days*); the log of a machine that is off, and a query unanswered in 10 s; B6.1's lines and the result screens' live line (B3.4, B4.1c) with the separator between what ran before and what arrives now (DM-014). Verified: `cfire test` (the query's filters and paging over a fixture activity file, `total` narrowed, the live view's start and stop, no output or secret in a `Line`); gui-e2e `phone` (the scripted phone queries and reads a live grant while the CLI runs under it); `flow.sh` and `shots.sh` for B5.1–B5.5 and the off log; `sim.sh` against `link-check`'s desktop; docs (the phone page) |
-| 108 | **The phone's own settings** · *pending design* | **Phone:** Settings (B8.2, without Apple push, Live Activity or *Deny from the Lock Screen*, which wait for APNs): the machines and their state, each machine's alerts read-only (ntfy on or off there, and where to change it; D-204 (3)), the language (System, English, Español) kept on the phone and read by the core for the page and the Face ID prompt; a machine's page (B8.4) and unpair from the phone: `unpair` sealed, then `DELETE /v1/relay/devices/<device>`, then its keys deleted (§2.3). **Desktop:** an `unpair` removes the phone from the pairing file, Settings → Phone updates; the flag the phone reads for alerts; Settings → Phone says when the system's libcurl has no WebSockets (Ubuntu 24.04) instead of offering to pair. Verified: `cfire test` (the language setting over the device's tag; `unpair` from the phone; the libcurl check over a fake of the adapter); gui-e2e `phone` (the scripted phone unpairs: gone from the list, its socket closed); on Zorin, gui-e2e `phone` checks the notice instead of failing (ROADMAP §7); `flow.sh` and `shots.sh` for B8.2–B8.4 and the language in both catalogs; `sim.sh --lang` with the setting over the device's; docs (the phone page, the Linux install notes on libcurl) |
+| 109 | **Small faults in the window** | **Tabs:** an inactive tab shows a ✕ in place of its chord while hovered (the active one keeps its ✕), with the active one's tooltip and accessible name; the middle click that already closes any tab stays. **The palette over drawers:** ⌘K (Ctrl+Shift+K) with a drawer or modal open either opens the palette above every layer or does nothing (chosen at the plan), and never runs what is typed out of sight; checked over the Keys, credentials and Edit key drawers, the stacked credential drawer and the host editor. **Selection:** panel heads, item counts and the transfer queue's header take no drag selection; breadcrumb paths and error messages stay selectable. **Tooltips:** a row's name tooltip does not outlive its pane (no `title` where the name is not cut, or the app's own tooltip; chosen at the plan). Verified: vitest (the hover ✕, the palette's layer rule); gui-e2e `terminal` or `vault` (hover an inactive tab: its ✕ closes it and not the active one; ⌘K over the Add SSH key drawer, then `light` + ↵ changes nothing out of sight); `ui` tsc; `i18n-missing.sh`; docs (the desktop app's tabs, the shortcuts page if the palette's rule shows there) |
+| 110 | **Short chords and layouts that hold** · *pending design* | **Windows and Linux:** one *base key* chip (its look from the design) in place of `Ctrl+Shift` on every chord that uses it, so `Ctrl+Shift+P` reads as base + `P` and `Ctrl+Alt+Shift+O` as base + `Alt+O`; hovering any chord chip shows it in full; Settings → Shortcuts opens with a line saying what the base is (*base = Ctrl+Shift*); chords without the base stay in full; the Mac unchanged. **Every screen with a chord swept** in English and Spanish, in the Mac's and the others' notation, at 900 × 600 and wide: the tab bar, the lost-connection card's actions (11c: no button past the card), the empty page's hints (13b: a label stays on one line beside its chip, or the row wraps whole), the RDP and SSH cards, the palette's footer and rows, the split menu, Settings → Shortcuts; a button's label and chip never wrap apart. **A check that fails on overflow:** gui-e2e measures the cards and hints above in Spanish with the other notation forced (a child past its parent's edge, a label split from its chip). Verified: vitest of `chordLabel`'s forms on each OS (every action, the base and non-base chords); gui-e2e's overflow checks; `i18n-missing.sh` and the i18n guard (no modifier written in a catalog string); `ui` tsc; on the VM and Zorin at the whole set; docs (the shortcuts page and the desktop app's screenshots, which show Mac chords; the landing's demo if it shows a chord) |
+| 111 | **Settings as a floating panel, and the light theme polished** · *pending design* | **The panel:** ⌘, (Ctrl+Shift+,), the Settings button or the palette open Settings as a centred panel of about 85–90 % of the window (its sidebar and sections as today) over a dimmed view of what was open, which keeps running; at small windows (900 × 600) it fills the window; Esc, a click outside or its close button return to what was open with the focus where it was; Esc in a nested dialog (pairing, change password, the RDP certificate) closes that one first; a link to a section from elsewhere (an approval's *Settings → Access*, a toast, the palette) opens the panel on it; not movable. **The light theme:** contrast and surfaces from the design across the shell, terminal chrome, cards, drawers and toasts; **more accents** in Settings → Appearance as token sets. Verified: gui-e2e `vault` (open with the chord and the button, Esc and a click outside close it, Esc inside the change-password dialog closes the dialog first, a section opened from an approval's link; a terminal tab behind it still connected); vitest (the panel's open and close state, the section link); the light theme's contrast checked over the tokens (WCAG AA for text on its surfaces, a small script or vitest over `tokens.css`); `npm run shots:gui` for the landing's screenshots if they show Settings or the light theme; docs (Settings in the desktop app's page, Appearance's accents) |
 
 ## Open questions
 
-Settled with the owner on 2026-12-09 (D-203, D-204): v22 is the iOS app; a locked
-machine keeps the phone's book; a second pairing replaces the first; alerts are read-only
-on the phone; the libcurl notice is in; the local notification and *Request access to the
-beta* are out. Open, to settle at each milestone's plan:
+Settled with the owner on 2026-12-11 (D-210): v23 is the desktop's polish; three
+milestones, the small faults first; one Claude Design run for 110 and 111; *Signing on
+macOS, the rest* moves to *Later*. Open, to settle at each milestone's plan:
 
-- **`ran` and `approved`** (105): counted from the activity file or kept on the grant,
-  and how `approved` names a device that was later unpaired.
-- **What the migration fills for old lines** (105): empty, or `request` and `jump`
-  recovered where the line already holds them.
-- **Where the alerts flag travels** (108): in `hello` (sent once) or in `state` (sent on
-  each change), and whether it also says *Approve from this phone* for B1.3's home lede.
-- **The libcurl check's wording and place** (108): the notice of 29a1's shape, or a
-  screen of its own from the Claude Design run.
-- **The book across a lock** (106): whether it is dropped after a time with the vault
-  locked (an auto-lock of its own), or held until quit.
+- **The palette over a drawer** (109): above every layer, or ⌘K ignored while a dialog
+  holds the focus.
+- **The lingering tooltip** (109): drop `title` where the name is not cut, or the app's
+  own tooltip component.
+- **The base key's look** (110): a glyph, Flint's mark or a compact `⌃⇧`, from the design;
+  and whether the tab bar's `Ctrl+Shift+1…9` become base + digit or are hidden until hover.
+- **Where the base is explained beyond Settings → Shortcuts** (110): the first run, the
+  palette's footer, or nowhere else.
+- **Settings as a page in the rail** (111): whether the rail keeps a Settings item at all
+  once it is a panel, and what ⌘, does with the panel already open (closes it, or nothing).
+- **How many accents** (111), and whether the light theme changes the terminal's own
+  palettes or only the chrome.
