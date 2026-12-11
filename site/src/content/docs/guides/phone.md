@@ -147,7 +147,7 @@ The phone's **Settings** tab (the gear in the dock) lists:
   when it was last seen), and **Pair a computer**.
 - **Alerts**: whether each computer sends [ntfy alerts](/guides/notifications/) when an
   agent waits (*ntfy · on* or *off*). It is read-only: alerts are set in Flint on each
-  computer, **Settings → Alerts**. A computer with a Flint older than 0.46 shows *—*.
+  computer, **Settings → Notifications**. A computer with a Flint older than 0.46 shows *—*.
 - **Language**: *System* (the iPhone's language), *English* or *Español*. Flint's screens
   and the Face ID prompt follow the choice at once; it is kept on the phone.
 

@@ -147,7 +147,7 @@ fn phone_pair_offer[C: ports.PhonePairCrypto, A: ports.PhoneRelayApi, P: ports.P
     rec := domain.PhonePairing{
         pairing: payload.p, machine: payload.m, device: reply.device, token: reply.token, server: payload.u,
         desk_box: payload.k, box_public: pair_b64(keys.public_key), box_secret: pair_b64(keys.secret_key),
-        state: domain.PHONE_PAIR_PENDING, colour: colour, paired_at: now,
+        state: domain.PHONE_PAIR_PENDING, colour: colour, paired_at: now, rail_at: now,
         expires: payload.e, seq: domain.mobile_seq_new(), code: code, hello: domain.mobile_hello_empty(),
     }
     store.phone_pairing_put(rec) or {
@@ -205,7 +205,8 @@ pub fn phone_pair_forget[S: ports.Signer, P: ports.PhonePairStore](s: S, mut sto
 // Asks the server once whether the desktop confirmed (the page asks every few seconds
 // while B1.2a shows). `active` keeps the pairing for good, and an older one of the same
 // machine leaves (milestone 105, D-205: `leaving`, hidden, until the machine unpaired
-// it); the new one takes its place in the rail (its first pairing's `paired_at`).
+// it); the new one takes its place in the rail (its first pairing's `rail_at`) and
+// keeps its own date (`paired_at`, B8.4).
 // `ended` (the computer said the codes differ, or the link ran out) forgets it. A
 // server out of reach is an error and the pairing stays pending.
 pub fn phone_pair_poll[S: ports.Signer, A: ports.PhoneRelayApi, P: ports.PhonePairStore](s: S, api: A, mut store: P, pairing: str, now: i64) -> str! {
@@ -229,10 +230,11 @@ pub fn phone_pair_poll[S: ports.Signer, A: ports.PhoneRelayApi, P: ports.PhonePa
     rec.state = domain.PHONE_PAIR_ACTIVE
     rec.code = ""
     rec.paired_at = now
+    rec.rail_at = now
     all := store.phone_pairings() or []
     for o in all {
-        if o.machine == rec.machine && o.pairing != rec.pairing && o.state == domain.PHONE_PAIR_ACTIVE && o.paired_at < rec.paired_at {
-            rec.paired_at = o.paired_at
+        if o.machine == rec.machine && o.pairing != rec.pairing && o.state == domain.PHONE_PAIR_ACTIVE && domain.phone_rail_at(o) < rec.rail_at {
+            rec.rail_at = domain.phone_rail_at(o)
         }
     }
     try store.phone_pairing_put(rec)

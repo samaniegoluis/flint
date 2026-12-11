@@ -18,7 +18,7 @@
 <symbol id="chev-r" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
 <symbol id="chev-l" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></symbol>
 <symbol id="chev-d" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
-<symbol id="gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></symbol>
+<symbol id="gear" viewBox="0 0 24 24"><path d="M9.78 5.15 L9.96 2.72 L14.04 2.72 L14.22 5.15 L15.27 5.58 L17.12 4.00 L20.00 6.88 L18.42 8.73 L18.85 9.78 L21.28 9.96 L21.28 14.04 L18.85 14.22 L18.42 15.27 L20.00 17.12 L17.12 20.00 L15.27 18.42 L14.22 18.85 L14.04 21.28 L9.96 21.28 L9.78 18.85 L8.73 18.42 L6.88 20.00 L4.00 17.12 L5.58 15.27 L5.15 14.22 L2.72 14.04 L2.72 9.96 L5.15 9.78 L5.58 8.73 L4.00 6.88 L6.88 4.00 L8.73 5.58Z" style="stroke-linejoin:round"/><circle cx="12" cy="12" r="3"/></symbol>
 <symbol id="key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M14.5 8.5l2 2"/></symbol>
 <symbol id="search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></symbol>
 <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>

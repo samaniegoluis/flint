@@ -672,14 +672,16 @@ test "a phone that asks to be unpaired is unpaired on the server and here, the o
     book := try pair_book_load(w.c, w.keys, w.files, PAIR_VAULT)
     mut target := PhoneTarget{ ok: true, vault_id: PAIR_VAULT, url: PAIR_URL, token: "tok", book: book, locked: false, ceilings: [] }
     mut ev := new_fake_front()
-    phone_unpair_take(w.c, w.keys, w.files, w.api, mut ev, target, book.phones[0])
+    phone_unpair_take(w.c, w.keys, w.files, w.api, mut ev, mut target, book.phones[0])
     after := try pair_book_load(w.c, w.keys, w.files, PAIR_VAULT)
     assert_eq(after.phones.len(), usize(1))
     assert_eq(after.phones[0].device, book.phones[1].device)
     assert(w.api.called("unpair {book.phones[0].device}"), "removed on the server as Settings → Phone does (D-205)")
     assert_eq(ev.count("phone_presence:"), 1, "Settings → Phone reads the list again")
+    assert_eq(target.book.phones.len(), usize(1), "the loop's book drops it at once: no state sealed for it until the reload")
+    assert_eq(target.book.phones[0].device, book.phones[1].device)
     // Asked again (the message came twice): nothing left to do, nothing broken.
-    phone_unpair_take(w.c, w.keys, w.files, w.api, mut ev, target, book.phones[0])
+    phone_unpair_take(w.c, w.keys, w.files, w.api, mut ev, mut target, book.phones[0])
     assert_eq(ev.count("phone_presence:"), 1)
 }
 

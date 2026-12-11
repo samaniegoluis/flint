@@ -363,7 +363,8 @@ test "pairing the same machine again replaces the older pairing once the new one
     for r in rows {
         if r.pairing == second.pairing {
             assert_eq(r.state, domain.PHONE_PAIR_ACTIVE)
-            assert_eq(r.paired_at, 3000, "it keeps the first pairing's place in the rail")
+            assert_eq(r.rail_at, 3000, "it keeps the first pairing's place in the rail")
+            assert_eq(r.paired_at, 6000, "and says when it was made (B8.4)")
             assert_eq(r.colour, "mac", "and its colour")
         } else {
             assert_eq(r.pairing, first.pairing)

@@ -568,7 +568,7 @@ fn phone_take[C: ports.Crypto, P: ports.PairCrypto, N: ports.EnvelopeCrypto, S: 
         return
     }
     if kind == "unpair" {
-        phone_unpair_take(pc, keys, files, api, mut ev, t, book.phones[usize(i)])
+        phone_unpair_take(pc, keys, files, api, mut ev, mut t, book.phones[usize(i)])
         return
     }
     if kind == "log_query" {
@@ -654,8 +654,9 @@ fn phone_stop_take[C: ports.Crypto, P: ports.PairCrypto, N: ports.EnvelopeCrypto
 
 // A phone's `unpair` (§2.3, D-205): this computer unpairs it as Settings → Phone does,
 // on the server (its socket is told `unpaired`, and the phone forgets its keys) and
-// here. Settings → Phone reads the list again.
-fn phone_unpair_take[P: ports.PairCrypto, K: ports.PairKeyStore, F: ports.PairFile, R: ports.RelayApi, E: ports.HolderEvents](pc: P, keys: K, files: F, api: R, mut ev: E, t: PhoneTarget, ph: domain.PairedPhone) {
+// here. Settings → Phone reads the list again. The loop's book drops it at once, so
+// no `state` is sealed for it until the next reload (milestone 108's owner check).
+fn phone_unpair_take[P: ports.PairCrypto, K: ports.PairKeyStore, F: ports.PairFile, R: ports.RelayApi, E: ports.HolderEvents](pc: P, keys: K, files: F, api: R, mut ev: E, mut t: PhoneTarget, ph: domain.PairedPhone) {
     mut k := keys
     who := domain.device_short(ph.device)
     desk_unpair(pc, mut k, files, api, t.vault_id, t.url, t.token, ph.device) or err {
@@ -663,6 +664,13 @@ fn phone_unpair_take[P: ports.PairCrypto, K: ports.PairKeyStore, F: ports.PairFi
         return
     }
     ev.holder_log("relay: {who} asked to be unpaired, and was")
+    mut kept: []domain.PairedPhone = []
+    for p in t.book.phones {
+        if p.device != ph.device {
+            kept.push(p)
+        }
+    }
+    t.book.phones = kept
     ev.phone_presence(domain.PhonePresence{ device: ph.device, short: who, name: "", paired_at: 0, approve: false })
 }
 

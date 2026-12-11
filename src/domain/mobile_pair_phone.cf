@@ -107,14 +107,27 @@ pub type PhonePairing struct {
     box_secret: str `json:"box_secret"`
     state:      str `json:"state"`
     colour:     str `json:"colour"`
-    // When the offer went (ms), and its pairing's end while pending.
+    // When the offer went (ms), then when the computer confirmed it (B8.4's date), and
+    // its pairing's end while pending.
     paired_at:  i64 `json:"paired_at"`
+    // Its place in the rail (B1.2r): a computer paired again keeps its first pairing's,
+    // while `paired_at` says when this one was made. 0 in a record from before
+    // milestone 108's owner check: `phone_rail_at` falls back to `paired_at`.
+    rail_at:    i64 `json:"rail_at"`
     expires:    i64 `json:"expires"`
     seq:        MobileSeq `json:"seq"`
     // The code both ends show, while pending (shown again if the app restarts).
     code:       str `json:"code"`
     // The machine's last `hello` (§4); empty until the first.
     hello:      MobileHello `json:"hello"`
+}
+
+// Where a pairing sits in the rail: its `rail_at`, or its `paired_at` in an older record.
+pub fn phone_rail_at(p: PhonePairing) -> i64 {
+    if p.rail_at > 0 {
+        return p.rail_at
+    }
+    return p.paired_at
 }
 
 // The colour for a new machine: the first of the design's four no paired machine has,

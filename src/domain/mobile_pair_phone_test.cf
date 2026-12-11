@@ -1,5 +1,7 @@
 package domain
 
+import "core:json"
+
 test "a pasted link is split into its version and payload, spaces around it dropped" {
     p := pair_link_parts("  flint-pair:1:eyJ1Ijoi_-x=\n")
     assert_eq(p.version, i64(1))
@@ -40,4 +42,17 @@ test "a new machine takes the first colour no other has" {
     // Flint's accent is the app's, never a machine's (DM-052).
     assert(!phone_colour_valid("flint"))
     assert(!phone_colour_valid("red"))
+}
+
+test "a pairing's place in the rail is its rail_at, or its paired_at in an older record" {
+    mut p := PhonePairing{ pairing: "p", machine: "m", device: "d", token: "", server: "", desk_box: "", box_public: "", box_secret: "", state: PHONE_PAIR_ACTIVE, colour: "mac", paired_at: 6000, rail_at: 3000, expires: 0, seq: mobile_seq_new(), code: "", hello: mobile_hello_empty() }
+    assert_eq(phone_rail_at(p), 3000)
+    p.rail_at = 0
+    assert_eq(phone_rail_at(p), 6000)
+    // A record kept before rail_at existed reads with it at 0.
+    old := json.parse[PhonePairing]("\{\"pairing\":\"p\",\"machine\":\"m\",\"state\":\"active\",\"paired_at\":5000\}") or {
+        assert(false, "an older record still reads")
+        return
+    }
+    assert_eq(phone_rail_at(old), 5000)
 }

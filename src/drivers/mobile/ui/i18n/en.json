@@ -347,7 +347,7 @@
   "settings.alerts.ntfy": "ntfy · on",
   "settings.alerts.off": "off",
   "settings.alerts.unknown": "—",
-  "settings.alerts_note": "Alerts are set in Flint on each computer: Settings → Alerts. They carry one line: “Flint needs your approval”.",
+  "settings.alerts_note": "Alerts are set in Flint on each computer: Settings → Notifications. They carry one line: “Flint needs your approval”.",
   "settings.alerts_where": "set in Flint on {machine}",
   "settings.language": "Language",
   "settings.lang.system": "System",

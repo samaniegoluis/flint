@@ -379,7 +379,7 @@ fn (self: PhoneLinks) reload(recs: []domain.PhonePairing) {
             // The rail in pairing order: a computer paired again keeps its place (B1.2r).
             mut at := next.len()
             for j in 0..next.len() {
-                if at == next.len() && next[j].rec.paired_at > kept.rec.paired_at {
+                if at == next.len() && domain.phone_rail_at(next[j].rec) > domain.phone_rail_at(kept.rec) {
                     at = j
                 }
             }
@@ -476,6 +476,7 @@ fn link_keep(mut store: phonestore.KeychainPairStore, mut conn: LinkConn) {
             conn.rec.expires = r.expires
             conn.rec.colour = r.colour
             conn.rec.paired_at = r.paired_at
+            conn.rec.rail_at = r.rail_at
         }
     }
     if !found {

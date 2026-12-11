@@ -347,7 +347,7 @@
   "settings.alerts.ntfy": "ntfy · activas",
   "settings.alerts.off": "apagadas",
   "settings.alerts.unknown": "—",
-  "settings.alerts_note": "Las alertas se configuran en Flint en cada computadora: Ajustes → Alertas. Llevan una sola línea: “Flint necesita tu aprobación”.",
+  "settings.alerts_note": "Las alertas se configuran en Flint en cada computadora: Ajustes → Notificaciones. Llevan una sola línea: “Flint necesita tu aprobación”.",
   "settings.alerts_where": "se configuran en Flint en {machine}",
   "settings.language": "Idioma",
   "settings.lang.system": "Sistema",
