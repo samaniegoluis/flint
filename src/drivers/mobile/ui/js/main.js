@@ -14,6 +14,7 @@ import { resultView } from './views/result.js';
 import { firstRunView, pairView } from './views/pair.js';
 import { grantView } from './views/grant.js';
 import { dayStart as dayStartOf, eventView, logTabView, periodWindow, queryView } from './views/log.js';
+import { languageView, machinePageView, settingsView } from './views/settings.js';
 
 const HOLD_MS = 2000;   // root's hold (B4.1)
 const TOAST_MS = 6000;  // B3.6's "Still waiting on…", and a refused answer's words
@@ -65,6 +66,9 @@ function screenKey() {
   if (sc?.name === 'event') return `event ${sc.line.id}${sc.line.event ? ` ${sc.line.event}` : ''}`;
   if (!sc && state.tab === 'log' && state.log) return `log ${state.selected} ${state.log.phase}${state.log.page ? ` ${state.log.page.lines.length}/${state.log.page.total}` : ''}${state.log.grant ? ' grant' : ''}`;
   if (sc?.name === 'expired') return `expired ${sc.request.id}`;
+  if (sc?.name === 'machinePage') return `machine-page ${sc.phase} ${sc.machine}`;
+  if (sc?.name === 'language') return `language ${state.language?.setting ?? '-'}`;
+  if (!sc && state.tab === 'settings') return `settings ${state.machines.length} ${state.language?.setting ?? '-'}`;
   if (sc) return `${sc.name} ${sc.name === 'ticket' ? sc.phase : sc.allow ? 'allowed' : 'denied'} ${sc.request.id}${sc.request.root ? ' root' : ''}`;
   return state.selected ? `home ${state.selected}${state.toast ? ' toast' : ''}` : '';
 }
@@ -123,6 +127,11 @@ const machineOf = (id) => state.machines.find((m) => m.id === id);
 function layerView(now) {
   if (state.pair) return pairView(state.pair, machineOf(state.pair.machine), state.machines);
   const sc = state.screen;
+  if (sc.name === 'machinePage') {
+    const m = machineOf(sc.machine) ?? sc.last;
+    return html`${noticeView(state.notice, now)}${machinePageView(sc, m)}`;
+  }
+  if (sc.name === 'language') return html`${noticeView(state.notice, now)}${languageView(state.language ?? { setting: 'system', language: 'en', system: 'en' })}`;
   if (sc.name === 'query') return html`${noticeView(state.notice, now)}${queryView(sc.draft, machineOf(sc.machine))}`;
   if (sc.name === 'event') return html`${noticeView(state.notice, now)}${eventView(sc.line, machineOf(sc.machine), sc.live)}`;
   if (sc.name === 'grant') {
@@ -162,7 +171,8 @@ function render() {
   const railScroll = app.querySelector('.mrail')?.scrollLeft ?? 0;
   // B1.0 has no dock, so no room is kept for it.
   app.classList.toggle('no-dock', !state.machines.length);
-  mount(app, !state.machines.length ? firstRunView(state.version) : state.tab === 'log' ? logTabView(state, now) : homeView(state, now));
+  mount(app, !state.machines.length ? firstRunView(state.version)
+    : state.tab === 'log' ? logTabView(state, now) : state.tab === 'settings' ? settingsView(state, now) : homeView(state, now));
   const rail = app.querySelector('.mrail');
   if (rail) {
     rail.scrollLeft = railScroll;
@@ -226,6 +236,15 @@ async function select(id) {
   set({ selected: id, detail });
   // The log follows the rail (milestone 107): the same filter on the machine chosen.
   if (state.tab === 'log' && state.log && state.log.machine !== id) openLog(id, { keep: true });
+}
+
+// The language row (B8.2) and B8.5 read the setting the core keeps (milestone 108).
+async function loadLanguage() {
+  try {
+    set({ language: await backend.languageGet() });
+  } catch (err) {
+    note(`language not read ${err?.message ?? err}`);
+  }
 }
 
 // ---------- The log (milestone 107) ----------
@@ -521,8 +540,77 @@ export const actions = {
       if (state.selected) openLog(state.selected, { keep: state.log?.machine === state.selected });
       return;
     }
+    if (tab === 'settings') {
+      note('tab settings');
+      set({ tab: 'settings' });
+      loadLanguage();
+      return;
+    }
     note('tab home');
     set({ tab: 'home' });
+  },
+
+  // ---- The phone's own settings (B8.2–B8.5, milestone 108) ----
+
+  machinePageOpen({ id } = {}) {
+    const m = machineOf(id);
+    if (state.screen || state.pair || !m) return;
+    note(`machine page ${id}`);
+    set({ screen: { name: 'machinePage', machine: id, phase: 'view', last: m } });
+  },
+
+  settingsBack() {
+    const sc = state.screen;
+    if ((sc?.name === 'machinePage' && sc.phase !== 'unpairing') || sc?.name === 'language') set({ screen: null });
+  },
+
+  unpairAsk() {
+    const sc = state.screen;
+    if (sc?.name === 'machinePage' && sc.phase === 'view') set({ screen: { ...sc, phase: 'confirm' } });
+  },
+
+  unpairKeep() {
+    const sc = state.screen;
+    if (sc?.name === 'machinePage' && sc.phase === 'confirm') set({ screen: { ...sc, phase: 'view' } });
+  },
+
+  // B8.4's Unpair: the pairing leaves through its computer (D-205); the machine leaves
+  // the page at once. The last one gone, the first run (B1.0).
+  async unpairYes() {
+    const sc = state.screen;
+    if (sc?.name !== 'machinePage' || sc.phase !== 'confirm') return;
+    set({ screen: { ...sc, phase: 'unpairing' } });
+    note(`unpair ${sc.machine}`);
+    try {
+      await backend.unpair(sc.machine);
+      note(`unpaired ${sc.machine}`);
+      set({ screen: null });
+    } catch (err) {
+      note(`unpair refused ${sc.machine} ${err?.message ?? err}`);
+      set({ screen: { ...state.screen, phase: 'view' }, notice: { text: t('settings.unpair_failed'), until: backend.now() + TOAST_MS } });
+    }
+    await refresh();
+    if (!state.machines.length) set({ tab: 'home' });
+  },
+
+  languageOpen() {
+    if (state.screen || state.pair) return;
+    note('language open');
+    set({ screen: { name: 'language' } });
+    loadLanguage();
+  },
+
+  // B8.5: kept on the phone; the page and the Face ID prompt follow it at once.
+  async languagePick({ value } = {}) {
+    if (state.screen?.name !== 'language' || value === state.language?.setting) return;
+    try {
+      const l = await backend.setLanguage(value);
+      await useLanguage(l.language);
+      note(`language set ${l.setting} ${l.language}`);
+      set({ language: l });
+    } catch (err) {
+      note(`language refused ${err?.message ?? err}`);
+    }
   },
 
   logQueryOpen() {
@@ -903,7 +991,7 @@ app.addEventListener('click', (e) => {
     actions[act.dataset.action]({ ...act.dataset });
     return;
   }
-  // Settings comes with milestone 108; links that lead nowhere do nothing.
+  // Links that lead nowhere do nothing.
   if (e.target.closest('a[href="#"]')) e.preventDefault();
 });
 
@@ -1109,8 +1197,8 @@ async function boot() {
   await useLanguage(lang);
   note(`language ${lang}`);
   await loadSprite('assets/icons.svg');
-  const [machines, queue, version] = await Promise.all([backend.machines(), backend.pending(), backend.version()]);
-  set({ machines, queue, version });
+  const [machines, queue, version, language] = await Promise.all([backend.machines(), backend.pending(), backend.version(), backend.languageGet()]);
+  set({ machines, queue, version, language });
   // Start on the first machine that waits for you, else the first one.
   const first = machines.find((m) => m.state === 'wait') ?? machines[0];
   // Nothing paired yet (milestone 16): home has no machine to show.

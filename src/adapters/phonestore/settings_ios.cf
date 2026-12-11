@@ -1,0 +1,42 @@
+package phonestore
+
+// The `PhoneSettingsStore` port on iOS (ports/phone_pair.cf, milestone 108): one small
+// JSON file in the app's own Library (`Application Support/Flint/settings.json`), backed
+// up with the app's data like any app's preferences. Nothing secret in it: the language
+// only. An `_ios.cf` file: the desktop's builds and `cfire test` never compile it.
+
+import "core:fs"
+import "core:json"
+import "core:os"
+import "../../domain"
+
+pub type FileSettingsStore struct {
+    path: str
+}
+
+pub fn new_file_settings_store() -> FileSettingsStore {
+    home := os.getenv("HOME") or ""
+    return FileSettingsStore{ path: home + "/Library/Application Support/Flint/settings.json" }
+}
+
+fn (self: FileSettingsStore) phone_settings() -> domain.PhoneSettings! {
+    text := fs.read_text(self.path) or {
+        return error(domain.coded(domain.ERR_NOT_FOUND, "no settings yet"))
+    }
+    return json.parse[domain.PhoneSettings](text) or {
+        return error(domain.coded(domain.ERR_INVALID, "the settings do not read"))
+    }
+}
+
+fn (mut self: FileSettingsStore) phone_settings_put(s: domain.PhoneSettings) -> void! {
+    fs.mkdir_all(fs.dirname(self.path)) or {
+        return error(domain.coded(domain.ERR_IO, "the settings folder was not made"))
+    }
+    tmp := self.path + ".new"
+    fs.write_text(tmp, json.stringify(s)) or {
+        return error(domain.coded(domain.ERR_IO, "the settings were not written"))
+    }
+    fs.rename(tmp, self.path) or {
+        return error(domain.coded(domain.ERR_IO, "the settings were not kept"))
+    }
+}

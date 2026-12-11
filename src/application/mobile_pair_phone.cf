@@ -365,3 +365,38 @@ pub fn phone_take_hello[C: ports.PhonePairCrypto](c: C, mut p: domain.PhonePairi
     }
     p.hello = h
 }
+
+// Unpair on the phone (B8.4, milestone 108, §2.3, D-205): the machine's active pairing
+// turns `leaving` (hidden; it tells its computer `unpair` while online, and the computer
+// unpairs it on the server, whose `unpaired` frame makes the phone forget its keys; after
+// PHONE_PAIR_LEAVE_MS without its computer, the phone removes its own device), and the
+// page shows the machine no more. Grants already running keep going until they end.
+pub fn phone_unpair[R: ports.Relay, P: ports.PhonePairStore](r: R, mut store: P, machine: str, now: i64) -> void! {
+    all := try store.phone_pairings()
+    for o in all {
+        if o.machine == machine && o.state == domain.PHONE_PAIR_ACTIVE {
+            mut leave := o
+            leave.state = domain.PHONE_PAIR_LEAVING
+            leave.expires = now + domain.PHONE_PAIR_LEAVE_MS
+            try store.phone_pairing_put(leave)
+        }
+    }
+    try r.relay_unpair(machine)
+}
+
+// The app's language (B8.5, milestone 108): the setting kept on the phone over the
+// device's tag. A file that does not read is the default (`system`).
+pub fn phone_language_get[S: ports.PhoneSettingsStore](store: S, device_tag: str) -> domain.PhoneLanguage {
+    s := store.phone_settings() or domain.phone_settings_default()
+    return domain.phone_language(s, device_tag)
+}
+
+pub fn phone_language_set[S: ports.PhoneSettingsStore](mut store: S, setting: str, device_tag: str) -> domain.PhoneLanguage! {
+    if !domain.phone_language_valid(setting) {
+        return error(domain.coded(domain.ERR_USAGE, "a language is system, en or es"))
+    }
+    mut s := store.phone_settings() or domain.phone_settings_default()
+    s.language = setting
+    try store.phone_settings_put(s)
+    return domain.phone_language(s, device_tag)
+}

@@ -160,6 +160,7 @@ type DeskStateMessage struct {
     approve: bool `json:"approve"`
     grants: []domain.MobileGrant `json:"grants"`
     recent: []domain.MobileLine `json:"recent"`
+    alerts: str `json:"alerts"`
 }
 
 type DeskAnsweredMessage struct {
@@ -181,7 +182,25 @@ type PhoneAnswerMessage struct {
 // The machine's `state` message (§4).
 pub fn desk_state_message(s: domain.MobileState) -> str {
     return json.stringify(DeskStateMessage{ type_: "state", now: s.now, state: s.state, lock_wait_since: s.lock_wait_since,
-        pending: s.pending, desk_waits: s.desk_waits, approve: s.approve, grants: s.grants, recent: s.recent })
+        pending: s.pending, desk_waits: s.desk_waits, approve: s.approve, grants: s.grants, recent: s.recent, alerts: s.alerts })
+}
+
+// `s` cut to keep its `state` within domain.MOBILE_MESSAGE_MAX (ROADMAP §11, milestone
+// 108): a request's `argv` reaches the phone whole, since its signature covers the
+// command's hash (§5), so the newest requests that do not fit wait at the desk
+// (`desk_waits`, *waiting at the computer*) instead; then home's tail loses its oldest
+// lines. Every request fits alone (`argv` is at most 16 KiB), so the oldest one always
+// reaches the phone.
+pub fn desk_state_fit(s: domain.MobileState) -> domain.MobileState {
+    mut out := s
+    for desk_state_message(out).len() > domain.MOBILE_MESSAGE_MAX && out.pending.len() > 1 {
+        out.pending.pop()
+        out.desk_waits += 1
+    }
+    for desk_state_message(out).len() > domain.MOBILE_MESSAGE_MAX && out.recent.len() > 0 {
+        out.recent.pop()
+    }
+    return out
 }
 
 // The machine's `answered` message (§4).

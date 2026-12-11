@@ -2498,5 +2498,12 @@
   "rdp_host_editor.share_with_host": "Share the shared folder with this host",
   "rdp_host_editor.choose_first": "Choose a folder in {link} first.",
   "rdp_host_editor.settings_link": "Settings → Remote desktop",
-  "rdp_host_editor.shared_as": "Shared as {share} ({folder}) from the next connection. The remote computer can change and delete its files."
+  "rdp_host_editor.shared_as": "Shared as {share} ({folder}) from the next connection. The remote computer can change and delete its files.",
+  "phone_settings.no_ws_title": "This system's libcurl can't reach the relay",
+  "phone_settings.no_ws_body": "The phone and this computer talk through a WebSocket to your vault server. This system's libcurl was built without WebSocket support, so pairing is off on this computer.",
+  "phone_settings.no_ws_check": "To check, run {command}: {ws} and {wss} should be listed under Protocols. Ubuntu 24.04 and its derivatives ship it without them.",
+  "phone_settings.no_ws_docs": "Approve from your iPhone",
+  "phone_settings.flint_docs": "Flint docs",
+  "phone_settings.read_only_here": "read-only on this computer",
+  "phone_settings.no_ws_paired_hint": "Paired on this computer. They can't reach it until its libcurl has WebSocket support; unpair them if you no longer need them."
 }

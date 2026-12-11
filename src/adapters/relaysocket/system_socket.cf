@@ -10,6 +10,7 @@ package relaysocket
 
 // CFIRE-UPSTREAM: CFI-008, CF-213
 import cpp "flint_relay_ws.hpp"
+import "core:os"
 import "../../domain"
 
 pub type SystemRelaySocket struct {
@@ -77,6 +78,26 @@ fn (mut self: SystemRelaySocket) socket_recv(timeout_ms: i64) -> domain.RelayRec
         return domain.relay_recv_idle()
     }
     return domain.relay_recv_closed(code)
+}
+
+// Whether this system's WebSocket can open the relay at all (milestone 108): always on
+// Apple systems; on Linux and Windows, a libcurl whose protocols list `ws` and `wss`.
+// The GUI's e2e can play a libcurl without them on any system (`FLINT_E2E_NO_WS=1`,
+// only beside `FLINT_GUI_E2E`), to check Settings → Phone's notice.
+fn (self: SystemRelaySocket) socket_supported() -> bool {
+    return relay_ws_supported()
+}
+
+pub fn relay_ws_supported() -> bool {
+    if (os.getenv("FLINT_GUI_E2E") or "").len() > 0 && (os.getenv("FLINT_E2E_NO_WS") or "") == "1" {
+        return false
+    }
+    mut ok := false
+    // CFIRE-UPSTREAM: CFI-008
+    cpp {
+        ok = flint_relay_ws::supported();
+    }
+    return ok
 }
 
 fn (mut self: SystemRelaySocket) socket_shut(code: i64) {

@@ -14,6 +14,7 @@
 //   paired          the Mac alone, paired (B1.3): the second pairing
 //   quiet           every Flint closed (B8.1, milestone 106)
 //   expiring        the flow's Mac request, 2 s from its end (B4.3)
+//   settings        B8.2's machines: idle, working, locked and one closed 2 h ago (milestone 108)
 //   scopes          grants that are not one host's commands: reads of the whole vault,
 //                   a group (milestone 106's fix of "any command on ,"), reads beside
 //                   one host's commands; a running line and a stopped grant's line in home's tail
@@ -30,13 +31,15 @@
 import { commandText, duration } from './contract.js';
 
 const MIN = 60_000;
+// B8.4's *Paired 12 Nov 2026* (milestone 108).
+const PAIRED_AT = Date.UTC(2026, 10, 12, 12);
 
 function scenario(name, t0) {
   const machines = [
-    { id: 'mac', name: 'MacBook Pro', os: 'macOS', kind: 'laptop', colour: 'mac', state: 'wait', device: 'dev-mac', keyId: '3c7e1a90b2d4' },
-    { id: 'forge', name: 'forge', os: 'Fedora 41', kind: 'server', colour: 'forge', state: 'work', device: 'dev-forge', keyId: '9f3a51c077e2' },
-    { id: 'win', name: 'win11-vm', os: 'Windows 11', kind: 'window', colour: 'win', state: 'lock', lockWaitSince: t0 - (8 * MIN + 40_000), device: 'dev-win' },
-    { id: 'tp', name: 'thinkpad', os: 'Ubuntu 24.04', kind: 'laptop', colour: 'tp', state: 'off', lastSeen: t0 - 3 * 24 * 60 * MIN, device: 'dev-tp' },
+    { id: 'mac', name: 'MacBook Pro', os: 'macOS', kind: 'laptop', colour: 'mac', state: 'wait', device: 'dev-mac', keyId: '3c7e1a90b2d4', flint: '0.45.0', pairedAt: PAIRED_AT, alerts: 'ntfy' },
+    { id: 'forge', name: 'forge', os: 'Fedora 41', kind: 'server', colour: 'forge', state: 'work', device: 'dev-forge', keyId: '9f3a51c077e2', flint: '1.4.0', pairedAt: PAIRED_AT, alerts: 'ntfy' },
+    { id: 'win', name: 'win11-vm', os: 'Windows 11', kind: 'window', colour: 'win', state: 'lock', lockWaitSince: t0 - (8 * MIN + 40_000), device: 'dev-win', flint: '0.45.0', pairedAt: PAIRED_AT, alerts: '' },
+    { id: 'tp', name: 'thinkpad', os: 'Ubuntu 24.04', kind: 'laptop', colour: 'tp', state: 'off', lastSeen: t0 - 3 * 24 * 60 * MIN, device: 'dev-tp', flint: '0.45.0', pairedAt: PAIRED_AT, alerts: 'ntfy' },
   ];
   const requests = [{
     id: 'req-1', machine: 'mac', caller: 'Claude Code', argv: ['git', 'pull', '--ff-only'],
@@ -80,6 +83,15 @@ function scenario(name, t0) {
       machines: machines.map((m, i) => ({ ...m, state: 'off', lastSeen: t0 - ago[i], lockWaitSince: undefined })),
       requests: [],
       detail: { mac: { grants: [], recent: [] }, forge: { grants: [], recent: [] }, win: { grants: [], recent: [] }, tp: { grants: [], recent: [] } },
+    };
+  }
+  if (name === 'settings') {
+    // B8.2 (milestone 108): one machine in each state, thinkpad gone 2 h ago.
+    const st = { mac: 'idle', forge: 'work', win: 'lock', tp: 'off' };
+    return {
+      machines: machines.map((m) => ({ ...m, state: st[m.id], lastSeen: m.id === 'tp' ? t0 - 2 * 60 * MIN : undefined, lockWaitSince: undefined })),
+      requests: [],
+      detail,
     };
   }
   if (name === 'scopes') {
@@ -240,6 +252,14 @@ export function createFake(name = 'flow', { ranDelay = 600 } = {}) {
     emit({ type: 'changed' });
   }, 500);
 
+  // B8.5 (milestone 108): the language setting, the device's as ?lang= or the browser's.
+  let langSetting = 'system';
+  const systemLang = () => {
+    const tag = new URLSearchParams(globalThis.location?.search ?? '').get('lang') ?? globalThis.navigator?.language ?? 'en';
+    return String(tag).toLowerCase().startsWith('es') ? 'es' : 'en';
+  };
+  const languageNow = () => ({ setting: langSetting, language: langSetting === 'system' ? systemLang() : langSetting, system: systemLang() });
+
   // Pairing (contract.js's PairStart, PairPoll, Pairing). The core's checks, mimicked.
   const pairings = new Map();
   const taken = () => db.machines.map((m) => m.colour);
@@ -332,7 +352,7 @@ export function createFake(name = 'flow', { ranDelay = 600 } = {}) {
       // The older pairing of the same computer goes; the new one keeps its place.
       for (const [id2, o] of pairings) if (o.machine === p.machine && id2 !== id) pairings.delete(id2);
       const at = db.machines.findIndex((m) => m.id === p.machine);
-      const row = { id: p.machine, name: c.name, os: c.os, kind: c.kind, colour: p.colour, state: 'idle', device: `dev-${p.machine}-${seq++}` };
+      const row = { id: p.machine, name: c.name, os: c.os, kind: c.kind, colour: p.colour, state: 'idle', device: `dev-${p.machine}-${seq++}`, flint: '0.46.0', pairedAt: now(), alerts: '' };
       if (at >= 0) db.machines[at] = row; else db.machines.push(row);
       db.detail[p.machine] = { grants: [], recent: [] };
       emit({ type: 'changed' });
@@ -460,6 +480,25 @@ export function createFake(name = 'flow', { ranDelay = 600 } = {}) {
     },
 
     now,
+
+    // B8.4 (milestone 108): the machine goes at once, as the core's leaving pairing does.
+    async unpair(machine) {
+      await delay(0);
+      if (!machineOf(machine)) throw new Error('not_found');
+      desk.unpair(machine);
+    },
+
+    // B8.5: kept in memory; System stands for the page's ?lang= or the browser's.
+    async languageGet() {
+      await delay(0);
+      return copy(languageNow());
+    },
+    async setLanguage(setting) {
+      await delay(0);
+      if (!['system', 'en', 'es'].includes(setting)) throw new Error('usage');
+      langSetting = setting;
+      return copy(languageNow());
+    },
 
     // The browser has no core: no version line, nobody to tell.
     async version() { return null; },

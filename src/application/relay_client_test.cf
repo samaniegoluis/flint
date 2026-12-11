@@ -157,10 +157,12 @@ type ScriptSocket struct {
     tokens: []str
     shut: []i64
     fail_sends: i64
+    // Plays a libcurl without WebSockets (milestone 108).
+    unsupported: bool
 }
 
 fn script_socket() -> ScriptSocket {
-    return ScriptSocket{ opens: [], recvs: [], sent: [], opened_urls: [], tokens: [], shut: [], fail_sends: 0 }
+    return ScriptSocket{ opens: [], recvs: [], sent: [], opened_urls: [], tokens: [], shut: [], fail_sends: 0, unsupported: false }
 }
 
 fn (mut self: ScriptSocket) socket_open(url: str, token: str, _timeout_ms: i64) -> domain.RelayOpen {
@@ -198,6 +200,10 @@ fn (mut self: ScriptSocket) socket_recv(_timeout_ms: i64) -> domain.RelayRecv {
     }
     self.recvs = rest
     return r
+}
+
+fn (self: ScriptSocket) socket_supported() -> bool {
+    return !self.unsupported
 }
 
 fn (mut self: ScriptSocket) socket_shut(code: i64) {

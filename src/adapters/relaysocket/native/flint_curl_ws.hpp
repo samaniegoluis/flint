@@ -183,6 +183,22 @@ inline int recv(std::shared_ptr<Socket> sock, std::int64_t timeout_ms, std::stri
     }
 }
 
+// Whether this libcurl speaks WebSocket (milestone 108, ROADMAP §7): its `Protocols`
+// list `ws` and `wss`. Ubuntu 24.04's 8.5.0 has the API in its headers and leaves the
+// protocols out, so an open fails at run time; Settings → Phone says so instead.
+inline bool supported() {
+    global_init();
+    const curl_version_info_data* info = curl_version_info(CURLVERSION_NOW);
+    if (!info || !info->protocols) return false;
+    bool ws = false, wss = false;
+    for (const char* const* p = info->protocols; *p; ++p) {
+        std::string name(*p);
+        if (name == "ws") ws = true;
+        if (name == "wss") wss = true;
+    }
+    return ws && wss;
+}
+
 inline void shut(std::shared_ptr<Socket> sock, std::int64_t code) {
     if (sock->curl) {
         unsigned char payload[2] = {static_cast<unsigned char>((code >> 8) & 0xff), static_cast<unsigned char>(code & 0xff)};

@@ -42,3 +42,10 @@ pub type PhonePairStore interface {
     // No such record is not an error.
     mut phone_pairing_drop(pairing: str) -> void!
 }
+
+// The phone's own settings (milestone 108, B8.5): a small file in the app's folder,
+// nothing secret in it. A phone with no file reads the defaults.
+pub type PhoneSettingsStore interface {
+    phone_settings() -> domain.PhoneSettings!
+    mut phone_settings_put(s: domain.PhoneSettings) -> void!
+}

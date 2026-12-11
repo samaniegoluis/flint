@@ -36,7 +36,8 @@ type AppVersion struct {
     // The check mode the app runs in ("" when none): the page notes its screens only
     // in the touch check (milestone 8).
     check: str `json:"check"`
-    // The device's language tag (milestone 10): the page picks its catalog from it.
+    // The language the page shows (milestone 10: the device's tag; milestone 108: the
+    // setting over it, `en` or `es`): the page picks its catalog from it.
     language: str `json:"language"`
 }
 
@@ -66,6 +67,15 @@ type StopReq struct {
 type LogReq struct {
     machine: str `json:"machine"`
     query: application.PhoneLogQuery `json:"query"`
+}
+
+// Milestone 108: B8.4's unpair, B8.5's language.
+type MachineReq struct {
+    machine: str `json:"machine"`
+}
+
+type LanguageReq struct {
+    language: str `json:"language"`
 }
 
 type LiveReq struct {
@@ -189,6 +199,14 @@ fn (self: AppRelay) relay_pair(machine: str, device: str, sign_key: []byte) -> v
     try self.real.relay_pair(machine, device, sign_key)
 }
 
+fn (self: AppRelay) relay_unpair(machine: str) -> void! {
+    if self.use_fake {
+        try self.fake.relay_unpair(machine)
+        return
+    }
+    try self.real.relay_unpair(machine)
+}
+
 fn (self: AppRelay) relay_wait(timeout_ms: i64) -> []str {
     if self.use_fake {
         return self.fake.relay_wait(timeout_ms)
@@ -250,10 +268,12 @@ fn main() {
     watch := make(sync.Mutex[[]str], [])
     // scripts/mobile/sim.sh reads these lines from the app's console.
     eprintln("flint-mobile: version {version.FLINT_VERSION}")
-    // The device's language, once: the page's catalog and the Face ID prompt's words.
+    // The device's language, once; the app's (milestone 108) is the setting over it, read
+    // again at each use: the page's catalog and the Face ID prompt's words.
     tag := device_language_tag()
-    lang := domain.language_of_locale(tag)
-    eprintln("flint-mobile: language {lang} (device {tag})")
+    mut settings := phonestore.new_file_settings_store()
+    first := application.phone_language_get(settings, tag)
+    eprintln("flint-mobile: language {first.language} (device {tag}, setting {first.setting})")
     // The fake's machines get their keys at start (spec 2); a real pairing makes its
     // own when it is offered.
     mut made: i64 = -1
@@ -267,7 +287,17 @@ fn main() {
         say("flow keys made {made}, kind {keys.signer_kind()}")
     }
     async.scope(workers: 6) |scope| {
-        app.bind_raw("app_version") |params| { return version_json(mode, tag) }
+        app.bind_raw("app_version") |params| { return version_json(mode, application.phone_language_get(settings, tag).language) }
+        // B8.5 (milestone 108): the language kept on the phone.
+        app.bind_raw("mobile_language") |params| {
+            return json.stringify(application.phone_language_get(settings, tag))
+        }
+        app.bind_raw("mobile_language_set") |params| {
+            req := try json.parse[LanguageReq](params)
+            got := try application.phone_language_set(mut settings, req.language, tag)
+            eprintln("flint-mobile: language {got.language} (setting {got.setting})")
+            return json.stringify(got)
+        }
         // The touch and flow checks: what the page shows and where its targets are, for
         // scripts/mobile/touch.py to tap. Nothing secret: screen names, ids, rectangles.
         app.bind_raw("page_note") |params| {
@@ -365,6 +395,16 @@ fn main() {
             req := try json.parse[IdReq](params)
             return json.stringify(try application.phone_detail(links, req.id, time.now().unix_millis()))
         }
+        // B8.4 (milestone 108): the pairing leaves through its computer (D-205).
+        app.bind_raw("mobile_unpair") |params| {
+            req := try json.parse[MachineReq](params)
+            try application.phone_unpair(links, mut pairs, req.machine, time.unix_seconds() * 1000)
+            eprintln("flint-mobile: unpair {domain.device_short(req.machine)}")
+            if flow_check {
+                say("flow unpaired {req.machine}")
+            }
+            return "{\}"
+        }
         // B6.2 (milestone 105): on a worker, as it waits for the machine's state.
         app.bind_async[StopReq]("mobile_stop") |req| {
             try application.phone_stop(links, req.machine, req.grant)
@@ -406,10 +446,10 @@ fn main() {
             // language (milestone 10). The simulator's prompt does not show them.
             if flow_check && req.allow {
                 if f := (application.phone_find(links, req.id, time.now().unix_millis()) or none) {
-                    say("flow reason {domain.mobile_sign_reason(f.request, req.duration, lang)}")
+                    say("flow reason {domain.mobile_sign_reason(f.request, req.duration, application.phone_language_get(settings, tag).language)}")
                 }
             }
-            res := application.phone_answer(keys, sodium, links, req.id, req.allow, req.duration, lang, time.now().unix_millis()) or err {
+            res := application.phone_answer(keys, sodium, links, req.id, req.allow, req.duration, application.phone_language_get(settings, tag).language, time.now().unix_millis()) or err {
                 if flow_check {
                     say("flow answered {req.id} refused {err.message()}")
                 }

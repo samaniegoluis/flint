@@ -80,6 +80,10 @@ SHOTS=(
   "5-5-empty scenario=home&machine=win&go=state:win=idle,wait:50,log,wait:100 5-5-empty"
   "5-6-machine-off scenario=home&machine=tp&go=log 5-6-machine-off"
   "5-6b-no-answer scenario=home&machine=mac&go=mute:mac,log,wait:600 5-6b-no-answer"
+  "8-2-settings scenario=settings&go=settings,wait:100 8-2-settings"
+  "8-4-machine scenario=settings&go=settings,machine:forge -"
+  "8-4-unpair scenario=settings&go=settings,machine:forge,unpairask 8-4-unpair"
+  "8-5-language scenario=settings&go=settings,language,wait:100 8-5-language"
 )
 # B3.5 (the ticket pulled halfway down) is a gesture, not a state: flow.mjs drives it.
 

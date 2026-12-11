@@ -146,12 +146,17 @@ def pair(link, forge):
     sealed = box_seal(json.dumps(offer).encode(), d)
     status, got = http_json("POST", pl["u"].rstrip("/") + f"/v1/relay/pairings/{pl['p']}/offer", {"sealed": b64u(sealed)})
     assert status == 201, status
-    STATE.update(base=pl["u"], machine=pl["m"], device=got["device"], token=got["token"], d=d, p_pk=p_pk, p_sk=p_sk)
+    # Kept apart until /hello takes it (milestone 108): a forged or cancelled pairing
+    # never replaces the one in use.
+    STATE["next"] = dict(base=pl["u"], machine=pl["m"], device=got["device"], token=got["token"], d=d, p_pk=p_pk, p_sk=p_sk)
     return {"code": env.pair_code(d, p_pk, sign, pl["p"]), "device": got["device"], "name": name,
             "key_id": env.key_id(d)}
 
 
 def hello():
+    # The last pairing offered becomes the one in use, its socket and counters new.
+    STATE.update(**STATE.pop("next", {}))
+    STATE.update(closed=0, tx_seq=0, states=[])
     base = STATE["base"].rstrip("/")
     url = "ws" + base[len("http"):] + "/v1/relay/ws"
     s, status, ahead = ws.connect(url, STATE["token"])
@@ -406,6 +411,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(200, wait_grants(int(body["count"]), int(body.get("within", 10000))))
             if self.path == "/stop":
                 return self.reply(200, stop(body))
+            if self.path == "/unpair":
+                # B8.4 (milestone 108): only sealed; the computer unpairs it on the server.
+                send_message({"type": "unpair"})
+                return self.reply(200, {"sent": True})
             if self.path == "/log":
                 return self.reply(200, log_query(body))
             if self.path == "/live":

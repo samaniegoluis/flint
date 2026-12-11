@@ -420,3 +420,59 @@ test "the phone's name loses control characters and is cut at 64 bytes where a c
     assert_eq(phone_name_clean(long), "a".repeat(63))
     assert_eq(phone_name_clean("b".repeat(70)).len(), usize(64))
 }
+
+// ---- Milestone 108: unpair and the language on the phone ------------------------------
+
+test "unpair on the phone: the pairing leaves until its computer unpaired it, and the page shows it no more" {
+    mut pw := phone_world()
+    first := try phone_pair_begin(pw.w.c, pw.signer, pw.api, mut pw.store, pw.link, "iPhone", 2000)
+    pw.api.set(201, 200, "active", false)
+    _ = try phone_pair_poll(pw.signer, pw.api, mut pw.store, first.pairing, 3000)
+    machine := (try pw.store.phone_pairings())[0].machine
+    r := new_test_relay([], false)
+    try phone_unpair(r, mut pw.store, machine, 10000)
+    rows := try pw.store.phone_pairings()
+    assert_eq(rows.len(), usize(1))
+    assert_eq(rows[0].state, domain.PHONE_PAIR_LEAVING, "it tells its computer unpair first (D-205)")
+    assert_eq(rows[0].expires, 10000 + domain.PHONE_PAIR_LEAVE_MS)
+    assert(!pw.signer.deleted(first.pairing), "its keys go on the computer's unpaired frame")
+    gone := r.desk.with_lock(|mut d: TestDesk| -> []str { return d.unpaired })
+    assert_eq(gone.len(), usize(1))
+    assert_eq(gone[0], machine)
+}
+
+type PhoneMemSettings struct {
+    s: domain.PhoneSettings
+    reads: bool
+}
+
+fn (self: PhoneMemSettings) phone_settings() -> domain.PhoneSettings! {
+    if !self.reads {
+        return error("no file")
+    }
+    return self.s
+}
+
+fn (mut self: PhoneMemSettings) phone_settings_put(s: domain.PhoneSettings) -> void! {
+    self.s = s
+    self.reads = true
+}
+
+test "the app's language: the setting over the device's, System its own, a bad one refused" {
+    mut st := PhoneMemSettings{ s: domain.phone_settings_default(), reads: false }
+    none_set := phone_language_get(st, "es-MX")
+    assert_eq(none_set.setting, "system")
+    assert_eq(none_set.language, "es", "no file: the device's language")
+    assert_eq(none_set.system, "es")
+    en := try phone_language_set(mut st, "en", "es-MX")
+    assert_eq(en.language, "en", "English over a Spanish iPhone")
+    assert_eq(phone_language_get(st, "es-MX").setting, "en")
+    es := try phone_language_set(mut st, "es", "en-US")
+    assert_eq(es.language, "es")
+    back := try phone_language_set(mut st, "system", "de-DE")
+    assert_eq(back.language, "en", "System on a German iPhone: no catalog, English")
+    assert(phone_err(phone_language_set(mut st, "fr", "en-US")).contains("system, en or es"))
+    assert_eq(phone_language_get(st, "en-US").setting, "system", "a refused one changes nothing")
+    bad := PhoneMemSettings{ s: domain.PhoneSettings{ language: "xx" }, reads: true }
+    assert_eq(phone_language_get(bad, "es").setting, "system", "a file with an unknown one reads system")
+}

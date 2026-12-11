@@ -30,6 +30,10 @@ export const state = {
   tab: 'home',
   log: null,
   pairings: [],  // the pairings' rows (B5.4 names the server), read as the log opens
+  // Milestone 108: tab 'settings' (B8.2); over it `screen` may be
+  // { name: 'machinePage', machine, phase: 'view'|'confirm'|'unpairing', last } (B8.4) or
+  // { name: 'language' } (B8.5). `language` is the core's { setting, language, system }.
+  language: null,
 };
 
 export function set(patch) {

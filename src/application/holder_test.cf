@@ -25,6 +25,8 @@ type HolderCell struct {
     // "deny", "lock" (the vault locks), or "" (nothing).
     answer: str
     hints: []str
+    // Settings → Alerts (milestone 108: `state.alerts`).
+    alerts: domain.AlertTarget
 }
 
 type FakeHolder struct {
@@ -36,7 +38,7 @@ fn no_held() -> domain.HeldSession {
 }
 
 fn new_fake_holder() -> FakeHolder {
-    c := HolderCell{ held: no_held(), last: 0, ask_path: "", relocked: [], lock_reason: "", window_locked: false, lock_after: "never", sudo_periods: false, wait_ms: 120000, book: domain.empty_access_book(), now: 1000, os_event: "", answer: "", hints: [] }
+    c := HolderCell{ held: no_held(), last: 0, ask_path: "", relocked: [], lock_reason: "", window_locked: false, lock_after: "never", sudo_periods: false, wait_ms: 120000, book: domain.empty_access_book(), now: 1000, os_event: "", answer: "", hints: [], alerts: domain.alert_target(domain.default_settings()) }
     return FakeHolder{ cell: make(sync.Mutex[HolderCell], c) }
 }
 
@@ -134,7 +136,11 @@ fn (self: FakeHolder) access_clear() {
 }
 
 fn (self: FakeHolder) alerts() -> domain.AlertTarget {
-    return domain.alert_target(domain.default_settings())
+    return self.cell.with_lock(|mut c: HolderCell| -> domain.AlertTarget { return c.alerts })
+}
+
+fn (self: FakeHolder) set_alerts(t: domain.AlertTarget) {
+    self.cell.with_lock(|mut c: HolderCell| { c.alerts = t })
 }
 
 fn (self: FakeHolder) attended(_now_ms: i64) -> bool {
@@ -823,6 +829,52 @@ test "a phone that is not online is sent its state only when what it may answer 
     phone_push_states(FakeCrypto{ derive_calls: 0 }, w.c, w.c, gw.store, gw.tokens, w.keys, w.files, h, mut ev, h, mut target, mut desk, true, mut cl, mut sock)
     assert_eq(count_logged(ev, "relay: state for"), 3, "only the phone online hears of the work")
     assert_eq(count_logged(ev, "relay: state for {domain.device_short(book.phones[0].device)}: work"), 1)
+}
+
+test "turning alerts on or off sends a phone online its state again, locked or not (milestone 108)" {
+    mut w := pair_world()
+    pair_two_phones(mut w) or { assert(false) }
+    book := try pair_book_load(w.c, w.keys, w.files, PAIR_VAULT)
+    gw := try gate_world()
+    h := gw.h
+    mut target := relay_target(book)
+    mut cl := try relay_client(PAIR_URL, "tok", false, book.machine)
+    mut sock := script_socket()
+    mut desk := new_phone_desk(h.wall_ms() - h.now_ms())
+    phone_set_online(mut desk, book.phones[0].device, true)
+    mut ev := new_fake_front()
+    phone_push_states(FakeCrypto{ derive_calls: 0 }, w.c, w.c, gw.store, gw.tokens, w.keys, w.files, h, mut ev, h, mut target, mut desk, true, mut cl, mut sock)
+    assert_eq(count_logged(ev, "relay: state for"), 2)
+    h.set_alerts(domain.AlertTarget{ on: true, server: "https://ntfy.sh", topic: "flint-ph-7k2q9xw4a" })
+    phone_push_states(FakeCrypto{ derive_calls: 0 }, w.c, w.c, gw.store, gw.tokens, w.keys, w.files, h, mut ev, h, mut target, mut desk, true, mut cl, mut sock)
+    assert_eq(count_logged(ev, "relay: state for"), 3, "only the phone online hears of it")
+    mut locked := phone_hold_locked(target)
+    phone_push_states(FakeCrypto{ derive_calls: 0 }, w.c, w.c, gw.store, gw.tokens, w.keys, w.files, h, mut ev, h, mut locked, mut desk, true, mut cl, mut sock)
+    assert_eq(count_logged(ev, ": locked"), 2)
+    h.set_alerts(domain.alert_target(domain.default_settings()))
+    phone_push_states(FakeCrypto{ derive_calls: 0 }, w.c, w.c, gw.store, gw.tokens, w.keys, w.files, h, mut ev, h, mut locked, mut desk, true, mut cl, mut sock)
+    assert_eq(count_logged(ev, ": locked"), 4, "locked, the flag still reaches the phones")
+}
+
+test "a new socket sends every phone its hello again, each once (milestone 108)" {
+    mut w := pair_world()
+    pair_two_phones(mut w) or { assert(false) }
+    book := try pair_book_load(w.c, w.keys, w.files, PAIR_VAULT)
+    first := book.phones[0].device
+    all := phone_all_hellos(book, [first])
+    assert_eq(all.len(), book.phones.len())
+    assert_eq(all[0], first)
+    assert_eq(phone_all_hellos(book, all).len(), book.phones.len())
+}
+
+test "a system whose WebSocket cannot open the relay refuses to pair, with why (milestone 108)" {
+    mut sock := script_socket()
+    phone_relay_check(sock) or { assert(false, "a socket that works") }
+    sock.unsupported = true
+    match phone_relay_check(sock) {
+        Ok(_) => { assert(false, "refused") },
+        Err(e) => { assert(e.message().contains("no WebSocket support")) },
+    }
 }
 
 // ---- Milestone 107: the log on demand and the live view --------------------------

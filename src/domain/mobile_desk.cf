@@ -13,6 +13,21 @@ pub MOBILE_STATE_WORK: str = "work"
 pub MOBILE_STATE_IDLE: str = "idle"
 pub MOBILE_STATE_LOCK: str = "lock"
 
+// `state.alerts` (milestone 108): how the machine alerts its person, read-only on the
+// phone (D-204 (3)); "unknown" from a desktop before 108.
+pub MOBILE_ALERTS_NTFY: str = "ntfy"
+pub MOBILE_ALERTS_OFF: str = ""
+pub MOBILE_ALERTS_UNKNOWN: str = "unknown"
+
+// What `state.alerts` says of a machine's alert target: ntfy while on with a topic (the
+// same test alert_due makes), else off.
+pub fn desk_alerts(t: AlertTarget) -> str {
+    if t.on && ntfy_topic_valid(t.topic) {
+        return MOBILE_ALERTS_NTFY
+    }
+    return MOBILE_ALERTS_OFF
+}
+
 // How long a machine still reads as `work` after its last command ended (§8).
 pub MOBILE_WORK_MS: i64 = 60000
 // How many activity lines home's tail shows (`state.recent`, §4).
@@ -192,7 +207,7 @@ pub fn desk_pending(book: AccessBook, cat: Catalog, sudo_periods: bool, now: i64
 // `now` is the wall clock. The machine's state is `wait` or `idle` here;
 // desk_machine_state orders the rest.
 pub fn desk_state(p: DeskPending, approve: bool, now: i64) -> MobileState {
-    mut st := MobileState{ now: now, state: MOBILE_STATE_IDLE, lock_wait_since: 0, pending: [], desk_waits: p.desk_waits, approve: approve, grants: [], recent: [] }
+    mut st := MobileState{ now: now, state: MOBILE_STATE_IDLE, lock_wait_since: 0, pending: [], desk_waits: p.desk_waits, approve: approve, grants: [], recent: [], alerts: "" }
     if approve {
         st.pending = p.requests
     } else {
@@ -227,7 +242,7 @@ pub fn desk_machine_state(p: DeskPending, approve: bool, m: DeskMachine, now: i6
 // and no line (nothing of a locked vault is shown), and `lock_wait_since` when a CLI
 // waits for the vault to open.
 pub fn desk_locked_state(lock_wait_since: i64, approve: bool, now: i64) -> MobileState {
-    return MobileState{ now: now, state: MOBILE_STATE_LOCK, lock_wait_since: lock_wait_since, pending: [], desk_waits: 0, approve: approve, grants: [], recent: [] }
+    return MobileState{ now: now, state: MOBILE_STATE_LOCK, lock_wait_since: lock_wait_since, pending: [], desk_waits: 0, approve: approve, grants: [], recent: [], alerts: "" }
 }
 
 // When the oldest CLI still waiting for the vault to open started (`book.asking`,
@@ -299,7 +314,7 @@ pub fn desk_recent(lines: []ActivityEntry) -> []MobileLine {
 // What of the machine a phone would see change beyond its approvals and grants: its
 // state, and the newest line's id and whether it still runs.
 pub fn desk_machine_key(st: MobileState) -> str {
-    mut k := "{st.state}:{st.lock_wait_since}"
+    mut k := "{st.state}:{st.lock_wait_since}:{st.alerts}"
     for l in st.recent {
         k = k + "|l{l.id}:{l.running}:{l.outcome}"
     }

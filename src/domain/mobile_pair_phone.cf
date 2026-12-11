@@ -160,3 +160,37 @@ pub type PhoneDeviceReply struct {
     status: i64
     state:  str
 }
+
+// The phone's own settings (milestone 108): the app's language, `system` (the iPhone's),
+// `en` or `es` (B8.5).
+pub type PhoneSettings struct {
+    language: str `json:"language" default:"system"`
+}
+
+pub fn phone_settings_default() -> PhoneSettings {
+    return PhoneSettings{ language: "system" }
+}
+
+// Whether `setting` is one B8.5 offers.
+pub fn phone_language_valid(setting: str) -> bool {
+    return setting == "system" || one_of(setting, APP_LANGUAGES)
+}
+
+// What the page shows of the language (B8.2's row, B8.5's choices) and uses: `language`
+// is the catalog, `system` what *System* stands for now.
+pub type PhoneLanguage struct {
+    setting: str `json:"setting"`
+    language: str `json:"language"`
+    system: str `json:"system"`
+}
+
+// The language the app shows and the Face ID prompt uses: the setting over the
+// device's tag (DM-019's rule, the desktop's app_language).
+pub fn phone_language(s: PhoneSettings, device_tag: str) -> PhoneLanguage {
+    system := language_of_locale(device_tag)
+    mut setting := s.language
+    if !phone_language_valid(setting) {
+        setting = "system"
+    }
+    return PhoneLanguage{ setting: setting, language: app_language(setting, system), system: system }
+}

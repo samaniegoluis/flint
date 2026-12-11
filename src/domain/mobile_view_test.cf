@@ -5,7 +5,7 @@ fn hello_of(family: str, battery: bool) -> MobileHello {
 }
 
 fn state_of(s: str) -> MobileState {
-    return MobileState{ now: 1000, state: s, lock_wait_since: 0, pending: [], desk_waits: 0, approve: true, grants: [], recent: [] }
+    return MobileState{ now: 1000, state: s, lock_wait_since: 0, pending: [], desk_waits: 0, approve: true, grants: [], recent: [], alerts: "" }
 }
 
 test "a machine's icon comes from its OS family and battery" {
@@ -15,7 +15,7 @@ test "a machine's icon comes from its OS family and battery" {
 }
 
 test "an offline machine is off, its last seen on the phone's clock" {
-    p := MobilePeer{ machine: "m", pairing: "m", device: "d", colour: "forge", online: false, last_seen: 500 }
+    p := MobilePeer{ machine: "m", pairing: "m", device: "d", colour: "forge", online: false, last_seen: 500, paired_at: 0 }
     m := phone_machine(p, hello_of("linux", false), state_of("work"), 100, 99999)
     assert_eq(m.state, "off")
     assert_eq(m.last_seen, 600)
@@ -25,7 +25,7 @@ test "an offline machine is off, its last seen on the phone's clock" {
 }
 
 test "a machine away under 30 s keeps its last state, then reads off (milestone 106)" {
-    p := MobilePeer{ machine: "m", pairing: "m", device: "d", colour: "forge", online: false, last_seen: 500 }
+    p := MobilePeer{ machine: "m", pairing: "m", device: "d", colour: "forge", online: false, last_seen: 500, paired_at: 0 }
     // Closed at 600 on the phone's clock: until 30,600 it is not off.
     m := phone_machine(p, hello_of("linux", false), state_of("lock"), 100, 20000)
     assert_eq(m.state, "lock")
@@ -38,7 +38,7 @@ test "a machine away under 30 s keeps its last state, then reads off (milestone 
 }
 
 test "home learns the requests waiting at the desk and whether this phone may approve" {
-    p := MobilePeer{ machine: "m", pairing: "m", device: "d", colour: "forge", online: true, last_seen: 500 }
+    p := MobilePeer{ machine: "m", pairing: "m", device: "d", colour: "forge", online: true, last_seen: 500, paired_at: 0 }
     mut st := state_of("wait")
     st.desk_waits = 2
     st.approve = false
@@ -133,4 +133,23 @@ test "a plain exec shows the line its remote shell runs; sudo quotes its words" 
     assert_eq(phone_command_line("exec", ["echo", "$HOME"]), "echo $HOME")
     assert_eq(phone_command_line("sudo", ["echo", "$HOME"]), "echo '$HOME'")
     assert_eq(phone_command_line("read", ["flint host list"]), "flint host list")
+}
+
+test "a machine carries its Flint, when this phone paired and its alerts (milestone 108)" {
+    p := MobilePeer{ machine: "m", pairing: "m", device: "d", colour: "forge", online: true, last_seen: 0, paired_at: 1794484800000 }
+    mut h := hello_of("linux", false)
+    h.flint = "0.46.0"
+    mut st := state_of("idle")
+    st.alerts = "ntfy"
+    m := phone_machine(p, h, st, 0, 1000)
+    assert_eq(m.flint, "0.46.0")
+    assert_eq(m.paired_at, 1794484800000)
+    assert_eq(m.alerts, "ntfy")
+}
+
+test "the language: System stands for the device's, English where there is no catalog" {
+    assert_eq(phone_language(PhoneSettings{ language: "system" }, "es-419").language, "es")
+    assert_eq(phone_language(PhoneSettings{ language: "en" }, "es-419").language, "en")
+    assert_eq(phone_language(PhoneSettings{ language: "system" }, "").language, "en")
+    assert(!phone_language_valid("fr") && phone_language_valid("system") && phone_language_valid("es"))
 }

@@ -83,6 +83,16 @@ export function createRpc(core) {
     async pairCancel(pairing) { await core.mobile_pair_cancel({ pairing }); },
     async pairColour(pairing, colour) { await core.mobile_pair_colour({ pairing, colour }); },
     async pairings() { return parsed(await core.mobile_pairings({})); },
+    // Milestone 108: B8.4's unpair, B8.5's language.
+    async unpair(machine) {
+      try {
+        await core.mobile_unpair({ machine });
+      } catch (err) {
+        throw new Error(codeOf(err));
+      }
+    },
+    async languageGet() { return parsed(await core.mobile_language({})); },
+    async setLanguage(language) { return parsed(await core.mobile_language_set({ language })); },
     onEvent(fn) {
       listeners.add(fn);
       return () => listeners.delete(fn);

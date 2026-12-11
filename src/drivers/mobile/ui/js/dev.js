@@ -9,6 +9,8 @@
 // The log (milestone 107): log  query  period:<p>  pick:<kind>=<value>  apply  event:<line id>
 //   grantlog  clear  widen  state:<machine>=<state>  mute:<machine>  hold:<machine>  run:<grant>=<command>  end
 //   wait:<ms>
+// Settings (milestone 108): settings  machine:<id>  unpairask  unpairkeep  unpairyes
+//   language  lang:<system|en|es>  sback
 
 import { dev } from './faceid.js';
 import { fakeLink } from './backend/fake.js';
@@ -66,6 +68,14 @@ export async function go(spec, actions) {
       run: () => { const [g, cmd] = arg.split('='); ran = globalThis.flintFakeDesk.run(new URLSearchParams(location.search).get('machine'), g, cmd); },
       end: () => ran?.end(),
       wait: () => new Promise((r) => setTimeout(r, Number(arg))),
+      settings: () => actions.tab({ tab: 'settings' }),
+      machine: () => actions.machinePageOpen({ id: arg }),
+      unpairask: () => actions.unpairAsk(),
+      unpairkeep: () => actions.unpairKeep(),
+      unpairyes: () => actions.unpairYes(),
+      language: () => actions.languageOpen(),
+      lang: () => actions.languagePick({ value: arg }),
+      sback: () => actions.settingsBack(),
     }[name];
     if (!run) throw new Error(`go: unknown step ${step}`);
     // A frozen Face ID never resolves: do not wait for it.

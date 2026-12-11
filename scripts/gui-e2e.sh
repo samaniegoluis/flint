@@ -824,13 +824,23 @@ for r in "${runs[@]}"; do
   fi
   if [[ "$r" == phone ]]; then
     st=0
+    # Milestone 108 (29a4): first a launch that plays a libcurl without WebSockets.
+    E2E_PHASE=nows make_script "$tmp/$r-nows.flint" "$r" "$tmp/$r-nows.js"
+    FLINT_E2E_NO_WS=1 run_app "$r" "$tmp/$r-nows.js" "$tmp/config-$r-nows" "$tmp/$r-nows.log" "$cap" || st=1
     run_app "$r" "$tmp/$r.js" "$tmp/config-$r" "$tmp/$r.log" "$cap" || st=1
+    # A system whose libcurl has no WebSockets (Zorin, Ubuntu 24.04) checked the notice
+    # and nothing of the relay: the socket checks below do not apply (ROADMAP §7).
+    no_ws=0
+    grep -q "relay: this system's libcurl has no WebSocket support" "$tmp/$r.log" && no_ws=1
     # No token in any log; the relay's and the phone's lines when it failed (rule 9).
     if grep -qF "$relay_token" "$tmp/relay.log" "$tmp/phone.log" "$tmp/$r.log"; then
       echo "e2e: fail: a log holds the server's token" >&2; st=1
     fi
     # Principle 5 of docs/mobile/spec-3.md: no relay socket from the desktop before a phone
     # was paired, and it closes once none is.
+    if [[ $no_ws -eq 1 ]]; then
+      echo "e2e: this system's libcurl has no WebSocket support: the relay socket's checks are skipped"
+    else
     first_ws="$(grep -n 'relay/ws 101 relay desktop' "$tmp/relay.log" | head -1 | cut -d: -f1 || true)"
     first_confirm="$(grep -n '/confirm 200' "$tmp/relay.log" | head -1 | cut -d: -f1 || true)"
     if [[ -z "$first_ws" || -z "$first_confirm" || "$first_ws" -lt "$first_confirm" ]]; then
@@ -840,6 +850,7 @@ for r in "${runs[@]}"; do
     fi
     if ! grep -q 'flint-gui: relay: closed' "$tmp/$r.log"; then
       echo "e2e: fail: the relay socket stayed open with no phone paired" >&2; st=1
+    fi
     fi
     if [[ $st -ne 0 ]]; then
       echo "--- the relay's lines"; grep -E 'relay' "$tmp/relay.log" | grep -v PREFER-ENUM | tail -20 || true

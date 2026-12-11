@@ -42,6 +42,17 @@ pub type DeskFacts struct {
     version: str
 }
 
+// Milestone 108 (ROADMAP §7): a system whose libcurl has no WebSocket support (Ubuntu
+// 24.04's) cannot open the relay, so nothing is tried and nothing is paired here;
+// Settings → Phone says why.
+pub PHONE_NO_WEBSOCKET: str = "this system's libcurl has no WebSocket support, so pairing is off on this computer"
+
+pub fn phone_relay_check[X: ports.RelaySocket](sock: X) -> void! {
+    if !sock.socket_supported() {
+        return error(domain.coded(domain.ERR_USAGE, PHONE_NO_WEBSOCKET))
+    }
+}
+
 // The open vault's server, for its phones.
 pub fn holder_phone_server[L: ports.RemoteLinkStore, K: ports.Keychain, H: ports.HolderState](links: L, kc: K, h: H) -> PhoneServer! {
     s := held_session(h)
@@ -240,6 +251,23 @@ fn phone_seal_send[P: ports.PairCrypto, N: ports.EnvelopeCrypto, K: ports.PairKe
     return true
 }
 
+// `hellos` with every phone of `book` not in it yet.
+pub fn phone_all_hellos(book: domain.PairBook, hellos: []str) -> []str {
+    mut out := hellos
+    for ph in book.phones {
+        mut seen := false
+        for d in out {
+            if d == ph.device {
+                seen = true
+            }
+        }
+        if !seen {
+            out.push(ph.device)
+        }
+    }
+    return out
+}
+
 fn phone_send_hello[P: ports.PairCrypto, N: ports.EnvelopeCrypto, K: ports.PairKeyStore, F: ports.PairFile, X: ports.RelaySocket, E: ports.HolderEvents, T: ports.HolderTime](pc: P, nc: N, keys: K, files: F, mut ev: E, tm: T, facts: DeskFacts, mut t: PhoneTarget, device: str, mut cl: RelayClient, mut sock: X) {
     msg := desk_hello(pc, t.book, facts.name, facts.os, facts.family, facts.battery, facts.version, tm.unix_s() * 1000)
     if phone_seal_send(pc, nc, keys, files, mut ev, mut t, device, domain.MOBILE_SLOT_QUEUE, msg, mut cl, mut sock) {
@@ -271,12 +299,15 @@ fn phone_push_states[C: ports.Crypto, P: ports.PairCrypto, N: ports.EnvelopeCryp
     desk.book_key = bk
     if t.locked {
         since := domain.desk_lock_wait_since(h.access_book(), tm.now_ms(), desk.offset)
+        alerts := domain.desk_alerts(h.alerts())
         for ph in t.book.phones {
-            key := "lock:{since}"
+            key := "lock:{since}:{alerts}"
             if key == phone_key_of(desk, ph.device) {
                 continue
             }
-            msg := desk_state_message(domain.desk_locked_state(since, ph.approve, tm.wall_ms()))
+            mut locked := domain.desk_locked_state(since, ph.approve, tm.wall_ms())
+            locked.alerts = alerts
+            msg := desk_state_message(locked)
             if phone_seal_send(pc, nc, keys, files, mut ev, mut t, ph.device, domain.MOBILE_SLOT_STATE, msg, mut cl, mut sock) {
                 phone_set_key(mut desk, ph.device, key)
                 ev.holder_log("relay: state for {domain.device_short(ph.device)}: locked")
@@ -288,6 +319,7 @@ fn phone_push_states[C: ports.Crypto, P: ports.PairCrypto, N: ports.EnvelopeCryp
     p := domain.desk_pending(h.access_book(), cat, h.sudo_periods(), tm.now_ms(), desk.offset)
     machine := phone_machine(tokens, h, tm, cat, desk)
     gkey := domain.desk_grants_key(machine.grants)
+    alerts := domain.desk_alerts(h.alerts())
     for ph in t.book.phones {
         mut mine := p
         if !ph.approve {
@@ -295,7 +327,10 @@ fn phone_push_states[C: ports.Crypto, P: ports.PairCrypto, N: ports.EnvelopeCryp
             mine = domain.DeskPending{ requests: [], desk_waits: p.desk_waits + i64(p.requests.len()) }
         }
         with := desk_nonces(c, mut desk.sent, ph.device, mine)
-        st := domain.desk_machine_state(with, ph.approve, machine, tm.wall_ms())
+        mut whole := domain.desk_machine_state(with, ph.approve, machine, tm.wall_ms())
+        whole.alerts = alerts
+        // ROADMAP §11 (milestone 108): one frame, the newest requests left at the desk.
+        st := desk_state_fit(whole)
         mut key := domain.desk_pending_key(with)
         if phone_is_online(desk, ph.device) {
             key = key + "#" + gkey + "#" + domain.desk_machine_key(st)
@@ -306,7 +341,7 @@ fn phone_push_states[C: ports.Crypto, P: ports.PairCrypto, N: ports.EnvelopeCryp
         msg := desk_state_message(st)
         if phone_seal_send(pc, nc, keys, files, mut ev, mut t, ph.device, domain.MOBILE_SLOT_STATE, msg, mut cl, mut sock) {
             phone_set_key(mut desk, ph.device, key)
-            ev.holder_log("relay: state for {domain.device_short(ph.device)}: {st.state}, {with.requests.len()} to answer, {with.desk_waits} at the desk, {machine.grants.len()} grants")
+            ev.holder_log("relay: state for {domain.device_short(ph.device)}: {st.state}, {st.pending.len()} to answer, {st.desk_waits} at the desk, {machine.grants.len()} grants")
         }
     }
 }
@@ -324,6 +359,14 @@ pub fn run_holder_relay_loop[C: ports.Crypto, P: ports.PairCrypto, N: ports.Enve
     mut desk := new_phone_desk(tm.wall_ms() - tm.now_ms())
     // What the phones sent while the vault was locked, opened once it opens.
     mut deferred: []domain.RelayFrame = []
+    if !sock.socket_supported() {
+        // Milestone 108: nothing to open; the loop only waits for Flint to quit.
+        ev.holder_log("relay: {PHONE_NO_WEBSOCKET}")
+        for !h.quitting() {
+            _ = hints.hint_wait(1000)
+        }
+        return
+    }
     for !h.quitting() {
         mut wait: i64 = 1000
         if have {
@@ -423,6 +466,9 @@ pub fn run_holder_relay_loop[C: ports.Crypto, P: ports.PairCrypto, N: ports.Enve
             desk.keys = []
             desk.online = []
             desk.lives = []
+            // Milestone 108: and its `hello` again (§4), so B8.4's OS and Flint version
+            // are this run's, not the pairing's; sent once the vault is open.
+            hellos = phone_all_hellos(target.book, hellos)
             phone_push_states(c, pc, nc, store, tokens, keys, files, h, mut ev, tm, mut target, mut desk, true, mut cl, mut sock)
         }
         if rev.kind == domain.RELAY_EVENT_STOPPED {
@@ -480,6 +526,7 @@ pub fn run_holder_relay_loop[C: ports.Crypto, P: ports.PairCrypto, N: ports.Enve
             if target.locked {
                 last = domain.desk_locked_state(0, ph.approve, tm.wall_ms())
             }
+            last.alerts = domain.desk_alerts(h.alerts())
             _ = phone_seal_send(pc, nc, keys, files, mut ev, mut target, ph.device, domain.MOBILE_SLOT_STATE, desk_state_message(last), mut cl, mut sock)
         }
         relay_stop(mut cl, mut sock)

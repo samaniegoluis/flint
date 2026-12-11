@@ -175,3 +175,45 @@ test "a page of long commands is cut to fit one frame, its rest left for more" {
     assert_eq(kept.lines.len(), usize(1))
     assert(!kept.more)
 }
+
+test "a state whose requests pass one frame leaves the newest at the desk, the oldest kept whole (milestone 108)" {
+    mut reqs: []domain.MobileRequest = []
+    for i in 0..4 {
+        reqs.push(domain.MobileRequest{ id: "r{i}", kind: "exec", caller: "Claude Code", argv: ["echo", "z".repeat(16000)],
+            host: "prod-api-01", jump: "", user: "luis", root: false, has_password: false, asked: 1000 + i64(i), expires: 9000, nonce: "AA", durations: domain.MOBILE_DURATIONS })
+    }
+    mut st := domain.desk_state(domain.DeskPending{ requests: reqs, desk_waits: 1 }, true, 5)
+    st.recent = [fit_line(7, "z".repeat(4000)), fit_line(6, "uptime")]
+    assert(desk_state_message(st).len() > domain.MOBILE_MESSAGE_MAX)
+    fit := desk_state_fit(st)
+    assert(desk_state_message(fit).len() <= domain.MOBILE_MESSAGE_MAX)
+    assert(fit.pending.len() >= 1 && fit.pending.len() < 4)
+    assert_eq(fit.pending[0].id, "r0")
+    assert_eq(fit.pending[0].argv[1].len(), usize(16000), "never cut: the signature covers it")
+    assert_eq(fit.desk_waits, 1 + i64(4 - fit.pending.len()))
+    assert_eq(fit.state, domain.MOBILE_STATE_WAIT)
+    small := desk_state_fit(domain.desk_state(domain.DeskPending{ requests: [reqs[0]], desk_waits: 0 }, true, 5))
+    assert_eq(small.pending.len(), usize(1))
+    assert_eq(small.desk_waits, i64(0))
+}
+
+test "state.alerts reads ntfy only while on with a topic, and unknown from an older desktop (milestone 108)" {
+    assert_eq(domain.desk_alerts(domain.AlertTarget{ on: true, server: "https://ntfy.sh", topic: "flint-ph-7k2q9xw4a" }), domain.MOBILE_ALERTS_NTFY)
+    assert_eq(domain.desk_alerts(domain.AlertTarget{ on: true, server: "https://ntfy.sh", topic: "" }), domain.MOBILE_ALERTS_OFF)
+    assert_eq(domain.desk_alerts(domain.AlertTarget{ on: false, server: "https://ntfy.sh", topic: "flint-ph-7k2q9xw4a" }), domain.MOBILE_ALERTS_OFF)
+    mut st := domain.desk_state(domain.DeskPending{ requests: [], desk_waits: 0 }, true, 5)
+    st.alerts = domain.MOBILE_ALERTS_NTFY
+    back := json.parse[domain.MobileState](desk_state_message(st)) or {
+        assert(false)
+        return
+    }
+    assert_eq(back.alerts, "ntfy")
+    old := json.parse[domain.MobileState]("{\"type\":\"state\",\"now\":5,\"state\":\"idle\",\"lock_wait_since\":0,\"pending\":[],\"desk_waits\":0,\"grants\":[],\"recent\":[]}") or {
+        assert(false)
+        return
+    }
+    assert_eq(old.alerts, domain.MOBILE_ALERTS_UNKNOWN)
+    mut off := st
+    off.alerts = ""
+    assert(domain.desk_machine_key(st) != domain.desk_machine_key(off))
+}

@@ -15,6 +15,9 @@ import { codeGroups, expiresIn, linkShort, pairFailed, pairedPhone } from '../li
 import { fmtDate, t } from '../i18n';
 import { tr } from '../i18n/react';
 
+/** The phone guide's part on a libcurl without WebSockets (29a4's button). */
+const NO_WEBSOCKET_DOCS_URL = 'https://flint-2xk.pages.dev/guides/phone/#linux-and-libcurl';
+
 /** How often the modal asks whether the phone answered. */
 const POLL_MS = 1000;
 
@@ -31,7 +34,8 @@ export function PhoneSettings({ onConnectServer }: { onConnectServer: () => void
   return (
     <div data-phone-settings>
       <h1 style={{ fontSize: 'var(--fs-xl)', fontWeight: 'var(--fw-semibold)' }}>{t('phone_settings.phone')}</h1>
-      {!status.server ? <NoServer vaultName={vault?.name ?? ''} onConnect={onConnectServer} />
+      {!status.relay ? <NoWebSocket phones={status.phones} onUnpair={setUnpair} />
+        : !status.server ? <NoServer vaultName={vault?.name ?? ''} onConnect={onConnectServer} />
         : status.phones.length === 0 ? <NothingPaired host={status.host} vaultName={vault?.name ?? ''} onPair={() => setPairing(true)} />
           : <PairedList status={status} onPair={() => setPairing(true)} onApprove={approve} onUnpair={setUnpair} />}
       {pairing && <PairModal onClose={() => { setPairing(false); reload(); }} />}
@@ -53,6 +57,63 @@ function NoServer({ vaultName, onConnect }: { vaultName: string; onConnect: () =
         </button>
       </div>
     </div>
+  );
+}
+
+// 29a4, 29a4b (milestone 108): this system's libcurl has no WebSocket support, so
+// nothing is paired here and phones paired before can't reach this computer. They stay
+// listed with their switches off; Unpair still works (it goes over plain HTTPS).
+function NoWebSocket({ phones, onUnpair }: { phones: PhoneRow[]; onUnpair: (p: PhoneRow) => void }) {
+  const { fail } = useApp();
+  const [menu, setMenu] = useState<{ phone: PhoneRow; x: number; y: number } | null>(null);
+  return (
+    <>
+      <div className="panel col" style={{ padding: 'var(--sp-5)', gap: 'var(--sp-3)', marginTop: 'var(--sp-4)', maxWidth: 640 }} data-phone-no-websocket>
+        <div className="row" style={{ gap: 'var(--sp-3)' }}><Icon name="info" className="faint" /><span className="strong">{t('phone_settings.no_ws_title')}</span></div>
+        <p className="ph-p">{t('phone_settings.no_ws_body')}</p>
+        <p className="ph-p">{tr('phone_settings.no_ws_check', {
+          command: <span className="mono">curl --version</span>, ws: <span className="mono">ws</span>, wss: <span className="mono">wss</span>,
+        })}</p>
+        <div>
+          <button type="button" className="btn btn-secondary" data-phone-no-ws-docs onClick={() => { api.openUrl(NO_WEBSOCKET_DOCS_URL).catch((e) => fail(toFlintError(e))); }}>
+            <Icon name="external" size="sm" />{t('phone_settings.no_ws_docs')}<span className="hint" style={{ marginLeft: 4 }}>{t('phone_settings.flint_docs')}</span>
+          </button>
+        </div>
+      </div>
+      {phones.length > 0 && (
+        <>
+          <div className="section-h" style={{ paddingTop: 'var(--sp-4)' }}>
+            <h2>{t('phone_settings.paired_phones')}</h2>
+            <span className="hint">{t('phone_settings.read_only_here')}</span>
+          </div>
+          <div className="panel col ph-list" data-phone-list>
+            {phones.map((p) => (
+              <div className="ph-row" key={p.device} data-phone-row={p.device}>
+                <span className="ph-ic"><Icon name="phone" /></span>
+                <div className="col grow" style={{ gap: 2, minWidth: 0 }}>
+                  <span className="strong">{p.name}</span>
+                  <span className="hint">{t('phone_settings.paired_on', { date: fmtDate(p.paired_at, { day: 'numeric', month: 'short', year: 'numeric' }) })} · <span className="mono">{p.short}</span></span>
+                </div>
+                <label className="row" style={{ gap: 'var(--sp-2)', fontSize: 'var(--fs-sm)', color: 'var(--text-disabled)' }}>
+                  <button type="button" className="toggle" role="switch" aria-checked={false} disabled aria-disabled="true"
+                    aria-label={t('phone_settings.approve_from_name', { name: p.name })} data-phone-approve={p.device} />
+                  {t('phone_settings.approve_from_this_phone')}
+                </label>
+                <button type="button" className="icon-btn" aria-label={t('phone_settings.more_for', { name: p.name })} aria-haspopup="menu" data-phone-more={p.device}
+                  onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ phone: p, x: r.right, y: r.bottom }); }}>
+                  <Icon name="more" size="sm" />
+                </button>
+              </div>
+            ))}
+          </div>
+          <span className="hint" style={{ marginTop: 'var(--sp-2)', display: 'block' }}>{t('phone_settings.no_ws_paired_hint')}</span>
+          {menu && (
+            <ContextMenu x={menu.x} y={menu.y} onClose={() => setMenu(null)}
+              items={[{ label: t('phone_settings.unpair'), danger: true, run: () => { const p = menu.phone; setMenu(null); onUnpair(p); } }]} />
+          )}
+        </>
+      )}
+    </>
   );
 }
 

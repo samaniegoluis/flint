@@ -34,6 +34,10 @@
  * @property {string} [keyId]   `hello.key_id`, the machine's key as paired (B5.4)
  * @property {boolean} [approve]       `state.approve`: *Approve from this phone* is on
  *   there; off, home says where to turn it on (mobile milestone 17)
+ * @property {string} [flint]     `hello.flint`, the machine's Flint (B8.4, milestone 108)
+ * @property {number} [pairedAt]  local: when this phone paired with it (B8.4)
+ * @property {'ntfy'|''|'unknown'} [alerts]  `state.alerts`: how it alerts its person,
+ *   read-only here (B8.2, B8.4, D-204 (3)); 'unknown' from a Flint before 108
  *
  * @typedef {'exec'|'sudo'|'read'} RequestKind   the kinds that reach the phone (DM-011)
  *
@@ -172,6 +176,11 @@
  * @property {number} paired_at
  * @property {string} name      the machine's `hello.name`, "" until the first hello
  * @property {string} os        `hello.os`
+ *
+ * @typedef {object} Language   The app's language (B8.5, milestone 108), kept on the phone.
+ * @property {'system'|'en'|'es'} setting
+ * @property {'en'|'es'} language   what the page and the Face ID prompt use
+ * @property {'en'|'es'} system     what System stands for now (the iPhone's language)
  */
 
 /** The calls, by name: rpc.js must provide each one. */
@@ -195,6 +204,9 @@ export const CALLS = Object.freeze([
   'pairCancel', // (pairing) → void: *They don't match*, or closed while pending; nothing kept
   'pairColour', // (pairing, colour) → void
   'pairings',  // () → Pairing[]
+  'unpair',    // (machine) → void: B8.4, the pairing leaves through its computer (D-205); the machine goes from machines()
+  'languageGet', // () → Language
+  'setLanguage', // ('system'|'en'|'es') → Language
 ]);
 
 /** Durations a ticket offers, in order; `label` is the catalog key of the words the

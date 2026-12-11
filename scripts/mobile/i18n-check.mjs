@@ -40,7 +40,7 @@ const files = ['js', 'js/views', 'js/backend'].flatMap((d) =>
 const sources = Object.fromEntries(files.map((f) => [f, read(f)]));
 const all = Object.values(sources).join('\n');
 // A key is named as a quoted literal: `t('a.b')`, or `t(root ? 'a.b' : 'a.c')`.
-const used = new Set([...all.matchAll(/'([a-z_]+(?:\.[\w]+)+)'/g)].map((m) => m[1]).filter((k) => /^(app|ago|dock|home|grant|grantv|tail|root|duration|ticket|result|error|pair|expired|log|live)\./.test(k)));
+const used = new Set([...all.matchAll(/'([a-z_]+(?:\.[\w]+)+)'/g)].map((m) => m[1]).filter((k) => /^(app|ago|dock|home|grant|grantv|tail|root|duration|ticket|result|error|pair|expired|log|live|settings)\./.test(k)));
 for (const m of all.matchAll(/label: '([\w.]+)'/g)) used.add(m[1]);  // contract.js's DURATIONS
 const contract = read('js/backend/contract.js');
 const ids = (kind) => [...contract.slice(contract.indexOf(`${kind}: [`)).split(']')[0].matchAll(/id: '(\w+)'/g)].map((m) => m[1]);
@@ -64,6 +64,8 @@ for (const p of ['today', 'yesterday', '7d', 'range']) used.add(`log.period.${p}
 used.add('log.empty.title.grant');
 for (const d of ['once', '15m', '1h', '4h', 'lock', '2m', '5m']) used.add(`log.dur.${d}`);
 for (const o of ['allowed', 'denied', 'expired', 'failed']) used.add(`log.outcome.${o}`).add(`log.outcome_long.${o}`);
+// Settings (milestone 108, views/settings.js): a machine's state by its id.
+for (const s of ['wait', 'work', 'idle', 'lock', 'off']) used.add(`settings.state.${s}`);
 const has = (k) => k in en || `${k}.other` in en;
 const missing = [...used].filter((k) => !has(k));
 check(!missing.length, `every key the page names is in the catalog (${used.size})`, missing.join(', '));

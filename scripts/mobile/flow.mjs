@@ -121,7 +121,7 @@ class Page {
     } catch (e) {
       // Rule 9: a start that times out says where the page was (milestone 14's run).
       const where = await this.eval('JSON.stringify({ state: document.readyState, url: location.href, body: !!document.body, ready: document.body?.dataset.ready ?? null, scripts: document.scripts.length })').catch((x) => `eval failed: ${x.message}`);
-      console.log(`diag: the page did not start in ${Date.now() - started} ms: ${where}`);
+      console.log(`diag: the page did not start in ${Date.now() - started} ms: ${where}${this.errors.length ? `; errors: ${this.errors.join(' | ')}` : ''}`);
       throw e;
     }
   }
@@ -513,6 +513,66 @@ async function theLog(page) {
   check(tail.includes(tx('log.who.desk', { machine: 'MacBook Pro' })), 'home\'s tail: the grant was stopped at the computer', tail);
 }
 
+// The phone's own settings (milestone 108): B8.2's machines, states and alerts read-only,
+// B8.4 (a machine, its unpair asked, kept, then done), B8.5 (the language, the page
+// following it at once), and the last machine unpaired back to the first run (B1.0).
+async function settings(page) {
+  diag('run: settings');
+  await page.load(`${base}/index.html?theme=dark&frame&scenario=settings&${q}`);
+  await page.click('[data-key="dock-settings"]');
+  await page.waitFor('document.querySelector("#app [data-key=set-lang] .faint")?.textContent', 'Settings (B8.2) with its language');
+  const s = one(await page.text('#app'));
+  check(await page.eval('document.querySelectorAll("#app [data-action=machinePageOpen]").length') === 4, 'every machine is listed');
+  check(s.includes(tx('settings.state.idle')) && s.includes(tx('settings.state.work')) && s.includes(tx('settings.state.lock')) && s.includes(tx('ago.hours', { n: 2 })),
+    'each with its state, a closed one with when it was last seen', s);
+  check(s.includes(tx('settings.alerts.ntfy')) && s.includes(tx('settings.alerts.off')), "each machine's alerts, read-only", s);
+  check(!(await page.eval('!!document.querySelector("#app [data-section=alerts] button, #app input")')), 'nothing to change about alerts here');
+  const system = lang === 'es' ? 'Español' : 'English';
+  check(s.includes(`${tx('settings.lang.system')} (${system})`), 'the language row reads System and what it stands for', s);
+  await noEnglish(page, 'settings');
+
+  await page.click('[data-key="set-m-forge"]');
+  await page.waitFor('document.querySelector("#layer [data-key=unpairAsk]")', 'forge (B8.4)');
+  const mp = one(await page.text('#layer'));
+  check(mp.toLowerCase().includes('fedora 41 · flint 1.4.0') && mp.includes('9F3A 51C0 77E2') && mp.includes(tx('settings.alerts_where', { machine: 'forge' })), "the machine's OS, Flint, key and where its alerts are set", mp);
+  await noEnglish(page, 'machine page');
+  await page.click('[data-key="unpairAsk"]');
+  await page.waitFor('document.querySelector("#layer [data-key=unpairYes]")', 'Unpair forge? (B8.4)');
+  check(one(await page.text('#layer')).includes(one(tx('settings.unpair_body', { machine: 'forge' }))), 'it says what unpairing does');
+  await noEnglish(page, 'unpair');
+  await page.click('[data-key="unpairKeep"]');
+  await page.waitFor('document.querySelector("#layer [data-key=unpairAsk]")', 'Cancel keeps it');
+  await page.click('[data-key="unpairAsk"]');
+  await page.waitFor('document.querySelector("#layer [data-key=unpairYes]")', 'asked again');
+  await page.click('[data-key="unpairYes"]');
+  await page.waitFor('document.getElementById("layer").hidden && document.querySelectorAll("#app [data-action=machinePageOpen]").length === 3', 'forge gone from Settings');
+  check(!(await page.eval('!!document.querySelector(".mrail [data-machine=forge]")')), 'and from the rail');
+
+  await page.click('[data-key="set-lang"]');
+  await page.waitFor('document.querySelector("#layer [data-key=lang-system]")', 'Language (B8.5)');
+  check(await page.eval('document.querySelector("#layer [data-key=lang-system]").getAttribute("aria-checked")') === 'true', 'System is chosen at first');
+  await noEnglish(page, 'language');
+  const other = lang === 'es' ? 'en' : 'es';
+  await page.click(`[data-key="lang-${other}"]`);
+  await page.waitFor(`document.documentElement.lang === "${other}"`, 'the page in the language chosen');
+  check(await page.eval(`document.querySelector("#layer [data-key=lang-${other}]").getAttribute("aria-checked")`) === 'true', 'the choice is checked');
+  await page.click('[data-key="lang-system"]');
+  await page.waitFor(`document.documentElement.lang === "${lang}"`, "System: the device's language again");
+  await page.click('[data-key="settingsBack"]');
+  await page.waitFor('document.getElementById("layer").hidden', 'back to Settings');
+
+  for (const id of ['mac', 'win', 'tp']) {
+    await page.click(`[data-key="set-m-${id}"]`);
+    await page.waitFor('document.querySelector("#layer [data-key=unpairAsk]")', `${id}'s page`);
+    await page.click('[data-key="unpairAsk"]');
+    await page.waitFor('document.querySelector("#layer [data-key=unpairYes]")', `unpair ${id}?`);
+    await page.click('[data-key="unpairYes"]');
+    await page.waitFor(`document.getElementById("layer").hidden && !document.querySelector("[data-key=set-m-${id}]")`, `${id} gone`);
+  }
+  await page.waitFor('document.querySelector("[data-key=pairOpen]")', 'the last one unpaired: the first run (B1.0)');
+  check(one(await page.text('.bigst')) === one(tx('pair.first.title')), 'nothing paired: the first run (B1.0)');
+}
+
 async function typeInto(page, selector, text) {
   await page.eval(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); el.focus(); el.select(); })()`);
   await page.send('Input.insertText', { text });
@@ -643,6 +703,7 @@ try {
   await stopFromResult(page);
   await homeStates(page);
   await theLog(page);
+  await settings(page);
   await pairing(page);
 
   for (const e of page.errors) check(false, 'no errors in the page', e);

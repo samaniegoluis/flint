@@ -2498,5 +2498,12 @@
   "rdp_host_editor.share_with_host": "Compartir la carpeta compartida con este host",
   "rdp_host_editor.choose_first": "Elige primero una carpeta en {link}.",
   "rdp_host_editor.settings_link": "Ajustes → Escritorio remoto",
-  "rdp_host_editor.shared_as": "Compartida como {share} ({folder}) desde la próxima conexión. El equipo remoto puede cambiar y borrar sus archivos."
+  "rdp_host_editor.shared_as": "Compartida como {share} ({folder}) desde la próxima conexión. El equipo remoto puede cambiar y borrar sus archivos.",
+  "phone_settings.no_ws_title": "El libcurl de este sistema no llega al relay",
+  "phone_settings.no_ws_body": "El teléfono y esta computadora hablan por un WebSocket a través de tu servidor de bóveda. El libcurl de este sistema se compiló sin WebSocket, así que emparejar está apagado en esta computadora.",
+  "phone_settings.no_ws_check": "Para comprobarlo, ejecuta {command}: {ws} y {wss} deberían aparecer en Protocols. Ubuntu 24.04 y sus derivados lo traen sin ellos.",
+  "phone_settings.no_ws_docs": "Aprobar desde tu iPhone",
+  "phone_settings.flint_docs": "Documentación de Flint",
+  "phone_settings.read_only_here": "solo lectura en esta computadora",
+  "phone_settings.no_ws_paired_hint": "Emparejados en esta computadora. No pueden llegar a ella hasta que su libcurl tenga WebSocket; desempareja los que ya no necesites."
 }

@@ -110,7 +110,7 @@ function activityPane(m, recent, first) {
   </div>`;
 }
 
-/** The dock: Machines and Log (milestone 107); Settings comes with milestone 108. */
+/** The dock: Machines, Log (milestone 107) and Settings (milestone 108). */
 export function dock(pending, now, tab = 'home') {
   const p = pending[0];
   const on = (id) => (tab === id ? html` on" aria-current="page` : '');
@@ -118,7 +118,7 @@ export function dock(pending, now, tab = 'home') {
     ${p ? html`<a class="dk pend" href="#" data-request="${p.id}" data-key="dock-pend">${icon('bell', 'i i-s')}${pending.length} · ${clock((p.expiresAt - now) / 1000)}</a>` : ''}
     <a class="dk${on('home')}" href="#" data-action="tab" data-tab="home" data-key="dock-home" aria-label="${t('dock.machines')}">${icon('laptop')}</a>
     <a class="dk${on('log')}" href="#" data-action="tab" data-tab="log" data-key="dock-log" aria-label="${t('dock.log')}">${icon('log')}</a>
-    <a class="dk" href="#" aria-label="${t('dock.settings')}" aria-disabled="true">${icon('gear')}</a>
+    <a class="dk${on('settings')}" href="#" data-action="tab" data-tab="settings" data-key="dock-settings" aria-label="${t('dock.settings')}">${icon('gear')}</a>
   </nav>`;
 }
 

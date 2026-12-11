@@ -67,7 +67,7 @@ fn new_phone_links() -> PhoneLinks {
 }
 
 fn link_state_none(now: i64) -> domain.MobileState {
-    return domain.MobileState{ now: now, state: "idle", lock_wait_since: 0, pending: [], desk_waits: 0, approve: true, grants: [], recent: [] }
+    return domain.MobileState{ now: now, state: "idle", lock_wait_since: 0, pending: [], desk_waits: 0, approve: true, grants: [], recent: [], alerts: "unknown" }
 }
 
 fn wall_now() -> i64 {
@@ -91,7 +91,7 @@ fn (self: PhoneLinks) relay_peers() -> []domain.MobilePeer! {
         for p in b.peers {
             // A machine shows once its `hello` named it.
             if p.rec.hello.name.len() > 0 {
-                out.push(domain.MobilePeer{ machine: p.rec.machine, pairing: p.rec.pairing, device: p.rec.device, colour: p.rec.colour, online: p.online, last_seen: p.last_seen })
+                out.push(domain.MobilePeer{ machine: p.rec.machine, pairing: p.rec.pairing, device: p.rec.device, colour: p.rec.colour, online: p.online, last_seen: p.last_seen, paired_at: p.rec.paired_at })
             }
         }
         return out
@@ -312,6 +312,21 @@ fn (self: PhoneLinks) put_answered(a: domain.MobileAnswered) {
 
 // The signing key's public half reached the desktop in the sealed offer (§2.2).
 fn (self: PhoneLinks) relay_pair(_machine: str, _device: str, _sign_key: []byte) -> void! {
+}
+
+// B8.4 (milestone 108): the machine leaves the page at once; its pairing, already
+// `leaving` in the Keychain, keeps its socket until the computer unpaired it (D-205).
+fn (self: PhoneLinks) relay_unpair(machine: str) -> void! {
+    self.book.with_lock(|mut b: LinkBook| {
+        mut kept: []LinkPeer = []
+        for p in b.peers {
+            if p.rec.machine != machine {
+                kept.push(p)
+            }
+        }
+        b.peers = kept
+        b.changed.push(machine)
+    })
 }
 
 fn (self: PhoneLinks) relay_wait(timeout_ms: i64) -> []str {

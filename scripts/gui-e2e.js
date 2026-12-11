@@ -3966,7 +3966,26 @@
       await waitFor(() => !byText('.tree .ti', 'through'), 'through deleted');
     }
 
-    if (RUN === 'phone') {
+    // Milestone 108 (29a4): a libcurl without WebSockets. The Mac plays one in a launch of
+    // its own (PHASE nows, FLINT_E2E_NO_WS=1); a system that has one (Ubuntu 24.04, Zorin)
+    // reads the same in its phone run, which then ends there.
+    const noWebSocketChecks = async () => {
+      await setStep("Settings → Phone on a libcurl without WebSockets (29a4, milestone 108)");
+      await click('.rail-btn', 'Settings');
+      await click('.nav-i', 'Phone');
+      await waitFor(() => q('[data-phone-no-websocket]'), "29a4: this system's libcurl can't reach the relay");
+      await check(hasText("This system's libcurl can't reach the relay") && hasText('curl --version'), 'it says why and how to check');
+      await check(!q('[data-phone-pair]') && !q('[data-phone-no-server]'), 'no Pair a phone, and not the no-server card');
+      const refused = await window.backend.phone_pair_start({}).then(() => '', (e) => String(e?.message ?? e));
+      await check(/no WebSocket support/.test(refused), `the core refuses to pair (${refused})`);
+    };
+    if (RUN === 'phone' && PHASE === 'nows') {
+      await noWebSocketChecks();
+    }
+    if (RUN === 'phone' && PHASE !== 'nows' && !(await window.backend.phone_status({}).catch(() => ({ relay: true }))).relay) {
+      await noWebSocketChecks();
+      await check(true, "phone: this system's libcurl has no WebSockets; the relay's checks are skipped (ROADMAP §7)");
+    } else if (RUN === 'phone' && PHASE !== 'nows') {
       const phone = async (path, body) => {
         const r = await fetch(`http://127.0.0.1:${PHONECTL}${path}`, body === undefined ? { cache: 'no-store' }
           : { method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -4023,7 +4042,8 @@
       // Mobile milestone 17: an approval from the desktop to the phone. The scripted phone
       // signs with a real P-256 key (openssl), the desktop checks it with OpenSSL (§6).
       await setStep('an exec waits for the phone (mobile 17)');
-      await phone('/state', { pending: 0, within: 15000 });
+      const st0 = await phone('/state', { pending: 0, within: 15000 });
+      await check(st0.alerts === '', `state.alerts says this machine's alerts are off (${JSON.stringify(st0.alerts)}, milestone 108)`);
       const run1 = await phone('/exec', { args: ['exec', 'local', '--', 'echo', 'phone-ok'] });
       const st1 = await phone('/state', { pending: 1, within: 15000 });
       const r1 = st1.pending[0];
@@ -4173,13 +4193,33 @@
       await waitFor(() => !q('[data-phone-pair-modal]'), 'the modal closed');
       await check(qa('[data-phone-row]').length === 1, 'still one phone: neither the forged nor the cancelled one was kept');
 
+      // Milestone 108 (B8.4, §2.3): the phone asks to be unpaired; this computer unpairs it
+      // on the server (its socket hears `unpaired`) and here.
+      await setStep('the phone unpairs itself (B8.4, milestone 108)');
+      await phone('/unpair', {});
+      await waitFor(() => q('[data-phone-empty]'), 'back to 29a2: the phone is gone from the list', 15000);
+      const left = await waitForAsync(async () => { const c = (await phone('/closed')).code; return c ? c : null; }, "the phone's socket closed", 15000);
+      await check(left === 4001, `the phone's socket closed as unpaired (${left})`);
+
+      await setStep('pair again, for the desktop to unpair (29b, milestone 108)');
+      await click('[data-phone-pair]');
+      const link4 = (await waitFor(() => q('[data-phone-link]'), 'a fourth link', 15000)).getAttribute('title');
+      const offered4 = await phone('/pair', { link: link4 });
+      await waitFor(() => q('[data-phone-code]'), 'the fourth code', 15000);
+      await click('[data-phone-match]');
+      await waitFor(() => q('[data-phone-paired]'), 'paired again');
+      await click('[data-phone-done]');
+      await phone('/hello', {});
+      await check(true, 'the new pairing opens its hello');
+
       await setStep('unpair (29c1)');
-      await click(`[data-phone-more="${offered.device}"]`);
+      await click(`[data-phone-more="${offered4.device}"]`);
       await click('.mi', 'Unpair');
       await waitFor(() => q('[data-phone-unpair-confirm]'), '29c1: the confirmation');
       await click('[data-phone-unpair]');
       await waitFor(() => q('[data-phone-empty]'), 'back to 29a2', 10000);
       const closed = await waitForAsync(async () => { const c = (await phone('/closed')).code; return c ? c : null; }, "the phone's socket closed", 15000);
+      await check(true, "the desktop's unpair closes the new pairing's socket too");
       await check(closed === 4001, `the phone's socket closed as unpaired (${closed})`);
       // gui-e2e.sh checks the desktop's socket closed once no phone is paired: the relay
       // loop reads the unpair's hint at its next turn (HOLDER_PHONE_TURN_MS, 500 ms), and

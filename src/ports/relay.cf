@@ -37,4 +37,7 @@ pub type Relay interface {
     // Waits up to `timeout_ms` for a new `state` and returns the machines that sent
     // one (none on a timeout).
     relay_wait(timeout_ms: i64) -> []str
+    // Shows `machine` no more (B8.4, milestone 108): its pairing already turned
+    // `leaving` (application.phone_unpair); the fake forgets the machine.
+    relay_unpair(machine: str) -> void!
 }

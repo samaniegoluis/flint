@@ -13,6 +13,7 @@ import "../../adapters/config"
 import "../../adapters/crypto" as flint_crypto
 import "../../adapters/keychain" as flint_keychain
 import "../../adapters/process"
+import "../../adapters/relaysocket"
 import "../../adapters/vault"
 import "../../adapters/vaultremote"
 import "../../application"
@@ -53,6 +54,8 @@ type PhoneStatus struct {
     phones: []PhoneRow `json:"phones"`
     // `9F3A 51C0 77E2`, "" before the first pairing.
     key_id: str      `json:"key_id"`
+    // Milestone 108: this system can open the relay's WebSocket (29a4 when false).
+    relay: bool      `json:"relay"`
 }
 
 type PhonePairView struct {
@@ -81,11 +84,13 @@ type PhoneDeps struct {
     links: config.JsonRemoteLinkStore
     files: config.PairFileDir
     api: vaultremote.HttpVaultRemote
+    // Only asked whether it can open the relay at all (milestone 108).
+    sock: relaysocket.SystemRelaySocket
 }
 
 fn new_phone_deps(c: flint_crypto.Sodium, store: vault.LockedVaultStore, kc: flint_keychain.OsKeychain) -> PhoneDeps {
     dir := config.flint_config_dir()
-    return PhoneDeps{ c: c, store: store, kc: kc, links: config.new_json_remote_link_store(dir), files: config.new_pair_file_dir(dir), api: vaultremote.new_http_vault_remote() }
+    return PhoneDeps{ c: c, store: store, kc: kc, links: config.new_json_remote_link_store(dir), files: config.new_pair_file_dir(dir), api: vaultremote.new_http_vault_remote(), sock: relaysocket.new_system_relay_socket() }
 }
 
 fn phone_server_of(d: PhoneDeps, st: GuiState) -> application.PhoneServer! {
@@ -95,7 +100,10 @@ fn phone_server_of(d: PhoneDeps, st: GuiState) -> application.PhoneServer! {
 fn rpc_phone_status(d: PhoneDeps, st: GuiState) -> str! {
     try st.require_unlocked()
     s := st.vault_session()
-    mut out := PhoneStatus{ server: false, host: "", phones: [], key_id: "" }
+    mut out := PhoneStatus{ server: false, host: "", phones: [], key_id: "", relay: true }
+    application.phone_relay_check(d.sock) or {
+        out.relay = false
+    }
     if !application.remote_connected(d.links, s.path) {
         return json.stringify(out)
     }
@@ -119,6 +127,7 @@ fn phone_view(p: application.DeskPairing, link: str, err: str) -> PhonePairView 
 // *Pair a phone*: a new pairing on the vault's server, the link for the QR and Copy.
 fn rpc_phone_pair_start(d: PhoneDeps, st: GuiState, phone: sync.Mutex[PhoneState]) -> str! {
     try st.require_unlocked()
+    try application.phone_relay_check(d.sock)
     s := st.vault_session()
     server := try phone_server_of(d, st)
     if !server.connected {

@@ -19,6 +19,9 @@
 #   scripts/mobile/sim.sh --check approve  # milestone 17: a desktop's request allowed behind Face ID
 #   scripts/mobile/sim.sh --lang es-MX     # milestone 10: the device in that language for the run
 #                                          # (home.<theme>.<tag>.png; Spanish shown for es*, English otherwise)
+#   scripts/mobile/sim.sh --lang es-MX --app-lang en   # milestone 108: the app's own setting
+#                                          # (B8.5: system, en or es) over the device's; written
+#                                          # into the app's data before launch, removed after
 #
 # `--check signer` launches the app in its signer check mode (src/drivers/mobile/check.cf)
 # with the simulator's Face ID enrolled: it answers the first prompt with a matching face
@@ -68,6 +71,7 @@ keep=0
 warm=0
 check=""
 lang=""
+app_lang=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --keep) keep=1; shift ;;
@@ -78,6 +82,7 @@ while [[ $# -gt 0 ]]; do
       exit 0 ;;
     --check) check="${2:-}"; shift 2 ;;
     --lang) lang="${2:-}"; shift 2 ;;
+    --app-lang) app_lang="${2:-}"; shift 2 ;;
     *) echo "sim: unknown argument $1" >&2; exit 2 ;;
   esac
 done
@@ -86,6 +91,8 @@ case "$check" in
   *) echo "sim: unknown check '$check'" >&2; exit 2 ;;
 esac
 [[ $warm == 1 && -n "$check" ]] && { echo "sim: --warm takes no --check (warm first, then run the checks)" >&2; exit 2; }
+[[ -z "$app_lang" || "$app_lang" == system || "$app_lang" == en || "$app_lang" == es ]] || { echo "sim: --app-lang is system, en or es" >&2; exit 2; }
+[[ -z "$app_lang" || -z "$check" ]] || { echo "sim: --app-lang is for the home run, not a --check" >&2; exit 2; }
 [[ -z "$lang" || "$lang" =~ ^[A-Za-z]{2,3}([-_][A-Za-z0-9]+)*$ ]] || { echo "sim: --lang takes a language tag (es-MX, fr)" >&2; exit 2; }
 mkdir -p "$out"
 if [[ "$check" == touch || "$check" == signer || "$check" == flow* || $warm == 1 ]]; then
@@ -791,7 +798,17 @@ fi
 #    core's and the page's must both be the one the device's stands for (Spanish for
 #    Spanish, English for every other one).
 status=0
-suffix="${lang:+.$lang}"
+suffix="${lang:+.$lang}${app_lang:+.app-$app_lang}"
+# Milestone 108: the app's own language (B8.5), the file the core reads
+# (adapters/phonestore/settings_ios.cf), taken away after the run.
+settings_file=""
+if [[ -n "$app_lang" ]]; then
+  data="$(xcrun simctl get_app_container "$udid" "$bundle_id" data)"
+  settings_file="$data/Library/Application Support/Flint/settings.json"
+  mkdir -p "$(dirname "$settings_file")"
+  printf '{"language":"%s"}' "$app_lang" >"$settings_file"
+  say "the app's language setting: $app_lang"
+fi
 for theme in dark light; do
   log="$out/app.$theme.log"
   xcrun simctl ui "$udid" appearance "$theme"
@@ -810,12 +827,19 @@ for theme in dark light; do
   # The web view paints after the call returns: give the fonts a moment.
   sleep 1
   xcrun simctl io "$udid" screenshot "$out/home.$theme$suffix.png" >/dev/null 2>&1
-  core_lang="$(tr -d '\r' <"$log" | sed -n 's/^flint-mobile: language \([a-z]*\) (device \(.*\))$/\1 \2/p' | head -1)"
-  read -r core_lang device_tag <<<"$core_lang"
+  # Milestone 108: `language <lang> (device <tag>, setting <setting>)`.
+  core_lang="$(tr -d '\r' <"$log" | sed -n 's/^flint-mobile: language \([a-z]*\) (device \([^,]*\), setting \([a-z]*\))$/\1 \2 \3/p' | head -1)"
+  read -r core_lang device_tag core_setting <<<"$core_lang"
   page_lang="$(tr -d '\r' <"$log" | sed -n 's/^flint-mobile: page ready (\([a-z]*\))$/\1/p' | head -1)"
   shopt -s nocasematch
   [[ "$device_tag" == es* ]] && want_lang=es || want_lang=en
   shopt -u nocasematch
+  # The app's setting over the device's (B8.5).
+  [[ "$app_lang" == en || "$app_lang" == es ]] && want_lang="$app_lang"
+  if [[ "${core_setting:-}" != "${app_lang:-system}" ]]; then
+    say "$theme: the core read the setting '${core_setting:-}', the run wrote '${app_lang:-none}'" >&2
+    status=1
+  fi
   if [[ -n "$lang" && "$device_tag" != "$lang" ]]; then
     say "$theme: the device's language is '$device_tag', --lang set '$lang'" >&2
     status=1
@@ -825,7 +849,7 @@ for theme in dark light; do
   fi
   got="$(sed -n 's/^flint-mobile: version //p' "$log" | tr -d '\r' | head -1)"
   if [[ "$got" == "$want" ]]; then
-    say "$theme: version $got from the core, language $want_lang (device $device_tag), page ready → $out/home.$theme$suffix.png"
+    say "$theme: version $got from the core, language $want_lang (device $device_tag, setting ${core_setting:-}), page ready → $out/home.$theme$suffix.png"
   else
     say "$theme: the app logged version '$got', version.cf says '$want'" >&2
     status=1
@@ -834,6 +858,7 @@ for theme in dark light; do
   wait "$console" 2>/dev/null || true
   console=
 done
+[[ -n "$settings_file" ]] && rm -f "$settings_file"
 
 xcrun simctl status_bar "$udid" clear
 if (( keep )); then

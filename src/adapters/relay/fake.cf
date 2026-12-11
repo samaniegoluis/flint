@@ -37,6 +37,8 @@ type FakeMachine struct {
     grants: []domain.MobileGrant
     recent: []domain.MobileLine
     approvals: []domain.DeskApproval
+    // `state.alerts` (milestone 108): "ntfy" or "" (B8.2's win11-vm is off).
+    alerts: str
     // This phone's signing key, once paired.
     key: []byte
 }
@@ -88,9 +90,9 @@ fn fake_nonce(seed: u8) -> str {
 
 fn fake_machine(id: str, colour: str, name: str, os: str, family: str, battery: bool, state: str) -> FakeMachine {
     return FakeMachine{
-        peer: domain.MobilePeer{ machine: id, pairing: id, device: FAKE_DEVICE, colour: colour, online: true, last_seen: 0 },
+        peer: domain.MobilePeer{ machine: id, pairing: id, device: FAKE_DEVICE, colour: colour, online: true, last_seen: 0, paired_at: 1794484800000 },
         hello: domain.MobileHello{ name: name, os: os, os_family: family, battery: battery, flint: "0.37.0", key_id: "", now: 0 },
-        state: state, lock_wait_since: 0, grants: [], recent: [], approvals: [], key: [],
+        state: state, lock_wait_since: 0, grants: [], recent: [], approvals: [], alerts: domain.MOBILE_ALERTS_NTFY, key: [],
     }
 }
 
@@ -125,6 +127,7 @@ fn fake_scenario(t0: i64) -> []FakeMachine {
     forge.recent.push(failed)
 
     mut win := fake_machine(FAKE_WIN, "win", "win11-vm", "Windows 11", "windows", false, "lock")
+    win.alerts = domain.MOBILE_ALERTS_OFF
     win.recent.push(fake_line(77, t0 - 35 * FAKE_MIN, "Get-Service sshd", "win11-vm", "allowed", 0, ""))
 
     mut tp := fake_machine(FAKE_TP, "tp", "thinkpad", "Ubuntu 24.04", "linux", true, "idle")
@@ -263,7 +266,7 @@ fn (self: FakeRelay) relay_state(machine: str) -> domain.MobileState! {
             }
         }
         return domain.MobileState{ now: now, state: m.state, lock_wait_since: m.lock_wait_since, pending: pending,
-            desk_waits: 0, approve: true, grants: m.grants, recent: m.recent }
+            desk_waits: 0, approve: true, grants: m.grants, recent: m.recent, alerts: m.alerts }
     })
     if st := found {
         return st
@@ -424,6 +427,23 @@ fn (self: FakeRelay) relay_pair(machine: str, device: str, sign_key: []byte) -> 
     })
     if !ok {
         return error("relay: no pairing for {machine}")
+    }
+}
+
+// B8.4 (milestone 108): the machine is forgotten, as the real relay's would be once its
+// computer unpaired it.
+fn (self: FakeRelay) relay_unpair(machine: str) -> void! {
+    found := self.desks.with_lock(|mut d: FakeDesks| -> bool {
+        i := find_machine(d, machine)
+        if i < 0 {
+            return false
+        }
+        d.machines.remove(usize(i))
+        d.changed.push(machine)
+        return true
+    })
+    if !found {
+        return error(domain.coded(domain.ERR_NOT_FOUND, "no machine {machine} is paired"))
     }
 }
 

@@ -1061,6 +1061,8 @@ export interface PhoneStatus {
   phones: PhoneRow[];
   /** `9F3A 51C0 77E2`, '' before the first pairing. */
   key_id: string;
+  /** This system can open the relay's WebSocket (milestone 108); 29a4 when false. */
+  relay: boolean;
 }
 /** A pairing as the core holds it (29b). `link` comes only from `phone_pair_start`. */
 export interface PhonePairView {

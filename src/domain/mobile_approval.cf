@@ -124,6 +124,10 @@ pub type MobileState struct {
     approve: bool `json:"approve" default:"true"`
     grants: []MobileGrant `json:"grants"`
     recent: []MobileLine `json:"recent"`
+    // How this machine alerts its person (milestone 108, D-204 (3)): "ntfy" while its
+    // Settings → Alerts are on with a topic, "" while off; a desktop before 108 sends
+    // nothing, read as "unknown". Only a fact the phone shows: nothing is published.
+    alerts: str `json:"alerts" default:"unknown"`
 }
 
 // The machine's `hello` (§4).

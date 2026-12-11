@@ -103,6 +103,8 @@ type TestDesk struct {
     // Milestone 107: the queries sent, and the live lines waiting for the page.
     queries: []domain.MobileLogQuery
     lines: []domain.MobileLiveLine
+    // Milestone 108: the machines the page unpaired.
+    unpaired: []str
 }
 
 type TestRelay struct {
@@ -128,11 +130,11 @@ fn new_test_relay(reqs: []domain.MobileRequest, tamper: bool) -> TestRelay {
         aps.push(domain.DeskApproval{ machine: MACHINE, device: DEVICE, request: r, pending: true, nonce_used: false })
     }
     return TestRelay{ desk: make(sync.Mutex[TestDesk], TestDesk{ approvals: aps, key: [], tamper: tamper, sent: [],
-        grants: [], recent: [], rebuilt: [], queries: [], lines: [] }) }
+        grants: [], recent: [], rebuilt: [], queries: [], lines: [], unpaired: [] }) }
 }
 
 fn (self: TestRelay) relay_peers() -> []domain.MobilePeer! {
-    return [domain.MobilePeer{ machine: MACHINE, pairing: MACHINE, device: DEVICE, colour: "mac", online: true, last_seen: 0 }]
+    return [domain.MobilePeer{ machine: MACHINE, pairing: MACHINE, device: DEVICE, colour: "mac", online: true, last_seen: 0, paired_at: 1000 }]
 }
 
 fn (self: TestRelay) relay_hello(machine: str) -> domain.MobileHello! {
@@ -148,7 +150,7 @@ fn (self: TestRelay) relay_state(machine: str) -> domain.MobileState! {
             }
         }
         return domain.MobileState{ approve: true, now: T_NOW, state: if pending.len() > 0 { "wait" } else { "work" }, lock_wait_since: 0,
-            pending: pending, desk_waits: 0, grants: d.grants, recent: d.recent }
+            pending: pending, desk_waits: 0, grants: d.grants, recent: d.recent, alerts: "ntfy" }
     })
 }
 
@@ -232,6 +234,10 @@ fn (self: TestRelay) relay_lines() -> []domain.MobileLiveLine {
 
 fn (self: TestRelay) relay_wait(timeout_ms: i64) -> []str {
     return []
+}
+
+fn (self: TestRelay) relay_unpair(machine: str) -> void! {
+    self.desk.with_lock(|mut d: TestDesk| { d.unpaired.push(machine) })
 }
 
 fn add_line(r: TestRelay, l: domain.MobileLine) {

@@ -20,4 +20,7 @@ pub type RelaySocket interface {
     mut socket_recv(timeout_ms: i64) -> domain.RelayRecv
     // Closes with `code` (1000 normally), if open.
     mut socket_shut(code: i64)
+    // Whether this system can open the relay's WebSocket at all (milestone 108): false
+    // for a libcurl built without `ws` and `wss` (Ubuntu 24.04's).
+    socket_supported() -> bool
 }

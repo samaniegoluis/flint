@@ -260,6 +260,9 @@ inline int recv(std::shared_ptr<Socket> sock, std::int64_t timeout_ms, std::stri
 
 inline void shut(std::shared_ptr<Socket> sock, std::int64_t code) { sock->drop(code); }
 
+// URLSessionWebSocketTask is always there (milestone 108's check is libcurl's).
+inline bool supported() { return true; }
+
 #else  // not Objective-C++
 
 struct Socket {};
@@ -277,6 +280,8 @@ inline int recv(std::shared_ptr<Socket>, std::int64_t, std::string& out, std::in
     return 2;
 }
 inline void shut(std::shared_ptr<Socket>, std::int64_t) {}
+
+inline bool supported() { return false; }
 
 #endif
 
