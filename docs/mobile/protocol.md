@@ -155,8 +155,9 @@ The **machine's key fingerprint** shown later (B5.4, B8.4: `9F3A 51C0 77E2`) is 
   *Unpair* does (`DELETE /v1/relay/devices/<device>` with the vault token, then its pairing
   file), and the phone deletes `P` and `S` on the `unpaired` frame (D-205: the server
   drops a deleted device's mailboxes, so a phone that deleted itself first would never
-  reach an offline desktop). A pairing replaced by a newer one of the same machine leaves
-  this way (`leaving`, milestone 105): it sends `unpair` each time its machine is online,
+  reach an offline desktop). B8.4's Unpair (milestone 108) and a pairing replaced by a
+  newer one of the same machine both leave this way (`leaving`, milestone 105): hidden at
+  once, it sends `unpair` each time its machine is online,
   and after seven days without it deletes its own device with its token and forgets it.
   Grants already running keep going until they end (B8.4's copy); the desktop stops
   sending to that device.
@@ -234,7 +235,8 @@ desktop's types today (§11).
 
 ### Machine → phone
 
-**`hello`**: after pairing, and again whenever any of it changes.
+**`hello`**: after pairing, and again on each new relay socket of the machine (milestone
+108), so a Flint updated or a system upgraded since is what B8.4 shows.
 
 ```json
 {"type":"hello","name":"MacBook Pro","os":"macOS 15","os_family":"macos",
@@ -253,7 +255,8 @@ request waits in the slot. No periodic heartbeat.
 
 ```json
 {"type":"state","now":1795689660000,"state":"wait","lock_wait_since":0,
- "pending":[<Request>],"desk_waits":0,"approve":true,"grants":[<Grant>],"recent":[<Line>, …]}
+ "pending":[<Request>],"desk_waits":0,"approve":true,"grants":[<Grant>],"recent":[<Line>, …],
+ "alerts":"ntfy"}
 ```
 
 | Field | Meaning |
@@ -266,6 +269,12 @@ request waits in the slot. No periodic heartbeat.
 | `approve` | *Approve from this phone* is on for this phone (mobile milestone 17, DM-059): off, every request is in `desk_waits` and home says where to turn it on (Settings → Phone); on, `desk_waits` holds only the kinds the phone cannot answer |
 | `grants` | the live grants and root periods, in full (below) |
 | `recent` | the newest 5 activity lines, newest first (home's tail) |
+| `alerts` | milestone 108 (D-209): `ntfy` while this machine's Settings → Alerts are on with a topic, `""` while off; sent locked too (the setting is the machine's, not the vault's). Read-only on the phone (B8.2, B8.4); absent from a desktop before 108, which the phone reads as unknown |
+
+**One frame** (milestone 108, D-209): a `state` is kept within 44 KiB before sealing. A
+request's `argv` is never cut (the signature covers its hash, §5), so the newest requests
+that do not fit are counted in `desk_waits` instead, and home's tail loses its oldest lines
+if it still does not fit. Every request fits alone (`argv` is at most 16 KiB).
 
 While the vault is locked, `pending`, `grants` and `recent` are empty: the desktop shows
 nothing of a locked vault, here as in its own window (milestone 14).
@@ -838,9 +847,10 @@ carries, the design is corrected (DM-007) and the row says so.
 | B6.3 Stopped | *Stopped by you at 11:05*, `ran 1 h 25 m`, `■ grant stopped · from iPhone` | the `grant_stopped` line (`at`) and the grant's `created` |
 | B7.1–B7.3 Live Activity, Dynamic Island | the machine, the countdown, *Grant active · forge*, *win11-vm also waiting · vault locked 8:40* | `state` of each machine, as home |
 | B8.1 Nothing to show | *Last seen … 12 min ago* | the server's `machine` frame → `last_seen` |
-| B8.2 Settings | each machine's state, `2 h ago` | `state.state`, `last_seen`; the alert and Live Activity choices are local |
+| B8.2 Settings | each machine's state, `2 h ago`, its alerts, the language | `state.state`, `last_seen`, `state.alerts`; the language is local (milestone 108) |
 | B8.3 ntfy | server, topic, preview | local, sent with `alerts` |
-| B8.4 Unpair | `Fedora 41 · Flint 1.4.0`, `Key 9F3A 51C0 77E2`, *Paired 12 Nov 2026*, *Alerts On* | `hello.os`, `hello.flint`, `hello.key_id`; local |
+| B8.4 Unpair | `Fedora 41 · Flint 1.4.0`, `Key 9F3A 51C0 77E2`, *Paired 12 Nov 2026*, *ntfy · on* | `hello.os`, `hello.flint`, `hello.key_id`, `state.alerts`; the pairing's date is local; Unpair sends `unpair` (§2.3) |
+| B8.5 Language | System (English), English, Español | local, kept in the app's folder; the core reads it for the page and the Face ID prompt |
 
 Two additions the table shows: a `grant` filter on `log_query`, and the live view of a
 grant (DM-014), whose separator between what ran before and what arrives now came with

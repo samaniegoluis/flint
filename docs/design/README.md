@@ -595,7 +595,7 @@ On the second canvas, page 19. The computer's side of pairing the iPhone compani
 | `29c1` | Unpair confirm: "Unpair Luis's iPhone? It stops getting requests from this computer. Grants already running keep going until they end." Cancel · Unpair (danger). |
 | `29d1` / `29d2` | 900 × 600: 29b1 and 29a3. |
 | `29a4` | Linux, the system's libcurl has no WebSocket support (Ubuntu 24.04 and derivatives; Debian 13 has it): the 29a1 card with "This system's libcurl can't reach the relay", why pairing is off here, the check (`curl --version` lists `ws` and `wss` under Protocols) and a button to "Approve from your iPhone" in the Flint docs. No Pair a phone. |
-| `29a4b` | The same, with phones paired earlier from another computer with this vault: listed read-only, switches disabled, no overflow menu, no Pair another phone. |
+| `29a4b` | The same, with phones paired earlier from another computer with this vault: listed read-only, switches disabled, no overflow menu, no Pair another phone. **As built (milestone 108, D-209):** pairing files are per computer, so these are phones paired on this one; the overflow menu keeps **Unpair** (it goes over plain HTTPS) and the footnote says so. |
 
 ## RDP: save copied files, shared folder (screens 30*)
 

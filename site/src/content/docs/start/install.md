@@ -185,6 +185,10 @@ works from 0.21.0 on: a copy installed before that is updated by hand once, the 
 you installed it. The package depends on `pkexec` (Debian, Ubuntu) or `polkit` (Fedora)
 for that password.
 
+**Approving from an iPhone** needs a libcurl with WebSocket support, which Ubuntu 24.04
+and its derivatives do not ship: there Settings → Phone says so instead of pairing
+([Linux and libcurl](/guides/phone/#linux-and-libcurl)). Debian 13 has it.
+
 The packages are not signed with a repository key. Check a download against
 `SHA256SUMS` (above) before installing it.
 

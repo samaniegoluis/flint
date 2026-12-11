@@ -133,14 +133,19 @@ node scripts/mobile/i18n-check.mjs        # same keys and {parameters} in both, 
 FLINT_LANG=es scripts/mobile/flow.sh      # the flow in Spanish: the catalog's words, and no English sentence left on screen
 FLINT_LANG=es scripts/mobile/shots.sh     # → build/mobile/shots/<screen>.<theme>.es.app.png
 scripts/mobile/sim.sh --lang es-MX        # the simulator in that language for the run (home.<theme>.es-MX.png), then put back
+scripts/mobile/sim.sh --lang es-MX --app-lang en   # milestone 108: the app's own setting over the device's
 ```
 
 - The language: `?lang=en|es` in the browser; inside the app the device's, which the
   core reads at start (`src/drivers/mobile/language.cf`, the desktop's CF-191 shim) and
   turns into `es` or `en` by `domain.language_of_locale`; Spanish for Spanish, English
-  for every other one. Choosing it in Settings waits for the Settings screen (roadmap).
-- `sim.sh` checks that the core's and the page's language are the one the device's stands
-  for (`language es (device es-MX)`, `page ready (es)`), with or without `--lang`; the
+  for every other one. Since milestone 108 the app's own setting (Settings → Language,
+  B8.5: System, English, Español) comes first: a small file in the app's Library
+  (`adapters/phonestore/settings_ios.cf`), read by `application.phone_language_get` at each
+  use, for the page and the Face ID prompt.
+- `sim.sh` checks that the core's and the page's language are the one the device's (or
+  `--app-lang`'s setting) stands for (`language es (device es-MX, setting system)`,
+  `page ready (es)`), with or without `--lang`; the
   flow checks also check the Face ID prompt's words and the refusal's in that language.
 - A refused answer says why in B3.6's toast, in the catalog's words for its code
   (`error.<code>`); a cancelled Face ID says nothing.

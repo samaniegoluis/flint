@@ -25,9 +25,7 @@ to come back. A paired iPhone can answer.
   link to **Settings → Vault**.
 - The vault **unlocked once** since Flint started: the relay's connection opens then, and
   stays open while the vault is locked again (below), until Flint quits.
-- **On Linux**, a libcurl with WebSocket support (`curl --version` lists `ws` and `wss`
-  under *Protocols*): Debian 13 has it; **Ubuntu 24.04 and its derivatives
-  do not**, so there a phone pairs but Flint cannot reach the relay to send it requests.
+- **On Linux**, a libcurl with WebSocket support: see [Linux and libcurl](#linux-and-libcurl).
 
 With no phone paired, Flint opens no connection to the relay and sends nothing.
 
@@ -141,11 +139,45 @@ stopped (from this iPhone, from another phone, or at the computer).
 The log never carries what a command printed, a host's address or the chain of programs
 that called Flint: only the activity line's fields above.
 
+## Settings on the phone
+
+The phone's **Settings** tab (the gear in the dock) lists:
+
+- **Machines**: each paired computer and how it is now (*Idle*, *Working*, *Locked*, or
+  when it was last seen), and **Pair a computer**.
+- **Alerts**: whether each computer sends [ntfy alerts](/guides/notifications/) when an
+  agent waits (*ntfy · on* or *off*). It is read-only: alerts are set in Flint on each
+  computer, **Settings → Alerts**. A computer with a Flint older than 0.46 shows *—*.
+- **Language**: *System* (the iPhone's language), *English* or *Español*. Flint's screens
+  and the Face ID prompt follow the choice at once; it is kept on the phone.
+
+A computer's row opens its page: its system and Flint version, when the phone paired with
+it, its key (the same one **Settings → Phone** shows on the computer) and its alerts.
+
 ## Unpair
 
-**Unpair** on a phone's row removes it from the server, so its connection closes, then
-here. Grants already running keep going until they end; other phones are untouched. On
-the server, `flint-vault-server relay remove` does the same for a lost phone.
+**On the phone**, a computer's page in **Settings** has **Unpair**. The computer goes from
+the phone at once; the phone tells that computer the next time its Flint is open, and the
+computer removes the phone from the server and from **Settings → Phone**, which closes the
+phone's connection and deletes its keys. A computer that is not seen again within seven
+days is left by the phone on its own. Unpairing the last computer takes the phone back to
+its first screen.
+
+**On the computer**, **Unpair** on a phone's row removes it from the server, so its
+connection closes, then here.
+
+Either way, grants already running keep going until they end (stop them first if you
+want), and other phones and computers are untouched. On the server,
+`flint-vault-server relay remove` does the same for a lost phone.
+
+## Linux and libcurl
+
+On Linux, Flint reaches the relay through the system's libcurl, which must have
+WebSocket support: `curl --version` lists `ws` and `wss` under *Protocols*. Debian 13 has
+it; **Ubuntu 24.04 and its derivatives** (Zorin OS 18, Linux Mint 22, Pop!_OS 24.04) ship
+it without. There **Settings → Phone** says *This system's libcurl can't reach the relay*
+and offers no pairing; phones paired on that computer before are listed read-only and can
+still be unpaired. macOS and Windows are not affected.
 
 ## What the phone never gets
 

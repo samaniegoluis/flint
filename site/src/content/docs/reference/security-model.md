@@ -377,9 +377,12 @@ answer what an agent asks for. What it can and cannot do:
   reserve that each unlock moves past, so a restart never reuses one. The book goes when
   Flint quits.
 - **Unpairing** removes the phone on the server, which closes its connection, and then on
-  the computer. A pairing the phone replaced with a newer one of the same computer asks
-  that computer to unpair it; if the computer never comes back, the phone removes its own
-  device on the server after seven days.
+  the computer. Unpairing on the phone, and a pairing the phone replaced with a newer one
+  of the same computer, ask that computer to unpair it; if the computer never comes back,
+  the phone removes its own device on the server after seven days.
+- **The phone shows alerts, it does not set them.** Each computer tells its phones only
+  whether its ntfy alerts are on; the server and the topic never leave the computer, and
+  nothing the phone sends changes them.
 
 ## Next
 
