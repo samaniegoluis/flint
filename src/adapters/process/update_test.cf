@@ -159,11 +159,23 @@ test "Windows: a folder with a file held open, or a program running from it, can
     }
     assert_eq(seen.len(), 1)
     assert_eq(seen[0], pid)
+    // The process is seen as soon as it exists, and the VM's battery renamed the folder
+    // right then under the suite pool (v21 and v22 closes, `held_why=[]`): the hold comes
+    // a moment after, as the program starts. So the check is that the folder becomes held
+    // while it runs: a rename that goes through is put back and tried again, for 5 s.
     mut held_why := ""
-    files.upd_rename(dir + "/Flint", dir + "/Flint-old") or err { held_why = err.message() }
-    // The reason on failure: the VM's battery saw it fail once under the suite pool
-    // (v21 close, ROADMAP), and passed alone.
-    assert(held_why.starts_with("io:"), "held_why=[{held_why}]")
+    mut early := 0
+    for _ in 0..25 {
+        files.upd_rename(dir + "/Flint", dir + "/Flint-old") or err {
+            held_why = err.message()
+            break
+        }
+        early = early + 1
+        try files.upd_rename(dir + "/Flint-old", dir + "/Flint")
+        procs.proc_sleep(200)
+    }
+    assert(held_why.starts_with("io:"), "held_why=[{held_why}] after {early} rename(s) that went through")
+    assert(procs.proc_alive(pid), "the program still runs")
     procs.proc_stop(pid)
     assert(!procs.proc_alive(pid))
     // Let go once it ends; Windows may take a moment to close the process's handles.
