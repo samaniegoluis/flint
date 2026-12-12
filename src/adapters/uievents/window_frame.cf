@@ -26,7 +26,7 @@ fn (self: OsWindowFrames) window_work_areas() -> []domain.WindowRect {
     mut res: []domain.WindowRect = []
     for line in text.split("\n") {
         f := line.split("\t")
-        if f.len() != 4 {
+        if f.length() != 4 {
             continue
         }
         r := parse_rect(f, 0) or { continue }
@@ -56,7 +56,7 @@ fn (self: OsWindowFrames) window_snapshot() -> domain.WindowSnapshot {
 }
 
 // Four fields from `at` as a rectangle.
-fn parse_rect(f: []str, at: usize) -> domain.WindowRect! {
+fn parse_rect(f: []str, at: i64) -> domain.WindowRect! {
     x := try i64.parse(f[at])
     y := try i64.parse(f[at + 1])
     w := try i64.parse(f[at + 2])
@@ -72,7 +72,7 @@ fn no_window() -> domain.WindowSnapshot {
 // The shim's line: seen, frame (4), work area (4), maximized, full screen, normal (4).
 fn parse_window_snapshot(text: str) -> domain.WindowSnapshot {
     f := text.trim().split("\t")
-    if f.len() != 15 || f[0] != "1" {
+    if f.length() != 15 || f[0] != "1" {
         return no_window()
     }
     frame := parse_rect(f, 1) or { return no_window() }

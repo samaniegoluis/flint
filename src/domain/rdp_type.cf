@@ -1,5 +1,7 @@
 package domain
 
+import "core:collections"
+
 // Type (milestone 58, design 25c): text sent to an RDP session as key events, for the
 // places a paste does not reach (Windows' administrator prompt on the secure desktop).
 // A character the session's keyboard layout has on a key goes as that key's scan
@@ -23,6 +25,11 @@ pub RDP_KEY_EVENT_SYNC: str = "sync"
 pub RDP_LOCK_SCROLL: i64 = 1
 pub RDP_LOCK_NUM: i64 = 2
 pub RDP_LOCK_CAPS: i64 = 4
+
+// Whether `flags` is a set of the three lock keys (RDP_LOCK_*).
+pub fn rdp_lock_flags_valid(flags: i64) -> bool {
+    return flags >= 0 && flags <= (RDP_LOCK_SCROLL | RDP_LOCK_NUM | RDP_LOCK_CAPS)
+}
 
 // The most a Type sends: a clipboard longer than this is refused, not cut.
 pub RDP_TYPE_MAX_CHARS: i64 = 2000
@@ -94,7 +101,7 @@ fn rdp_layout(klid: i64) -> RdpLayout {
 // The code points of UTF-8 text (an invalid byte is U+FFFD).
 fn utf8_code_points(s: str) -> []i64 {
     mut out: []i64 = []
-    for r in s.runes() {
+    for r in s.chars() {
         out.push(i64(r))
     }
     return out
@@ -102,29 +109,29 @@ fn utf8_code_points(s: str) -> []i64 {
 
 // The strokes of a layout by code point. The plain row first, so a character on two
 // keys takes the one with fewer modifiers.
-fn rdp_layout_strokes(l: RdpLayout) -> map[i64]RdpStroke {
-    mut m: map[i64]RdpStroke = {}
+fn rdp_layout_strokes(l: RdpLayout) -> collections.Map[i64, RdpStroke] {
+    mut m: collections.Map[i64, RdpStroke] = make(collections.Map[i64, RdpStroke])
     keys := rdp_layout_keys()
     dead := utf8_code_points(l.dead)
-    mut dead_set: map[i64]bool = {}
+    mut dead_set: collections.Map[i64, bool] = make(collections.Map[i64, bool])
     for d in dead {
         dead_set[d] = true
     }
     plain := utf8_code_points(l.plain)
     shifted := utf8_code_points(l.shifted)
     for i, k in keys {
-        if i < plain.len() && plain[i] != 32 && !m.contains(plain[i]) {
+        if i < plain.length() && plain[i] != 32 && !m.contains(plain[i]) {
             m[plain[i]] = RdpStroke{ code: k, shift: false, altgr: false, dead: dead_set.contains(plain[i]) }
         }
     }
     for j, kk in keys {
-        if j < shifted.len() && shifted[j] != 32 && !m.contains(shifted[j]) {
+        if j < shifted.length() && shifted[j] != 32 && !m.contains(shifted[j]) {
             m[shifted[j]] = RdpStroke{ code: kk, shift: true, altgr: false, dead: dead_set.contains(shifted[j]) }
         }
     }
     alt := utf8_code_points(l.altgr)
     for ai, ak in l.altgr_keys {
-        if ai < alt.len() && !m.contains(alt[ai]) {
+        if ai < alt.length() && !m.contains(alt[ai]) {
             m[alt[ai]] = RdpStroke{ code: ak, shift: false, altgr: true, dead: false }
         }
     }
@@ -157,7 +164,7 @@ pub fn rdp_type_count(text: str) -> i64 {
     cps := utf8_code_points(text)
     mut n: i64 = 0
     for i, c in cps {
-        if c == 13 && i + 1 < cps.len() && cps[i + 1] == 10 {
+        if c == 13 && i + 1 < cps.length() && cps[i + 1] == 10 {
             continue
         }
         n += 1

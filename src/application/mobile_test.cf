@@ -40,7 +40,7 @@ fn new_fake_mobile_signer(cancel: bool) -> FakeMobileSigner {
 fn fake_public_key(pairing: str) -> []byte {
     mut k: []byte = [0x04]
     for i in 0..64 {
-        k.push(u8((i + pairing.len()) % 256))
+        k.push(u8((i + pairing.length()) % 256))
     }
     return k
 }
@@ -87,7 +87,7 @@ type FakeVerifier struct {
 }
 
 fn (self: FakeVerifier) approval_verify(public_key: []byte, message: []byte, sig: []byte) -> bool {
-    return public_key.len() == 65 && hex.encode(fake_sig(message)) == hex.encode(sig)
+    return public_key.length() == 65 && hex.encode(fake_sig(message)) == hex.encode(sig)
 }
 
 // A desktop with one machine and the requests the test gives it.
@@ -149,7 +149,7 @@ fn (self: TestRelay) relay_state(machine: str) -> domain.MobileState! {
                 pending.push(ap.request)
             }
         }
-        return domain.MobileState{ approve: true, now: T_NOW, state: if pending.len() > 0 { "wait" } else { "work" }, lock_wait_since: 0,
+        return domain.MobileState{ approve: true, now: T_NOW, state: if pending.length() > 0 { "wait" } else { "work" }, lock_wait_since: 0,
             pending: pending, desk_waits: 0, grants: d.grants, recent: d.recent, alerts: "ntfy" }
     })
 }
@@ -168,13 +168,13 @@ fn (self: TestRelay) relay_answer(machine: str, answer: domain.MobileAnswer) -> 
             policy := domain.DeskPolicy{ phone_approvals: true, sudo_periods: true, locked: false }
             chk := desk_check_answer(FakeCrypto{ derive_calls: 0 }, FakeVerifier{ tag: 0 }, ap, policy, d.key, ans, T_NOW)
             d.rebuilt.push(chk.message)
-            if chk.code.len() > 0 {
+            if chk.code.length() > 0 {
                 return domain.mobile_refused(ans.request, chk.code)
             }
             d.approvals[i].pending = false
             d.approvals[i].nonce_used = true
             g := if ans.allow { domain.mobile_grant_for(ap, ans.duration, "g-1", T_NOW) } else { domain.mobile_no_grant() }
-            if g.id.len() > 0 {
+            if g.id.length() > 0 {
                 d.grants.push(g)
             }
             return domain.MobileAnswered{ request: ans.request, ok: true, grant: g, error: "" }
@@ -286,12 +286,12 @@ test "an allow signs the approval of what the phone showed, and the desktop acce
     assert_eq(g.duration, "1h")
     assert_eq(g.ends_at, T_NOW + 3600000)
     signed := signed_of(s)
-    assert_eq(signed.len(), 1)
+    assert_eq(signed.length(), 1)
     // The bytes signed are §5.2's for this request, built from what the phone shows.
     hash := mobile_command_hash(FakeCrypto{ derive_calls: 0 }, ["git", "pull", "--ff-only"]) or []
     nonce := base64.decode("AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8") or []
     want := domain.approval_bytes(domain.mobile_approval(MACHINE, DEVICE, test_request("9f2c4e81a7d03b56", 1), "1h", hash, nonce)) or []
-    assert_eq(signed[0].len(), 248)
+    assert_eq(signed[0].length(), 248)
     assert_eq(hex.encode(signed[0]), hex.encode(want))
     // The desktop rebuilt the same bytes from its own approval.
     rebuilt := r.desk.with_lock(|mut d: TestDesk| -> [][]byte {
@@ -360,7 +360,7 @@ test "a cancelled Face ID sends nothing" {
         got = err.message()
     }
     assert_eq(got, PHONE_CANCELLED)
-    assert_eq(sent_of(r).len(), 0)
+    assert_eq(sent_of(r).length(), 0)
 }
 
 test "a duration the request did not offer never reaches Face ID" {
@@ -373,8 +373,8 @@ test "a duration the request did not offer never reaches Face ID" {
         got = err.message()
     }
     assert_eq(got, domain.MOBILE_ERR_BAD_DURATION)
-    assert_eq(signed_of(s).len(), 0)
-    assert_eq(sent_of(r).len(), 0)
+    assert_eq(signed_of(s).length(), 0)
+    assert_eq(sent_of(r).length(), 0)
 }
 
 test "a deny is unsigned and asks for no face" {
@@ -418,7 +418,7 @@ test "the desktop refuses a replayed nonce even with a valid signature" {
 test "pending requests come in the order they were asked" {
     r := new_test_relay([test_request("b", 20), test_request("a", 10), test_request("c", 30)], false)
     p := phone_pending(r, T_NOW) or []
-    assert_eq(p.len(), 3)
+    assert_eq(p.length(), 3)
     assert_eq(p[0].id, "a")
     assert_eq(p[1].id, "b")
     assert_eq(p[2].id, "c")
@@ -431,11 +431,11 @@ test "the line a request allowed ran is reported once" {
         outcome: "allowed", running: false, exit: 0, took: 1, waited: 0, grant: "", grant_duration: "", request: "r1", event: "" })
     mut watch: []str = ["r1", "r2"]
     ran := phone_ran(r, MACHINE, mut watch, T_NOW) or []
-    assert_eq(ran.len(), 1)
+    assert_eq(ran.length(), 1)
     assert_eq(ran[0].request_id, "r1")
-    assert_eq(watch.len(), 1)
+    assert_eq(watch.length(), 1)
     assert_eq(watch[0], "r2")
-    assert_eq((phone_ran(r, MACHINE, mut watch, T_NOW) or []).len(), 0)
+    assert_eq((phone_ran(r, MACHINE, mut watch, T_NOW) or []).length(), 0)
 }
 
 // ---- Milestone 107: the log and the live view, on the phone's side --------------------
@@ -477,9 +477,9 @@ test "a live view needs a grant or a request, and its lines reach the page on th
             outcome: "allowed", running: true, exit: 0, took: 0, waited: 0, grant: "g1", grant_duration: "1h", request: "", event: "" } })
     })
     got := phone_live_lines(r, T_NOW + 2000)
-    assert_eq(got.len(), usize(1))
+    assert_eq(got.length(), i64(1))
     assert_eq(got[0].live, "g1")
     assert_eq(got[0].line.at, T_NOW + 2000)
     assert(got[0].line.running)
-    assert_eq(phone_live_lines(r, T_NOW).len(), usize(0), "taken once")
+    assert_eq(phone_live_lines(r, T_NOW).length(), i64(0), "taken once")
 }

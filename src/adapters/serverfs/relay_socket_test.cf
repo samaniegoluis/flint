@@ -148,7 +148,7 @@ fn close_after_unread() -> str {
         chunk := c.read_text(65536) or {
             break
         }
-        if chunk.len() == 0 {
+        if chunk.length() == 0 {
             break
         }
         for x in chunk.bytes() {
@@ -158,9 +158,9 @@ fn close_after_unread() -> str {
     c.close()
     srv.stop()
     // the close frame follows the 101's head
-    for i in 3..got.len() {
+    for i in 3..got.length() {
         if got[i - 3] == byte(u8(13)) && got[i - 2] == byte(u8(10)) && got[i - 1] == byte(u8(13)) && got[i] == byte(u8(10)) {
-            if i + 4 < got.len() && got[i + 1] == byte(u8(0x88)) {
+            if i + 4 < got.length() && got[i + 1] == byte(u8(0x88)) {
                 return "close {u8(got[i + 3]):02x}{u8(got[i + 4]):02x}"
             }
             return "no close frame"

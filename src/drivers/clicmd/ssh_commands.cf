@@ -59,7 +59,7 @@ fn remote_command(p: ParsedArgs) -> str {
 // for the CLI on its own, the client's connection when the app runs it (D-042).
 fn cmd_connect[M: ports.Terminal, P: ports.Prompter](p: ParsedArgs, sec: SecretInput, as_json: bool, c: flint_crypto.Sodium, mut store: vault.LockedVaultStore, src: VaultSource, recents: config.JsonRecentStore, mut term: M, prompter: P, term_name: str) -> i32! {
     try p.allow_flags("connect", ["--timeout", "--accept-new-host-key", "--no-command"])
-    if p.positionals.len() != 2 || p.has_rest {
+    if p.positionals.length() != 2 || p.has_rest {
         return error(domain.coded(domain.ERR_USAGE, "usage: flint connect <alias> [--timeout <secs>] [--accept-new-host-key] [--no-command]"))
     }
     opts := try connect_options(p)
@@ -81,7 +81,7 @@ fn cmd_connect[M: ports.Terminal, P: ports.Prompter](p: ParsedArgs, sec: SecretI
 
 fn cmd_exec[P: ports.Prompter, O: ports.ExecSink](p: ParsedArgs, sec: SecretInput, as_json: bool, c: flint_crypto.Sodium, mut store: vault.LockedVaultStore, src: VaultSource, recents: config.JsonRecentStore, prompter: P, mut sink: O) -> i32! {
     try p.allow_flags("exec", ["--timeout", "--exec-timeout", "--accept-new-host-key", "--sudo"])
-    if p.positionals.len() != 2 || !p.has_rest || p.rest.len() == 0 {
+    if p.positionals.length() != 2 || !p.has_rest || p.rest.length() == 0 {
         return error(domain.coded(domain.ERR_USAGE, "usage: flint exec <alias> [--timeout <secs>] [--exec-timeout <secs>] [--sudo] -- <command>"))
     }
     // D-039: only the running Flint runs a command as root, after the owner allowed

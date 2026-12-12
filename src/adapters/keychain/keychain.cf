@@ -22,7 +22,7 @@ import "../../domain"
 // for people: a vault remembered under it is not found by a Flint without it.
 fn keychain_service() -> str {
     s := (os.getenv("FLINT_KEYCHAIN_SERVICE") or "")
-    if s.len() > 0 {
+    if s.length() > 0 {
         return s
     }
     return "Flint"
@@ -163,7 +163,7 @@ fn (self: OsKeychain) keychain_use_presence(on: bool) {
 }
 
 fn (self: OsKeychain) keychain_move(accounts: []str, on: bool) -> i64! {
-    if !self.enabled || accounts.len() == 0 {
+    if !self.enabled || accounts.length() == 0 {
         return 0
     }
     if on && !self.keychain_presence_ready() {

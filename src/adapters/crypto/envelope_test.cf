@@ -31,7 +31,7 @@ test "the Mac's m2p envelope opens under the domain's additional data, and only 
     machine := "5d1a9e0c7b3f42e8a6c1d0f9b2e4a7c3"
     device := "c0ffee11d2e34f56a7b8c9d0e1f2a3b4"
     padded := try c.unseal(keys.rx, sealed, domain.envelope_ad(machine, device, "m2p", 42, "queue"))
-    assert_eq(padded.len(), domain.MOBILE_PAD_BLOCK)
+    assert_eq(padded.length(), domain.MOBILE_PAD_BLOCK)
     assert_eq(str(try c.unpad(padded, domain.MOBILE_PAD_BLOCK)), ENV_M2P_MESSAGE)
     mut opened := true
     c.unseal(keys.rx, sealed, domain.envelope_ad(machine, device, "m2p", 43, "queue")) or { opened = false }

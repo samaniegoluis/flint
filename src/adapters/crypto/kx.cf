@@ -8,10 +8,10 @@ package flint_crypto
 
 import "../../domain"
 
-KX_PUBLIC_LEN: usize = 32
-KX_SECRET_LEN: usize = 32
-KX_SEED_LEN: usize = 32
-KX_SESSION_LEN: usize = 32
+KX_PUBLIC_LEN: i64 = 32
+KX_SECRET_LEN: i64 = 32
+KX_SEED_LEN: i64 = 32
+KX_SESSION_LEN: i64 = 32
 
 // A crypto_kx key pair (X25519). The secret half is the caller's to wipe.
 pub type KxKeyPair struct {
@@ -41,7 +41,7 @@ fn (self: Sodium) kx_keypair() -> KxKeyPair {
 // The key pair a 32-byte seed always gives (crypto_kx_seed_keypair): fixed test
 // vectors only; a real pairing uses kx_keypair.
 fn (self: Sodium) kx_seed_keypair(seed: []byte) -> KxKeyPair! {
-    if seed.len() != KX_SEED_LEN {
+    if seed.length() != KX_SEED_LEN {
         return error("internal: kx seed must be {KX_SEED_LEN} bytes")
     }
     mut pk := make([]byte, KX_PUBLIC_LEN)
@@ -97,10 +97,10 @@ fn (self: Sodium) kx_server_session_keys(server: KxKeyPair, client_public: []byt
 }
 
 fn kx_check_lengths(own: KxKeyPair, other_public: []byte) -> void! {
-    if own.public_key.len() != KX_PUBLIC_LEN || own.secret_key.len() != KX_SECRET_LEN {
+    if own.public_key.length() != KX_PUBLIC_LEN || own.secret_key.length() != KX_SECRET_LEN {
         return error("internal: kx key pair must be {KX_PUBLIC_LEN} + {KX_SECRET_LEN} bytes")
     }
-    if other_public.len() != KX_PUBLIC_LEN {
+    if other_public.length() != KX_PUBLIC_LEN {
         return error("invalid: the other end's public key must be {KX_PUBLIC_LEN} bytes")
     }
     return
@@ -108,16 +108,16 @@ fn kx_check_lengths(own: KxKeyPair, other_public: []byte) -> void! {
 
 // `data` padded to a multiple of `block` bytes (sodium_pad, ISO/IEC 7816-4): always at
 // least one byte added, so a message of exactly `block` bytes takes two blocks.
-fn (self: Sodium) pad(data: []byte, block: usize) -> []byte! {
+fn (self: Sodium) pad(data: []byte, block: i64) -> []byte! {
     if block == 0 {
         return error("internal: pad block must not be 0")
     }
-    total := (data.len() / block + 1) * block
+    total := (data.length() / block + 1) * block
     mut buf := make([]byte, total)
-    for i in 0..data.len() {
+    for i in 0..data.length() {
         buf[i] = data[i]
     }
-    mut padded_len: usize = 0
+    mut padded_len: i64 = 0
     mut rc: i32 = 0
     // CFIRE-UPSTREAM: CF-006
     cpp {
@@ -132,11 +132,11 @@ fn (self: Sodium) pad(data: []byte, block: usize) -> []byte! {
 }
 
 // The message inside `padded` (sodium_unpad); fails when the padding is not there.
-fn (self: Sodium) unpad(padded: []byte, block: usize) -> []byte! {
-    if block == 0 || padded.len() == 0 || padded.len() % block != 0 {
+fn (self: Sodium) unpad(padded: []byte, block: i64) -> []byte! {
+    if block == 0 || padded.length() == 0 || padded.length() % block != 0 {
         return error("invalid: padded message is not a whole number of blocks")
     }
-    mut n: usize = 0
+    mut n: i64 = 0
     mut rc: i32 = 0
     // CFIRE-UPSTREAM: CF-006
     cpp {
@@ -158,7 +158,7 @@ fn (self: Sodium) unpad(padded: []byte, block: usize) -> []byte! {
 
 // BLAKE2b-256 of `data` keyed with `key` (16 to 64 bytes): the offer's MAC.
 fn (self: Sodium) keyed_digest(key: []byte, data: []byte) -> []byte! {
-    if key.len() < 16 || key.len() > 64 {
+    if key.length() < 16 || key.length() > 64 {
         return error("internal: a BLAKE2b key must be 16 to 64 bytes")
     }
     mut out := make([]byte, 32)
@@ -181,19 +181,19 @@ fn (self: Sodium) box_keypair() -> domain.MobileBoxKeys {
 
 // What crypto_box_seal sealed to `keys.public_key`. Fails on anything else.
 fn (self: Sodium) box_seal_open(keys: domain.MobileBoxKeys, sealed: []byte) -> []byte! {
-    if keys.public_key.len() != KX_PUBLIC_LEN || keys.secret_key.len() != KX_SECRET_LEN {
+    if keys.public_key.length() != KX_PUBLIC_LEN || keys.secret_key.length() != KX_SECRET_LEN {
         return error("internal: a box key pair must be {KX_PUBLIC_LEN} + {KX_SECRET_LEN} bytes")
     }
-    mut overhead: usize = 0
+    mut overhead: i64 = 0
     // CFIRE-UPSTREAM: CF-006
     cpp {
         static_assert(crypto_box_PUBLICKEYBYTES == 32 && crypto_box_SECRETKEYBYTES == 32);
         overhead = crypto_box_SEALBYTES;
     }
-    if sealed.len() <= overhead {
+    if sealed.length() <= overhead {
         return error("invalid: a sealed box too short")
     }
-    mut out := make([]byte, sealed.len() - overhead)
+    mut out := make([]byte, sealed.length() - overhead)
     mut rc: i32 = 0
     // CFIRE-UPSTREAM: CF-006
     cpp {
@@ -209,15 +209,15 @@ fn (self: Sodium) box_seal_open(keys: domain.MobileBoxKeys, sealed: []byte) -> [
 // `msg` sealed to `public_key` (crypto_box_seal): the phone's side of the offer, and
 // the desktop's tests.
 fn (self: Sodium) box_seal(public_key: []byte, msg: []byte) -> []byte! {
-    if public_key.len() != KX_PUBLIC_LEN {
+    if public_key.length() != KX_PUBLIC_LEN {
         return error("internal: a box public key must be {KX_PUBLIC_LEN} bytes")
     }
-    mut overhead: usize = 0
+    mut overhead: i64 = 0
     // CFIRE-UPSTREAM: CF-006
     cpp {
         overhead = crypto_box_SEALBYTES;
     }
-    mut out := make([]byte, msg.len() + overhead)
+    mut out := make([]byte, msg.length() + overhead)
     mut rc: i32 = 0
     // CFIRE-UPSTREAM: CF-006
     cpp {

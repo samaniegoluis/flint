@@ -123,7 +123,7 @@ fn rpc_token_revoke(params: str, st: GuiState, store: vault.LockedVaultStore, mu
     now := time.unix_seconds()
     mut ts := store
     _ = try application.revoke_token(store, mut ts, req.name, now)
-    app.emit("access:changed", domain.GrantsChanged{ count: i64(st.holder.access_book().grants.len()) })
+    app.emit("access:changed", domain.GrantsChanged{ count: i64(st.holder.access_book().grants.length()) })
     return json.stringify(TokensState{ now_s: now, tokens: try application.list_tokens(store, store, now) })
 }
 

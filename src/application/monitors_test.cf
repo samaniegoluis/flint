@@ -34,7 +34,7 @@ test "the monitors offered, the default choice and why it may be greyed" {
     v := desktop_monitors(desk_pair(), ui)
     assert_eq(v.reason, "")
     assert_eq(v.max, domain.MAX_MONITORS)
-    assert_eq(v.picks.len(), 2)
+    assert_eq(v.picks.length(), 2)
     assert_eq(v.picks[0], "1")
     // The laptop shares the longest edge with the main one.
     assert_eq(v.picks[1], "3")
@@ -53,13 +53,13 @@ test "a desktop spans the chosen monitors, the main one primary, and the choice 
     mut ui := FakeUiStateStore{ saved: domain.default_ui_state(), saves: 0 }
     picks: []domain.MonitorPick = [domain.MonitorPick{ id: "2", width: 1080, height: 1920 }, domain.MonitorPick{ id: "1", width: 2560, height: 1440 }]
     span := try span_remote_desktop(mut rd, desk_pair(), mut ui, "t1", picks)
-    assert_eq(rd.layouts.len(), 1)
+    assert_eq(rd.layouts.length(), 1)
     assert_eq(rd.layouts[0], "1,2")
     assert_eq(span.width, 3640)
     assert_eq(span.height, 1920)
     assert_eq(span.crops[0].x, 1080)
     assert_eq(span.crops[1].x, 0)
-    assert_eq(ui.saved.monitors.len(), 1)
+    assert_eq(ui.saved.monitors.length(), 1)
     assert_eq(ui.saved.monitors[0], "2")
 }
 
@@ -75,9 +75,9 @@ test "spanning is refused where the system cannot, past the cap and without the 
     span_remote_desktop(mut rd, desk_pair(), mut ui, "t1", three) or err { msgs.push("{err.message()}") }
     without_main: []domain.MonitorPick = [domain.MonitorPick{ id: "2", width: 0, height: 0 }, domain.MonitorPick{ id: "3", width: 0, height: 0 }]
     span_remote_desktop(mut rd, desk_pair(), mut ui, "t1", without_main) or err { msgs.push("{err.message()}") }
-    assert_eq(msgs.len(), 3)
+    assert_eq(msgs.length(), 3)
     assert_eq(domain.error_code_of(msgs[0]), domain.ERR_UNSUPPORTED)
-    assert_eq(rd.layouts.len(), 0)
+    assert_eq(rd.layouts.length(), 0)
     assert_eq(ui.saves, 0)
 }
 
@@ -103,13 +103,13 @@ test "a reconnect keeps the monitors the desktop spans" {
     mut sink := FakeDesktopSink{ ready: [], locked: false, cursors: [], graphics: [], remote_files: [], saves: [] }
     mut clip0 := no_clipboard()
     try run_remote_desktop(crypto, mut store, s, mut rd, no_prompter(), mut sink, mut clip0, local0, mut ui0, rdp_req("win"))
-    assert_eq(rd.opens.len(), 4)
-    assert_eq(rd.opens[1].monitors.len(), 2)
+    assert_eq(rd.opens.length(), 4)
+    assert_eq(rd.opens[1].monitors.length(), 2)
     assert_eq(rd.opens[1].width, 3640)
     assert_eq(rd.opens[1].height, 1920)
-    assert_eq(rd.opens[2].monitors.len(), 2)
+    assert_eq(rd.opens[2].monitors.length(), 2)
     assert_eq(rd.opens[2].graphics, "compatible")
     // A layout RDP would refuse is not sent: one monitor at the size asked.
-    assert_eq(rd.opens[3].monitors.len(), 0)
+    assert_eq(rd.opens[3].monitors.length(), 0)
     assert_eq(rd.opens[3].width, 1280)
 }

@@ -127,7 +127,7 @@ pub fn update_signature_accepts(installed: CodeSignature, candidate: CodeSignatu
     if !candidate.valid {
         return false
     }
-    if installed.team.len() == 0 {
+    if installed.team.length() == 0 {
         return true
     }
     return candidate.team == installed.team
@@ -155,7 +155,7 @@ pub type ApplyRequest struct {
 // directory changes nothing it names: update-apply moves out of a folder it may rename.
 pub fn apply_paths_absolute(r: ApplyRequest) -> bool {
     for p in [r.from, r.to, r.staging] {
-        if p.len() > 0 && !is_absolute_path(p) {
+        if p.length() > 0 && !is_absolute_path(p) {
             return false
         }
     }
@@ -192,8 +192,8 @@ pub fn parse_folder_holders(lines: str) -> []FolderHolder {
             continue
         }
         if pid := i64.parse(line[0..tab]) {
-            mut name := line[tab + 1..line.len()].trim()
-            if name.len() == 0 {
+            mut name := line[tab + 1..line.length()].trim()
+            if name.length() == 0 {
                 name = "a program"
             }
             out.push(FolderHolder{ name: name, pid: pid })
@@ -208,7 +208,7 @@ FOLDER_HOLDERS_SHOWN: i64 = 3
 // Why a rename failed, in words a person can act on: the programs that hold the
 // folder when Windows could say, else that one does.
 pub fn held_message(why: str, folder: str, holders: []FolderHolder) -> str {
-    if holders.len() == 0 {
+    if holders.length() == 0 {
         return "a program has a file in {path_base(folder)} open, so it could not be replaced (close it and Relaunch again): {why}"
     }
     mut names := ""
@@ -221,12 +221,12 @@ pub fn held_message(why: str, folder: str, holders: []FolderHolder) -> str {
         }
         names = names + "{h.name} (pid {h.pid})"
     }
-    rest := i64(holders.len()) - FOLDER_HOLDERS_SHOWN
+    rest := i64(holders.length()) - FOLDER_HOLDERS_SHOWN
     if rest > 0 {
         names = names + " and {rest} more"
     }
     mut verb := "it has a file"
-    if holders.len() > 1 {
+    if holders.length() > 1 {
         verb = "they have files"
     }
     return "close {names} and Relaunch again: {verb} in {path_base(folder)} open, so it could not be replaced"
@@ -253,7 +253,7 @@ pub fn apply_failed(step: str, code: str, message: str, kept: bool) -> ApplyOutc
 // another folder to move it.
 pub fn check_apply_request(r: ApplyRequest) -> void! {
     if r.start_only {
-        if r.to.len() == 0 || r.staging.len() == 0 || r.from.len() > 0 {
+        if r.to.length() == 0 || r.staging.length() == 0 || r.from.length() > 0 {
             return error(coded(ERR_USAGE, "update-apply --start needs --to and --staging, and no --from"))
         }
         if r.wait_pid < 0 {
@@ -261,7 +261,7 @@ pub fn check_apply_request(r: ApplyRequest) -> void! {
         }
         return
     }
-    if r.to.len() == 0 || r.from.len() == 0 {
+    if r.to.length() == 0 || r.from.length() == 0 {
         return error(coded(ERR_USAGE, "update-apply needs --from and --to"))
     }
     if r.wait_pid < 0 {

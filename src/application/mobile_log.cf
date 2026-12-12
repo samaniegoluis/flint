@@ -69,10 +69,10 @@ pub fn desk_log_page_message(p: domain.MobileLogPage) -> str {
 pub fn desk_log_page_fit(p: domain.MobileLogPage) -> domain.MobileLogPage {
     mut out := p
     out.lines = []
-    mut size := desk_log_page_message(out).len()
+    mut size := desk_log_page_message(out).length()
     for l in p.lines {
-        n := json.stringify(l).len() + 1
-        if size + n > domain.MOBILE_MESSAGE_MAX && out.lines.len() > 0 {
+        n := json.stringify(l).length() + 1
+        if size + n > domain.MOBILE_MESSAGE_MAX && out.lines.length() > 0 {
             out.more = true
             break
         }
@@ -114,7 +114,7 @@ pub fn desk_read_live(msg: str) -> domain.MobileLive? {
     m := json.parse[PhoneLiveMessage](msg) or {
         return none
     }
-    if m.grant.len() == 0 && m.request.len() == 0 {
+    if m.grant.length() == 0 && m.request.length() == 0 {
         return none
     }
     return domain.MobileLive{ grant: m.grant, request: m.request }
@@ -150,7 +150,7 @@ pub DESK_LIVE_REQUEST_LINES: i64 = 50
 // The lines a live view watches, newest first: the grant's, or those that answered the
 // request.
 pub fn desk_live_entries[A: ports.TokenStore](tokens: A, l: domain.MobileLive) -> []domain.ActivityEntry {
-    if l.grant.len() > 0 {
+    if l.grant.length() > 0 {
         return tokens.activity_of_grant(l.grant, domain.MOBILE_LOG_LIMIT) or []
     }
     mut out: []domain.ActivityEntry = []
@@ -178,7 +178,7 @@ pub fn desk_live_open[A: ports.TokenStore](tokens: A, book: domain.AccessBook, d
     _ = offset
     since_s: i64 = 0
     mut open := true
-    if l.grant.len() > 0 {
+    if l.grant.length() > 0 {
         open = false
         for g in domain.live_grants(book.grants, now_ms) {
             if g.id == l.grant {
@@ -214,7 +214,7 @@ pub fn desk_live_turn[A: ports.TokenStore](tokens: A, book: domain.AccessBook, m
         lv.seen.push(domain.desk_live_key(e))
     }
     mut open := false
-    if lv.live.grant.len() > 0 {
+    if lv.live.grant.length() > 0 {
         for g in domain.live_grants(book.grants, now_ms) {
             if g.id == lv.live.grant {
                 open = true

@@ -96,7 +96,7 @@ pub type AccessNeed struct {
 
 // The host or hosts a need names, as the activity log shows them: "db1 → nas".
 pub fn need_hosts(need: AccessNeed) -> str {
-    if need.host2.len() == 0 {
+    if need.host2.length() == 0 {
         return need.host
     }
     return "{need.host} → {need.host2}"
@@ -117,7 +117,7 @@ fn proc_name(p: CallerProc) -> str {
     if n.starts_with("-") {
         n = n[1..]
     }
-    if n.len() == 0 {
+    if n.length() == 0 {
         n = path_base(p.exe)
     }
     return n
@@ -177,7 +177,7 @@ fn friendly_name(name: str) -> str {
 
 // "flint, started by Claude Code". The peer itself when it is its own anchor.
 pub fn caller_label(c: Caller) -> str {
-    if c.chain.len() == 0 {
+    if c.chain.length() == 0 {
         return "an unknown process"
     }
     i := anchor_index(c.chain)
@@ -193,14 +193,14 @@ pub fn caller_label(c: Caller) -> str {
 pub fn label_program(label: str) -> str {
     marker := ", started by "
     if i := label.index_of(marker) {
-        return label[i + marker.len()..]
+        return label[i + marker.length()..]
     }
     return label
 }
 
 // Turns grant `id`'s notice on or off; false when there is no such grant.
 pub fn set_grant_notify(mut book: AccessBook, id: str, on: bool) -> bool {
-    for i in 0..book.grants.len() {
+    for i in 0..book.grants.length() {
         if book.grants[i].id == id {
             // A root period always notifies (D-117 (4)).
             book.grants[i].notify = on || book.grants[i].root
@@ -211,7 +211,7 @@ pub fn set_grant_notify(mut book: AccessBook, id: str, on: bool) -> bool {
 }
 
 fn caller_anchor(c: Caller) -> CallerProc {
-    if c.chain.len() == 0 {
+    if c.chain.length() == 0 {
         return CallerProc{ pid: 0, ppid: 0, started: 0, exe: "", argv0: "" }
     }
     return c.chain[anchor_index(c.chain)]
@@ -251,7 +251,7 @@ pub fn root_period_expiry(now_ms: i64, period: str) -> i64! {
 // "5" for "5m": how the presence dialog names a period.
 pub fn period_minutes(period: str) -> str {
     if period.ends_with("m") {
-        return period[..period.len() - 1]
+        return period[..period.length() - 1]
     }
     return period
 }
@@ -270,7 +270,7 @@ fn group_within(groups: []Group, gid: str, target: str) -> bool {
     mut cur := gid
     // The tree is shallow; the bound only guards against a cycle.
     for _ in 0..64 {
-        if cur.len() == 0 {
+        if cur.length() == 0 {
             return false
         }
         if cur == target {
@@ -322,10 +322,10 @@ fn grant_covers(g: Grant, vault_id: str, need: AccessNeed, cat: Catalog, now_ms:
         return g.read
     }
     if need.action == ACCESS_EXEC {
-        if need.host2.len() > 0 && !scope_reaches(g.scope, cat, need.host2) {
+        if need.host2.length() > 0 && !scope_reaches(g.scope, cat, need.host2) {
             return false
         }
-        return g.exec && (need.host.len() == 0 || scope_reaches(g.scope, cat, need.host))
+        return g.exec && (need.host.length() == 0 || scope_reaches(g.scope, cat, need.host))
     }
     if need.action == ACCESS_WRITE {
         return g.write && g.scope.all
@@ -350,7 +350,7 @@ fn root_period_covers(g: Grant, c: Caller, vault_id: str, need: AccessNeed, cat:
     if !g.root || need.action != ACCESS_SUDO || g.vault_id != vault_id || g.expires_ms == 0 || !grant_live(g, now_ms) {
         return false
     }
-    if !grant_matches_caller(g, c) || g.scope.all || g.scope.groups.len() > 0 || g.scope.hosts.len() != 1 || need.host2.len() > 0 {
+    if !grant_matches_caller(g, c) || g.scope.all || g.scope.groups.length() > 0 || g.scope.hosts.length() != 1 || need.host2.length() > 0 {
         return false
     }
     for h in cat.hosts {
@@ -532,7 +532,7 @@ pub fn take_sudo_typed(mut book: AccessBook, id: str) -> str {
 
 // The password typed for root period `grant` ("" for none), left in the book.
 pub fn period_sudo_typed(book: AccessBook, grant: str) -> str {
-    for i in 0..book.period_typed.len() {
+    for i in 0..book.period_typed.length() {
         if book.period_typed[i].id == grant {
             return book.period_typed[i].password
         }
@@ -565,16 +565,16 @@ pub fn proposed_grant(ap: Approval, cat: Catalog, id: str, now_ms: i64) -> Grant
     if ap.need.action == ACCESS_EXEC {
         mut ids: []str = []
         mut wanted := 1
-        if ap.need.host2.len() > 0 && ap.need.host2.to_lower() != ap.need.host.to_lower() {
+        if ap.need.host2.length() > 0 && ap.need.host2.to_lower() != ap.need.host.to_lower() {
             wanted = 2
         }
         for h in cat.hosts {
             a := h.alias.to_lower()
-            if a == ap.need.host.to_lower() || (ap.need.host2.len() > 0 && a == ap.need.host2.to_lower()) {
+            if a == ap.need.host.to_lower() || (ap.need.host2.length() > 0 && a == ap.need.host2.to_lower()) {
                 ids.push(h.id)
             }
         }
-        if ids.len() == usize(wanted) {
+        if ids.length() == i64(wanted) {
             scope = AccessScope{ all: false, groups: [], hosts: ids }
         }
     }
@@ -603,7 +603,7 @@ pub fn grant_from_approval(ap: Approval, id: str, scope: AccessScope, read: bool
     if !read && !exec && !write {
         return error(coded(ERR_INVALID, "a grant must allow at least one action"))
     }
-    if !scope.all && scope.groups.len() == 0 && scope.hosts.len() == 0 {
+    if !scope.all && scope.groups.length() == 0 && scope.hosts.length() == 0 {
         return error(coded(ERR_INVALID, "a grant must reach at least one host or group"))
     }
     return Grant{ id: id, vault_id: ap.vault_id, anchor_pid: ap.anchor_pid, anchor_started: ap.anchor_started, label: ap.label, scope: scope, read: read, exec: exec, write: write, created_ms: now_ms, expires_ms: expires, duration: duration }
@@ -620,7 +620,7 @@ pub fn find_approval(book: AccessBook, id: str) -> Approval? {
 
 // Sets the state of approval `id`; false when it is no longer waiting.
 pub fn set_approval_state(mut book: AccessBook, id: str, state: str) -> bool {
-    for i in 0..book.pending.len() {
+    for i in 0..book.pending.length() {
         if book.pending[i].id == id && book.pending[i].state == APPROVAL_PENDING {
             book.pending[i].state = state
             return true
@@ -680,7 +680,7 @@ pub fn grant_stopped_entry(g: Grant, hosts: []str, device: str, at_s: i64, ran_m
         action = ACCESS_EXEC
     }
     mut via := ACTIVITY_VIA_WINDOW
-    if device.len() > 0 {
+    if device.length() > 0 {
         via = ACTIVITY_VIA_PHONE
     }
     mut e := ActivityEntry{ id: 0, at: at_s, caller: g.label, via: via, token: "", action: action, host: hosts.join(", "), command: "", outcome: ACTIVITY_STOPPED, cut: 0 }

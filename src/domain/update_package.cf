@@ -78,9 +78,9 @@ pub fn update_signature_path(p: UpdatePaths) -> str {
     return p.staging + "/" + UPDATE_SIGNATURE_FILE
 }
 
-fn leading_spaces(line: str) -> usize {
-    mut n: usize = 0
-    for n < line.len() && line[n] == 32 {
+fn leading_spaces(line: str) -> i64 {
+    mut n: i64 = 0
+    for n < line.bytes().length() && line.bytes()[n] == 32 {
         n += 1
     }
     return n
@@ -92,10 +92,10 @@ fn leading_spaces(line: str) -> usize {
 // (every install today, D-124 (1)).
 pub fn apt_source_of(policy: str) -> str {
     mut on := false
-    mut depth: usize = 0
+    mut depth: i64 = 0
     for raw in policy.lines() {
         line := raw.trim_end()
-        if line.trim().len() == 0 {
+        if line.trim().length() == 0 {
             continue
         }
         if !on {
@@ -127,7 +127,7 @@ pub fn dnf_source_of(info: str) -> str {
             continue
         }
         repo := "{line[i + 1..].trim()}"
-        if repo.len() == 0 || repo == "@commandline" || repo == "<unknown>" || repo == "@System" {
+        if repo.length() == 0 || repo == "@commandline" || repo == "<unknown>" || repo == "@System" {
             return INSTALL_FROM_FILE
         }
         return INSTALL_FROM_REPOSITORY
@@ -157,12 +157,12 @@ pub fn root_update_asset(m: UpdateManifest, format: str, installed: str, downloa
     }
     key := update_package_asset_key(format)
     mut found := UpdateAsset{ key: "", name: "", url: "", size: 0, sha256: "" }
-    for i in 0..m.assets.len() {
+    for i in 0..m.assets.length() {
         if m.assets[i].key == key {
             found = m.assets[i]
         }
     }
-    if found.key.len() == 0 {
+    if found.key.length() == 0 {
         return error(coded(ERR_INVALID, "the update has no {format} package"))
     }
     return found
@@ -238,7 +238,7 @@ pub fn package_relaunch_of(exit_code: i32, o: RootOutcome?) -> PackageRelaunch {
         return PackageRelaunch{ installed: false, discard: false, code: ERR_DENIED, message: "Nothing was installed: the system password was not given" }
     }
     if out := o {
-        if out.message.len() > 0 {
+        if out.message.length() > 0 {
             return PackageRelaunch{ installed: false, discard: out.discard, code: out.code, message: out.message }
         }
     }

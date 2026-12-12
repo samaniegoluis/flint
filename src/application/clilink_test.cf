@@ -1,16 +1,18 @@
 package application
 
+import "core:collections"
+
 // A file system of links: path → target ("" for a plain file), plus the files that
 // exist and the folders this process may write.
 type FakeCliLinks struct {
-    links:    map[str]str
-    files:    map[str]bool
-    writable: map[str]bool
+    links:    collections.Map[str, str]
+    files:    collections.Map[str, bool]
+    writable: collections.Map[str, bool]
     admin_calls: i64
 }
 
 fn new_fake_cli_links() -> FakeCliLinks {
-    mut l := FakeCliLinks{ links: {}, files: {}, writable: {}, admin_calls: 0 }
+    mut l := FakeCliLinks{ links: make(collections.Map[str, str]), files: make(collections.Map[str, bool]), writable: make(collections.Map[str, bool]), admin_calls: 0 }
     l.writable["/Users/me/.local/bin"] = true
     return l
 }
@@ -20,11 +22,11 @@ fn (self: FakeCliLinks) cli_link_exists(path: str) -> bool {
 }
 
 fn (self: FakeCliLinks) cli_link_probe(path: str) -> domain.LinkProbe {
-    dir := path[0..path.len() - 6]   // without "/flint"
+    dir := path[0..path.length() - 6]   // without "/flint"
     w := self.writable.contains(dir)
     if self.links.contains(path) {
         t := self.links[path]
-        if t.len() == 0 {
+        if t.length() == 0 {
             return domain.LinkProbe{ exists: true, is_link: false, target: "", target_exists: false, dir_writable: w }
         }
         te := self.files.contains(t)
@@ -114,7 +116,7 @@ test "the page cannot set the app's own records" {
 // The user's Path as a string, plus the files that exist (Windows, milestone 50).
 type FakeCliPath struct {
     value:  str
-    files:  map[str]bool
+    files:  collections.Map[str, bool]
     writes: i64
 }
 
@@ -137,7 +139,7 @@ fn (self: FakeCliPath) cli_path_probe(entry: str) -> domain.PathEntryProbe {
 }
 
 fn fake_path_with(value: str, copies: []str) -> FakeCliPath {
-    mut env := FakeCliPath{ value: value, files: {}, writes: 0 }
+    mut env := FakeCliPath{ value: value, files: make(collections.Map[str, bool]), writes: 0 }
     for c in copies {
         k := c.to_lower()
         env.files[k + "/bin/flint.exe"] = true

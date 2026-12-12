@@ -1,5 +1,7 @@
 package domain
 
+import "core:collections"
+
 // The events as text, for the assertions: "d2a d1e u1e u2a" (key down/up by scan
 // code in hex), "U+e9" for a Unicode event's press (its release left out), "s:4" a
 // synchronize event.
@@ -21,12 +23,12 @@ fn type_trace(evs: []RdpKeyEvent) -> str {
 }
 
 test "every layout row covers every key" {
-    n := rdp_layout_keys().len()
+    n := rdp_layout_keys().length()
     for klid in [0x0409, 0x20409, 0x0809, 0x040A, 0x080A, 0x0407, 0x040C] {
         l := rdp_layout(klid)
-        assert_eq(utf8_code_points(l.plain).len(), n)
-        assert_eq(utf8_code_points(l.shifted).len(), n)
-        assert_eq(utf8_code_points(l.altgr).len(), l.altgr_keys.len())
+        assert_eq(utf8_code_points(l.plain).length(), n)
+        assert_eq(utf8_code_points(l.shifted).length(), n)
+        assert_eq(utf8_code_points(l.altgr).length(), l.altgr_keys.length())
     }
 }
 
@@ -46,7 +48,7 @@ test "an unknown layout types everything as Unicode" {
 test "a character outside the BMP is a surrogate pair" {
     evs := rdp_type_events("😀", 0x0409, 0)
     assert_eq(type_trace(evs), "U+d83d U+de00")
-    assert_eq(evs.len(), 4)
+    assert_eq(evs.length(), 4)
 }
 
 test "US-International's dead keys are followed by Space" {
@@ -88,7 +90,7 @@ test "the count is code points, CR LF as one" {
 fuzz "every key pressed is released" |s: str, klid: i64| {
     layouts := [0x0409, 0x20409, 0x0809, 0x040A, 0x080A, 0x0407, 0x040C, klid]
     for l in layouts {
-        mut held: map[i64]i64 = {}
+        mut held: collections.Map[i64, i64] = make(collections.Map[i64, i64])
         for e in rdp_type_events(s, l, 4) {
             if e.kind == RDP_KEY_EVENT_SYNC {
                 continue
@@ -106,5 +108,5 @@ fuzz "every key pressed is released" |s: str, klid: i64| {
 
 // Whether Flint types layout `klid` by scan code.
 fn rdp_layout_known(klid: i64) -> bool {
-    return rdp_layout(klid).plain.len() > 0
+    return rdp_layout(klid).plain.length() > 0
 }

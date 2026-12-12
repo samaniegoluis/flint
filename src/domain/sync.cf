@@ -102,21 +102,21 @@ pub fn check_remote_url(raw: str) -> str! {
         return error(coded(ERR_INVALID, "the server's URL takes no query or fragment"))
     }
     for rest.ends_with("/") {
-        rest = rest[..rest.len() - 1]
+        rest = rest[..rest.length() - 1]
     }
     if rest.ends_with(REMOTE_VAULT_PATH) {
-        rest = rest[..rest.len() - REMOTE_VAULT_PATH.len()]
+        rest = rest[..rest.length() - REMOTE_VAULT_PATH.length()]
     } else if rest.ends_with(REMOTE_VAULTS_PATH) {
-        rest = rest[..rest.len() - REMOTE_VAULTS_PATH.len()]
+        rest = rest[..rest.length() - REMOTE_VAULTS_PATH.length()]
     }
     for rest.ends_with("/") {
-        rest = rest[..rest.len() - 1]
+        rest = rest[..rest.length() - 1]
     }
     mut authority := rest
     if slash := rest.index_of("/") {
         authority = rest[..slash]
     }
-    if authority.len() == 0 {
+    if authority.length() == 0 {
         return error(coded(ERR_INVALID, "the server's URL names no host"))
     }
     if authority.contains("@") {
@@ -162,7 +162,7 @@ pub fn remote_label_url(base: str, vault_id: str) -> str {
 
 // The Argon2id salt of a vault file: its first 16 bytes, where SQLCipher keeps it.
 pub fn vault_blob_salt(data: []byte) -> []byte! {
-    if data.len() < VAULT_SALT_LEN + 1 {
+    if data.length() < VAULT_SALT_LEN + 1 {
         return error(coded(ERR_INVALID, "the server's copy is not a Flint vault"))
     }
     mut salt: []byte = []
@@ -330,7 +330,7 @@ pub fn sync_due(mut clock: SyncClock, path: str, now: i64, pending: bool, interv
 pub fn sync_checked(mut clock: SyncClock, path: str, now: i64, code: str) {
     clock.path = path
     clock.last_check = now
-    if code.len() == 0 {
+    if code.length() == 0 {
         clock.failures = 0
         clock.pending_since = 0
         sync_resume(mut clock, path)

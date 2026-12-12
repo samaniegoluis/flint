@@ -72,7 +72,7 @@ fn rdp_error(code: i64, detail: str) -> str {
 }
 
 fn (self: FreeRdpDesktop) rd_open(tab: str, t: domain.RdpTarget, timeout_ms: i64) -> domain.RdpDesktop! {
-    if t.hostname.len() == 0 || t.user.len() == 0 {
+    if t.hostname.length() == 0 || t.user.length() == 0 {
         return error(domain.coded(domain.ERR_INVALID, "an RDP host needs an address and a user"))
     }
     mut rc: i32 = 0
@@ -157,12 +157,12 @@ fn layout_text(ms: []domain.RdpMonitor) -> str {
 // are left empty (the core keeps them where it needs them).
 fn parse_layout_text(s: str) -> []domain.RdpMonitor {
     mut res: []domain.RdpMonitor = []
-    if s.len() == 0 {
+    if s.length() == 0 {
         return res
     }
     for part in s.split(";") {
         f := part.split(",")
-        if f.len() != 5 {
+        if f.length() != 5 {
             return []
         }
         x := i64.parse(f[0]) or { return [] }
@@ -294,25 +294,25 @@ fn parse_save_event(line: str) -> domain.RdpSaveProgress {
     halves := line.split("\t")
     f := halves[0].split(" ")
     mut p := domain.RdpSaveProgress{ files_done: 0, files_total: 0, bytes_done: 0, bytes_total: 0, failed: 0, status: "", failed_why: "", failed_names: [] }
-    if halves.len() > 1 {
+    if halves.length() > 1 {
         tail := halves[1].split("|")
         p.failed_why = tail[0]
-        for k in 1..tail.len() {
-            if i64(p.failed_names.len()) < domain.RDP_SAVE_NAMES_SHOWN {
+        for k in 1..tail.length() {
+            if i64(p.failed_names.length()) < domain.RDP_SAVE_NAMES_SHOWN {
                 p.failed_names.push(domain.rdp_shown_name(tail[k]))
             }
         }
     }
-    mut at: usize = 1
-    if f.len() > 0 && f[0] == "end" {
-        if f.len() < 2 {
+    mut at: i64 = 1
+    if f.length() > 0 && f[0] == "end" {
+        if f.length() < 2 {
             p.status = domain.RDP_SAVE_CLOSED
             return p
         }
         p.status = f[1]
         at = 2
     }
-    if f.len() < at + 5 {
+    if f.length() < at + 5 {
         return p
     }
     p.bytes_done = i64.parse(f[at]) or 0
@@ -342,7 +342,7 @@ fn (self: FreeRdpDesktop) rd_remote_files(tab: str, timeout_ms: i64) -> []domain
 fn parse_remote_files(text: str) -> []domain.RdpRemoteFile {
     mut out: []domain.RdpRemoteFile = []
     for line in text.split("\n") {
-        if line.len() < 4 || line[1] != '|' {
+        if line.length() < 4 || line[1] != '|' {
             continue
         }
         rest := str(line[2..])
@@ -414,7 +414,7 @@ fn cursor_num(s: str) -> i64 {
 fn parse_cursor(line: str) -> domain.RdpCursor {
     parts := line.split(" ")
     mut c := domain.RdpCursor{ action: domain.RDP_CURSOR_DEFAULT, id: 0, width: 0, height: 0, hot_x: 0, hot_y: 0, rgba: "" }
-    if parts.len() == 7 && parts[0] == "image" {
+    if parts.length() == 7 && parts[0] == "image" {
         c.action = domain.RDP_CURSOR_IMAGE
         c.id = cursor_num(parts[1])
         c.width = cursor_num(parts[2])
@@ -424,7 +424,7 @@ fn parse_cursor(line: str) -> domain.RdpCursor {
         c.rgba = parts[6]
         return c
     }
-    if parts.len() == 2 && parts[0] == "set" {
+    if parts.length() == 2 && parts[0] == "set" {
         c.action = domain.RDP_CURSOR_SET
         c.id = cursor_num(parts[1])
         return c
@@ -491,7 +491,7 @@ fn (self: FreeRdpDesktop) rd_address(tab: str) -> str {
     cpp {
         flint_rdp::address_of(tab, host, port);
     }
-    if host.len() == 0 {
+    if host.length() == 0 {
         return ""
     }
     return domain.rdp_cert_addr(host, port)

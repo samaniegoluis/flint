@@ -55,20 +55,20 @@ fn (mut self: FakeStats) stats_send(_data: str) -> void! {
     if self.stop_after > 0 && self.sent >= self.stop_after {
         self.stopped = true
     }
-    if self.sent < i64(self.replies.len()) {
-        self.pending = self.pending + self.replies[usize(self.sent)]
+    if self.sent < i64(self.replies.length()) {
+        self.pending = self.pending + self.replies[i64(self.sent)]
     }
     self.sent += 1
 }
 
 fn (mut self: FakeStats) stats_read(timeout_ms: i64) -> domain.ExecChunk! {
-    if self.pending.len() > 0 {
+    if self.pending.length() > 0 {
         out := self.pending
         self.pending = ""
         return domain.ExecChunk{ stdout: out, stderr: "", done: false, exit_code: 0, signal: "" }
     }
     self.clock.now = self.clock.now + timeout_ms
-    done := self.end_after && self.sent >= i64(self.replies.len())
+    done := self.end_after && self.sent >= i64(self.replies.length())
     return domain.ExecChunk{ stdout: "", stderr: "", done: done, exit_code: 0, signal: "" }
 }
 
@@ -111,7 +111,7 @@ test "a sample from each two, every 2 s, until the watch stops; the channel is c
     assert_eq(ch.command, domain.stats_command())
     // Three samples asked, two emitted (the first has nothing to compare with), and
     // nothing more once stopped: no empty sample either.
-    assert_eq(sink.samples.len(), 2)
+    assert_eq(sink.samples.length(), 2)
     a := sink.samples[0]
     assert_eq(a.session, "t1")
     assert_eq(a.os, "Ubuntu 24.04")
@@ -131,7 +131,7 @@ test "a refused channel (MaxSessions) shows nothing" {
     ch.refuse = true
     mut sink := FakeStatsSink{ samples: [] }
     watch_server_stats(mut ch, mut sink, mut clock, "t1")
-    assert_eq(sink.samples.len(), 1)
+    assert_eq(sink.samples.length(), 1)
     assert(!domain.sample_has_fields(sink.samples[0]))
     assert(!ch.closed)
 }
@@ -142,7 +142,7 @@ test "a server that is not Linux shows nothing and the channel is closed" {
     mut sink := FakeStatsSink{ samples: [] }
     watch_server_stats(mut ch, mut sink, mut clock, "t1")
     assert(ch.closed)
-    assert_eq(sink.samples.len(), 1)
+    assert_eq(sink.samples.length(), 1)
     assert(!domain.sample_has_fields(sink.samples[0]))
 }
 
@@ -151,7 +151,7 @@ test "an unparsable answer shows nothing" {
     mut sink := FakeStatsSink{ samples: [] }
     watch_server_stats(mut ch, mut sink, mut clock, "t1")
     assert(ch.closed)
-    assert_eq(sink.samples.len(), 1)
+    assert_eq(sink.samples.length(), 1)
     assert(!domain.sample_has_fields(sink.samples[0]))
 }
 
@@ -161,7 +161,7 @@ test "a server that stops answering ends the watch after the sample timeout" {
     watch_server_stats(mut ch, mut sink, mut clock, "t1")
     assert(ch.closed)
     // One real sample, then the empty one when the third never came.
-    assert_eq(sink.samples.len(), 2)
+    assert_eq(sink.samples.length(), 2)
     assert(domain.sample_has_fields(sink.samples[0]))
     assert(!domain.sample_has_fields(sink.samples[1]))
     assert(clock.clock_now_ms() >= 2 * domain.STATS_INTERVAL_MS + domain.STATS_SAMPLE_TIMEOUT_MS)
@@ -173,7 +173,7 @@ test "a loop that ends (the session closed) shows nothing" {
     mut sink := FakeStatsSink{ samples: [] }
     watch_server_stats(mut ch, mut sink, mut clock, "t1")
     assert(ch.closed)
-    assert_eq(sink.samples.len(), 1)
+    assert_eq(sink.samples.length(), 1)
     assert(!domain.sample_has_fields(sink.samples[0]))
 }
 

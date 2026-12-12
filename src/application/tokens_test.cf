@@ -46,7 +46,7 @@ fn (mut self: FakeTokenStore) activity_add(e: domain.ActivityEntry, keep: domain
 }
 
 fn (mut self: FakeTokenStore) activity_finish(id: i64, end: domain.ActivityEnd) -> bool! {
-    for i in 0..self.activity.len() {
+    for i in 0..self.activity.length() {
         if self.activity[i].id == id && self.activity[i].state == domain.ACTIVITY_RUNNING {
             self.activity[i].state = domain.ACTIVITY_ENDED
             self.activity[i].exit = end.exit
@@ -60,10 +60,10 @@ fn (mut self: FakeTokenStore) activity_finish(id: i64, end: domain.ActivityEnd) 
 
 fn (self: FakeTokenStore) activity_of_grant(grant_id: str, limit: i64) -> []domain.ActivityEntry! {
     mut page: []domain.ActivityEntry = []
-    n := self.activity.len()
+    n := self.activity.length()
     for k in 0..n {
         a := self.activity[n - 1 - k]
-        if i64(page.len()) < limit && grant_id.len() > 0 && a.grant == grant_id {
+        if i64(page.length()) < limit && grant_id.length() > 0 && a.grant == grant_id {
             page.push(a)
         }
     }
@@ -72,10 +72,10 @@ fn (self: FakeTokenStore) activity_of_grant(grant_id: str, limit: i64) -> []doma
 
 fn (self: FakeTokenStore) activity_window(from_at: i64, to_at: i64, limit: i64) -> []domain.ActivityEntry! {
     mut page: []domain.ActivityEntry = []
-    n := self.activity.len()
+    n := self.activity.length()
     for k in 0..n {
         a := self.activity[n - 1 - k]
-        if i64(page.len()) < limit && a.at >= from_at && (to_at <= 0 || a.at < to_at) {
+        if i64(page.length()) < limit && a.at >= from_at && (to_at <= 0 || a.at < to_at) {
             page.push(a)
         }
     }
@@ -85,7 +85,7 @@ fn (self: FakeTokenStore) activity_window(from_at: i64, to_at: i64, limit: i64) 
 fn (self: FakeTokenStore) activity_count_of_grant(grant_id: str) -> i64! {
     mut n: i64 = 0
     for a in self.activity {
-        if grant_id.len() > 0 && a.grant == grant_id && a.event.len() == 0 {
+        if grant_id.length() > 0 && a.grant == grant_id && a.event.length() == 0 {
             n += 1
         }
     }
@@ -95,13 +95,13 @@ fn (self: FakeTokenStore) activity_count_of_grant(grant_id: str) -> i64! {
 // By age only: the size cap is the store's, tested with SQLCipher.
 fn (mut self: FakeTokenStore) activity_prune(keep: domain.ActivityKeep) -> i64! {
     mut kept: []domain.ActivityEntry = []
-    n := self.activity.len()
+    n := self.activity.length()
     for i, a in self.activity {
         if a.at >= keep.since_at || i == n - 1 {
             kept.push(a)
         }
     }
-    removed := i64(n) - i64(kept.len())
+    removed := i64(n) - i64(kept.length())
     self.activity = kept
     return removed
 }
@@ -126,10 +126,10 @@ fn (mut self: FakeTokenStore) set_activity_retention(days: i64) -> void! {
 
 fn (self: FakeTokenStore) activity_page(before_id: i64, limit: i64) -> []domain.ActivityEntry! {
     mut page: []domain.ActivityEntry = []
-    n := self.activity.len()
+    n := self.activity.length()
     for k in 0..n {
         a := self.activity[n - 1 - k]
-        if i64(page.len()) < limit && (before_id <= 0 || a.id < before_id) {
+        if i64(page.length()) < limit && (before_id <= 0 || a.id < before_id) {
             page.push(a)
         }
     }
@@ -164,7 +164,7 @@ test "a token is created once, stored hashed, and checked by its text" {
     assert_eq(made.token.status, domain.TOKEN_ACTIVE)
     // The store holds a hash, never the text or its secret.
     stored := tokens.tokens[0]
-    assert(stored.hash.len() == 64)
+    assert(stored.hash.length() == 64)
     assert(!made.secret.contains(stored.hash))
     assert(!stored.hash.contains(domain.split_token_text(made.secret).secret))
 
@@ -212,7 +212,7 @@ test "a revoked token is refused and its name can be used again" {
     assert_eq((try match_token(crypto, tokens.tokens, made.secret)).name, "ci")
     _ = try create_token(crypto, store, mut tokens, token_req("ci", [], true, false, false), 1400)
     list := try list_tokens(store, tokens, 1500)
-    assert_eq(list.len(), 2)
+    assert_eq(list.length(), 2)
     assert_eq(list[0].status, domain.TOKEN_REVOKED)
     assert_eq(list[1].status, domain.TOKEN_ACTIVE)
     mut missing := ""
@@ -246,7 +246,7 @@ test "a token request says what it allows and where" {
     mut by_group := token_req("x", [], false, true, false)
     by_group.scope.groups = ["lab"]
     s := try check_token_request(store, by_group)
-    assert_eq(s.groups.len(), 1)
+    assert_eq(s.groups.length(), 1)
 }
 
 fn day_entry(day: i64) -> domain.ActivityEntry {
@@ -259,11 +259,11 @@ test "the activity log keeps 90 days by default and pages back" {
         _ = try record_activity(mut tokens, day_entry(day), 130 * 86400)
     }
     page := try list_activity(tokens, 0, 2)
-    assert_eq(page.len(), 2)
+    assert_eq(page.length(), 2)
     assert_eq(page[0].at, 130 * 86400)
     rest := try list_activity(tokens, page[1].id, 10)
     // Day 10 was past 90 days when day 130 was written.
-    assert_eq(rest.len(), 2)
+    assert_eq(rest.length(), 2)
     assert_eq(rest[1].at, 50 * 86400)
 }
 
@@ -283,7 +283,7 @@ test "retention is set per vault, counted before and pruned at once" {
     assert_eq(refused, 1)
     assert_eq(try set_activity_retention_days(mut tokens, 30, now), 3)
     assert_eq(try activity_retention_days(tokens), 30)
-    assert_eq((try list_activity(tokens, 0, 10)).len(), 2)
+    assert_eq((try list_activity(tokens, 0, 10)).length(), 2)
     // Days later, an unlock prunes what aged out meanwhile.
     assert_eq(try prune_activity(mut tokens, 426 * 86400), 1)
     set_activity_retention_days(mut tokens, 45, now) or { refused += 1 }
@@ -314,12 +314,12 @@ test "finish_activity writes back how a running command ended, once (milestone 5
     assert(!(try finish_activity(mut tokens, id, domain.activity_end(0, "", 1))), "an entry ends once")
     assert(!(try finish_activity(mut tokens, 0, domain.activity_end(0, "", 1))))
     list := try grant_activity(tokens, "g1")
-    assert_eq(list.len(), usize(1))
+    assert_eq(list.length(), i64(1))
     assert_eq(list[0].state, domain.ACTIVITY_ENDED)
     assert_eq(list[0].exit, 17)
     assert_eq(list[0].result, domain.ERR_NOT_SUDOER)
     assert(domain.activity_refused_by_sudo(list[0]))
-    assert_eq((try grant_activity(tokens, "")).len(), usize(0))
+    assert_eq((try grant_activity(tokens, "")).length(), i64(0))
 }
 
 // The live token `text` names, if its secret matches the stored hash (compared in

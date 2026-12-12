@@ -96,7 +96,7 @@ fn run_pair_check(c: flint_crypto.Sodium, keys: signer.AppleSigner, api: relayht
         application.phone_pair_forget(keys, mut store, r.pairing)
     }
     for bad in (os.getenv("FLINT_MOBILE_PAIR_BAD") or "").split("|") {
-        if bad.len() == 0 {
+        if bad.length() == 0 {
             continue
         }
         application.phone_pair_begin(c, keys, api, mut store, bad, PHONE_NAME, time.unix_seconds() * 1000) or err {
@@ -106,18 +106,18 @@ fn run_pair_check(c: flint_crypto.Sodium, keys: signer.AppleSigner, api: relayht
         pair_say("bad refused", "NOT REFUSED")
     }
     after_bad := store.phone_pairings() or []
-    pair_say("pairings after the bad links", "{after_bad.len()}")
+    pair_say("pairings after the bad links", "{after_bad.length()}")
     labels: []str = ["first", "second"]
     envs: []str = ["FLINT_MOBILE_PAIR_LINK", "FLINT_MOBILE_PAIR_LINK2"]
     mut made: []str = []
     for i, label in labels {
         link := (os.getenv(envs[i]) or "")
-        if link.len() == 0 {
+        if link.length() == 0 {
             pair_say(label, "skipped: no link")
             continue
         }
         (state, pairing) := pair_one(c, keys, api, mut store, label, link)
-        if pairing.len() > 0 {
+        if pairing.length() > 0 {
             made.push(pairing)
         }
         if state == application.PHONE_POLL_ACTIVE {
@@ -125,22 +125,22 @@ fn run_pair_check(c: flint_crypto.Sodium, keys: signer.AppleSigner, api: relayht
         }
     }
     third := (os.getenv("FLINT_MOBILE_PAIR_LINK3") or "")
-    if third.len() > 0 {
+    if third.length() > 0 {
         (state, pairing) := pair_one(c, keys, api, mut store, "third", third)
         kept := !pair_gone(store, pairing)
         pair_say("third kept", "{kept}")
-        if state.len() > 0 {
+        if state.length() > 0 {
             left := keys.signer_public_key(pairing) or []
-            no_key := left.len() == 0
+            no_key := left.length() == 0
             pair_say("third key deleted", "{no_key}")
         }
     }
     again := (os.getenv("FLINT_MOBILE_PAIR_AGAIN") or "")
-    if again.len() > 0 && made.len() > 0 {
+    if again.length() > 0 && made.length() > 0 {
         pair_again(c, keys, api, links, mut store, made[0], again)
     }
     rows := store.phone_pairings() or []
-    pair_say("pairings kept", "{rows.len()}")
+    pair_say("pairings kept", "{rows.length()}")
     for r in rows {
         pair_say("kept", "{r.state} {r.colour} {r.hello.name}")
     }

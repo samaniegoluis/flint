@@ -111,7 +111,7 @@ fn grant_text(grant: str) -> str {
     if grant == domain.ACCESS_TOKEN {
         return "Through Flint only: the person approves each token."
     }
-    if grant.len() > 0 {
+    if grant.length() > 0 {
         return "Grant: `{grant}`."
     }
     return ""
@@ -128,7 +128,7 @@ fn guide_commands() -> str {
             }
             s = s + "- `flint {c.synopsis}`  \n  {c.summary}"
             gt := grant_text(c.grant)
-            if gt.len() > 0 {
+            if gt.length() > 0 {
                 s = s + " " + gt
             }
             s = s + "  \n  Example: `{c.example}`\n"
@@ -168,7 +168,7 @@ type AgentGuideJson struct {
 // `flint agent-guide`: no vault, no socket, nothing asked.
 fn cmd_agent_guide(p: ParsedArgs, as_json: bool) -> void! {
     try p.allow_flags("agent-guide", [])
-    if p.positionals.len() != 1 {
+    if p.positionals.length() != 1 {
         return error(domain.coded(domain.ERR_USAGE, "usage: flint agent-guide"))
     }
     if as_json {

@@ -38,17 +38,17 @@ pub fn parse_cli_args(args: []str) -> ParsedArgs! {
     mut parsed := ParsedArgs{ positionals: [], flag_names: [], flag_values: [], rest: [], has_rest: false }
     values := value_flags()
     bools := bool_flags()
-    mut i: usize = 0
-    for i < args.len() {
+    mut i: i64 = 0
+    for i < args.length() {
         a := args[i]
         i += 1
         if a == "--" {
             parsed.has_rest = true
-            for i < args.len() {
+            for i < args.length() {
                 parsed.rest.push(args[i])
                 i += 1
             }
-        } else if a.len() > 1 && a.starts_with("-") {
+        } else if a.length() > 1 && a.starts_with("-") {
             mut name := a
             mut value := ""
             mut inline_value := false
@@ -60,7 +60,7 @@ pub fn parse_cli_args(args: []str) -> ParsedArgs! {
             }
             if list_has(values, name) {
                 if !inline_value {
-                    if i >= args.len() {
+                    if i >= args.length() {
                         return error(domain.coded(domain.ERR_USAGE, "{name} needs a value"))
                     }
                     value = args[i]
@@ -108,8 +108,8 @@ fn (self: ParsedArgs) flag_values_of(name: str) -> []str {
     return vs
 }
 
-fn (self: ParsedArgs) positional(i: usize) -> str {
-    if i < self.positionals.len() {
+fn (self: ParsedArgs) positional(i: i64) -> str {
+    if i < self.positionals.length() {
         return self.positionals[i]
     }
     return ""
@@ -126,8 +126,8 @@ fn (self: ParsedArgs) allow_flags(command: str, allowed: []str) -> void! {
 }
 
 // Fails unless exactly `n` positionals follow the noun and verb.
-fn (self: ParsedArgs) expect_args(command: str, n: usize, shape: str) -> void! {
-    if self.positionals.len() != n + 2 {
+fn (self: ParsedArgs) expect_args(command: str, n: i64, shape: str) -> void! {
+    if self.positionals.length() != n + 2 {
         return error(domain.coded(domain.ERR_USAGE, "usage: flint {command} {shape}"))
     }
 }

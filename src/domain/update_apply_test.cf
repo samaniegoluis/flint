@@ -73,12 +73,12 @@ test "what the person reads when an update was not applied" {
 
 test "the Restart Manager's lines become holders; a line that does not parse is left out" {
     h := parse_folder_holders("4120\tWindows PowerShell\nnot a line\n88\t\n\n12x\tbad\n")
-    assert_eq(h.len(), 2)
+    assert_eq(h.length(), 2)
     assert_eq(h[0].name, "Windows PowerShell")
     assert_eq(h[0].pid, 4120)
     assert_eq(h[1].name, "a program")
     assert_eq(h[1].pid, 88)
-    assert_eq(parse_folder_holders("").len(), 0)
+    assert_eq(parse_folder_holders("").length(), 0)
 }
 
 test "a held folder's message names up to three programs and counts the rest" {

@@ -151,7 +151,7 @@ test "a paste the webview left empty reads the clipboard: text wins over an imag
     got := try stage_clipboard(mut clip, mut stage, "p-1", "clip")
     assert_eq(got.kind, "text")
     assert_eq(got.text, "ls -la")
-    assert_eq(stage.appended.len(), 0)
+    assert_eq(stage.appended.length(), 0)
 }
 
 test "a paste the webview left empty stages the clipboard's image" {
@@ -161,7 +161,7 @@ test "a paste the webview left empty stages the clipboard's image" {
     assert_eq(got.kind, "image")
     assert_eq(got.mime, "image/png")
     assert_eq(got.size, 10)
-    assert_eq(stage.appended.len(), 1)
+    assert_eq(stage.appended.length(), 1)
     assert_eq(stage.appended[0], "p-2:clip=\x89PNG-bytes")
 }
 
@@ -171,7 +171,7 @@ test "an empty clipboard, or something that is not an image, pastes nothing" {
     assert_eq((try stage_clipboard(mut empty, mut stage, "p-3", "clip")).kind, "none")
     mut pdf := FakeClipboard{ text: "", clear_after_ms: 0, copies: 0, held: domain.ClipboardContent{ text: "", mime: "application/pdf", image: "%PDF" } }
     assert_eq((try stage_clipboard(mut pdf, mut stage, "p-4", "clip")).kind, "none")
-    assert_eq(stage.appended.len(), 0)
+    assert_eq(stage.appended.length(), 0)
 }
 
 test "a clipboard paste needs a valid drop" {

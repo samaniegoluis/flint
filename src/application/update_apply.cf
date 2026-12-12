@@ -28,7 +28,7 @@ fn signed_like_installed[S: ports.UpdateSigner](signer: S, p: domain.UpdatePaths
 // Download, from a verified manifest). The staging folder is made anew; on any failure
 // it is removed, so nothing unverified stays on disk.
 pub fn download_update[D: ports.UpdateDownloader, H: ports.UpdateHasher, S: ports.UpdateSigner, F: ports.UpdateFiles](mut dl: D, hasher: H, signer: S, mut files: F, s: domain.UpdateStatus, installed: str, os: str) -> void! {
-    if s.action != domain.UPDATE_ACTION_DOWNLOAD || s.asset_url.len() == 0 || s.asset_size <= 0 || !domain.is_hex64(s.asset_sha256) {
+    if s.action != domain.UPDATE_ACTION_DOWNLOAD || s.asset_url.length() == 0 || s.asset_size <= 0 || !domain.is_hex64(s.asset_sha256) {
         return error(domain.coded(domain.ERR_INVALID, "there is no package to download for this copy of Flint"))
     }
     p := domain.update_paths(installed, os)
@@ -79,11 +79,11 @@ pub fn staged_update_at[F: ports.UpdateFiles](mut files: F, p: domain.UpdatePath
         return ""
     }
     v := "{(files.upd_read(p.ready) or "").trim()}"
-    staged := if p.new_root.len() > 0 { p.new_root } else { p.zip }
+    staged := if p.new_root.length() > 0 { p.new_root } else { p.zip }
     if domain.version_is_newer(v, current) && files.upd_exists(staged) {
         return v
     }
-    if p.old_root.len() == 0 || !files.upd_exists(domain.update_parent(p.old_root)) {
+    if p.old_root.length() == 0 || !files.upd_exists(domain.update_parent(p.old_root)) {
         discard_staging(mut files, p)
     }
     return ""
@@ -114,7 +114,7 @@ pub fn take_apply_outcome_at[F: ports.UpdateFiles](mut files: F, p: domain.Updat
 // process (`pid`); the caller quits right after. Its log goes to `temp_dir`.
 pub fn relaunch_update[F: ports.UpdateFiles, P: ports.UpdateProcesses, S: ports.UpdateSigner](mut files: F, mut procs: P, signer: S, installed: str, os: str, current: str, temp_dir: str, pid: i64) -> void! {
     p := domain.update_paths(installed, os)
-    if staged_update(mut files, installed, os, current).len() == 0 {
+    if staged_update(mut files, installed, os, current).length() == 0 {
         return error(domain.coded(domain.ERR_NOT_FOUND, "no update is ready to apply"))
     }
     // The staged bundle again, right before it runs: a package changed on disk since
@@ -166,11 +166,11 @@ pub fn apply_update[F: ports.UpdateFiles, P: ports.UpdateProcesses](mut files: F
     }
     mut held := procs.proc_running_under(p.installed)
     cli_deadline := procs.proc_now_ms() + domain.UPDATE_WAIT_CLI_MS
-    for held.len() > 0 && procs.proc_now_ms() < cli_deadline {
+    for held.length() > 0 && procs.proc_now_ms() < cli_deadline {
         procs.proc_sleep(domain.UPDATE_POLL_MS)
         held = procs.proc_running_under(p.installed)
     }
-    if held.len() > 0 {
+    if held.length() > 0 {
         o := domain.apply_failed(domain.APPLY_STEP_CLI, domain.ERR_CONFLICT, "flint is still running from {path_base(p.installed)} (process {held[0]})", true)
         files.upd_write(p.outcome, json.stringify(o)) or {}
         _ = procs.proc_spawn(domain.update_app_exe(p.installed, r.os), [], r.app_log) or 0
@@ -188,13 +188,13 @@ pub fn apply_update[F: ports.UpdateFiles, P: ports.UpdateProcesses](mut files: F
         files.upd_rename(p.installed, p.old_root) or err {
             swap_err = "{err.message()}"
         }
-        if swap_err.len() == 0 || procs.proc_now_ms() >= rename_deadline {
+        if swap_err.length() == 0 || procs.proc_now_ms() >= rename_deadline {
             break
         }
         swap_err = ""
         procs.proc_sleep(domain.UPDATE_POLL_MS)
     }
-    if swap_err.len() > 0 {
+    if swap_err.length() > 0 {
         o := domain.apply_failed(domain.APPLY_STEP_SWAP, domain.ERR_IO, domain.held_message(swap_err, p.installed, procs.proc_holders(p.installed)), true)
         files.upd_write(p.outcome, json.stringify(o)) or {}
         _ = procs.proc_spawn(domain.update_app_exe(p.installed, r.os), [], r.app_log) or 0
@@ -204,13 +204,13 @@ pub fn apply_update[F: ports.UpdateFiles, P: ports.UpdateProcesses](mut files: F
         files.upd_rename(p.new_root, p.installed) or err {
             swap_err = "{err.message()}"
         }
-        if swap_err.len() == 0 || procs.proc_now_ms() >= rename_deadline {
+        if swap_err.length() == 0 || procs.proc_now_ms() >= rename_deadline {
             break
         }
         swap_err = ""
         procs.proc_sleep(domain.UPDATE_POLL_MS)
     }
-    if swap_err.len() > 0 {
+    if swap_err.length() > 0 {
         files.upd_rename(p.old_root, p.installed) or {}
         o := domain.apply_failed(domain.APPLY_STEP_SWAP, domain.ERR_IO, domain.held_message(swap_err, domain.path_base(p.new_root), procs.proc_holders(p.new_root)), true)
         files.upd_write(p.outcome, json.stringify(o)) or {}

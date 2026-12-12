@@ -42,7 +42,7 @@ test "a request from another protocol version is refused" {
     req := ServeRequest{ kind: "run", version: SERVE_PROTOCOL + 1, vault: "/v", argv: ["host", "list"], cwd: "/", as_json: false, secrets: no_wire_secrets() }
     mut bad := ""
     parse_serve_request(json.stringify(req)) or err { bad = "{err.message()}" }
-    assert(bad.len() > 0)
+    assert(bad.length() > 0)
     assert_eq(domain.error_code_of("{bad}"), domain.ERR_UNSUPPORTED)
     // On its own line: a `}` later on the same line would make `{not json` an interpolation.
     not_json := "{not json"
@@ -88,7 +88,7 @@ test "the unlock screen names the command, never a flag's value" {
     assert_eq(caller_summary(parsed(["--json", "exec", "web", "--timeout", "9", "--", "uptime", "-p"])), "flint exec web -- uptime -p")
     assert_eq(caller_summary(parsed(["host", "add", "db", "--hostname", "10.0.0.1"])), "flint host add db")
     long := caller_summary(parsed(["exec", "web", "--", "echo", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]))
-    assert_eq(long.len(), 160)
+    assert_eq(long.length(), 160)
     assert(long.ends_with("..."))
 }
 
@@ -101,7 +101,7 @@ test "the whole command is uncut and still has no flag values" {
     }
     whole := caller_command(parsed(words))
     assert_eq(whole, "flint exec web -- echo" + tail)
-    assert(whole.len() > 160)
+    assert(whole.length() > 160)
     assert(!whole.contains("--timeout"))
     assert_eq(caller_command(parsed(["exec", "web", "--sudo", "--", "systemctl", "restart", "nginx"])), "flint exec web --sudo -- systemctl restart nginx")
 }

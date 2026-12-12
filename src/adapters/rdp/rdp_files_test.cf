@@ -119,7 +119,7 @@ test "files copied here are pasted on the remote: each file's size and contents,
     try fs.write_text("{dir}/Docs/año ✓.md", "# hola\n")
     try fs.write_text("{dir}/Docs/empty.txt", "")
     files := [
-        clip_file("{dir}/a.txt", "a.txt", false, i64(data.len()), 0),
+        clip_file("{dir}/a.txt", "a.txt", false, i64(data.length()), 0),
         clip_file("{dir}/Docs", "Docs", true, 0, 0),
         clip_file("{dir}/Docs/año ✓.md", "Docs\\año ✓.md", false, 7, 0),
         clip_file("{dir}/Docs/empty.txt", "Docs\\empty.txt", false, 0, 0),
@@ -129,7 +129,7 @@ test "files copied here are pasted on the remote: each file's size and contents,
     defer rd.rd_close("t-files")
     assert_eq(clip_server_takes_files("t-files"), 1)
     got := try paste_files(rd, "t-files", files, 20000)
-    n := data.len()
+    n := data.length()
     want := [
         "{to_hex("a.txt")}|f|{n}|{n}|{fnv_hex(data)}|{n}",
         "{to_hex("Docs")}|d|0|-|-|0",
@@ -176,7 +176,7 @@ test "a folder of thousands of entries is listed and served" {
     mut files: []domain.RdpClipFile = [clip_file("{dir}/many", "many", true, 0, 0)]
     for i in 0..3000 {
         try fs.write_text("{dir}/many/f{i}.txt", "{i}")
-        files.push(clip_file("{dir}/many/f{i}.txt", "many\\f{i}.txt", false, i64("{i}".len()), 0))
+        files.push(clip_file("{dir}/many/f{i}.txt", "many\\f{i}.txt", false, i64("{i}".length()), 0))
     }
     rd := new_freerdp_desktop()
     _ = try open_clip(rd, "t-files-many")
@@ -186,7 +186,7 @@ test "a folder of thousands of entries is listed and served" {
     took := time.now_ms() - started
     println("diag: 3001 entries listed and served in {took} ms")
     parts := got.split(";")
-    assert_eq(parts.len(), 3002)
+    assert_eq(parts.length(), 3002)
     assert_eq(str(parts[3000]), "{to_hex("many\\f2999.txt")}|f|4|4|{fnv_hex("2999")}|4")
     assert_eq(str(parts[3001]), "bad=ok,ok")
 }
@@ -201,7 +201,7 @@ test "a file of several GB is served at offsets past 4 GB" {
     size: i64 = 5 * 1024 * 1024 * 1024 + 16
     marker := "flint-tail-check"
     mut f := try fs.open("{dir}/big.bin", fs.OpenMode::Write)
-    _ = try f.seek(size - i64(marker.len()))
+    _ = try f.seek(size - i64(marker.length()))
     _ = try f.write_text(marker)
     f.close()
     rd := new_freerdp_desktop()
@@ -210,7 +210,7 @@ test "a file of several GB is served at offsets past 4 GB" {
     got := try paste_files(rd, "t-files-big", [clip_file("{dir}/big.bin", "big.bin", false, size, 0)], 30000)
     // The server reads a file over 64 MB at its last 1 MB only: zeros, then the marker.
     mut tail := ""
-    zeros := 1024 * 1024 - marker.len()
+    zeros := 1024 * 1024 - marker.length()
     mut chunk := ""
     for _ in 0..1024 {
         chunk += "\0"

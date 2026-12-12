@@ -41,7 +41,7 @@ pub fn desk_nonces[C: ports.Crypto](c: C, mut sent: []DeskSent, device: str, p: 
                 used = s.used
             }
         }
-        if nr.nonce.len() == 0 {
+        if nr.nonce.length() == 0 {
             nr.nonce = base64.encode(c.random_bytes(32), url_safe: true)
         }
         kept.push(DeskSent{ device: device, request: nr, used: used })
@@ -76,7 +76,7 @@ fn desk_refusal(ans: domain.MobileAnswer, code: str) -> DeskAnswerOut {
 // its error, and changes nothing.
 pub fn desk_answer[C: ports.Crypto, V: ports.ApprovalVerifier](c: C, v: V, mut book: domain.AccessBook, mut sent: []DeskSent, machine: str, device: str, device_key: []byte, policy: domain.DeskPolicy, cat: domain.Catalog, ans: domain.MobileAnswer, notify: bool, now: i64, offset: i64) -> DeskAnswerOut {
     mut at: i64 = -1
-    for i in 0..sent.len() {
+    for i in 0..sent.length() {
         if sent[i].device == device && sent[i].request.id == ans.request {
             at = i64(i)
         }
@@ -88,18 +88,18 @@ pub fn desk_answer[C: ports.Crypto, V: ports.ApprovalVerifier](c: C, v: V, mut b
         }
         return desk_refusal(ans, domain.MOBILE_ERR_CLOSED)
     }
-    s := sent[usize(at)]
+    s := sent[i64(at)]
     ap := domain.find_approval(book, ans.request) or {
         return desk_refusal(ans, domain.MOBILE_ERR_CLOSED)
     }
     dap := domain.DeskApproval{ machine: machine, device: device, request: s.request,
         pending: ap.state == domain.APPROVAL_PENDING && now < ap.deadline_ms, nonce_used: s.used }
     check := desk_check_answer(c, v, dap, policy, device_key, ans, now + offset)
-    if check.code.len() > 0 {
+    if check.code.length() > 0 {
         return desk_refusal(ans, check.code)
     }
     // §6 step 6: the nonce is used before anything is given, so it never counts twice.
-    sent[usize(at)].used = true
+    sent[i64(at)].used = true
     applied := domain.desk_apply(mut book, ap, cat, device, ans, hex.encode(c.random_bytes(8)), notify, now) or err {
         msg := err.message()
         if msg == domain.MOBILE_ERR_CLOSED {
@@ -193,11 +193,11 @@ pub fn desk_state_message(s: domain.MobileState) -> str {
 // reaches the phone.
 pub fn desk_state_fit(s: domain.MobileState) -> domain.MobileState {
     mut out := s
-    for desk_state_message(out).len() > domain.MOBILE_MESSAGE_MAX && out.pending.len() > 1 {
+    for desk_state_message(out).length() > domain.MOBILE_MESSAGE_MAX && out.pending.length() > 1 {
         out.pending.pop()
         out.desk_waits += 1
     }
-    for desk_state_message(out).len() > domain.MOBILE_MESSAGE_MAX && out.recent.len() > 0 {
+    for desk_state_message(out).length() > domain.MOBILE_MESSAGE_MAX && out.recent.length() > 0 {
         out.recent.pop()
     }
     return out

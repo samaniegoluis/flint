@@ -54,16 +54,16 @@ test "a key whose passphrase is not stored asks for it, logs in, and keeps nothi
     mut link := locked_link()
     prompter := asking(["pp"], false)
     _ = try open_link(crypto, mut store, s, mut link, prompter, "locked", accept_opts())
-    assert_eq(prompter.asked.passphrases.len(), 1)
+    assert_eq(prompter.asked.passphrases.length(), 1)
     q := prompter.asked.passphrases[0]
     assert_eq(q.alias, "locked")
     assert_eq(q.key, "box")
     assert_eq(q.fingerprint, "SHA256:fake")
     assert(!q.retry)
     assert(q.can_save)
-    assert_eq(link.calls[link.calls.len() - 1], "key {ENC_KEY}/pp")
+    assert_eq(link.calls[link.calls.length() - 1], "key {ENC_KEY}/pp")
     assert_eq(try stored_passphrase(crypto, s, store, "box"), "")
-    assert_eq(prompter.asked.saved.len(), 0)
+    assert_eq(prompter.asked.saved.length(), 0)
 }
 
 test "a wrong passphrase asks again, three tries at most, then the next method" {
@@ -73,18 +73,18 @@ test "a wrong passphrase asks again, three tries at most, then the next method" 
     mut link := locked_link()
     prompter := asking(["no", "pp"], false)
     _ = try open_link(crypto, mut store, s, mut link, prompter, "locked", accept_opts())
-    assert_eq(prompter.asked.passphrases.len(), 2)
+    assert_eq(prompter.asked.passphrases.length(), 2)
     assert(prompter.asked.passphrases[1].retry)
 
     mut link2 := locked_link()
     wrong := asking(["a", "b", "c", "d"], false)
     mut r := ""
     open_link(crypto, mut store, s, mut link2, wrong, "locked", accept_opts()) or err { r = "{err.message()}" }
-    assert_eq(wrong.asked.passphrases.len(), 3)
+    assert_eq(wrong.asked.passphrases.length(), 3)
     assert_eq(err_code(r), "auth")
     assert(r.contains("wrong passphrase"), r)
     assert(!r.contains("pp") && !r.contains("PRIVATE"), "no secret in the error")
-    assert_eq(link2.calls[link2.calls.len() - 1], "agent")
+    assert_eq(link2.calls[link2.calls.length() - 1], "agent")
 }
 
 test "cancelling the passphrase moves on to the next method" {
@@ -95,8 +95,8 @@ test "cancelling the passphrase moves on to the next method" {
     link.agent_ok = true
     prompter := asking([], false)
     _ = try open_link(crypto, mut store, s, mut link, prompter, "locked", accept_opts())
-    assert_eq(prompter.asked.passphrases.len(), 1)
-    assert_eq(link.calls[link.calls.len() - 1], "agent")
+    assert_eq(prompter.asked.passphrases.length(), 1)
+    assert_eq(link.calls[link.calls.length() - 1], "agent")
 }
 
 test "Save to vault keeps the passphrase, and the next connect asks nothing" {
@@ -108,13 +108,13 @@ test "Save to vault keeps the passphrase, and the next connect asks nothing" {
     _ = try open_link(crypto, mut store, s, mut link, prompter, "locked", accept_opts())
     assert_eq(try stored_passphrase(crypto, s, store, "box"), "pp")
     assert((try show_key(store, "box")).has_passphrase)
-    assert_eq(prompter.asked.saved.len(), 1)
+    assert_eq(prompter.asked.saved.length(), 1)
     assert_eq(prompter.asked.saved[0], "locked passphrase box ")
 
     mut link2 := locked_link()
     again := asking([], false)
     _ = try open_link(crypto, mut store, s, mut link2, again, "locked", accept_opts())
-    assert_eq(again.asked.passphrases.len(), 0)
+    assert_eq(again.asked.passphrases.length(), 0)
 }
 
 test "a passphrase ticked to save but wrong is never kept" {
@@ -126,7 +126,7 @@ test "a passphrase ticked to save but wrong is never kept" {
     prompter := asking(["x", "y", "z"], true)
     _ = try open_link(crypto, mut store, s, mut link, prompter, "locked", accept_opts())
     assert_eq(try stored_passphrase(crypto, s, store, "box"), "")
-    assert_eq(prompter.asked.saved.len(), 0)
+    assert_eq(prompter.asked.saved.length(), 0)
 }
 
 test "with nobody to ask, an encrypted key's connect fails with auth and names the key" {
@@ -151,7 +151,7 @@ test "a host test asks no passphrase either" {
     mut clock := FakeClock{ now_ms: 0, step_ms: 7 }
     mut r := ""
     test_host(crypto, mut store, s, mut link, prompter, mut clock, "locked", accept_opts()) or err { r = "{err.message()}" }
-    assert_eq(prompter.asked.passphrases.len(), 0)
+    assert_eq(prompter.asked.passphrases.length(), 0)
     assert_eq(domain.core_message_of(r).id, domain.MSG_SSH_KEY_PASSPHRASE_NEEDED)
 }
 
@@ -170,7 +170,7 @@ test "a typed password is kept only when ticked: a new credential linked to the 
     assert_eq(q.save_to, domain.SAVE_TO_NEW_CREDENTIAL)
     assert_eq(q.save_name, "me-lone")
     assert_eq((try show_host(store, "lone")).credential, "")
-    assert_eq((try list_creds(store)).len(), 1)
+    assert_eq((try list_creds(store)).length(), 1)
 
     mut link2 := new_fake_link()
     link2.good_password = "typed"
@@ -189,7 +189,7 @@ test "a typed password is kept only when ticked: a new credential linked to the 
     link3.good_password = "typed"
     after := fake_prompter(true, true, "")
     _ = try open_link(crypto, mut store, s, mut link3, after, "lone", accept_opts())
-    assert_eq(after.asked.passwords.len(), 0)
+    assert_eq(after.asked.passwords.length(), 0)
 }
 
 test "a typed password replaces the host's own, or updates its credential's" {
@@ -237,7 +237,7 @@ test "a typed password the server refuses is never kept" {
     mut r := ""
     open_link(crypto, mut store, s, mut link, keep, "lone", accept_opts()) or err { r = "{err.message()}" }
     assert_eq(err_code(r), "auth")
-    assert_eq(keep.asked.saved.len(), 0)
-    assert_eq((try list_creds(store)).len(), 1)
+    assert_eq(keep.asked.saved.length(), 0)
+    assert_eq((try list_creds(store)).length(), 1)
     assert(!r.contains("wrong"), "no secret in the error")
 }

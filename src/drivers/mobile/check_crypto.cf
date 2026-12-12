@@ -93,7 +93,7 @@ fn run_crypto_check() {
         return
     }
     mut changed_box := box
-    changed_box[changed_box.len() / 2] = changed_box[changed_box.len() / 2] ^ 1
+    changed_box[changed_box.length() / 2] = changed_box[changed_box.length() / 2] ^ 1
     mut changed := m2p
     changed.box = base64.encode(changed_box, url_safe: true)
     changed.seq = i64(M2P_SEQ) + 1

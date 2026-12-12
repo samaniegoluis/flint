@@ -20,7 +20,7 @@ import "../../domain"
 // Windows, backslashes become `/` first (windows-port).
 fn absolute_path(raw: str) -> str {
     path := process.local_slashes(raw)
-    if path.len() == 0 || domain.is_absolute_path(path) {
+    if path.length() == 0 || domain.is_absolute_path(path) {
         return path
     }
     if path.starts_with("./") {
@@ -307,7 +307,7 @@ fn cmd_vault_passwd(p: ParsedArgs, sec: SecretInput, as_json: bool, c: flint_cry
     say("Strength: {strength.label} ({strength.score} of 4).")
     if !strength.sync_ok {
         mut why := ""
-        if strength.warning.len() > 0 {
+        if strength.warning.length() > 0 {
             why = " {strength.warning}."
         }
         process.write_stderr("warning: this password is too weak for a remote vault, which needs Strong (3 of 4).{why}\n")
@@ -642,7 +642,7 @@ fn cmd_key(p: ParsedArgs, sec: SecretInput, as_json: bool, c: flint_crypto.Sodiu
         if !patch.set_passphrase && p.has_flag("--passphrase") {
             patch.passphrase = try prompt_new_secret("key passphrase")
             patch.set_passphrase = true
-            if patch.passphrase.len() == 0 {
+            if patch.passphrase.length() == 0 {
                 return error(domain.coded(domain.ERR_USAGE, "an empty passphrase: remove it with --no-passphrase"))
             }
         }
@@ -705,7 +705,7 @@ fn key_patch_from_flags(p: ParsedArgs, sec: SecretInput) -> application.KeyPatch
         patch.set_name = true
     }
     if sec.has_passphrase {
-        if sec.passphrase.len() == 0 {
+        if sec.passphrase.length() == 0 {
             return error(domain.coded(domain.ERR_USAGE, "an empty passphrase: remove it with --no-passphrase"))
         }
         patch.passphrase = sec.passphrase

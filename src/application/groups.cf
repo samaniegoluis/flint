@@ -20,21 +20,21 @@ fn group_path_of(groups: []domain.Group, id: str) -> str {
     mut parts: []str = []
     mut cur := id
     mut guard := 0
-    for cur.len() > 0 && guard < 64 {
+    for cur.length() > 0 && guard < 64 {
         idx := group_by_id(groups, cur)
         if idx < 0 {
             break
         }
-        g := groups[usize(idx)]
+        g := groups[i64(idx)]
         parts.push(g.name)
         cur = g.parent_id
         guard += 1
     }
     mut path := ""
-    mut i := parts.len()
+    mut i := parts.length()
     for i > 0 {
         i -= 1
-        if path.len() > 0 {
+        if path.length() > 0 {
             path = path + "/"
         }
         path = path + parts[i]
@@ -59,17 +59,17 @@ fn find_group_id(groups: []domain.Group, path: str) -> str {
         if idx < 0 {
             return ""
         }
-        parent = groups[usize(idx)].id
+        parent = groups[i64(idx)].id
     }
     return parent
 }
 
 fn require_group_id(groups: []domain.Group, path: str) -> str! {
-    if domain.split_group_path(path).len() == 0 {
+    if domain.split_group_path(path).length() == 0 {
         return error(domain.core_msg(domain.MSG_GROUP_PATH_EMPTY, []))
     }
     id := find_group_id(groups, path)
-    if id.len() == 0 {
+    if id.length() == 0 {
         return error(domain.core_msg(domain.MSG_GROUP_NOT_FOUND, ["{path}"]))
     }
     return id
@@ -79,10 +79,10 @@ fn require_group_id(groups: []domain.Group, path: str) -> str! {
 // inside the caller's transaction.
 fn ensure_group_path[C: ports.Crypto, S: ports.VaultStore](crypto: C, mut store: S, path: str) -> str! {
     segments := domain.split_group_path(path)
-    if segments.len() == 0 {
+    if segments.length() == 0 {
         return error(domain.core_msg(domain.MSG_GROUP_PATH_EMPTY, []))
     }
-    if segments.len() > 16 {
+    if segments.length() > 16 {
         return error(domain.core_msg(domain.MSG_GROUP_TOO_DEEP, []))
     }
     mut groups := try store.groups_all()
@@ -91,7 +91,7 @@ fn ensure_group_path[C: ports.Crypto, S: ports.VaultStore](crypto: C, mut store:
         try domain.check_group_name(seg)
         idx := child_group(groups, parent, seg)
         if idx >= 0 {
-            parent = groups[usize(idx)].id
+            parent = groups[i64(idx)].id
         } else {
             g := domain.Group{ id: new_row_id(crypto), parent_id: parent, name: seg }
             try store.group_put(g)
@@ -120,7 +120,7 @@ fn group_view(groups: []domain.Group, hosts: []domain.Host, g: domain.Group) -> 
 
 pub fn add_group[C: ports.Crypto, S: ports.VaultStore](crypto: C, mut store: S, path: str) -> GroupView! {
     before := try store.groups_all()
-    if domain.split_group_path(path).len() > 0 && find_group_id(before, path).len() > 0 {
+    if domain.split_group_path(path).length() > 0 && find_group_id(before, path).length() > 0 {
         return error(domain.core_msg(domain.MSG_GROUP_EXISTS, ["{path}"]))
     }
     try store.vault_begin()
@@ -130,7 +130,7 @@ pub fn add_group[C: ports.Crypto, S: ports.VaultStore](crypto: C, mut store: S, 
     }
     try store.vault_commit()
     groups := try store.groups_all()
-    return group_view(groups, [], groups[usize(group_by_id(groups, id))])
+    return group_view(groups, [], groups[i64(group_by_id(groups, id))])
 }
 
 // Every group, sorted by path.
@@ -142,7 +142,7 @@ pub fn list_groups[S: ports.VaultStore](store: S) -> []GroupView! {
         views.push(group_view(groups, hosts, g))
     }
     // Insertion sort by path: vaults hold tens of groups, not thousands.
-    for i in 1..views.len() {
+    for i in 1..views.length() {
         mut j := i
         for j > 0 && lower_ascii(views[j - 1].path) > lower_ascii(views[j].path) {
             tmp := views[j - 1]
@@ -158,9 +158,9 @@ pub fn rename_group[S: ports.VaultStore](mut store: S, path: str, new_name: str)
     try domain.check_group_name(new_name)
     groups := try store.groups_all()
     id := try require_group_id(groups, path)
-    mut g := groups[usize(group_by_id(groups, id))]
+    mut g := groups[i64(group_by_id(groups, id))]
     clash := child_group(groups, g.parent_id, new_name)
-    if clash >= 0 && groups[usize(clash)].id != id {
+    if clash >= 0 && groups[i64(clash)].id != id {
         return error(domain.core_msg(domain.MSG_GROUP_NAME_TAKEN, ["{new_name}"]))
     }
     g.name = new_name
@@ -174,7 +174,7 @@ pub fn remove_group[S: ports.VaultStore](mut store: S, path: str) -> GroupView! 
     groups := try store.groups_all()
     hosts := try store.hosts_all()
     id := try require_group_id(groups, path)
-    g := groups[usize(group_by_id(groups, id))]
+    g := groups[i64(group_by_id(groups, id))]
     view := group_view(groups, hosts, g)
     if view.hosts > 0 || view.subgroups > 0 {
         return error(domain.core_msg(domain.MSG_GROUP_NOT_EMPTY, ["{view.path}", "{view.hosts}", "{view.subgroups}"]))

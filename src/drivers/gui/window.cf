@@ -128,7 +128,7 @@ fn on_window_close(settings_store: config.JsonSettingsStore, st: GuiState, mut a
         app.emit("window:close_ask", CloseAsk{ ask: true })
         return
     }
-    if !e2e && !app.is_window_hidden() {
+    if !e2e && !uievents.window_hidden(app) {
         app.hide_window()
     }
     lock_window(st, mut app)
@@ -188,7 +188,7 @@ fn window_state(st: GuiState, presence: uievents.OsPresence) -> WindowState {
     }
     book := st.holder.access_book()
     waiting := domain.waiting_approvals(book, time.now_ms())
-    return WindowState{ locked: true, vault: st.vault_session().name, presence: presence.presence_method(), waiting: i64(waiting.len()) }
+    return WindowState{ locked: true, vault: st.vault_session().name, presence: presence.presence_method(), waiting: i64(waiting.length()) }
 }
 
 fn rpc_window_state(st: GuiState, presence: uievents.OsPresence) -> str! {
@@ -207,7 +207,7 @@ fn rpc_window_unlock(req: WindowUnlockReq, c: flint_crypto.Sodium, store: vault.
     st.holder.touch(time.now_ms())
     process.write_stderr("flint-gui: window opened\n")
     // The approval window shows the callers that waited behind the lock.
-    app.emit("access:changed", domain.GrantsChanged{ count: i64(st.holder.access_book().grants.len()) })
+    app.emit("access:changed", domain.GrantsChanged{ count: i64(st.holder.access_book().grants.length()) })
     return window_state(st, presence)
 }
 

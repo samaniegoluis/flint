@@ -305,7 +305,7 @@ pub fn caller_command(p: ParsedArgs) -> str {
     for w in p.positionals {
         s = s + " " + w
     }
-    if p.positional(0) == "exec" && p.rest.len() > 0 {
+    if p.positional(0) == "exec" && p.rest.length() > 0 {
         if p.has_flag("--sudo") {
             s = s + " --sudo"
         }
@@ -436,11 +436,11 @@ fn answer_relayed_prompt(prompter: process.TtyPrompter, payload: str) -> flint_i
     }
     if q.kind == "password" {
         typed := prompter.prompt_password(domain.PasswordQuestion{ user: q.user, alias: q.alias, save_to: "", save_name: "" }) or domain.no_typed_secret()
-        return flint_ipc.RelayAnswer{ ok: typed.value.len() > 0, value: typed.value }
+        return flint_ipc.RelayAnswer{ ok: typed.value.length() > 0, value: typed.value }
     }
     if q.kind == "passphrase" {
         typed := prompter.prompt_passphrase(domain.KeyPassphraseQuestion{ alias: q.alias, key: q.key, key_type: q.key_type, fingerprint: q.fingerprint, retry: q.retry, can_save: false }) or domain.no_typed_secret()
-        return flint_ipc.RelayAnswer{ ok: typed.value.len() > 0, value: typed.value }
+        return flint_ipc.RelayAnswer{ ok: typed.value.length() > 0, value: typed.value }
     }
     return flint_ipc.RelayAnswer{ ok: false, value: "" }
 }
@@ -461,7 +461,7 @@ fn ask_app_session(p: ParsedArgs, args: []str, as_json: bool, sec: SecretInput) 
     mut term := process.new_stdio_terminal()
     size := term.term_size()
     mut term_name := (os.getenv("TERM") or "")
-    if term_name.len() == 0 {
+    if term_name.length() == 0 {
         term_name = "xterm-256color"
     }
     mut req := new_request("session", target.path)
@@ -573,7 +573,7 @@ fn relay_typed(mut term: process.StdioTerminal, conn: flint_ipc.IpcConn, mut inp
         }
         return
     }
-    if typed.len() > 0 {
+    if typed.length() > 0 {
         conn.send(flint_ipc.relay_frame(flint_ipc.TAG_INPUT, typed), SERVE_SEND_MS) or {}
     }
 }
@@ -658,7 +658,7 @@ fn ask_app_state_for(conn: flint_ipc.IpcConn, kind: str, vault: str, caller: str
 // usual place.
 fn app_launch_command() -> []str {
     override := (os.getenv("FLINT_APP") or "")
-    if override.len() > 0 {
+    if override.length() > 0 {
         if override.ends_with(".app") {
             return ["open", "-a", override]
         }
@@ -668,7 +668,7 @@ fn app_launch_command() -> []str {
         // A CLI inside a Flint.app (or linked to one, milestone 48) starts that app,
         // not whichever Flint.app macOS finds first.
         bundle := domain.bundle_of_cli(process.executable_dir())
-        if bundle.len() > 0 {
+        if bundle.length() > 0 {
             return ["open", "-a", bundle]
         }
         return ["open", "-a", "Flint"]
@@ -849,7 +849,7 @@ fn app_lock_reason(target: domain.RecentVault) -> LockWhy {
     if st.state == APP_OTHER {
         return LockWhy{ reason: domain.LOCK_REASON_OTHER_VAULT, detail: domain.lock_reason_text(domain.LOCK_REASON_OTHER_VAULT, "") }
     }
-    if st.reason.len() == 0 {
+    if st.reason.length() == 0 {
         // An older Flint, or the vault unlocked in the meantime.
         return LockWhy{ reason: "", detail: "" }
     }
@@ -974,7 +974,7 @@ pub fn run_served_session(conn: flint_ipc.IpcConn, req: ServeRequest, c: flint_c
     mut local := flint_ipc.new_socket_local_files(link)
     mut progress := flint_ipc.new_socket_transfer_sink(link)
     mut term_name := req.term
-    if term_name.len() == 0 {
+    if term_name.length() == 0 {
         term_name = "xterm-256color"
     }
     process.capture_begin(req.cwd)
@@ -1050,7 +1050,7 @@ pub fn served_desktop_alias(req: ServeRequest, store: vault.LockedVaultStore) ->
     p := parse_cli_args(req.argv) or {
         return ""
     }
-    if p.positional(0) != "connect" || p.positionals.len() != 2 {
+    if p.positional(0) != "connect" || p.positionals.length() != 2 {
         return ""
     }
     alias := p.positional(1)

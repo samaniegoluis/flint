@@ -301,7 +301,7 @@ fn (self: SessionHolder) access_book() -> domain.AccessBook {
         std::lock_guard<std::recursive_mutex> g(self.cell->access_op);
         text = self.cell->access_json;
     }
-    if text.len() == 0 {
+    if text.length() == 0 {
         return domain.empty_access_book()
     }
     return json.parse[domain.AccessBook](text) or domain.empty_access_book()
@@ -448,7 +448,7 @@ fn (self: SessionHolder) alert_status() -> domain.AlertStatus {
         std::lock_guard<std::mutex> g(self.cell->mtx);
         text = self.cell->alert_status_json;
     }
-    if text.len() == 0 {
+    if text.length() == 0 {
         return domain.no_alert_status()
     }
     return json.parse[domain.AlertStatus](text) or domain.no_alert_status()

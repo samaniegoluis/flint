@@ -55,7 +55,7 @@ pub fn check_token_request[S: ports.VaultStore](store: S, req: TokenRequest) -> 
         return error(domain.coded(domain.ERR_USAGE, "say what the token allows: --allow read,exec,write"))
     }
     mut by_name := req.scope
-    if !by_name.all && by_name.groups.len() == 0 && by_name.hosts.len() == 0 {
+    if !by_name.all && by_name.groups.length() == 0 && by_name.hosts.length() == 0 {
         if req.exec || req.write {
             return error(domain.coded(domain.ERR_USAGE, "say which hosts the token reaches: --hosts <alias,@group,...> or --all"))
         }

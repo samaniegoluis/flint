@@ -19,11 +19,11 @@ pub fn os_language_tag() -> str {
     mut tag := ""
     if os.name() != "linux" {
         langs := os.preferred_languages()
-        if langs.len() > 0 {
+        if langs.length() > 0 {
             tag = langs[0]
         }
     }
-    if tag.len() == 0 {
+    if tag.length() == 0 {
         tag = domain.locale_of_env((os.getenv("LANGUAGE") or ""), (os.getenv("LC_ALL") or ""), (os.getenv("LC_MESSAGES") or ""), (os.getenv("LANG") or ""))
     }
     return tag

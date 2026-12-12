@@ -343,9 +343,9 @@ type MessageTemplate struct {
 fn parse_message_template(text: str) -> MessageTemplate {
     mut lits: []str = []
     mut names: []str = []
-    mut start: usize = 0
-    mut pos: usize = 0
-    for pos < text.len() {
+    mut start: i64 = 0
+    mut pos: i64 = 0
+    for pos < text.length() {
         open := text.index_of("{", pos) or { break }
         close := text.index_of("}", open) or { break }
         lits.push(text[start..open])
@@ -376,7 +376,7 @@ fn message_text(id: str, params: []str) -> str {
     mut out := t.lits[0]
     for i, name in t.names {
         at := msg_param_slot(order, name)
-        if at < params.len() {
+        if at < params.length() {
             out += params[at]
         }
         out += t.lits[i + 1]
@@ -389,21 +389,21 @@ fn message_text(id: str, params: []str) -> str {
 fn msg_param_order(names: []str) -> []str {
     mut out: []str = []
     for n in names {
-        if msg_param_slot(out, n) == out.len() {
+        if msg_param_slot(out, n) == out.length() {
             out.push(n)
         }
     }
     return out
 }
 
-// Where `name` is in `names`, or `names.len()` when it is not there.
-fn msg_param_slot(names: []str, name: str) -> usize {
+// Where `name` is in `names`, or `names.length()` when it is not there.
+fn msg_param_slot(names: []str, name: str) -> i64 {
     for i, n in names {
         if n == name {
             return i
         }
     }
-    return names.len()
+    return names.length()
 }
 
 // The core's error for `id`: "code: text", as `coded` builds it.
@@ -424,27 +424,27 @@ fn core_msg_or(id: str, params: []str, code: str, english: str) -> str {
 // Matches `text` from byte `pos`, right after lits[k], against the rest of the
 // template, pushing each param into `out`. Tries every place the next literal occurs,
 // so a param that contains the literal after it still matches.
-fn match_template_from(text: str, t: MessageTemplate, k: usize, pos: usize, mut out: []str) -> bool {
-    n := t.names.len()
+fn match_template_from(text: str, t: MessageTemplate, k: i64, pos: i64, mut out: []str) -> bool {
+    n := t.names.length()
     if k == n {
-        return pos == text.len()
+        return pos == text.length()
     }
     next := t.lits[k + 1]
     if k + 1 == n {
-        if text.len() < pos + next.len() || !text.ends_with(next) {
+        if text.length() < pos + next.length() || !text.ends_with(next) {
             return false
         }
-        out.push(text[pos..text.len() - next.len()])
+        out.push(text[pos..text.length() - next.length()])
         return true
     }
-    if next.len() == 0 {
+    if next.length() == 0 {
         return false
     }
     mut from := pos
-    for from <= text.len() {
+    for from <= text.length() {
         at := text.index_of(next, from) or { return false }
         out.push(text[pos..at])
-        if match_template_from(text, t, k + 1, at + next.len(), mut out) {
+        if match_template_from(text, t, k + 1, at + next.length(), mut out) {
             return true
         }
         _ = out.pop()
@@ -460,7 +460,7 @@ fn match_message_template(template: str, text: str) -> []str? {
         return none
     }
     mut values: []str = []
-    if !match_template_from(text, t, 0, t.lits[0].len(), mut values) {
+    if !match_template_from(text, t, 0, t.lits[0].length(), mut values) {
         return none
     }
     // A name used twice must have matched the same text both times.

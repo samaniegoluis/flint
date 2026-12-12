@@ -15,7 +15,7 @@ import "../../domain"
 IPC_SOCKET_NAME: str = "flint.sock"
 
 // The largest frame either side accepts (a request carries at most a private key).
-IPC_MAX_FRAME: usize = 16777216
+IPC_MAX_FRAME: i64 = 16777216
 
 pub type IpcPeer struct {
     uid: i64

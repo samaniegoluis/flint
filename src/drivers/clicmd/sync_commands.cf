@@ -63,14 +63,14 @@ fn cmd_vault_connect_list(url: str, sec: SecretInput, as_json: bool) -> void! {
         say(json.stringify(probe))
         return
     }
-    if probe.vaults.len() == 0 {
+    if probe.vaults.length() == 0 {
         say("The server at {probe.url} holds no vault yet: `flint vault connect {probe.url}` uploads the current one.")
         return
     }
     mut rows: [][]str = []
     for v in probe.vaults {
         mut label := v.label
-        if label.len() == 0 {
+        if label.length() == 0 {
             label = "-"
         }
         rows.push([v.id, label, "{v.version}", size_label(v.size), ago_label(v.updated_at)])
@@ -88,17 +88,17 @@ fn cmd_vault_connect(p: ParsedArgs, sec: SecretInput, as_json: bool, c: flint_cr
     remote := vaultremote.new_http_vault_remote()
     tokens := token_keychain()
     if p.has_flag("--list") {
-        if to.len() > 0 || id.len() > 0 || label.len() > 0 {
+        if to.length() > 0 || id.length() > 0 || label.length() > 0 {
             return error(domain.coded(domain.ERR_USAGE, "--list takes no --to, --id or --label"))
         }
         try cmd_vault_connect_list(url, sec, as_json)
         return
     }
-    if to.len() == 0 && id.len() > 0 {
+    if to.length() == 0 && id.length() > 0 {
         return error(domain.coded(domain.ERR_USAGE, "--id names the vault to download: give --to <path> too"))
     }
-    if to.len() > 0 {
-        if label.len() > 0 {
+    if to.length() > 0 {
+        if label.length() > 0 {
             return error(domain.coded(domain.ERR_USAGE, "--label is for connecting a vault from this machine; a downloaded vault keeps the server's label"))
         }
         path := absolute_path(to)
@@ -132,7 +132,7 @@ fn cmd_vault_connect(p: ParsedArgs, sec: SecretInput, as_json: bool, c: flint_cr
     } else {
         say("Connected vault '{got.name}' to {got.url} and uploaded it (version {got.version}).")
     }
-    if label.len() > 0 {
+    if label.length() > 0 {
         say("The server lists it as '{label}'.")
     }
     say("On another machine: `flint vault connect {got.url} --to <path>` (with `--id {session.id[..8]}` when the server keeps several vaults).")
@@ -202,7 +202,7 @@ fn print_sync_report(r: domain.MergeReport) {
     for ch in r.notes {
         rows.push([ch.change, merge_kind_label(ch.kind), "{ch.name} ({ch.detail})"])
     }
-    if rows.len() > 0 {
+    if rows.length() > 0 {
         print_table(["CHANGE", "KIND", "NAME"], rows)
     }
 }
@@ -277,7 +277,7 @@ fn remote_status_fields(r: application.RemoteStatus) -> ([]str, []str) {
     }
     mut names: []str = ["remote", "version", "last sync", "waiting"]
     mut values: []str = [r.url, "{r.version}", ago_label(r.last_sync), waits]
-    if r.last_error.len() > 0 && r.last_attempt >= r.last_sync {
+    if r.last_error.length() > 0 && r.last_attempt >= r.last_sync {
         names.push("last attempt")
         values.push("{ago_label(r.last_attempt)}: {r.last_error}")
     }

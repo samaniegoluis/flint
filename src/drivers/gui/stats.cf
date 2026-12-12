@@ -29,7 +29,7 @@ fn (mut self: GuiStatsSink) stats_emit(sample: domain.ServerSample) {
 fn stats_watch_check(params: str, st: GuiState) -> StatsWatchReq! {
     try st.require_unlocked()
     req := try parse_req[StatsWatchReq](params)
-    if req.session.len() == 0 || !domain.valid_drop_id(req.watch) {
+    if req.session.length() == 0 || !domain.valid_drop_id(req.watch) {
         return error(domain.coded(domain.ERR_INVALID, "a watch needs a session and an id"))
     }
     return StatsWatchReq{ session: req.session, watch: req.watch }

@@ -33,23 +33,23 @@ type SaveTop struct {
 // here is replaced. A folder's entries follow its own renaming.
 pub fn rdp_save_plan[F: ports.LocalFiles](local: F, dest: str, list: []domain.RdpRemoteFile) -> domain.RdpSavePlan {
     mut plan := domain.RdpSavePlan{ items: [], left_out: 0, left_out_names: [], files: 0, bytes: 0, over: false }
-    if i64(list.len()) > domain.RDP_CLIP_MAX_ENTRIES {
+    if i64(list.length()) > domain.RDP_CLIP_MAX_ENTRIES {
         plan.over = true
         return plan
     }
     mut tops: []SaveTop = []
     for i, e in list {
         parts := domain.rdp_save_parts(e.name)
-        if parts.len() == 0 {
+        if parts.length() == 0 {
             plan.left_out += 1
-            if i64(plan.left_out_names.len()) < domain.RDP_SAVE_NAMES_SHOWN && e.name.len() > 0 {
+            if i64(plan.left_out_names.length()) < domain.RDP_SAVE_NAMES_SHOWN && e.name.length() > 0 {
                 plan.left_out_names.push(domain.rdp_shown_name(e.name))
             }
             continue
         }
         top := save_top_name(local, dest, parts[0], mut tops)
         mut path := domain.rdp_local_join(dest, top)
-        for k in 1..parts.len() {
+        for k in 1..parts.length() {
             path = domain.rdp_local_join(path, parts[k])
         }
         plan.items.push(domain.RdpSaveItem{ index: i64(i), path: path, dir: e.dir, size: e.size })
@@ -115,7 +115,7 @@ pub fn save_remote_files[R: ports.RemoteDesktop, F: ports.LocalFiles](mut rd: R,
     if plan.over {
         return error(domain.coded(domain.ERR_INVALID, "the remote copied more than {domain.RDP_CLIP_MAX_ENTRIES} files and folders"))
     }
-    if plan.items.len() == 0 {
+    if plan.items.length() == 0 {
         return error(domain.core_msg(domain.MSG_RDP_NO_REMOTE_FILES, []))
     }
     mut folders: i64 = 0
@@ -136,7 +136,7 @@ pub fn save_remote_files[R: ports.RemoteDesktop, F: ports.LocalFiles](mut rd: R,
 
 // Makes folder `dir` and those between it and `dest` (which exists), each once.
 fn save_make_folders[F: ports.LocalFiles](mut local: F, dest: str, dir: str, mut made: []str) {
-    if dir.len() <= dest.len() || domain.rdp_same_folder(dir, dest) {
+    if dir.length() <= dest.length() || domain.rdp_same_folder(dir, dest) {
         return
     }
     for m in made {
@@ -158,8 +158,8 @@ pub fn cancel_remote_save[R: ports.RemoteDesktop](mut rd: R, tab: str) -> void! 
 // connection.
 pub fn set_rdp_shared_folder[T: ports.SettingsStore, F: ports.LocalFiles](mut store: T, local: F, path: str, home: str) -> domain.Settings! {
     mut s := try load_settings(store)
-    if path.len() > 0 {
-        if !domain.rdp_share_folder_ok(path) || (home.len() > 0 && domain.rdp_same_folder(path, home)) {
+    if path.length() > 0 {
+        if !domain.rdp_share_folder_ok(path) || (home.length() > 0 && domain.rdp_same_folder(path, home)) {
             return error(domain.core_msg(domain.MSG_RDP_SHARE_FOLDER, []))
         }
         e := local.local_stat(path) or {
@@ -208,7 +208,7 @@ pub fn set_rdp_host_shares[S: ports.VaultStore, U: ports.UiStateStore](store: S,
 // The folder a connection to `alias` shares: `folder` (Settings) when the host has
 // it on and it is still a folder that may be shared; "" otherwise.
 fn rdp_share_for[S: ports.VaultStore, U: ports.UiStateStore, F: ports.LocalFiles](store: S, ui: U, local: F, alias: str, folder: str) -> str {
-    if folder.len() == 0 || !domain.rdp_share_folder_ok(folder) {
+    if folder.length() == 0 || !domain.rdp_share_folder_ok(folder) {
         return ""
     }
     on := rdp_host_shares(store, ui, alias) or {

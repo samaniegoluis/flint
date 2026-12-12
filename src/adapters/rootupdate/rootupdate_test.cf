@@ -7,7 +7,7 @@ import "../../domain"
 
 fn temp_dir(name: str) -> str {
     mut base := (os.getenv("TMPDIR") or "")
-    if base.len() == 0 {
+    if base.length() == 0 {
         base = "/tmp"
     }
     dir := "{base}/flint-rootupdate-{name}-{time.now_ms()}"

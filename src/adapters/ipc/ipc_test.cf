@@ -52,7 +52,7 @@ test "a peer of another uid is closed before anything is read" {
     _ = client.send("host list", 2000) or {}
     mut got := ""
     client.recv(2000) or err { got = "{err.message()}" }
-    assert(got.len() > 0)
+    assert(got.length() > 0)
     assert_eq(domain.error_code_of("{got}"), domain.ERR_IO)
     client.ipc_close()
     l.ipc_close()
@@ -71,13 +71,13 @@ test "no Flint listening is not_found, a stale socket is replaced, a live one is
     path := ipc_socket_path(dir)
     mut missing := ""
     ipc_connect(path, 500) or err { missing = "{err.message()}" }
-    assert(missing.len() > 0)
+    assert(missing.length() > 0)
     assert_eq(domain.error_code_of("{missing}"), domain.ERR_NOT_FOUND)
 
     mut first := try ipc_listen(path)
     mut second := ""
     ipc_listen(path) or err { second = "{err.message()}" }
-    assert(second.len() > 0)
+    assert(second.length() > 0)
     assert_eq(domain.error_code_of("{second}"), domain.ERR_CONFLICT)
     first.ipc_close()
 
@@ -90,7 +90,7 @@ test "no Flint listening is not_found, a stale socket is replaced, a live one is
     }
     mut stale_conn := ""
     ipc_connect(path, 500) or err { stale_conn = "{err.message()}" }
-    assert(stale_conn.len() > 0)
+    assert(stale_conn.length() > 0)
     assert_eq(domain.error_code_of("{stale_conn}"), domain.ERR_NOT_FOUND)
     mut again := try ipc_listen(path)
     again.ipc_close()
@@ -103,7 +103,7 @@ test "a file that is not a socket is never removed" {
     _ = fs.write_text(path, "not a socket") or {}
     mut r := ""
     ipc_listen(path) or err { r = "{err.message()}" }
-    assert(r.len() > 0)
+    assert(r.length() > 0)
     assert_eq(domain.error_code_of("{r}"), domain.ERR_IO)
     assert_eq(fs.read_text(path) or "", "not a socket")
     fs.remove(dir) or {}
@@ -116,7 +116,7 @@ test "a path too long for sun_path is refused with a reason" {
     }
     mut r := ""
     ipc_listen(long + "/flint.sock") or err { r = "{err.message()}" }
-    assert(r.len() > 0)
+    assert(r.length() > 0)
     assert("{r}".contains("limit"))
 }
 
@@ -128,7 +128,7 @@ test "recv times out when nothing arrives" {
     mut server := try l.accept_wait(2000)
     mut got := ""
     server.recv(150) or err { got = "{err.message()}" }
-    assert(got.len() > 0)
+    assert(got.length() > 0)
     assert_eq(domain.error_code_of("{got}"), domain.ERR_TIMEOUT)
     assert(!(try l.accept_wait(50)).open)
     client.ipc_close()
@@ -145,14 +145,14 @@ test "a peer's caller chain is read from the kernel, up to pid 1" {
     mut server := try l.accept_wait(2000)
     c := ipc_caller(server.peer)
     // The peer is this test process; its parent started it.
-    assert(c.chain.len() >= 2)
+    assert(c.chain.length() >= 2)
     assert_eq(c.chain[0].pid, server.peer.pid)
-    assert(c.chain[0].exe.len() > 0)
+    assert(c.chain[0].exe.length() > 0)
     assert(c.chain[0].started > 0)
     assert_eq(c.chain[1].pid, c.chain[0].ppid)
-    assert(c.chain[c.chain.len() - 1].pid >= 1)
+    assert(c.chain[c.chain.length() - 1].pid >= 1)
     // A pid that does not exist gives an empty chain.
-    assert_eq(ipc_caller(IpcPeer{ uid: 0, pid: 999999999 }).chain.len(), 0)
+    assert_eq(ipc_caller(IpcPeer{ uid: 0, pid: 999999999 }).chain.length(), 0)
     client.ipc_close()
     server.ipc_close()
     l.ipc_close()

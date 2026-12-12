@@ -28,7 +28,7 @@ type RelayOfferBody struct {
 fn relay_base(base: str) -> str {
     mut b := base
     for b.ends_with("/") {
-        b = str(b[0..b.len() - 1])
+        b = str(b[0..b.length() - 1])
     }
     return b
 }
@@ -36,7 +36,7 @@ fn relay_base(base: str) -> str {
 fn (self: HttpVaultRemote) relay_call(method: str, url: str, token: str, body: str) -> RemoteReply! {
     quick := HttpVaultRemote{ connect_ms: RELAY_API_CONNECT_MS, request_ms: RELAY_API_REQUEST_MS }
     mut headers := auth_header(token)
-    if body.len() > 0 {
+    if body.length() > 0 {
         headers = headers + "Content-Type: application/json\n"
     }
     return try quick.send(method, url, headers, body.bytes())

@@ -15,7 +15,7 @@ fn host_patch(alias: str, hostname: str) -> HostPatch {
 // The error code in an error message caught with `or err`, or "ok" for none (the empty
 // message a test keeps when the call succeeded).
 fn err_code(msg: str) -> str {
-    if msg.len() == 0 {
+    if msg.length() == 0 {
         return "ok"
     }
     return domain.error_code_of(msg)
@@ -33,7 +33,7 @@ test "groups nest, list by path and refuse removal while in use" {
     assert_eq(got_code, "conflict")
     _ = try add_group(crypto, mut store, "homelab/nas")
     views := try list_groups(store)
-    assert_eq(views.len(), 3)
+    assert_eq(views.length(), 3)
     assert_eq(views[0].path, "homelab")
     assert_eq(views[0].subgroups, 2)
     assert_eq(views[1].path, "homelab/nas")
@@ -68,7 +68,7 @@ test "hosts: add, edit, filter, references and removal" {
     bastion.set_tags = true
     b := try add_host(crypto, mut store, s, bastion)
     assert_eq(b.port, 22)
-    assert_eq(b.tags.len(), 2)
+    assert_eq(b.tags.length(), 2)
 
     mut web := host_patch("web", "10.0.0.5")
     web.jump = "bastion"
@@ -108,7 +108,7 @@ test "hosts: add, edit, filter, references and removal" {
     got_code = "ok"
     add_host(crypto, mut store, s, bad_ref) or err { got_code = domain.error_code_of("{err.message()}") }
     assert_eq(got_code, "not_found")
-    assert_eq((try list_hosts(store, "", "")).len(), 2, "a failed add must leave nothing behind")
+    assert_eq((try list_hosts(store, "", "")).length(), 2, "a failed add must leave nothing behind")
 
     // Jump loops are refused.
     mut loop := empty_host_patch()
@@ -129,8 +129,8 @@ test "hosts: add, edit, filter, references and removal" {
     assert_eq(edited.hostname, "10.0.0.5")
     assert(!edited.has_password)
 
-    assert_eq((try list_hosts(store, "prod", "")).len(), 1)
-    assert_eq((try list_hosts(store, "", "EDGE")).len(), 1)
+    assert_eq((try list_hosts(store, "prod", "")).length(), 1)
+    assert_eq((try list_hosts(store, "", "EDGE")).length(), 1)
     got_code = "ok"
     list_hosts(store, "nope", "") or err { got_code = domain.error_code_of("{err.message()}") }
     assert_eq(got_code, "not_found")
@@ -140,7 +140,7 @@ test "hosts: add, edit, filter, references and removal" {
     assert_eq(got_code, "conflict")
     _ = try remove_host(mut store, "web")
     _ = try remove_host(mut store, "bastion")
-    assert_eq((try list_hosts(store, "", "")).len(), 0)
+    assert_eq((try list_hosts(store, "", "")).length(), 0)
 }
 
 test "keys are stored by content and refused while in use" {
@@ -174,7 +174,7 @@ test "keys are stored by content and refused while in use" {
     assert_eq(renamed.name, "work-laptop")
     assert_eq((try show_host(store, "web")).key, "work-laptop")
     _ = try remove_key(mut store, "enc")
-    assert_eq((try list_keys(store)).len(), 1)
+    assert_eq((try list_keys(store)).length(), 1)
 }
 
 test "credentials link a user, a password and a key" {
@@ -221,7 +221,7 @@ test "credentials link a user, a password and a key" {
     assert_eq(edited.key, "")
     assert(edited.has_password)
     assert_eq((try show_host(store, "dc1")).credential, "corp")
-    assert_eq((try list_creds(store)).len(), 1)
+    assert_eq((try list_creds(store)).length(), 1)
 }
 
 test "the catalog view gathers every list and shows no secret" {
@@ -240,8 +240,8 @@ test "the catalog view gathers every list and shows no secret" {
     p.set_password = true
     _ = try add_host(crypto, mut store, s, p)
     view := try catalog_view(store)
-    assert_eq(view.groups.len(), usize(1))
-    assert_eq(view.hosts.len(), usize(1))
+    assert_eq(view.groups.length(), i64(1))
+    assert_eq(view.hosts.length(), i64(1))
     assert(view.hosts[0].has_password)
     assert_eq(view.hosts[0].group, "homelab")
     assert(!json.stringify(view).contains("hunter2-marker"))
@@ -345,7 +345,7 @@ test "edit_key keeps a passphrase only if it opens an encrypted key" {
     assert(e.view.has_passphrase)
     assert(!e.asks_passphrase)
     keys := try store.keys_all()
-    k := keys[usize(key_index_by_name(keys, "oss-2"))]
+    k := keys[i64(key_index_by_name(keys, "oss-2"))]
     assert_eq(try open_secret(crypto, s, "ssh_keys", k.id, "passphrase", k.passphrase), "pp")
 
     // Removed: an encrypted key, OpenSSH or PEM, is then asked at connect.

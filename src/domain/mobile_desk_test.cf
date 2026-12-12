@@ -47,7 +47,7 @@ test "a plain exec reaches the phone with its argv, host, jump and user on the w
     assert_eq(r.asked, 6000)
     assert_eq(r.expires, 6000 + APPROVAL_WAIT_MS)
     assert_eq(r.durations.join(" "), "once 15m 1h 4h lock")
-    assert(r.caller.len() > 0)
+    assert(r.caller.length() > 0)
 }
 
 test "a plain exec on a host with no user of its own shows its credential's" {
@@ -107,15 +107,15 @@ test "the state: requests for a phone that approves, all of them waiting at the 
     c := Caller{ uid: 501, chain: agent_chain() }
     tok := new_approval("t1", "v1", c, "flint token create", AccessNeed{ action: ACCESS_TOKEN, host: "", host2: "" }, 1000)
     p := desk_pending(desk_book([desk_exec("a1"), tok]), desk_cat(), false, 2000, 0)
-    assert_eq(p.requests.len(), 1)
+    assert_eq(p.requests.length(), 1)
     assert_eq(p.desk_waits, 1)
     on := desk_state(p, true, 9)
     assert_eq(on.state, "wait")
-    assert_eq(on.pending.len(), 1)
+    assert_eq(on.pending.length(), 1)
     assert_eq(on.desk_waits, 1)
     assert(on.approve)
     off := desk_state(p, false, 9)
-    assert_eq(off.pending.len(), 0)
+    assert_eq(off.pending.length(), 0)
     assert_eq(off.desk_waits, 2)
     // The phone says where to turn approving on (mobile milestone 17's real check).
     assert(!off.approve)
@@ -123,7 +123,7 @@ test "the state: requests for a phone that approves, all of them waiting at the 
     assert_eq(idle.state, "idle")
     // An approval past its deadline is not sent.
     late := desk_pending(desk_book([desk_exec("a1")]), desk_cat(), false, 1000 + APPROVAL_WAIT_MS, 0)
-    assert_eq(late.requests.len(), 0)
+    assert_eq(late.requests.length(), 0)
 }
 
 test "a deny denies, and nothing else" {
@@ -135,7 +135,7 @@ test "a deny denies, and nothing else" {
     }
     assert(!got.given)
     assert_eq(b.pending[0].state, APPROVAL_DENIED)
-    assert_eq(b.grants.len(), 0)
+    assert_eq(b.grants.length(), 0)
 }
 
 test "an exec allowed once runs without a grant" {
@@ -148,7 +148,7 @@ test "an exec allowed once runs without a grant" {
     assert(!got.given)
     assert_eq(b.pending[0].state, APPROVAL_ALLOWED)
     assert(b.pending[0].once)
-    assert_eq(b.grants.len(), 0)
+    assert_eq(b.grants.length(), 0)
 }
 
 test "an exec allowed for an hour is a grant on its host, approved by the phone" {
@@ -212,7 +212,7 @@ test "an answer to a request no longer waiting changes nothing" {
         Ok(_) => { assert(false) },
         Err(e) => { assert_eq(e.message(), MOBILE_ERR_CLOSED) },
     }
-    assert_eq(b.grants.len(), 0)
+    assert_eq(b.grants.length(), 0)
     mut empty := empty_access_book()
     match desk_apply(mut empty, ap, desk_cat(), "d", desk_allow("a1", "1h"), "g1", false, 2000) {
         Ok(_) => { assert(false) },
@@ -268,9 +268,9 @@ test "a locked machine sends lock, nothing of the vault, and when a CLI started 
     st := desk_locked_state(7000, true, 9000)
     assert_eq(st.state, MOBILE_STATE_LOCK)
     assert_eq(st.lock_wait_since, 7000)
-    assert_eq(st.pending.len(), 0)
-    assert_eq(st.grants.len(), 0)
-    assert_eq(st.recent.len(), 0)
+    assert_eq(st.pending.length(), 0)
+    assert_eq(st.grants.length(), 0)
+    assert_eq(st.recent.length(), 0)
     mut book := empty_access_book()
     assert_eq(desk_lock_wait_since(book, 5000, 100), 0)
     mut a := desk_exec("u1")
@@ -297,7 +297,7 @@ test "home's tail is the newest five lines, a timeout reads expired and sudo is 
     lines[0].waited = 300
     lines[0].jump = "bastion"
     recent := desk_recent(lines)
-    assert_eq(recent.len(), 5)
+    assert_eq(recent.length(), 5)
     assert_eq(recent[0].id, 10)
     assert_eq(recent[0].at, 100_000)
     assert_eq(recent[0].caller, "Claude Code")
@@ -331,7 +331,7 @@ test "a grant says what it allows and what it covers: hosts, groups or the whole
     mg := desk_mobile_grant(g, cat, 0)
     assert(mg.all)
     assert_eq(mg.actions.join(","), "read")
-    assert_eq(mg.hosts.len(), 0)
+    assert_eq(mg.hosts.length(), 0)
     g.exec = true
     g.write = true
     g.scope = AccessScope{ all: false, groups: ["g2", "gone"], hosts: ["h-api"] }

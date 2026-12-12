@@ -6,7 +6,16 @@
   - **Toolchain & Hybrid Native WebUI Packages**: Use `import "core:tako"` along with `build.Tako()` in `build.cf` for Tako GUI integration, or `import "ext:webui"` (`cfire init --webui` / `cfire new <dir> --webui`) for Wails/Tauri-style hybrid native WebView + Two-Way Typed RPC & Event applications across macOS, Windows, iOS, and Linux. `pkg:*` imports are retired (`cfire/RETIRED-API`).
   - **Native libraries (cfire 0.12)**: `@pkg(...)` and `@define` on `import cpp` are retired. Each executable lists its pkg-config packages in `build.cf` (`build.Executable(..., { PkgConfig: [...] })`); Flint's own per-OS `.pc` files live in `src/adapters/pkgconfig/<os>/`, put on `PKG_CONFIG_PATH` by `scripts/env.sh`.
 - **Language changes in 0.12 that bite**: `byte` is `u8`; `str` parameters are views by default (store or return an owned copy); integer narrowing is explicit; each module has one canonical import path (`cfire fix` rewrites them).
-- **Pinned to cfire `v0.13.3` (D-165). What changed since `v0.13.1`**:
+- **Pinned to cfire `v0.14.1` (D-211, milestone 112). What changed since `v0.13.3`**:
+  - **`.len()` is `.length()` and returns `i64`.** Lengths, indices and sizes in Flint's own code are `i64`; `usize` only where the stdlib or a C API asks for it (`rand.bytes(usize(n))`, `http.ServerLimits`, `read_into`'s result), converted at that call.
+  - **A `str` counts code points:** `s.length()` (O(n) now), `s[i]` (a `char`), `s[a..b]` and `index_of` / `last_index_of` (`.find` is gone) all count characters, not bytes. Code that means bytes (a cap in bytes, a frame or a body's size, a stream cut anywhere, offsets fed to `domain.byte_slice` / `byte_tail`, anything handed to libsodium, OpenSSL or the wire) uses `s.bytes()`: `s.bytes().length()`, `for b in s.bytes()`, `domain.byte_index_of`. Code-point offsets go with `str` slices, byte offsets with `byte_slice`; never mix them. A byte compared with a character literal is `b'x'`. `u8(s[i])` compiles and panics past ASCII.
+  - **`map[K]V` is `collections.Map[K, V]`** (`import "core:collections"`), created with `make(collections.Map[K, V])`: `= {}` fails in the backend (CF-248).
+  - **Another package's global** cannot be indexed, copied whole or put beside another one in one expression (CF-249): reach it through a function of its package, or a typed local for one side.
+  - No interpolated negation, `"{-n}"` (CF-250); no `App.is_window_hidden`, `Response.header`, `Response.to_http_wire`, `Router.all` (CF-251): `uievents.window_hidden`, the server's `use()` middleware.
+  - No default parameter values in Flint's own functions.
+  - `cfire check` reports the typed HIR's verifier errors (`cfire/IR-VERIFIER-ERROR`); one file that does not parse makes its whole package report thousands of errors: look for `cfire/SYNTAX` first.
+  - `cfire emit-cpp <package>` prints the package's C++ with `#line` marks: `cfire::bm::length(` is a `str`'s length, a slice's is `.size()` (how milestone 112 listed every `str` site).
+- **What changed in `v0.13.3`** (since `v0.13.1`, still so):
   - `cfire test --no-cache` skips only the result cache and keeps the compiled binary; `--no-bin-cache` drops that too. A timing or a cache check that wants a build passes `--no-bin-cache`.
   - A test file that does not parse fails the run (`✗ N file(s) failed to parse`), no longer a silent pass.
   - A bare name of another package is checked for `pub` too: qualify it anyway (the rule below), and a private one is now an error.

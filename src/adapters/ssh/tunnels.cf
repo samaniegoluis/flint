@@ -20,7 +20,7 @@ TUNNEL_KEEPALIVE_SECS: i64 = 30
 // Gives this link's hops to the tunnel registry under `key`, and forgets them: a
 // later `link_hangup` on this value does nothing.
 fn (mut self: SshLink) link_hand_over(key: str) -> void! {
-    if self.hops.len() == 0 {
+    if self.hops.length() == 0 {
         return error(domain.coded(domain.ERR_INTERNAL, "ssh: no hop is connected"))
     }
     self.sftp_close()
@@ -127,7 +127,7 @@ fn (self: NativeTunnels) tunnel_live() -> []domain.TunnelLive {
     mut list: []domain.TunnelLive = []
     for line in text.split("\n") {
         f := line.split("\t")
-        if f.len() < 8 {
+        if f.length() < 8 {
             continue
         }
         list.push(domain.TunnelLive{

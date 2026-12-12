@@ -9,9 +9,9 @@ test "a scope by name maps to ids and back" {
     _ = try create_vault(crypto, mut store, new_fake_keychain(), new_fake_recents(), "/v/a.flint", "", "correct horse", false)
     _ = try add_group(crypto, mut store, "lab/pve")
     cat0 := try load_catalog(store)
-    assert(cat0.groups.len() == 2)
+    assert(cat0.groups.length() == 2)
     s := try access_scope_from_names(cat0, ScopeByName{ all: false, groups: ["lab/pve"], hosts: [] })
-    assert_eq(s.groups.len(), 1)
+    assert_eq(s.groups.length(), 1)
     access_scope_from_names(cat0, ScopeByName{ all: false, groups: ["nope"], hosts: [] }) or { refused += 1 }
     assert_eq(refused, 1)
     access_scope_from_names(cat0, ScopeByName{ all: false, groups: [], hosts: ["ghost"] }) or { refused += 1 }

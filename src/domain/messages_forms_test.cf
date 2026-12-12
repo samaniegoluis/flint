@@ -9,7 +9,7 @@ fn name_err(kind: str, value: str) -> str {
     return msg
 }
 
-fn text_err(kind: str, value: str, max_len: usize) -> str {
+fn text_err(kind: str, value: str, max_len: i64) -> str {
     mut msg := ""
     check_text(kind, value, max_len, false) or err { msg = "{err.message()}" }
     return msg
@@ -23,7 +23,7 @@ test "every kind of name has an id for each of its rules" {
         assert_eq(core_message_of(name_err(kind, "-x")).id, "name.{slugs[i]}.first")
         got := core_message_of(name_err(kind, "hola mundo"))
         assert_eq(got.id, "name.{slugs[i]}.chars")
-        assert_eq(got.params.len(), 1)
+        assert_eq(got.params.length(), 1)
         assert_eq(got.params[0], "hola mundo")
     }
 }
@@ -54,7 +54,7 @@ test "a tunnel's ports have ids for the local and the destination port" {
     parse_port_text("", "local port") or err { msgs.push("{err.message()}") }
     parse_port_text("x1", "destination port") or err { msgs.push("{err.message()}") }
     parse_port_text("70000", "local port") or err { msgs.push("{err.message()}") }
-    assert_eq(msgs.len(), 3)
+    assert_eq(msgs.length(), 3)
     assert_eq(core_message_of(msgs[0]).id, MSG_TUNNEL_LOCAL_PORT_MISSING)
     assert_eq(core_message_of(msgs[1]).id, MSG_TUNNEL_DEST_PORT_NAN)
     assert_eq(core_message_of(msgs[2]).id, MSG_TUNNEL_LOCAL_PORT_RANGE)

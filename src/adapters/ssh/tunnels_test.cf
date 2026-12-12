@@ -37,7 +37,7 @@ fn bytes_through(local: i64, key: str, n: i64) -> i64! {
     mut got: i64 = 0
     for true {
         chunk := try link.link_channel_read(200)
-        got += i64(chunk.stdout.len())
+        got += i64(chunk.stdout.length())
         if chunk.done {
             break
         }
@@ -114,7 +114,7 @@ test "two connections stream through one tunnel while a terminal runs on the hos
     assert(runner.tunnel_unlisten(host, "t2"))
     mut r := ""
     bytes_through(local, key, 10) or err { r = "{err.message()}" }
-    assert(r.len() > 0, "nothing listens once the tunnel stopped")
+    assert(r.length() > 0, "nothing listens once the tunnel stopped")
     runner.tunnel_release(host)
     assert_eq(runner.tunnel_host_state(host), 0)
 }
@@ -138,7 +138,7 @@ test "a port in use is refused with port_in_use, and a refused destination is co
     local := try runner.tunnel_listen(host, "dead", 0, "127.0.0.1", 1)
     r = ""
     bytes_through(local, key, 10) or err { r = "{err.message()}" }
-    assert(r.len() > 0)
+    assert(r.length() > 0)
     mut failed: i64 = 0
     for _ in 0..50 {
         for l in runner.tunnel_live() {
@@ -177,7 +177,7 @@ test "a taken port is seen before any listen, and the gate takes turns" {
     assert(runner.tunnel_port_taken(i64(port)))
     assert(!runner.tunnel_port_taken(0))
     // The test sshd runs as this user, so its name can be seen.
-    assert(runner.tunnel_port_owner(i64(port)).name.len() > 0)
+    assert(runner.tunnel_port_owner(i64(port)).name.length() > 0)
     key := try fs.read_text(key_path)
     host := "tunnel-probe-{time.now_ms()}"
     mut carrier := try tunnel_key_link(port, key)
@@ -187,7 +187,7 @@ test "a taken port is seen before any listen, and the gate takes turns" {
     // This process holds it, and says so with its own pid.
     owner := runner.tunnel_port_owner(local)
     assert_eq(owner.pid, os.getpid())
-    assert(owner.name.len() > 0)
+    assert(owner.name.length() > 0)
     _ = runner.tunnel_unlisten(host, "t")
     assert(!runner.tunnel_port_taken(local))
     assert_eq(runner.tunnel_port_owner(local).name, "")
@@ -264,7 +264,7 @@ test "a tunnel reads up only while the system lists its port, and says why when 
     // Its socket is closed: nothing answers there.
     mut r := ""
     bytes_through(local, key, 10) or err { r = "{err.message()}" }
-    assert(r.len() > 0)
+    assert(r.length() > 0)
 
     // A bind the system does not list fails with why, instead of reading up.
     r = ""

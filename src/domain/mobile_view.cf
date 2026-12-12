@@ -198,7 +198,7 @@ pub fn phone_grant(g: MobileGrant, offset: i64) -> PhoneGrant {
 // running is not denied either, and not ok until it ends.
 pub fn phone_line(l: MobileLine, offset: i64, newest: bool, now: i64) -> PhoneLine {
     at := l.at + offset
-    command := l.event.len() == 0
+    command := l.event.length() == 0
     return PhoneLine{ at: at, command: l.command, host: l.host, caller: l.caller, jump: l.jump, root: l.root,
         outcome: l.outcome, ok: command && l.outcome == "allowed" && !l.running && l.exit == 0, exit: l.exit,
         denied: command && l.outcome != "allowed", took: l.took, waited: l.waited, grant_duration: l.grant_duration,
@@ -238,7 +238,7 @@ fn shell_safe_char(c: u8) -> bool {
 pub fn phone_command_text(argv: []str) -> str {
     mut parts: []str = []
     for a in argv {
-        mut safe := a.len() > 0
+        mut safe := a.length() > 0
         for c in a.bytes() {
             if !shell_safe_char(c) {
                 safe = false

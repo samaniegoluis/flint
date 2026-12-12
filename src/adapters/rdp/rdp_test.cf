@@ -16,7 +16,7 @@ import "core:time"
 fn sample_target(trusted: str) -> domain.RdpTarget {
     port := (os.getenv("FLINT_RDP_SAMPLE_PORT") or "")
     mut p: i64 = 0
-    if port.len() > 0 {
+    if port.length() > 0 {
         p = i64.parse(port) or 0
     }
     return domain.RdpTarget{ hostname: "127.0.0.1", port: p, user: "flint", domain: "", password: "sample", width: 1024, height: 768, trusted_fingerprint: trusted, graphics: "auto", rtt_ms: -1 }
@@ -38,7 +38,7 @@ fn first_fingerprint(rd: FreeRdpDesktop, tab: str, t: domain.RdpTarget) -> str {
 fn wait_frame(tab: str) -> str {
     for _ in 0..50 {
         frame := next_frame(tab, 200) or ""
-        if frame.len() > 16 {
+        if frame.length() > 16 {
             return frame
         }
     }
@@ -69,7 +69,7 @@ fn upper_hex(s: str) -> str {
     return res
 }
 
-fn le16(s: str, at: usize) -> i64 {
+fn le16(s: str, at: i64) -> i64 {
     b := s.bytes()
     return i64(u8(b[at])) + i64(u8(b[at + 1])) * 256
 }
@@ -83,7 +83,7 @@ test "an address that never answers fails within the timeout" {
     rd.rd_open("t-dial", t, 1500) or err { msg = "{err.message()}" }
     rd.rd_close("t-dial")
     elapsed := time.now_ms() - started
-    assert(msg.len() > 0, "the dial must fail")
+    assert(msg.length() > 0, "the dial must fail")
     assert(elapsed < 6000, "took {elapsed} ms")
     assert(msg.starts_with("timeout:") || msg.starts_with("network:"), msg)
     assert(!msg.contains("never-sent"))
@@ -113,16 +113,16 @@ test "the sample server's certificate is refused until trusted, then frames and 
     }
     rd := new_freerdp_desktop()
     fp := first_fingerprint(rd, "t-sample", t)
-    assert_eq(fp.len(), 95)
+    assert_eq(fp.length(), 95)
     cert := rd.rd_presented_cert("t-sample")
     assert(cert.subject.contains("flint-test"), cert.subject)
     // Upper case is the same fingerprint.
     d := try rd.rd_open("t-sample", sample_target(upper_hex(fp)), 15000)
     defer rd.rd_close("t-sample")
     assert(d.frame_port > 0)
-    assert_eq(d.frame_token.len(), 64)
+    assert_eq(d.frame_token.length(), 64)
     frame := wait_frame("t-sample")
-    assert(frame.len() > 16, "no frame in 10 s")
+    assert(frame.length() > 16, "no frame in 10 s")
     assert_eq(le16(frame, 12), d.width)
     assert_eq(le16(frame, 14), d.height)
 
@@ -195,9 +195,9 @@ test "the frame channel reads its token only from the request line and wants its
 
 test "the frame channel answers CORS only to pages on this machine" {
     assert_eq(frame_cors("GET / HTTP/1.1\r\nOrigin: app://localhost"), "Access-Control-Allow-Origin: app://localhost\r\nVary: Origin\r\n")
-    assert(frame_cors("GET / HTTP/1.1\r\nOrigin: http://localhost:5173").len() > 0)
-    assert(frame_cors("GET / HTTP/1.1\r\nOrigin: https://app.localhost").len() > 0)
-    assert(frame_cors("GET / HTTP/1.1\r\nOrigin: http://127.0.0.1:8080").len() > 0)
+    assert(frame_cors("GET / HTTP/1.1\r\nOrigin: http://localhost:5173").length() > 0)
+    assert(frame_cors("GET / HTTP/1.1\r\nOrigin: https://app.localhost").length() > 0)
+    assert(frame_cors("GET / HTTP/1.1\r\nOrigin: http://127.0.0.1:8080").length() > 0)
     assert_eq(frame_cors("GET / HTTP/1.1\r\nOrigin: https://evil.example"), "")
     assert_eq(frame_cors("GET / HTTP/1.1\r\nOrigin: https://localhost.evil.example"), "")
     assert_eq(frame_cors("GET / HTTP/1.1\r\nOrigin: null"), "")
@@ -223,7 +223,7 @@ test "a closed tab ends its wait and refuses input" {
 
 test "a wrong password on a real Windows host is an auth error that does not name it" {
     mut t := live_target("")
-    if t.hostname.len() == 0 {
+    if t.hostname.length() == 0 {
         return
     }
     rd := new_freerdp_desktop()
@@ -239,7 +239,7 @@ test "a wrong password on a real Windows host is an auth error that does not nam
 
 test "a real Windows host resizes in place through Display Control" {
     t := live_target("")
-    if t.hostname.len() == 0 {
+    if t.hostname.length() == 0 {
         return
     }
     rd := new_freerdp_desktop()
@@ -249,14 +249,14 @@ test "a real Windows host resizes in place through Display Control" {
     assert_eq(d.width, 1024)
     // Signed in through NLA, FreeRDP's backup of the password was wiped too (M36).
     assert(creds_wiped("t-live"))
-    assert(wait_frame("t-live").len() > 16, "no frame in 10 s")
+    assert(wait_frame("t-live").length() > 16, "no frame in 10 s")
     // The channel opens a moment after the desktop.
     time.sleep_ms(3000)
     try rd.rd_resize("t-live", 1280, 720)
     mut resized := false
     for _ in 0..50 {
         frame := next_frame("t-live", 200) or ""
-        if frame.len() > 16 && le16(frame, 12) == 1280 && le16(frame, 14) == 720 {
+        if frame.length() > 16 && le16(frame, 12) == 1280 && le16(frame, 14) == 720 {
             resized = true
             break
         }
@@ -277,12 +277,12 @@ test "a quiet second re-reads the whole desktop once, and a graphics switch reac
     fp := first_fingerprint(rd, "t-quiet", t)
     d := try rd.rd_open("t-quiet", sample_target(fp), 15000)
     defer rd.rd_close("t-quiet")
-    assert(wait_frame("t-quiet").len() > 16, "no frame in 10 s")
+    assert(wait_frame("t-quiet").length() > 16, "no frame in 10 s")
     // Drain until the server goes quiet, then the re-read: the whole desktop.
     mut whole := ""
     for _ in 0..40 {
         frame := next_frame("t-quiet", 300) or ""
-        if frame.len() > 16 && le16(frame, 8) == d.width && le16(frame, 10) == d.height {
+        if frame.length() > 16 && le16(frame, 8) == d.width && le16(frame, 10) == d.height {
             st := try rd.rd_stats("t-quiet")
             if st.rereads > 0 {
                 whole = frame
@@ -290,7 +290,7 @@ test "a quiet second re-reads the whole desktop once, and a graphics switch reac
             }
         }
     }
-    assert(whole.len() > 16, "no re-read of the whole desktop")
+    assert(whole.length() > 16, "no re-read of the whole desktop")
     assert_eq(le16(whole, 4), 0)
     assert_eq(le16(whole, 6), 0)
     st := try rd.rd_stats("t-quiet")
@@ -300,7 +300,7 @@ test "a quiet second re-reads the whole desktop once, and a graphics switch reac
     assert_eq(st.mode, "pipeline")
     // Once per quiet spell: nothing more while the server stays quiet.
     again := next_frame("t-quiet", 1500) or ""
-    assert_eq(again.len(), 0)
+    assert_eq(again.length(), 0)
 
     try rd.rd_set_graphics("t-quiet", "compatible")
     ev := wait_past_pointers(rd, "t-quiet", 2000)
@@ -318,13 +318,13 @@ test "a quiet second re-reads the whole desktop once, and a graphics switch reac
 // keeps the bitmap updates. The codec is the server's choice among those offered.
 test "a real Windows host draws through the graphics pipeline, or bitmaps when asked" {
     t := live_target("")
-    if t.hostname.len() == 0 {
+    if t.hostname.length() == 0 {
         return
     }
     rd := new_freerdp_desktop()
     fp := first_fingerprint(rd, "t-gfx", t)
     _ = try rd.rd_open("t-gfx", live_target(fp), 20000)
-    assert(wait_frame("t-gfx").len() > 16, "no frame in 10 s")
+    assert(wait_frame("t-gfx").length() > 16, "no frame in 10 s")
     // The pipeline's channel opens a moment after the desktop, as Display Control's.
     mut st := try rd.rd_stats("t-gfx")
     for _ in 0..50 {
@@ -337,7 +337,7 @@ test "a real Windows host draws through the graphics pipeline, or bitmaps when a
     assert_eq(st.pipeline, "gfx")
     assert(st.commands > 0, "no surface command")
     assert(st.bytes_in > 0)
-    assert(st.codec.len() > 0)
+    assert(st.codec.length() > 0)
     println("graphics pipeline: codec {st.codec}, h264 {st.h264}, {st.commands} commands, {st.bytes_in} bytes")
     // Milestone 35: the link as Windows measured it (auto-detect), once it has.
     for _ in 0..25 {
@@ -354,7 +354,7 @@ test "a real Windows host draws through the graphics pipeline, or bitmaps when a
     old.graphics = "compatible"
     _ = try rd.rd_open("t-bitmap", old, 20000)
     defer rd.rd_close("t-bitmap")
-    assert(wait_frame("t-bitmap").len() > 16, "no frame in 10 s")
+    assert(wait_frame("t-bitmap").length() > 16, "no frame in 10 s")
     // Long enough for a pipeline that would open to have opened.
     time.sleep_ms(3000)
     st2 := try rd.rd_stats("t-bitmap")
@@ -369,7 +369,7 @@ test "a real Windows host draws through the graphics pipeline, or bitmaps when a
 fn clip_target(trusted: str) -> domain.RdpTarget {
     port := (os.getenv("FLINT_RDP_CLIP_PORT") or "")
     mut p: i64 = 0
-    if port.len() > 0 {
+    if port.length() > 0 {
         p = i64.parse(port) or 0
     }
     return domain.RdpTarget{ hostname: "127.0.0.1", port: p, user: "flint", domain: "", password: "x", width: 640, height: 480, trusted_fingerprint: trusted, graphics: "auto", rtt_ms: -1 }
@@ -414,7 +414,7 @@ fn to_hex(s: str) -> str {
     mut res := ""
     for b in s.bytes() {
         c := u8(b)
-        res = res + domain.byte_to_str(u8(d[usize(c / 16)])) + domain.byte_to_str(u8(d[usize(c % 16)]))
+        res = res + domain.byte_to_str(u8(d[i64(c / 16)])) + domain.byte_to_str(u8(d[i64(c % 16)]))
     }
     return res
 }
@@ -532,7 +532,7 @@ test "the remote pointer's image arrives once, then only which one is shown" {
     assert_eq(img.cursor.hot_x, 3)
     assert_eq(img.cursor.hot_y, 4)
     // 32 x 32 RGBA in base64.
-    assert_eq(img.cursor.rgba.len(), 5464)
+    assert_eq(img.cursor.rgba.length(), 5464)
     set := wait_kind(rd, "t-clip-cursor", "pointer")
     assert_eq(set.cursor.action, "set")
     assert_eq(set.cursor.id, img.cursor.id)
@@ -572,7 +572,7 @@ test "the lock keys reach the server as a synchronize event, and Type's keys and
     rd.rd_close("t-clip-type")
     mut msg := ""
     rd.rd_type_event("t-clip-type", domain.RdpKeyEvent{ kind: domain.RDP_KEY_EVENT_KEY, code: 0x1E, down: true }) or err { msg = "{err.message()}" }
-    assert(msg.len() > 0)
+    assert(msg.length() > 0)
     assert_eq(rd.rd_address("t-clip-type"), "")
 }
 
@@ -669,7 +669,7 @@ fn pair_layout(w1: i64, h1: i64, x2: i64, y2: i64, w2: i64, h2: i64) -> []domain
 fn wait_view(tab: str, v: i64, w: i64, h: i64) -> str {
     for _ in 0..50 {
         frame := next_frame_view(tab, v, 200) or ""
-        if frame.len() > 16 && le16(frame, 8) == w && le16(frame, 10) == h && le16(frame, 12) == w && le16(frame, 14) == h {
+        if frame.length() > 16 && le16(frame, 8) == w && le16(frame, 10) == h && le16(frame, 12) == w && le16(frame, 14) == h {
             return frame
         }
     }
@@ -697,12 +697,12 @@ test "a frame request names its view after the token" {
 test "a layout the shim reads back is the one written, and one RDP refuses is not sent" {
     l := pair_layout(2560, 1440, -1080, -235, 1080, 1920)
     back := parse_layout_text(layout_text(l))
-    assert_eq(back.len(), 2)
+    assert_eq(back.length(), 2)
     assert_eq(back[1].x, -1080)
     assert_eq(back[1].y, -235)
     assert(back[0].primary)
-    assert_eq(parse_layout_text("1,2,3").len(), 0)
-    assert_eq(parse_layout_text("").len(), 0)
+    assert_eq(parse_layout_text("1,2,3").length(), 0)
+    assert_eq(parse_layout_text("").length(), 0)
     rd := new_freerdp_desktop()
     mut msg := ""
     rd.rd_set_layout("t-none", pair_layout(2560, 1440, 2000, 0, 1080, 1920)) or err { msg = "{err.message()}" }
@@ -718,14 +718,14 @@ test "a desktop across two monitors serves one view per monitor, each its own cr
     fp := first_fingerprint(rd, "t-mon", t)
     d := try rd.rd_open("t-mon", sample_target(fp), 15000)
     defer rd.rd_close("t-mon")
-    assert(wait_frame("t-mon").len() > 16, "no frame in 10 s")
+    assert(wait_frame("t-mon").length() > 16, "no frame in 10 s")
     // No Display Control on the sample server: the layout comes back for a reconnect.
     layout := pair_layout(512, 768, 512, 0, 512, 768)
     try rd.rd_set_layout("t-mon", layout)
     ev := wait_past_pointers(rd, "t-mon", 2000)
     assert_eq(ev.kind, "resize")
     assert_eq(ev.width, 1024)
-    assert_eq(ev.monitors.len(), 2)
+    assert_eq(ev.monitors.length(), 2)
     assert_eq(ev.monitors[1].x, 512)
     // The views follow the layout at once, on the surface the tab has (1024x768 here,
     // the layout's box). The reconnect that carries the layout is not made here: Debian's
@@ -734,8 +734,8 @@ test "a desktop across two monitors serves one view per monitor, each its own cr
     // (the live test below, on both systems).
     left := wait_view("t-mon", 0, 512, 768)
     right := wait_view("t-mon", 1, 512, 768)
-    assert(left.len() > 16, "view 0 drew no whole frame")
-    assert(right.len() > 16, "view 1 drew no whole frame")
+    assert(left.length() > 16, "view 0 drew no whole frame")
+    assert(right.length() > 16, "view 1 drew no whole frame")
     // (The sample server's picture may be the same in both halves; which part each view
     // shows is checked on a real desktop, below, and in gui-e2e's multimon run.)
     base := "http://127.0.0.1:{d.frame_port}/next?t={d.frame_token}"
@@ -746,7 +746,7 @@ test "a desktop across two monitors serves one view per monitor, each its own cr
     try rd.rd_resize("t-mon", 1024, 768)
     assert_eq(http_status(base + "&v=1"), "404")
     whole := wait_view("t-mon", 0, 1024, 768)
-    assert(whole.len() > 16, "view 0 is not the whole desktop again")
+    assert(whole.length() > 16, "view 0 is not the whole desktop again")
 }
 
 // The owner's pair on a real Windows host: the layout at connect, then one monitor and
@@ -755,7 +755,7 @@ test "a desktop across two monitors serves one view per monitor, each its own cr
 // there (view<N>.rgba with its size in the name) for a person to look at.
 test "a real Windows host spans two monitors at connect and rearranges in place" {
     t := live_target("")
-    if t.hostname.len() == 0 {
+    if t.hostname.length() == 0 {
         return
     }
     rd := new_freerdp_desktop()
@@ -771,16 +771,16 @@ test "a real Windows host spans two monitors at connect and rearranges in place"
     assert_eq(d.height, 1920)
     main := wait_view("t-live-mon", 0, 2560, 1440)
     side := wait_view("t-live-mon", 1, 1080, 1920)
-    assert(main.len() > 16, "the primary's view drew no whole frame")
-    assert(side.len() > 16, "the portrait's view drew no whole frame")
+    assert(main.length() > 16, "the primary's view drew no whole frame")
+    assert(side.length() > 16, "the portrait's view drew no whole frame")
     // The channel opens a moment after the desktop; meanwhile Windows draws, and after a
     // quiet second each view is read whole again (milestone 35's re-read).
     time.sleep_ms(4000)
     dir := (os.getenv("FLINT_RDP_DUMP_DIR") or "")
-    if dir.len() > 0 {
+    if dir.length() > 0 {
         main2 := wait_view("t-live-mon", 0, 2560, 1440)
         side2 := wait_view("t-live-mon", 1, 1080, 1920)
-        if main2.len() > 16 && side2.len() > 16 {
+        if main2.length() > 16 && side2.length() > 16 {
             fs.write_text("{dir}/view0-2560x1440.rgba", main2[16..]) or {}
             fs.write_text("{dir}/view1-1080x1920.rgba", side2[16..]) or {}
         }
@@ -789,7 +789,7 @@ test "a real Windows host spans two monitors at connect and rearranges in place"
     mut one := false
     for _ in 0..50 {
         frame := next_frame_view("t-live-mon", 0, 200) or ""
-        if frame.len() > 16 && le16(frame, 12) == 1280 && le16(frame, 14) == 720 {
+        if frame.length() > 16 && le16(frame, 12) == 1280 && le16(frame, 14) == 720 {
             one = true
             break
         }
@@ -797,7 +797,7 @@ test "a real Windows host spans two monitors at connect and rearranges in place"
     assert(one, "the desktop did not go back to one monitor of 1280x720")
     try rd.rd_set_layout("t-live-mon", layout)
     again := wait_view("t-live-mon", 1, 1080, 1920)
-    assert(again.len() > 16, "the portrait did not come back through Display Control")
+    assert(again.length() > 16, "the portrait did not come back through Display Control")
     assert_eq(wait_past_pointers(rd, "t-live-mon", 100).kind, "running")
 }
 
@@ -809,7 +809,7 @@ test "a real Windows host spans two monitors at connect and rearranges in place"
 // drawn over a few seconds, and after a key that opens nothing (Shift).
 test "a real Windows host in Compatible across two monitors keeps drawing each view" {
     t := live_target("")
-    if t.hostname.len() == 0 {
+    if t.hostname.length() == 0 {
         return
     }
     rd := new_freerdp_desktop()
@@ -820,14 +820,14 @@ test "a real Windows host in Compatible across two monitors keeps drawing each v
     lt.height = 1440
     _d := try rd.rd_open("t-live-cmp", lt, 20000)
     defer rd.rd_close("t-live-cmp")
-    assert(wait_frame("t-live-cmp").len() > 16, "no frame in 10 s")
+    assert(wait_frame("t-live-cmp").length() > 16, "no frame in 10 s")
     time.sleep_ms(3000)
     layout := pair_layout(2560, 1440, 393, 1440, 1512, 950)
     try rd.rd_set_layout("t-live-cmp", layout)
     ev := wait_past_pointers(rd, "t-live-cmp", 1000)
     mut path := "display control"
     if ev.kind == "resize" {
-        assert_eq(ev.monitors.len(), 2)
+        assert_eq(ev.monitors.length(), 2)
         mut again := live_target(fp)
         again.graphics = "compatible"
         again.monitors = layout
@@ -848,13 +848,13 @@ test "a real Windows host in Compatible across two monitors keeps drawing each v
         mut full0 := ""
         for _ in 0..20 {
             f0 := next_frame_view("t-live-cmp", 0, 50) or ""
-            if f0.len() > 16 {
+            if f0.length() > 16 {
                 n0 += 1
                 px0 += le16(f0, 8) * le16(f0, 10)
                 full0 = "{le16(f0, 12)}x{le16(f0, 14)}"
             }
             f1 := next_frame_view("t-live-cmp", 1, 50) or ""
-            if f1.len() > 16 {
+            if f1.length() > 16 {
                 n1 += 1
                 px1 += le16(f1, 8) * le16(f1, 10)
             }
@@ -927,7 +927,7 @@ fn zorin_target(trusted: str, graphics: str) -> domain.RdpTarget {
 }
 
 test "zorinos-rdp closes Compatible during setup and opens the greeter with the pipeline" {
-    if (os.getenv("FLINT_RDP_ZORIN_HOST") or "").len() == 0 {
+    if (os.getenv("FLINT_RDP_ZORIN_HOST") or "").length() == 0 {
         return
     }
     rd := new_freerdp_desktop()
@@ -938,7 +938,7 @@ test "zorinos-rdp closes Compatible during setup and opens the greeter with the 
     assert(domain.rdp_server_closed_setup(msg), msg)
     d := try rd.rd_open("t-zorin", zorin_target(fp, "pipeline"), 20000)
     assert(d.width > 0)
-    assert(wait_frame("t-zorin").len() > 16)
+    assert(wait_frame("t-zorin").length() > 16)
     rd.rd_close("t-zorin")
 }
 
@@ -981,7 +981,7 @@ test "this build of FreeRDP carries the sound and microphone channels and a back
     assert(rdp_has_channel("audin", ""))
     assert(rdp_has_channel("rdpdr", ""))
     backend := rdp_audio_backend()
-    assert(backend.len() > 0, "no audio backend in this FreeRDP")
+    assert(backend.length() > 0, "no audio backend in this FreeRDP")
     assert(rdp_has_channel("rdpsnd", backend), backend)
     assert(rdp_has_channel("audin", backend), backend)
 }

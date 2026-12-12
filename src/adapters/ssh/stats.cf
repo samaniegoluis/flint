@@ -47,7 +47,7 @@ fn (mut self: StatsLink) stats_read(timeout_ms: i64) -> domain.ExecChunk! {
     start := time.now_ms()
     for true {
         chunk := try self.link.link_channel_read(STATS_LOCKED_READ_MS)
-        if chunk.stdout.len() > 0 || chunk.done {
+        if chunk.stdout.length() > 0 || chunk.done {
             return chunk
         }
         if files_cancelled(self.watch_id) || time.now_ms() - start >= timeout_ms {
@@ -85,7 +85,7 @@ fn (mut self: StatsLink) stats_close() {
     cpp {
         hop.channel = nullptr;
     }
-    self.link.hops[self.link.hops.len() - 1] = hop
+    self.link.hops[self.link.hops.length() - 1] = hop
 }
 
 // Closes the channel if it is still open and gives the session back to its tab.

@@ -15,15 +15,15 @@ package domain
 
 TOKEN_PREFIX: str = "flint_"
 // Hex characters of a token's id (8 bytes) and secret (32 bytes).
-pub TOKEN_ID_HEX: usize = 16
-pub TOKEN_SECRET_HEX: usize = 64
+pub TOKEN_ID_HEX: i64 = 16
+pub TOKEN_SECRET_HEX: i64 = 64
 // Domain separation for the hash of a token's secret.
 TOKEN_HASH_CONTEXT: str = "flint/token/v1:"
 
 // How long a token lasts: 15m, 1h, 4h, 1d, 7d, 30d or 90d. There is no "never": a token
 // on disk somewhere ends.
 pub TOKEN_DEFAULT_TTL: str = "1d"
-TOKEN_NAME_MAX: usize = 64
+TOKEN_NAME_MAX: i64 = 64
 
 pub TOKEN_ACTIVE: str = "active"
 pub TOKEN_EXPIRED: str = "expired"
@@ -58,7 +58,7 @@ pub type TokenText struct {
 fn is_lower_hex(s: str) -> bool {
     // A method on a string literal emits invalid C++ (CF-094).
     digits: str = "0123456789abcdef"
-    for i in 0..s.len() {
+    for i in 0..s.length() {
         ch := byte_slice(s, i, i + 1)
         if !digits.contains(ch) {
             return false
@@ -70,14 +70,14 @@ fn is_lower_hex(s: str) -> bool {
 pub fn split_token_text(text: str) -> TokenText {
     bad := TokenText{ ok: false, id: "", secret: "" }
     t := text.trim()
-    if !t.starts_with(TOKEN_PREFIX) || t.len() != TOKEN_PREFIX.len() + TOKEN_ID_HEX + 1 + TOKEN_SECRET_HEX {
+    if !t.starts_with(TOKEN_PREFIX) || t.length() != TOKEN_PREFIX.length() + TOKEN_ID_HEX + 1 + TOKEN_SECRET_HEX {
         return bad
     }
-    id := t[TOKEN_PREFIX.len()..TOKEN_PREFIX.len() + TOKEN_ID_HEX]
-    if t[TOKEN_PREFIX.len() + TOKEN_ID_HEX..TOKEN_PREFIX.len() + TOKEN_ID_HEX + 1] != "_" {
+    id := t[TOKEN_PREFIX.length()..TOKEN_PREFIX.length() + TOKEN_ID_HEX]
+    if t[TOKEN_PREFIX.length() + TOKEN_ID_HEX..TOKEN_PREFIX.length() + TOKEN_ID_HEX + 1] != "_" {
         return bad
     }
-    secret := t[TOKEN_PREFIX.len() + TOKEN_ID_HEX + 1..]
+    secret := t[TOKEN_PREFIX.length() + TOKEN_ID_HEX + 1..]
     if !is_lower_hex(id) || !is_lower_hex(secret) {
         return bad
     }
@@ -131,10 +131,10 @@ pub fn token_status(t: Token, now_s: i64) -> str {
 // A token's name: what `token revoke` and the window call it.
 pub fn check_token_name(name: str) -> void! {
     n := name.trim()
-    if n.len() == 0 {
+    if n.length() == 0 {
         return error(coded(ERR_USAGE, "a token needs a name: --name <name>"))
     }
-    if n.len() > TOKEN_NAME_MAX {
+    if n.length() > TOKEN_NAME_MAX {
         return error(coded(ERR_INVALID, "a token's name is at most {TOKEN_NAME_MAX} characters"))
     }
     if n.starts_with(TOKEN_PREFIX) {
@@ -248,25 +248,26 @@ pub type CommandText struct {
 // The largest prefix of `s` of at most `max` bytes that does not split a UTF-8
 // character.
 fn utf8_prefix(s: str, max: i64) -> str {
-    if i64(s.len()) <= max {
+    b := s.bytes()
+    if b.length() <= max {
         return s
     }
-    mut end := usize(max)
-    for end > 0 && (u8(s[end]) & 0xC0) == 0x80 {
+    mut end := max
+    for end > 0 && (b[end] & 0xC0) == 0x80 {
         end = end - 1
     }
-    return s[..end]
+    return byte_slice(s, 0, end)
 }
 
 // `s` capped at COMMAND_MAX_BYTES.
 pub fn whole_command(s: str) -> CommandText {
     t := utf8_prefix(s, COMMAND_MAX_BYTES)
-    return CommandText{ text: t, cut: i64(s.len()) - i64(t.len()) }
+    return CommandText{ text: t, cut: s.bytes().length() - t.bytes().length() }
 }
 
 // `s` cut to one line of COMMAND_SUMMARY_MAX bytes, ending in "..." when cut.
 pub fn command_summary(s: str) -> str {
-    if i64(s.len()) <= COMMAND_SUMMARY_MAX {
+    if s.bytes().length() <= COMMAND_SUMMARY_MAX {
         return s
     }
     return utf8_prefix(s, COMMAND_SUMMARY_MAX - 3) + "..."

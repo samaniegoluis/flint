@@ -151,7 +151,7 @@ fn check_command(p: ParsedArgs) -> void! {
     if !session_noun && noun != "vault" && noun != "group" && noun != "host" && noun != "key" && noun != "cred" && noun != "known-host" && noun != "token" && noun != "tunnel" {
         return error(domain.coded(domain.ERR_USAGE, "unknown command '{noun}'; see `flint help`"))
     }
-    if p.positional(1).len() == 0 {
+    if p.positional(1).length() == 0 {
         if noun == "cp" {
             return error(cp_usage())
         }
@@ -164,7 +164,7 @@ fn check_command(p: ParsedArgs) -> void! {
 
 fn wants_help(p: ParsedArgs) -> bool {
     noun := p.positional(0)
-    return noun.len() == 0 || noun == "help" || p.has_flag("--help") || p.has_flag("-h")
+    return noun.length() == 0 || noun == "help" || p.has_flag("--help") || p.has_flag("-h")
 }
 
 // The commands that open an SSH session: they need a terminal, a prompter and an
@@ -237,7 +237,7 @@ fn run_local(p: ParsedArgs, sec: SecretInput, as_json: bool, app_kept: bool) -> 
     mut status: i32! = 0
     if is_session_command(p) {
         mut term_name := (os.getenv("TERM") or "")
-        if term_name.len() == 0 {
+        if term_name.length() == 0 {
             term_name = "xterm-256color"
         }
         mut term := process.new_stdio_terminal()

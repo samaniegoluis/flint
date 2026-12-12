@@ -57,7 +57,7 @@ test "the jump chain is outermost first and the users resolve" {
     cat := try load_catalog(store)
     web := try require_host(cat.hosts, "web")
     chain := try jump_chain(cat, web)
-    assert_eq(chain.len(), 2)
+    assert_eq(chain.length(), 2)
     assert_eq(chain[0].alias, "bastion")
     assert_eq(chain[1].alias, "web")
     assert_eq(try auth_user(cat, chain[0]), "jump")
@@ -71,7 +71,7 @@ test "auth steps: host key, host password, credential key, credential password, 
     cat := try load_catalog(store)
     web := try require_host(cat.hosts, "web")
     steps := auth_steps(cat, web)
-    assert_eq(steps.len(), 3)
+    assert_eq(steps.length(), 3)
     assert_eq(steps[0].kind, "key")
     assert_eq(steps[0].source, "credential")
     assert_eq(steps[1].kind, "password")
@@ -88,7 +88,7 @@ test "auth steps: host key, host password, credential key, credential password, 
     _ = try edit_host(crypto, mut store, s, "web", p)
     cat2 := try load_catalog(store)
     steps2 := auth_steps(cat2, try require_host(cat2.hosts, "web"))
-    assert_eq(steps2.len(), 4)
+    assert_eq(steps2.length(), 4)
     assert_eq(steps2[0].source, "host")
     assert_eq(steps2[1].kind, "password")
     assert_eq(steps2[1].source, "host")
@@ -104,7 +104,7 @@ test "a host with no user anywhere is refused before dialling" {
     mut r := ""
     open_link(crypto, mut store, s, mut link, no_prompter(), "bare", accept_opts()) or err { r = "{err.message()}" }
     assert_eq(err_code(r), "invalid")
-    assert_eq(link.calls.len(), 0)
+    assert_eq(link.calls.length(), 0)
 }
 
 test "connecting through a jump host dials and authenticates every hop with vault secrets" {
@@ -116,13 +116,13 @@ test "connecting through a jump host dials and authenticates every hop with vaul
     link.good_key = "PRIVATE one"
     target := try open_link(crypto, mut store, s, mut link, no_prompter(), "web", accept_opts())
     assert_eq(target.alias, "web")
-    assert_eq(link.calls.len(), 4)
+    assert_eq(link.calls.length(), 4)
     assert_eq(link.calls[0], "dial jump@Bastion.Example.org:22")
     assert_eq(link.calls[1], "password host-pw")
     assert_eq(link.calls[2], "dial deploy@10.0.0.5:2222")
     assert_eq(link.calls[3], "key PRIVATE one/")
     known := try store.known_hosts_all()
-    assert_eq(known.len(), 2)
+    assert_eq(known.length(), 2)
     assert_eq(known[0].addr, "bastion.example.org")
     assert_eq(known[1].addr, "[10.0.0.5]:2222")
     assert(!link.hung_up)
@@ -159,13 +159,13 @@ test "the agent is tried last and a terminal password prompt follows" {
     mut agent_link := new_fake_link()
     agent_link.agent_ok = true
     _ = try open_link(crypto, mut store, s, mut agent_link, no_prompter(), "lone", accept_opts())
-    assert_eq(agent_link.calls[agent_link.calls.len() - 1], "agent")
+    assert_eq(agent_link.calls[agent_link.calls.length() - 1], "agent")
 
     mut typed_link := new_fake_link()
     typed_link.good_password = "typed"
     prompter := fake_prompter(true, true, "typed")
     _ = try open_link(crypto, mut store, s, mut typed_link, prompter, "lone", accept_opts())
-    assert_eq(typed_link.calls[typed_link.calls.len() - 1], "password typed")
+    assert_eq(typed_link.calls[typed_link.calls.length() - 1], "password typed")
 }
 
 // Milestone 92: an automatic reconnect's prompter has no prompt to give (the GUI's
@@ -203,7 +203,7 @@ test "a network failure stops at once" {
     mut r := ""
     open_link(crypto, mut store, s, mut link, no_prompter(), "web", accept_opts()) or err { r = "{err.message()}" }
     assert_eq(err_code(r), "network")
-    assert_eq(link.calls.len(), 1)
+    assert_eq(link.calls.length(), 1)
     assert(link.hung_up)
 }
 
@@ -217,7 +217,7 @@ test "an unknown host key needs a terminal or --accept-new-host-key" {
     mut r := ""
     open_link(crypto, mut store, s, mut link, no_prompter(), "bastion", default_connect_options()) or err { r = "{err.message()}" }
     assert_eq(err_code(r), "host_key")
-    assert_eq((try store.known_hosts_all()).len(), 0)
+    assert_eq((try store.known_hosts_all()).length(), 0)
 
     refuse := fake_prompter(true, false, "")
     mut link2 := new_fake_link()
@@ -225,12 +225,12 @@ test "an unknown host key needs a terminal or --accept-new-host-key" {
     got_code = "ok"
     open_link(crypto, mut store, s, mut link2, refuse, "bastion", default_connect_options()) or err { got_code = domain.error_code_of("{err.message()}") }
     assert_eq(got_code, "host_key")
-    assert_eq((try store.known_hosts_all()).len(), 0)
+    assert_eq((try store.known_hosts_all()).length(), 0)
 
     mut link3 := new_fake_link()
     link3.good_password = "host-pw"
     _ = try open_link(crypto, mut store, s, mut link3, yes_prompter(), "bastion", default_connect_options())
-    assert_eq((try store.known_hosts_all()).len(), 1)
+    assert_eq((try store.known_hosts_all()).length(), 1)
     // Nothing was recorded yet, so the library defaults were used.
     assert_eq(link3.dial_algos, [""])
 
@@ -257,10 +257,10 @@ test "a changed host key is refused even with --accept-new-host-key, until forgo
     open_link(crypto, mut store, s, mut evil, yes_prompter(), "bastion", accept_opts()) or err { r = "{err.message()}" }
     assert_eq(err_code(r), "host_key")
     assert("{r}".contains("CHANGED"))
-    assert_eq(evil.calls.len(), 1, "no credential may be sent to a changed key")
+    assert_eq(evil.calls.length(), 1, "no credential may be sent to a changed key")
 
     views := try list_known_hosts(store)
-    assert_eq(views.len(), 1)
+    assert_eq(views.length(), 1)
     assert_eq(views[0].host, "bastion")
     gone := try remove_known_host(mut store, "bastion")
     assert_eq(gone.addr, "bastion.example.org")
@@ -365,7 +365,7 @@ test "a keepalive that cannot be sent ends the session with a network error" {
     mut clock := FakeClock{ now_ms: 0, step_ms: 10000 }
     mut r := ""
     run_shell(mut link, mut term, mut clock, "xterm-256color", "") or err { r = "{err.message()}" }
-    assert(r.len() > 0)
+    assert(r.length() > 0)
     assert_eq(domain.error_code_of("{r}"), domain.ERR_NETWORK)
     assert_eq(link.keepalives, 1)
     assert(!term.raw, "raw mode is left on the way out")
@@ -422,7 +422,7 @@ test "a host's initial command is stored, shown and run on the PTY" {
     mut term := new_fake_terminal(["exit\r"])
     mut clock1 := idle_clock()
     _ = try connect_host(crypto, mut store, s, mut link, no_prompter(), mut term, mut clock1, "web", "xterm-256color", accept_opts())
-    assert_eq(link.calls[link.calls.len() - 1], "shell xterm-256color 120x40 \"$SHELL\" -ilc 'herdr'; exec \"$SHELL\" -l")
+    assert_eq(link.calls[link.calls.length() - 1], "shell xterm-256color 120x40 \"$SHELL\" -ilc 'herdr'; exec \"$SHELL\" -l")
 
     mut q := empty_host_patch()
     q.keep_shell = false
@@ -432,7 +432,7 @@ test "a host's initial command is stored, shown and run on the PTY" {
     mut term2 := new_fake_terminal([])
     mut clock2 := idle_clock()
     _ = try connect_host(crypto, mut store, s, mut link2, no_prompter(), mut term2, mut clock2, "web", "xterm-256color", accept_opts())
-    assert_eq(link2.calls[link2.calls.len() - 1], "shell xterm-256color 120x40 exec \"$SHELL\" -ilc 'herdr'")
+    assert_eq(link2.calls[link2.calls.length() - 1], "shell xterm-256color 120x40 exec \"$SHELL\" -ilc 'herdr'")
 
     // --no-command: a plain shell.
     mut plain := accept_opts()
@@ -441,14 +441,14 @@ test "a host's initial command is stored, shown and run on the PTY" {
     mut term3 := new_fake_terminal([])
     mut clock3 := idle_clock()
     _ = try connect_host(crypto, mut store, s, mut link3, no_prompter(), mut term3, mut clock3, "web", "xterm-256color", plain)
-    assert_eq(link3.calls[link3.calls.len() - 1], "shell xterm-256color 120x40")
+    assert_eq(link3.calls[link3.calls.length() - 1], "shell xterm-256color 120x40")
 
     // exec ignores it.
     mut link4 := web_link()
     mut sink := FakeSink{ out_text: "", err_text: "", cancelled: false }
     mut clock := FakeClock{ now_ms: 0, step_ms: 1 }
     _ = try exec_on_host(crypto, mut store, s, mut link4, no_prompter(), mut sink, mut clock, "web", "uptime", accept_opts(), 60, true)
-    assert_eq(link4.calls[link4.calls.len() - 1], "exec uptime")
+    assert_eq(link4.calls[link4.calls.length() - 1], "exec uptime")
 
     // An empty command clears it; a multi-line one is refused.
     mut c := empty_host_patch()
@@ -478,7 +478,7 @@ test "host test connects every hop, hangs up and runs nothing" {
     for call in link.calls {
         assert(!call.starts_with("shell") && !call.starts_with("exec"), "a test opens no channel")
     }
-    assert_eq((try store.known_hosts_all()).len(), 2)
+    assert_eq((try store.known_hosts_all()).length(), 2)
 }
 
 test "host test reports a failed method without asking for a password" {
@@ -534,8 +534,8 @@ test "a draft host is tested without saving it, and keeps a trusted key once add
         }
     }
     assert(used_draft_pw, "the draft's typed password is used")
-    assert_eq((try load_catalog(store)).hosts.len(), 2, "nothing is saved")
-    assert_eq((try store.groups_all()).len(), 0, "no folder is created")
+    assert_eq((try load_catalog(store)).hosts.length(), 2, "nothing is saved")
+    assert_eq((try store.groups_all()).length(), 0, "no folder is created")
 
     mut ok := new_fake_link()
     ok.good_password = "draft-pw"
@@ -552,7 +552,7 @@ test "a draft host is tested without saving it, and keeps a trusted key once add
         }
     }
     assert_eq(fresh_key_host, "", "a draft's key is recorded with no host")
-    assert_eq((try load_catalog(store)).hosts.len(), 2)
+    assert_eq((try load_catalog(store)).hosts.length(), 2)
 
     _ = try add_host(crypto, mut store, s, p)
     views := try list_known_hosts(store)
@@ -634,7 +634,7 @@ test "a Files pane's session logs in, opens no shell, lends the session and ends
     mut clock := idle_clock()
     code := try hold_files_session(crypto, mut store, s, mut link, no_prompter(), mut term, mut clock, "web", accept_opts())
     assert_eq(code, 0)
-    assert_eq(link.calls[link.calls.len() - 1], "lend")
+    assert_eq(link.calls[link.calls.length() - 1], "lend")
     for c in link.calls {
         assert(!c.starts_with("shell"), "no PTY: {c}")
     }

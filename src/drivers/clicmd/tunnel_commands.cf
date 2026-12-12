@@ -65,7 +65,7 @@ fn tunnel_ref_text(v: application.TunnelView) -> str {
 }
 
 fn tunnel_state_text(v: application.TunnelView) -> str {
-    if v.state.len() == 0 {
+    if v.state.length() == 0 {
         return "-"
     }
     if v.state == domain.TUNNEL_LISTENING {
@@ -75,7 +75,7 @@ fn tunnel_state_text(v: application.TunnelView) -> str {
 }
 
 fn print_tunnel_list(list: []application.TunnelView) {
-    if list.len() == 0 {
+    if list.length() == 0 {
         say("No tunnels.")
         return
     }
@@ -149,14 +149,14 @@ fn cmd_tunnel(p: ParsedArgs, sec: SecretInput, as_json: bool, c: flint_crypto.So
     }
     if verb == "ls" || verb == "list" {
         try p.allow_flags("tunnel ls", [])
-        if p.positionals.len() > 3 {
+        if p.positionals.length() > 3 {
             return error(domain.coded(domain.ERR_USAGE, "usage: flint tunnel ls [<host>]"))
         }
         _ = try open_target(p, sec, c, mut store, src, recents)
         mut list := try application.list_tunnels(store, tun, mut runner, p.positional(2))
         if !sec.in_app {
             // Tunnels run in Flint: this process cannot see them.
-            for i in 0..list.len() {
+            for i in 0..list.length() {
                 list[i].state = ""
             }
         }
@@ -185,13 +185,13 @@ fn cmd_tunnel_session[P: ports.Prompter](p: ParsedArgs, sec: SecretInput, as_jso
         try p.expect_args("tunnel down", 1, "<host>:<name>")
     } else {
         try p.allow_flags("tunnel status", [])
-        if p.positionals.len() > 3 {
+        if p.positionals.length() > 3 {
             return error(domain.coded(domain.ERR_USAGE, "usage: flint tunnel status [<host>:<name>]"))
         }
     }
     mut alias := ""
     mut name := ""
-    if p.positional(2).len() > 0 {
+    if p.positional(2).length() > 0 {
         (a, n) := try domain.split_tunnel_ref(p.positional(2))
         alias = a
         name = n
@@ -204,11 +204,11 @@ fn cmd_tunnel_session[P: ports.Prompter](p: ParsedArgs, sec: SecretInput, as_jso
     s := try open_target(p, sec, c, mut store, src, recents)
     tun := store
     mut runner := flint_ssh.new_native_tunnels()
-    if verb == "status" && alias.len() == 0 {
+    if verb == "status" && alias.length() == 0 {
         list := try application.running_tunnels(store, tun, mut runner)
         if as_json {
             say(json.stringify(list))
-        } else if list.len() == 0 {
+        } else if list.length() == 0 {
             say("No tunnels running.")
         } else {
             print_tunnel_list(list)

@@ -100,10 +100,10 @@ fn (mut self: SqlVaultStore) activity_close() {
 // A vault id is 32 hex digits (application/session.cf); anything else would name a
 // file outside the folder.
 fn activity_id_ok(id: str) -> bool {
-    if id.len() != 32 {
+    if id.length() != 32 {
         return false
     }
-    for i in 0..id.len() {
+    for i in 0..id.length() {
         if !"0123456789abcdef".contains(domain.byte_slice(id, i, i + 1)) {
             return false
         }
@@ -113,7 +113,7 @@ fn activity_id_ok(id: str) -> bool {
 
 fn (mut self: SqlVaultStore) activity_attach(vault_id: str, key: []byte, new_salt: []byte) -> void! {
     try self.require_open()
-    if self.act_dir.len() == 0 {
+    if self.act_dir.length() == 0 {
         return error("internal: this store has no activity folder")
     }
     if !activity_id_ok(vault_id) {
@@ -238,7 +238,7 @@ fn (self: SqlVaultStore) activity_copy(rows: [][]SqlCell, retention: str) -> voi
     for r in rows {
         try self.act().run_sql("INSERT OR IGNORE INTO activity (id, at, caller, via, token_id, action, host, command, outcome, command_cut) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10);", r)
     }
-    if retention.len() > 0 {
+    if retention.length() > 0 {
         try self.act().run_sql("INSERT OR IGNORE INTO meta (key, value) VALUES ('activity_retention_days', ?1);", [sql_text(retention)])
     }
 }
@@ -283,7 +283,7 @@ fn (self: SqlVaultStore) activity_finish(id: i64, end: domain.ActivityEnd) -> bo
 // The newest `limit` entries grant `grant_id` allowed, newest first (View, 26b1).
 fn (self: SqlVaultStore) activity_of_grant(grant_id: str, limit: i64) -> []domain.ActivityEntry! {
     try self.require_activity()
-    if grant_id.len() == 0 {
+    if grant_id.length() == 0 {
         return []
     }
     res := try self.act().query_cells("SELECT {ACTIVITY_COLUMNS} FROM activity WHERE grant_id = ?1 ORDER BY id DESC LIMIT ?2;", [sql_text(grant_id), sql_int(limit)])
@@ -298,7 +298,7 @@ fn (self: SqlVaultStore) activity_of_grant(grant_id: str, limit: i64) -> []domai
 // `grant_stopped` line is not one.
 fn (self: SqlVaultStore) activity_count_of_grant(grant_id: str) -> i64! {
     try self.require_activity()
-    if grant_id.len() == 0 {
+    if grant_id.length() == 0 {
         return 0
     }
     res := try self.act().query_cells("SELECT count(*) FROM activity WHERE grant_id = ?1 AND event = '';", [sql_text(grant_id)])
@@ -317,7 +317,7 @@ fn (self: SqlVaultStore) activity_trim(keep: domain.ActivityKeep) -> i64! {
         if size > keep.max_bytes {
             // The newest rows that fit; everything older goes.
             res := try self.act().query_cells("SELECT id FROM (SELECT id, sum(length(caller) + length(command) + length(host) + length(token_id) + ?1) OVER (ORDER BY id DESC) AS total FROM activity) WHERE total > ?2 ORDER BY id DESC LIMIT 1;", [sql_int(domain.ACTIVITY_ROW_BYTES), sql_int(keep.max_bytes)])
-            if res.len() > 0 {
+            if res.length() > 0 {
                 try self.act().run_sql("DELETE FROM activity WHERE id <= ?1 AND id < (SELECT max(id) FROM activity);", [sql_int(cell_i64(res[0][0]))])
             }
         }
@@ -357,7 +357,7 @@ fn (self: SqlVaultStore) activity_count_before(since_at: i64) -> i64! {
 fn (self: SqlVaultStore) activity_retention() -> i64! {
     try self.require_activity()
     res := try self.act().query_cells("SELECT value FROM meta WHERE key = 'activity_retention_days';", [])
-    if res.len() == 0 {
+    if res.length() == 0 {
         return -1
     }
     return i64.parse(cell_str(res[0][0])) or -1

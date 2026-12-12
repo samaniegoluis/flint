@@ -26,7 +26,7 @@ pub fn locked_by_keychain(msg: str) -> bool {
 // auto-lock setting (LOCK_AFTER), named for an idle lock.
 pub fn lock_reason_text(reason: str, lock_after: str) -> str {
     if reason == LOCK_REASON_IDLE {
-        if lock_after.len() > 0 && lock_after != "never" {
+        if lock_after.length() > 0 && lock_after != "never" {
             return "auto-lock after {lock_after} idle"
         }
         return "auto-lock"

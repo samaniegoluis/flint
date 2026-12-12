@@ -18,7 +18,7 @@ import cpp "flint_sftp.hpp"
 import "../../domain"
 
 // The largest read asked of the server at once: OpenSSH serves up to 255 KB.
-SFTP_READ_CHUNK: usize = 65536
+SFTP_READ_CHUNK: i64 = 65536
 
 fn sftp_failure(rc: i32, what: str, path: str, conn: SshConn, label: str) -> str {
     on := sftp_on(label)
@@ -41,7 +41,7 @@ fn sftp_failure(rc: i32, what: str, path: str, conn: SshConn, label: str) -> str
 }
 
 fn sftp_on(label: str) -> str {
-    if label.len() > 0 {
+    if label.length() > 0 {
         return label
     }
     return "the host"
@@ -292,12 +292,12 @@ fn (self: SshLink) sftp_realpath(path: str) -> str! {
 
 // Closes the open file and the SFTP channel; the session stays up.
 fn (mut self: SshLink) sftp_close() {
-    if self.sftp == none || self.hops.len() == 0 {
+    if self.sftp == none || self.hops.length() == 0 {
         self.sftp = none
         self.sftp_file = none
         return
     }
-    conn := self.hops[self.hops.len() - 1]
+    conn := self.hops[self.hops.length() - 1]
     // CFIRE-UPSTREAM: CF-005
     cpp {
         std::lock_guard<std::mutex> guard(*conn.lock);

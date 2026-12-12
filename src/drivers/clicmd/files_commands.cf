@@ -15,7 +15,7 @@ fn cp_usage() -> str {
 // The copy `flint cp <src> <dst>` asks for: one side names a host, or both (a copy
 // between two hosts, which reads `remote` on `alias` and writes `local` on `to_alias`).
 pub fn copy_request_from_args(p: ParsedArgs) -> application.CopyRequest! {
-    if p.positionals.len() != 3 || p.has_rest {
+    if p.positionals.length() != 3 || p.has_rest {
         return error(cp_usage())
     }
     src := p.positional(1)
@@ -52,7 +52,7 @@ fn is_cp_remote_arg(arg: str) -> bool {
 // The host alias a `flint cp` line copies to or from ("" when it names none).
 fn cp_alias(p: ParsedArgs) -> str {
     for i in 1..3 {
-        a := p.positional(usize(i))
+        a := p.positional(i64(i))
         if is_cp_remote_arg(a) {
             r := domain.parse_remote_arg(a) or domain.RemotePath{ alias: "", path: "" }
             return r.alias
@@ -82,14 +82,14 @@ fn copy_summary(r: domain.CopyResult, req: application.CopyRequest) -> str {
     mut where := "to {r.host}:{req.remote}"
     if r.direction == domain.COPY_RELAY {
         where = "from {r.host}:{req.remote} to {r.to_host}:{req.local}"
-        if r.files.len() == 1 && r.folders == 0 {
+        if r.files.length() == 1 && r.folders == 0 {
             where = "from {r.host}:{r.files[0].source} to {r.to_host}:{r.files[0].target}"
         }
     }
     if r.direction == domain.COPY_DOWNLOAD {
         where = "from {r.host}:{req.remote} to {req.local}"
     }
-    if r.files.len() == 1 && r.folders == 0 && r.direction != domain.COPY_RELAY {
+    if r.files.length() == 1 && r.folders == 0 && r.direction != domain.COPY_RELAY {
         f := r.files[0]
         if r.direction == domain.COPY_UPLOAD {
             where = "to {r.host}:{f.target}"
@@ -101,7 +101,7 @@ fn copy_summary(r: domain.CopyResult, req: application.CopyRequest) -> str {
     if r.folders > 0 {
         folders = ", " + plural(r.folders, "folder", "folders") + " created"
     }
-    return "Copied {plural(i64(r.files.len()), "file", "files")} ({human_bytes(r.bytes)}{folders}) {where} in {duration_text(r.duration_ms)}."
+    return "Copied {plural(i64(r.files.length()), "file", "files")} ({human_bytes(r.bytes)}{folders}) {where} in {duration_text(r.duration_ms)}."
 }
 
 fn cmd_cp[P: ports.Prompter, L: ports.LocalFiles, K: ports.TransferSink](p: ParsedArgs, sec: SecretInput, as_json: bool, c: flint_crypto.Sodium, mut store: vault.LockedVaultStore, src: VaultSource, recents: config.JsonRecentStore, prompter: P, mut local: L, mut sink: K) -> i32! {
@@ -123,7 +123,7 @@ fn cmd_cp[P: ports.Prompter, L: ports.LocalFiles, K: ports.TransferSink](p: Pars
         return 0
     }
     say(copy_summary(res, req))
-    if res.skipped.len() > 0 {
+    if res.skipped.length() > 0 {
         mut list := ""
         for i, sk in res.skipped {
             if i > 0 {
@@ -131,7 +131,7 @@ fn cmd_cp[P: ports.Prompter, L: ports.LocalFiles, K: ports.TransferSink](p: Pars
             }
             list = list + sk
         }
-        process.write_stderr("flint: skipped {plural(i64(res.skipped.len()), "link or special file", "links or special files")}: {list}\n")
+        process.write_stderr("flint: skipped {plural(i64(res.skipped.length()), "link or special file", "links or special files")}: {list}\n")
     }
     return 0
 }

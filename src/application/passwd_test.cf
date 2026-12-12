@@ -83,12 +83,12 @@ test "a failure before the commit point leaves the vault and the keychain as the
         store.rk_fail = step
         mut got := ""
         change_master_password(crypto, mut store, kc, s, "correct horse", "gravel onion tundra") or err { got = "{err.message()}" }
-        assert(got.len() > 0)
+        assert(got.length() > 0)
         assert(try store.vault_read_salt(s.path) == salt)
         assert_eq(try host_secret(crypto, store, s, "password"), "hunter2!")
-        assert_eq(store.rk_key.len(), usize(0), "the copy is removed")
+        assert_eq(store.rk_key.length(), i64(0), "the copy is removed")
         // The remembered key is still the old one, under the old account only.
-        assert_eq((try kc.keychain_load(vault_account(salt))).len(), domain.VAULT_KEY_LEN)
+        assert_eq((try kc.keychain_load(vault_account(salt))).length(), domain.VAULT_KEY_LEN)
         store.vault_detach()
         again := try unlock_vault(crypto, mut store, kc, new_fake_recents(), s.path, "", false)
         assert(again.secrets_key == s.secrets_key)
@@ -103,7 +103,7 @@ test "Remember on this computer moves to the new salt's keychain account" {
     old := vault_account(try store.vault_read_salt(s.path))
     next := try change_master_password(crypto, mut store, kc, s, "correct horse", "gravel onion tundra")
     assert(next.cached)
-    assert_eq((try kc.keychain_load(old)).len(), usize(0), "the old entry is gone")
+    assert_eq((try kc.keychain_load(old)).length(), i64(0), "the old entry is gone")
     store.vault_detach()
     back := try unlock_vault(crypto, mut store, kc, new_fake_recents(), s.path, "", false)
     assert(back.secrets_key == next.secrets_key, "unlocked from the keychain")
@@ -114,7 +114,7 @@ test "Remember on this computer moves to the new salt's keychain account" {
     s2 := try passwd_fixture(crypto, mut store2, kc2, false)
     next2 := try change_master_password(crypto, mut store2, kc2, s2, "correct horse", "gravel onion tundra")
     assert(!next2.cached)
-    assert_eq((try kc2.keychain_load(vault_account(try store2.vault_read_salt(s2.path)))).len(), usize(0))
+    assert_eq((try kc2.keychain_load(vault_account(try store2.vault_read_salt(s2.path)))).length(), i64(0))
 }
 
 test "a vault from before milestone 40 keeps the id it had" {

@@ -90,7 +90,7 @@ fn (self: PhoneLinks) relay_peers() -> []domain.MobilePeer! {
         mut out: []domain.MobilePeer = []
         for p in b.peers {
             // A machine shows once its `hello` named it.
-            if p.rec.hello.name.len() > 0 {
+            if p.rec.hello.name.length() > 0 {
                 out.push(domain.MobilePeer{ machine: p.rec.machine, pairing: p.rec.pairing, device: p.rec.device, colour: p.rec.colour, online: p.online, last_seen: p.last_seen, paired_at: p.rec.paired_at })
             }
         }
@@ -269,7 +269,7 @@ fn (self: PhoneLinks) relay_lines() -> []domain.MobileLiveLine {
 fn (self: PhoneLinks) put_page(p: domain.MobileLogPage) {
     self.book.with_lock(|mut b: LinkBook| {
         b.pages.push(p)
-        if b.pages.len() > 8 {
+        if b.pages.length() > 8 {
             b.pages.remove(0)
         }
     })
@@ -278,7 +278,7 @@ fn (self: PhoneLinks) put_page(p: domain.MobileLogPage) {
 fn (self: PhoneLinks) put_line(machine: str, live: str, l: domain.MobileLine) {
     self.book.with_lock(|mut b: LinkBook| {
         b.lines.push(domain.MobileLiveLine{ machine: machine, live: live, line: l })
-        if b.lines.len() > 200 {
+        if b.lines.length() > 200 {
             b.lines.remove(0)
         }
         if !domain.str_in(b.changed, machine) {
@@ -337,7 +337,7 @@ fn (self: PhoneLinks) relay_wait(timeout_ms: i64) -> []str {
             b.changed = []
             return out
         })
-        if changed.len() > 0 || time.now_ms() >= deadline {
+        if changed.length() > 0 || time.now_ms() >= deadline {
             return changed
         }
         time.sleep_ms(100)
@@ -371,21 +371,21 @@ fn (self: PhoneLinks) reload(recs: []domain.PhonePairing) {
                     kept.online = p.online
                     kept.last_seen = p.last_seen
                     // the loop's copy is newer than the Keychain's read only for the hello
-                    if p.rec.hello.name.len() > 0 && r.hello.name.len() == 0 {
+                    if p.rec.hello.name.length() > 0 && r.hello.name.length() == 0 {
                         kept.rec.hello = p.rec.hello
                     }
                 }
             }
             // The rail in pairing order: a computer paired again keeps its place (B1.2r).
-            mut at := next.len()
-            for j in 0..next.len() {
-                if at == next.len() && domain.phone_rail_at(next[j].rec) > domain.phone_rail_at(kept.rec) {
+            mut at := next.length()
+            for j in 0..next.length() {
+                if at == next.length() && domain.phone_rail_at(next[j].rec) > domain.phone_rail_at(kept.rec) {
                     at = j
                 }
             }
             next.insert(at, kept)
         }
-        if next.len() != b.peers.len() {
+        if next.length() != b.peers.length() {
             b.changed.push("")
         }
         b.peers = next
@@ -395,7 +395,7 @@ fn (self: PhoneLinks) reload(recs: []domain.PhonePairing) {
 fn (self: PhoneLinks) set_online(pairing: str, online: bool, last_seen: i64) {
     mut machine := ""
     self.book.with_lock(|mut b: LinkBook| {
-        for i in 0..b.peers.len() {
+        for i in 0..b.peers.length() {
             if b.peers[i].rec.pairing == pairing {
                 b.peers[i].online = online
                 b.peers[i].last_seen = last_seen
@@ -408,7 +408,7 @@ fn (self: PhoneLinks) set_online(pairing: str, online: bool, last_seen: i64) {
 
 fn (self: PhoneLinks) set_rec(rec: domain.PhonePairing) {
     self.book.with_lock(|mut b: LinkBook| {
-        for i in 0..b.peers.len() {
+        for i in 0..b.peers.length() {
             if b.peers[i].rec.pairing == rec.pairing {
                 b.peers[i].rec = rec
             }
@@ -420,7 +420,7 @@ fn (self: PhoneLinks) set_rec(rec: domain.PhonePairing) {
 fn (self: PhoneLinks) set_state(pairing: str, st: domain.MobileState) {
     mut machine := ""
     self.book.with_lock(|mut b: LinkBook| {
-        for i in 0..b.peers.len() {
+        for i in 0..b.peers.length() {
             if b.peers[i].rec.pairing == pairing {
                 b.peers[i].state = st
                 b.peers[i].received = time.now().unix_millis()
@@ -495,7 +495,7 @@ fn link_take(c: flint_crypto.Sodium, links: PhoneLinks, mut store: phonestore.Ke
         link_say("a message from {domain.device_short(conn.rec.machine)} refused: {err.message()}")
         return
     }
-    if msg.len() == 0 {
+    if msg.length() == 0 {
         return
     }
     conn.rec.seq = conn.ch.seq
@@ -533,7 +533,7 @@ fn link_take(c: flint_crypto.Sodium, links: PhoneLinks, mut store: phonestore.Ke
             link_say("a log_page that does not read")
             return
         }
-        link_say("log_page {pg.query}: {pg.lines.len()} of {pg.total}")
+        link_say("log_page {pg.query}: {pg.lines.length()} of {pg.total}")
         links.put_page(pg)
         return
     }
@@ -596,7 +596,7 @@ fn run_phone_links(links: PhoneLinks, c: flint_crypto.Sodium, keys: signer.Apple
             links.reload(recs)
             // Drop the sockets of pairings gone; open the new ones.
             mut kept: []LinkConn = []
-            for i in 0..conns.len() {
+            for i in 0..conns.length() {
                 mut there := false
                 for r in recs {
                     if r.pairing == conns[i].pairing && link_kept(r) {
@@ -645,11 +645,11 @@ fn run_phone_links(links: PhoneLinks, c: flint_crypto.Sodium, keys: signer.Apple
                 }
             }
         }
-        if conns.len() == 0 {
+        if conns.length() == 0 {
             time.sleep_ms(500)
             continue
         }
-        for i in 0..conns.len() {
+        for i in 0..conns.length() {
             if conns[i].stopped {
                 continue
             }

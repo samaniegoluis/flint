@@ -83,11 +83,11 @@ pub fn gate_refuse(msg: str) -> GateOutcome {
 // create` the token's name, what it allows and where; for `exec --sudo` the full argv,
 // each argument quoted. Never a flag's value otherwise.
 pub fn gate_activity_command(words: str, ask: domain.TokenAsk, sudo: domain.SudoAsk) -> str {
-    if sudo.host.len() > 0 {
+    if sudo.host.length() > 0 {
         // The whole command, as approved: what ran as root (milestone 13).
         return "flint exec {sudo.host} --sudo -- {quoted_argv(sudo.argv).join(" ")}"
     }
-    if ask.name.len() > 0 {
+    if ask.name.length() > 0 {
         return "{words} '{ask.name}' ({ask.allows} on {ask.reaches}, {ask.ttl})"
     }
     return words
@@ -133,7 +133,7 @@ fn gate_go_ahead[K: ports.TokenStore, H: ports.HolderState, E: ports.HolderEvent
         e.grant = g.id
         e.grant_duration = g.duration
         // The phone that gave the grant, unless the request was answered on its own.
-        if e.request.len() == 0 {
+        if e.request.length() == 0 {
             e.device = g.approved_device
         }
         notice.notify = g.notify
@@ -187,7 +187,7 @@ pub fn holder_gate[C: ports.Crypto, S: ports.VaultStore, K: ports.TokenStore, U:
     caller := input.caller
     mut ask := domain.no_token_ask()
     mut sudo := domain.no_sudo_ask()
-    if need.action == domain.ACCESS_TOKEN && input.token.len() == 0 {
+    if need.action == domain.ACCESS_TOKEN && input.token.length() == 0 {
         // A request the command would refuse never reaches the owner.
         ask = input.token_ask
         h.hold()
@@ -196,11 +196,11 @@ pub fn holder_gate[C: ports.Crypto, S: ports.VaultStore, K: ports.TokenStore, U:
             return gate_refuse("{err.message()}")
         }
         h.release()
-        if ask.reaches.len() == 0 {
+        if ask.reaches.length() == 0 {
             ask.reaches = "whole vault"
         }
     }
-    if need.action == domain.ACCESS_SUDO && input.token.len() == 0 {
+    if need.action == domain.ACCESS_SUDO && input.token.length() == 0 {
         // Checked before the window: an unknown host or no command never reaches it.
         h.hold()
         sudo = sudo_ask_for(store, need.host, input.sudo_rest) or err {
@@ -210,7 +210,7 @@ pub fn holder_gate[C: ports.Crypto, S: ports.VaultStore, K: ports.TokenStore, U:
         h.release()
     }
     mut tunnel := domain.no_tunnel_ask()
-    if input.tunnel && need.action == domain.ACCESS_EXEC && input.token.len() == 0 {
+    if input.tunnel && need.action == domain.ACCESS_EXEC && input.token.length() == 0 {
         // Checked before the window: an unknown host or tunnel never reaches it.
         (alias, tname) := domain.split_tunnel_ref(input.tunnel_ref) or err {
             return gate_refuse("{err.message()}")
@@ -230,7 +230,7 @@ pub fn holder_gate[C: ports.Crypto, S: ports.VaultStore, K: ports.TokenStore, U:
     }
     cat := load_catalog(store) or domain.Catalog{ groups: [], hosts: [], keys: [], creds: [] }
     mut all_tokens: []domain.Token = []
-    if input.token.len() > 0 {
+    if input.token.length() > 0 {
         all_tokens = tokens.tokens_all() or []
     }
     h.release()
@@ -239,7 +239,7 @@ pub fn holder_gate[C: ports.Crypto, S: ports.VaultStore, K: ports.TokenStore, U:
     mut entry := domain.ActivityEntry{ id: 0, at: t.unix_s(), caller: domain.caller_label(caller), via: domain.ACTIVITY_VIA_GRANT, token: "", action: need.action, host: domain.need_hosts(need), command: logged.text, outcome: domain.ACTIVITY_ALLOWED, cut: logged.cut }
     entry.jump = domain.desk_jump_of(cat, need.host)
 
-    if input.token.len() > 0 {
+    if input.token.length() > 0 {
         entry.via = domain.ACTIVITY_VIA_TOKEN
         if need.action == domain.ACCESS_TOKEN {
             entry.outcome = domain.ACTIVITY_DENIED
@@ -289,7 +289,7 @@ pub fn holder_gate[C: ports.Crypto, S: ports.VaultStore, K: ports.TokenStore, U:
     ap.token = ask
     ap.sudo = sudo
     ap.tunnel = tunnel
-    if input.exec_argv.len() > 0 && need.action == domain.ACCESS_EXEC && tunnel.name.len() == 0 {
+    if input.exec_argv.length() > 0 && need.action == domain.ACCESS_EXEC && tunnel.name.length() == 0 {
         ap.argv = input.exec_argv
     }
     if input.copy_ok {
@@ -392,7 +392,7 @@ pub fn holder_finish_logged[K: ports.TokenStore, H: ports.HolderState, E: ports.
         }
     }
     h.release()
-    if failed.len() > 0 {
+    if failed.length() > 0 {
         ev.holder_log("the activity log was not completed ({failed})")
     }
     if done {

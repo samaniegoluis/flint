@@ -65,8 +65,8 @@ pub fn phone_pair_read(text: str, now: i64) -> domain.MobilePairPayload! {
     }
     d := pair_unb64(p.k) or []
     s := pair_unb64(p.s) or []
-    problem := domain.pair_payload_problem(p, d.len(), s.len(), now)
-    if problem.len() > 0 {
+    problem := domain.pair_payload_problem(p, d.length(), s.length(), now)
+    if problem.length() > 0 {
         return error(problem)
     }
     return p
@@ -92,7 +92,7 @@ pub fn phone_pair_begin[C: ports.PhonePairCrypto, S: ports.Signer, A: ports.Phon
     sign := s.signer_create(payload.p) or {
         return error(PHONE_PAIR_FAILED)
     }
-    if sign.len() != domain.MOBILE_SIGN_KEY_LEN {
+    if sign.length() != domain.MOBILE_SIGN_KEY_LEN {
         s.signer_delete(payload.p) or {}
         return error(PHONE_PAIR_FAILED)
     }
@@ -125,7 +125,7 @@ fn phone_pair_offer[C: ports.PhonePairCrypto, A: ports.PhoneRelayApi, P: ports.P
     if reply.status == 429 {
         return error(PHONE_PAIR_BUSY)
     }
-    if reply.status != 201 || !domain.valid_relay_id(reply.device) || reply.token.len() == 0 {
+    if reply.status != 201 || !domain.valid_relay_id(reply.device) || reply.token.length() == 0 {
         return error(PHONE_PAIR_FAILED)
     }
     digest := c.digest(domain.pair_code_input(d, keys.public_key, sign, payload.p), 32) or {
@@ -141,7 +141,7 @@ fn phone_pair_offer[C: ports.PhonePairCrypto, A: ports.PhoneRelayApi, P: ports.P
             colour = e.colour
         }
     }
-    if colour.len() == 0 {
+    if colour.length() == 0 {
         colour = domain.phone_colour_next(taken)
     }
     rec := domain.PhonePairing{
@@ -165,7 +165,7 @@ fn phone_name_clean(name: str) -> str {
             kept.push(b)
         }
     }
-    mut n := kept.len()
+    mut n := kept.length()
     if n > domain.MOBILE_PHONE_NAME_MAX {
         n = domain.MOBILE_PHONE_NAME_MAX
         for n > 0 && (kept[n] & u8(0xc0)) == u8(0x80) {
@@ -177,7 +177,7 @@ fn phone_name_clean(name: str) -> str {
         out.push(kept[i])
     }
     text := str(out)
-    if text.trim().len() == 0 {
+    if text.trim().length() == 0 {
         return "iPhone"
     }
     return text
@@ -362,7 +362,7 @@ pub fn phone_take_hello[C: ports.PhonePairCrypto](c: C, mut p: domain.PhonePairi
     if h.key_id != phone_pair_key_id(c, p) {
         return error(domain.coded(domain.ERR_INVALID, "the hello names another key"))
     }
-    if h.name.len() == 0 || h.name.len() > 128 {
+    if h.name.length() == 0 || h.name.length() > 128 {
         return error(domain.coded(domain.ERR_INVALID, "a hello without a name"))
     }
     p.hello = h

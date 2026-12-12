@@ -41,8 +41,8 @@ pub fn mobile_seal[C: ports.EnvelopeCrypto](c: C, mut ch: MobileChannel, slot: s
     seq := ch.seq.seq_next()
     padded := try c.pad(message.bytes(), domain.MOBILE_PAD_BLOCK)
     sealed := try c.seal(ch.tx, padded, domain.envelope_ad(ch.machine, ch.device, dir, seq, slot))
-    nonce_len: usize = 24
-    if sealed.len() <= nonce_len {
+    nonce_len: i64 = 24
+    if sealed.length() <= nonce_len {
         return error("internal: a sealed envelope too short")
     }
     return domain.MobileEnvelope{
@@ -58,7 +58,7 @@ pub fn mobile_seal[C: ports.EnvelopeCrypto](c: C, mut ch: MobileChannel, slot: s
 // open under its header; takes the `seq` only once the box opened.
 pub fn mobile_open[C: ports.EnvelopeCrypto](c: C, mut ch: MobileChannel, e: domain.MobileEnvelope) -> str! {
     problem := domain.envelope_header_problem(e)
-    if problem.len() > 0 {
+    if problem.length() > 0 {
         return error("invalid: envelope header: {problem}")
     }
     if e.machine != ch.machine || e.device != ch.device {
@@ -76,7 +76,7 @@ pub fn mobile_open[C: ports.EnvelopeCrypto](c: C, mut ch: MobileChannel, e: doma
     box := base64.decode(e.box) or {
         return error("invalid: the envelope's box is not base64url")
     }
-    if nonce.len() != 24 {
+    if nonce.length() != 24 {
         return error("invalid: the envelope's nonce is not 24 bytes")
     }
     mut sealed: []byte = []

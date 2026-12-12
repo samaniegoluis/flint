@@ -5,11 +5,34 @@ package domain
 // count or position (a byte loop, a cap, binary data carried in a `str`), as cfire
 // 0.10's `substr` did. It copies `s` whole first: there is no byte view of a `str`.
 // CFIRE-UPSTREAM: CF-155
-pub fn byte_slice(s: str, a: usize, b: usize) -> str {
+pub fn byte_slice(s: str, a: i64, b: i64) -> str {
     return str(s.bytes()[a..b])
 }
 
 // `byte_slice` from `a` to the end.
-pub fn byte_tail(s: str, a: usize) -> str {
-    return byte_slice(s, a, s.len())
+pub fn byte_tail(s: str, a: i64) -> str {
+    return byte_slice(s, a, s.bytes().length())
+}
+
+// The byte offset of the first `needle` in `s`, or none. A
+// `str`'s own `index_of` counts code points; this is for text handled by bytes (a
+// stream cut anywhere, a byte cap), whose offsets go to `byte_slice`.
+pub fn byte_index_of(s: str, needle: str) -> i64? {
+    h := s.bytes()
+    n := needle.bytes()
+    if n.length() > h.length() {
+        return none
+    }
+    mut i: i64 = 0
+    for i + n.length() <= h.length() {
+        mut j: i64 = 0
+        for j < n.length() && h[i + j] == n[j] {
+            j += 1
+        }
+        if j == n.length() {
+            return i
+        }
+        i += 1
+    }
+    return none
 }

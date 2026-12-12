@@ -4,8 +4,8 @@ package domain
 // login, credentials and jump hosts; it listens on 127.0.0.1 only and forwards each
 // connection to a destination as the server sees it (`localhost:5432` by default).
 
-TUNNEL_NAME_MAX: usize = 64
-TUNNEL_DEST_MAX: usize = 253
+TUNNEL_NAME_MAX: i64 = 64
+TUNNEL_DEST_MAX: i64 = 253
 
 // What `TunnelStatus` reports for a saved tunnel.
 pub TUNNEL_STOPPED: str = "stopped"
@@ -84,14 +84,14 @@ fn tunnel_name_char_ok(c: u8) -> bool {
 // A tunnel name: 1-64 letters, digits, `-`, `.` or `_` (no `:`, which separates it
 // from the host in `<host>:<name>`).
 fn check_tunnel_name(name: str) -> void! {
-    if name.len() == 0 {
+    if name.length() == 0 {
         return error(core_msg(MSG_TUNNEL_NAME_MISSING, []))
     }
-    if name.len() > TUNNEL_NAME_MAX {
+    if name.bytes().length() > TUNNEL_NAME_MAX {
         return error(core_msg(MSG_TUNNEL_NAME_LENGTH, ["{TUNNEL_NAME_MAX}"]))
     }
-    for i in 0..name.len() {
-        if !tunnel_name_char_ok(name[i]) {
+    for c in name.bytes() {
+        if !tunnel_name_char_ok(c) {
             return error(core_msg(MSG_TUNNEL_NAME_CHARS, []))
         }
     }
@@ -116,14 +116,13 @@ fn port_kind_slug(what: str) -> str {
 }
 
 fn check_tunnel_dest_host(host: str) -> void! {
-    if host.len() == 0 {
+    if host.length() == 0 {
         return error(core_msg(MSG_TUNNEL_DEST_MISSING, []))
     }
-    if host.len() > TUNNEL_DEST_MAX {
+    if host.bytes().length() > TUNNEL_DEST_MAX {
         return error(core_msg(MSG_TUNNEL_DEST_LENGTH, ["{TUNNEL_DEST_MAX}"]))
     }
-    for i in 0..host.len() {
-        c := host[i]
+    for c in host.bytes() {
         if c <= 32 || c == 127 || c == 47 || c == 64 {
             return error(core_msg(MSG_TUNNEL_DEST_CHARS, []))
         }
@@ -146,11 +145,11 @@ pub fn tunnel_destination(host: str, port: i64) -> str {
 }
 
 pub fn parse_port_text(text: str, what: str) -> i64! {
-    if text.len() == 0 {
+    if text.length() == 0 {
         return error(core_msg_or("tunnel.{port_kind_slug(what)}_port_missing", [], ERR_INVALID, "the {what} is missing"))
     }
-    for i in 0..text.len() {
-        if text[i] < 48 || text[i] > 57 {
+    for c in text.bytes() {
+        if c < 48 || c > 57 {
             return error(core_msg_or("tunnel.{port_kind_slug(what)}_port_nan", [text], ERR_INVALID, "the {what} '{text}' is not a number"))
         }
     }
@@ -166,8 +165,8 @@ pub fn parse_port_text(text: str, what: str) -> i64! {
 pub fn parse_tunnel_destination(text: str) -> (str, i64)! {
     t := text.trim()
     if t.starts_with("[") {
-        close := t.index_of("]") or t.len()
-        if close + 1 >= t.len() || t[close + 1] != 58 {
+        close := t.index_of("]") or t.length()
+        if close + 1 >= t.length() || t[close + 1] != ':' {
             return error(core_msg(MSG_TUNNEL_DEST_FORMAT, []))
         }
         host := t[1..close]
@@ -190,7 +189,7 @@ pub fn parse_tunnel_destination(text: str) -> (str, i64)! {
 // `<host>:<name>` as the CLI takes a tunnel.
 pub fn split_tunnel_ref(text: str) -> (str, str)! {
     colon := text.last_index_of(":") or 0
-    if colon == 0 || colon + 1 >= text.len() {
+    if colon == 0 || colon + 1 >= text.length() {
         return error(coded(ERR_USAGE, "a tunnel is named <host>:<name>, e.g. db1:postgres"))
     }
     return (text[..colon], text[colon + 1..])

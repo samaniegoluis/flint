@@ -43,7 +43,7 @@ type LabelFile struct {
 // Opens (or starts) the store in `dir`, moving a store from before milestone 45 into
 // the layout of one folder per vault.
 pub fn new_file_blob_store(dir: str) -> FileBlobStore! {
-    if dir.len() == 0 {
+    if dir.length() == 0 {
         return error(domain.coded(domain.ERR_USAGE, "the data folder is not set"))
     }
     fs.mkdir_all(dir + "/vaults") or {
@@ -64,7 +64,7 @@ fn (self: FileBlobStore) move_single_vault() -> str! {
             names := fs.list_dir(top_versions) or {
                 return ""
             }
-            if names.len() == 0 {
+            if names.length() == 0 {
                 _ = fs.remove(top_versions)
             }
         }
@@ -243,7 +243,7 @@ fn (self: FileBlobStore) store_lock(vault_id: str) -> void! {
                 }
             }
         }
-        if failed.len() > 0 {
+        if failed.length() > 0 {
             return error(domain.coded(domain.ERR_IO, "cannot create {lock}: {failed}"))
         }
         mut mtime: i64 = -1
@@ -276,7 +276,7 @@ fn (mut self: FileBlobStore) blob_write(vault_id: str, version: i64, data: str, 
     if head.version != version - 1 {
         return error(domain.coded(domain.ERR_CONFLICT, "version {head.version} was stored meanwhile"))
     }
-    rec := domain.BlobVersion{ version: version, vault_id: vault_id, size: i64(data.len()), stored_at: now_ms }
+    rec := domain.BlobVersion{ version: version, vault_id: vault_id, size: i64(data.length()), stored_at: now_ms }
     meta := json.stringify(rec)
     try replace_synced(self.version_path(vault_id, version, "blob"), data)
     try replace_synced(self.version_path(vault_id, version, "json"), meta)
@@ -297,7 +297,7 @@ fn (mut self: FileBlobStore) blob_set_label(vault_id: str, label: str) -> void! 
         return error(domain.coded(domain.ERR_NOT_FOUND, "the server holds no vault {vault_id}"))
     }
     path := self.vault_dir(vault_id) + "/label.json"
-    if label.len() == 0 {
+    if label.length() == 0 {
         if fs.exists(path) {
             fs.remove(path) or {
                 return error(domain.coded(domain.ERR_IO, "cannot remove {path}"))
@@ -354,7 +354,7 @@ fn (self: FileBlobStore) prune(vault_id: str, head: i64) {
 fn version_of_name(name: str) -> i64 {
     mut stem := ""
     if name.ends_with(".blob") || name.ends_with(".json") {
-        stem = name[..name.len() - 5]
+        stem = name[..name.length() - 5]
     }
     return domain.parse_version_tag(stem)
 }
@@ -388,9 +388,9 @@ fn (self: FileBlobStore) blob_versions(vault_id: str) -> []domain.BlobVersion! {
     }
     // Newest first (list_dir sorts by name, so "10" comes before "9").
     mut newest: []domain.BlobVersion = []
-    for _k in 0..found.len() {
-        mut best: usize = 0
-        for i in 0..found.len() {
+    for _k in 0..found.length() {
+        mut best: i64 = 0
+        for i in 0..found.length() {
             if found[i].version > found[best].version {
                 best = i
             }

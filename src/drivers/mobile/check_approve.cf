@@ -31,7 +31,7 @@ fn approve_wait_other(links: PhoneLinks, answered: str, within_ms: i64) -> domai
     deadline := time.now_ms() + within_ms
     for time.now_ms() < deadline {
         got := application.phone_pending(links, time.now().unix_millis()) or []
-        if got.len() == 1 && got[0].id != answered {
+        if got.length() == 1 && got[0].id != answered {
             return got[0]
         }
         time.sleep_ms(200)
@@ -40,12 +40,12 @@ fn approve_wait_other(links: PhoneLinks, answered: str, within_ms: i64) -> domai
 }
 
 // Waits up to `within_ms` for the phone to show exactly `n` requests (any machine).
-fn approve_wait(links: PhoneLinks, n: usize, within_ms: i64) -> []domain.PhoneRequest {
+fn approve_wait(links: PhoneLinks, n: i64, within_ms: i64) -> []domain.PhoneRequest {
     deadline := time.now_ms() + within_ms
     mut got: []domain.PhoneRequest = []
     for time.now_ms() < deadline {
         got = application.phone_pending(links, time.now().unix_millis()) or []
-        if got.len() == n {
+        if got.length() == n {
             return got
         }
         time.sleep_ms(200)
@@ -98,7 +98,7 @@ fn run_approve_check(c: flint_crypto.Sodium, keys: signer.AppleSigner, api: rela
     }
     pair_hello(links, "first", pairing)
     first := approve_wait(links, 1, 30000)
-    if first.len() != 1 {
+    if first.length() != 1 {
         approve_say("request", "none within 30 s")
         application.phone_pair_forget(keys, mut store, pairing)
         say("approve check done")
@@ -126,7 +126,7 @@ fn run_approve_check(c: flint_crypto.Sodium, keys: signer.AppleSigner, api: rela
         approve_say("denied", "no second request")
     }
     none_ := approve_wait(links, 0, 15000)
-    approve_say("then waiting", "{none_.len()}")
+    approve_say("then waiting", "{none_.length()}")
     // Milestone 106: the machine's state as home reads it.
     approve_say("state work", approve_wait_state(links, pairing, "work", 15000))
     approve_say("state lock", approve_wait_state(links, pairing, "lock", 15000))
@@ -138,22 +138,22 @@ fn run_approve_check(c: flint_crypto.Sodium, keys: signer.AppleSigner, api: rela
         match application.phone_log(links, m.id, q, now) {
             Ok(p) => {
                 mut mine := "another"
-                if p.lines.len() > 0 && p.lines[0].device == m.device {
+                if p.lines.length() > 0 && p.lines[0].device == m.device {
                     mine = "this phone"
                 }
-                approve_say("log", "{p.lines.len()} of {p.total}, {if p.lines.len() > 0 { p.lines[0].command } else { "-" }}, approved by {mine}")
+                approve_say("log", "{p.lines.length()} of {p.total}, {if p.lines.length() > 0 { p.lines[0].command } else { "-" }}, approved by {mine}")
             },
             Err(e) => { approve_say("log", "refused {e.message()}") },
         }
         match application.phone_live(links, m.id, "g1", "", time.now().unix_millis()) {
-            Ok(p) => { approve_say("live page", "{p.lines.len()} earlier") },
+            Ok(p) => { approve_say("live page", "{p.lines.length()} earlier") },
             Err(e) => { approve_say("live page", "refused {e.message()}") },
         }
         deadline := time.now_ms() + 15000
         mut got := "none within 15 s"
         for time.now_ms() < deadline {
             lines := application.phone_live_lines(links, time.now().unix_millis())
-            if lines.len() > 0 {
+            if lines.length() > 0 {
                 got = "{lines[0].live}: {lines[0].line.command}{if lines[0].line.running { " running" } else { "" }}"
                 break
             }
@@ -163,7 +163,7 @@ fn run_approve_check(c: flint_crypto.Sodium, keys: signer.AppleSigner, api: rela
         application.phone_live_stop(links, m.id) or {}
     }
     third := approve_wait(links, 1, 15000)
-    approve_say("third shown", "{third.len()}")
+    approve_say("third shown", "{third.length()}")
     gone := approve_wait(links, 0, 20000)
     peers := links.relay_peers() or []
     mut online := "unknown"
@@ -172,7 +172,7 @@ fn run_approve_check(c: flint_crypto.Sodium, keys: signer.AppleSigner, api: rela
             online = "{p.online}"
         }
     }
-    approve_say("offline", "online {online}, shown {gone.len()}")
+    approve_say("offline", "online {online}, shown {gone.length()}")
     // Under 30 s away it keeps its last state (idle: its request is not offered), then off.
     if m := approve_machine(links, pairing) {
         approve_say("away", "{m.state}")

@@ -56,7 +56,7 @@ fn relay_until(mut cl: application.RelayClient, mut s: relaysocket.SystemRelaySo
 
 fn relay_pair_run() -> void! {
     base := (os.getenv("FLINT_MOBILE_RELAY_BASE") or "")
-    if base.len() == 0 {
+    if base.length() == 0 {
         relay_say("pair", "skipped: no server")
         return
     }
@@ -104,7 +104,7 @@ fn relay_pair_run() -> void! {
 }
 
 fn relay_tls_probe(label: str, url: str) {
-    if url.len() == 0 {
+    if url.length() == 0 {
         relay_say(label, "skipped: no url")
         return
     }
@@ -126,7 +126,7 @@ fn relay_tls_probe(label: str, url: str) {
 
 fn relay_remote_probe() {
     base := (os.getenv("FLINT_MOBILE_RELAY_REMOTE") or "")
-    if base.len() == 0 {
+    if base.length() == 0 {
         relay_say("remote", "skipped: no server")
         return
     }

@@ -16,7 +16,7 @@ PAIR_KEY_META: str = "mobile_pair_key"
 fn (self: SqlVaultStore) pair_key_get() -> []byte! {
     try self.require_activity()
     res := try self.act().query_cells("SELECT value FROM meta WHERE key = ?1;", [sql_text(PAIR_KEY_META)])
-    if res.len() == 0 {
+    if res.length() == 0 {
         return []
     }
     return hex.decode(cell_str(res[0][0])) or {
@@ -27,7 +27,7 @@ fn (self: SqlVaultStore) pair_key_get() -> []byte! {
 // Keeps `key` unless the file already holds one (the first writer wins).
 fn (self: SqlVaultStore) pair_key_put(key: []byte) -> void! {
     try self.require_activity()
-    if key.len() != 32 {
+    if key.length() != 32 {
         return error("internal: a pairing key is 32 bytes")
     }
     try self.act().run_sql("INSERT OR IGNORE INTO meta (key, value) VALUES (?1, ?2);", [sql_text(PAIR_KEY_META), sql_text(hex.encode(key))])

@@ -10,6 +10,6 @@ pub type EnvelopeCrypto interface {
     seal(key: []byte, plaintext: []byte, aad: []byte) -> []byte!
     unseal(key: []byte, sealed: []byte, aad: []byte) -> []byte!
     // sodium_pad / sodium_unpad to a multiple of `block`.
-    pad(data: []byte, block: usize) -> []byte!
-    unpad(padded: []byte, block: usize) -> []byte!
+    pad(data: []byte, block: i64) -> []byte!
+    unpad(padded: []byte, block: i64) -> []byte!
 }

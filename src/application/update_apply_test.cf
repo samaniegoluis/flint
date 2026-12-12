@@ -42,11 +42,11 @@ fn (self: FakeUpdateFiles) upd_read(path: str) -> str! {
     // What was written (path=text) first, then a text given by position.
     for x in self.texts {
         if x.starts_with(path + "=") {
-            return "{x[path.len() + 1..]}"
+            return "{x[path.length() + 1..]}"
         }
     }
     for i, x in self.paths {
-        if x == path && i < self.texts.len() {
+        if x == path && i < self.texts.length() {
             return self.texts[i]
         }
     }
@@ -86,7 +86,7 @@ fn (mut self: FakeUpdateFiles) upd_rename(from: str, to: str) -> void! {
     mut moved: []str = []
     for x in self.paths {
         if under(x, from) {
-            moved.push(to + "{x[from.len()..]}")
+            moved.push(to + "{x[from.length()..]}")
         } else {
             moved.push(x)
         }
@@ -125,7 +125,7 @@ type FakeDownloader struct {
 
 fn (mut self: FakeDownloader) update_download(url: str, _path: str, _max_bytes: i64) -> void! {
     self.urls.push(url)
-    if self.fail.len() > 0 {
+    if self.fail.length() > 0 {
         return error(domain.coded(self.fail, "the download failed"))
     }
 }
@@ -180,7 +180,7 @@ fn (mut self: FakeProcesses) proc_spawn(exe: str, args: []str, _log: str) -> i64
         line = line + " " + a
     }
     self.spawned.push(line)
-    return 100 + i64(self.spawned.len())
+    return 100 + i64(self.spawned.length())
 }
 
 fn (mut self: FakeProcesses) proc_stop(pid: i64) {
@@ -235,7 +235,7 @@ test "a verified download is unpacked beside the installed folder and ready" {
     mut files := installed_files()
     mut dl := FakeDownloader{ fail: "", urls: [] }
     try download_update(mut dl, FakeHasher{ sha: "a".repeat(64) }, same_team(), mut files, offer("a".repeat(64)), INSTALLED, "mac")
-    assert_eq(dl.urls.len(), 1)
+    assert_eq(dl.urls.length(), 1)
     assert(files.upd_exists("/Apps/.flint-update/new/Flint.app/Contents/Helpers/flint"))
     assert(!files.upd_exists("/Apps/.flint-update/package.zip"))
     assert_eq(staged_update(mut files, INSTALLED, "mac", "0.17.0"), "0.18.0")
@@ -282,7 +282,7 @@ test "nothing is downloaded for How to update" {
     mut r := ""
     download_update(mut dl, FakeHasher{ sha: "a".repeat(64) }, same_team(), mut files, s, INSTALLED, "mac") or err { r = "{err.message()}" }
     assert(r.starts_with("invalid:"))
-    assert_eq(dl.urls.len(), 0)
+    assert_eq(dl.urls.length(), 0)
 }
 
 fn staged_files() -> FakeUpdateFiles {
@@ -296,7 +296,7 @@ test "Relaunch starts update-apply from a copy of the new CLI" {
     mut files := staged_files()
     mut procs := fake_procs()
     try relaunch_update(mut files, mut procs, same_team(), INSTALLED, "mac", "0.17.0", "/tmp/fu", 42)
-    assert_eq(procs.spawned.len(), 1)
+    assert_eq(procs.spawned.length(), 1)
     assert_eq(procs.spawned[0], "/tmp/fu/flint update-apply --wait 42 --from /Apps/.flint-update/new/Flint.app --to /Apps/Flint.app")
     assert(files.upd_exists("/tmp/fu/flint"))
     // Nothing staged: nothing to apply.
@@ -326,12 +326,12 @@ test "a new app that does not start is stopped and the old folder put back" {
     o := apply_update(mut files, mut procs, domain.ApplyRequest{ wait_pid: 42, from: "/Apps/.flint-update/new/Flint.app", to: INSTALLED, os: "mac", app_log: "", start_only: false, staging: "" })
     assert(!o.applied)
     assert_eq(o.step, domain.APPLY_STEP_START)
-    assert_eq(procs.stopped.len(), 1)
-    assert_eq(files.log[files.log.len() - 1], "rename /Apps/.flint-update/old/Flint.app -> /Apps/Flint.app")
+    assert_eq(procs.stopped.length(), 1)
+    assert_eq(files.log[files.log.length() - 1], "rename /Apps/.flint-update/old/Flint.app -> /Apps/Flint.app")
     assert(files.upd_exists(INSTALLED + "/Contents/MacOS/Flint"))
     assert(!files.upd_exists("/Apps/.flint-update/new"))
     // The old app is started again and reads why, once; nothing is kept to retry.
-    assert_eq(procs.spawned.len(), 2)
+    assert_eq(procs.spawned.length(), 2)
     got := take_apply_outcome(mut files, INSTALLED, "mac") or {
         assert(false)
         return
@@ -360,7 +360,7 @@ test "a flint still running from the folder stops the swap and keeps the package
     assert_eq(o.step, domain.APPLY_STEP_CLI)
     assert(o.kept)
     assert(o.message.contains("process 77"))
-    assert_eq(files.log.len(), 0)
+    assert_eq(files.log.length(), 0)
     // The old app comes back, says why, and Relaunch is still there.
     assert_eq(procs.spawned[0], "/Apps/Flint.app/Contents/MacOS/Flint")
     _ = take_apply_outcome(mut files, INSTALLED, "mac") or {
@@ -375,11 +375,11 @@ test "update-apply refuses a folder that is not the staged package, and an app t
     mut procs := fake_procs()
     o := apply_update(mut files, mut procs, domain.ApplyRequest{ wait_pid: 42, from: "/tmp/other/Flint.app", to: INSTALLED, os: "mac", app_log: "", start_only: false, staging: "" })
     assert_eq(o.step, domain.APPLY_STEP_ARGS)
-    assert_eq(files.log.len(), 0)
+    assert_eq(files.log.length(), 0)
     procs.quit_after = 1000000
     q := apply_update(mut files, mut procs, domain.ApplyRequest{ wait_pid: 42, from: "/Apps/.flint-update/new/Flint.app", to: INSTALLED, os: "mac", app_log: "", start_only: false, staging: "" })
     assert_eq(q.step, domain.APPLY_STEP_QUIT)
-    assert_eq(files.log.len(), 0)
+    assert_eq(files.log.length(), 0)
     // The next launch says why, and the package stays for another Relaunch.
     assert(procs.now >= domain.UPDATE_WAIT_QUIT_MS)
     got := take_apply_outcome(mut files, INSTALLED, "mac") or {
@@ -421,7 +421,7 @@ test "a folder held open past the retries is left as it was, the package kept" {
     assert(files.upd_exists(INSTALLED + "/Contents/MacOS/Flint"))
     assert(files.upd_exists("/Apps/.flint-update/new/Flint.app"))
     // The old app opens again to say why.
-    assert_eq(procs.spawned[procs.spawned.len() - 1], "/Apps/Flint.app/Contents/MacOS/Flint")
+    assert_eq(procs.spawned[procs.spawned.length() - 1], "/Apps/Flint.app/Contents/MacOS/Flint")
 }
 
 test "the new folder held open puts the old one back" {
@@ -432,7 +432,7 @@ test "the new folder held open puts the old one back" {
     o := apply_update(mut files, mut procs, domain.ApplyRequest{ wait_pid: 42, from: "/Apps/.flint-update/new/Flint.app", to: INSTALLED, os: "mac", app_log: "", start_only: false, staging: "" })
     assert(!o.applied)
     assert_eq(o.step, domain.APPLY_STEP_SWAP)
-    assert_eq(files.log[files.log.len() - 1], "rename /Apps/.flint-update/old/Flint.app -> /Apps/Flint.app")
+    assert_eq(files.log[files.log.length() - 1], "rename /Apps/.flint-update/old/Flint.app -> /Apps/Flint.app")
     assert(files.upd_exists(INSTALLED + "/Contents/MacOS/Flint"))
 }
 
@@ -477,7 +477,7 @@ test "Relaunch checks the staged bundle's signature again and discards it on a c
     mut r := ""
     relaunch_update(mut files, mut procs, signer, INSTALLED, "mac", "0.17.0", "/tmp/fu", 42) or err { r = "{err.message()}" }
     assert(r.starts_with("invalid:"))
-    assert_eq(procs.spawned.len(), 0)
+    assert_eq(procs.spawned.length(), 0)
     assert(!files.upd_exists("/Apps/.flint-update"))
 }
 

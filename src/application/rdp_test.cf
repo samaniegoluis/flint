@@ -106,10 +106,10 @@ fn (mut self: FakeDesktop) rd_clip_answer(_tab: str, ok: bool, text: str) -> voi
 
 fn (mut self: FakeDesktop) rd_open(_tab: str, t: domain.RdpTarget, _timeout_ms: i64) -> domain.RdpDesktop! {
     self.opens.push(t)
-    if self.fail_from > 0 && i64(self.opens.len()) >= self.fail_from {
+    if self.fail_from > 0 && i64(self.opens.length()) >= self.fail_from {
         return error(domain.coded(domain.ERR_NETWORK, "could not reach the server"))
     }
-    if self.closed_from > 0 && i64(self.opens.len()) >= self.closed_from {
+    if self.closed_from > 0 && i64(self.opens.length()) >= self.closed_from {
         return error(domain.coded(domain.ERR_NETWORK, domain.RDP_CLOSED_BY_TAB))
     }
     if t.trusted_fingerprint != self.fp {
@@ -145,8 +145,8 @@ fn (mut self: FakeDesktop) rd_set_layout(_tab: str, monitors: []domain.RdpMonito
 
 fn (mut self: FakeDesktop) rd_wait(_tab: str, _wait_ms: i64) -> domain.RdpEvent {
     self.waits += 1
-    if i64(self.events.len()) >= self.waits {
-        return self.events[usize(self.waits - 1)]
+    if i64(self.events.length()) >= self.waits {
+        return self.events[i64(self.waits - 1)]
     }
     return domain.RdpEvent{ kind: domain.RDP_EVENT_ENDED, message: "", width: 0, height: 0 }
 }
@@ -168,10 +168,10 @@ fn (mut self: FakeDesktop) rd_sync_locks(_tab: str, flags: i64) -> void! {
 }
 
 fn (self: FakeDesktop) rd_locks(_tab: str) -> i64 {
-    if self.syncs.len() == 0 {
+    if self.syncs.length() == 0 {
         return -1
     }
-    return self.syncs[self.syncs.len() - 1]
+    return self.syncs[self.syncs.length() - 1]
 }
 
 fn (self: FakeDesktop) rd_keyboard_layout(_tab: str) -> i64 {
@@ -230,14 +230,14 @@ fn (mut self: FakeDesktopSink) desktop_remote_files(_tab: str, has: bool) {
 
 fn (mut self: FakeDesktopSink) desktop_save(_tab: str, p: domain.RdpSaveProgress) {
     mut st := p.status
-    if st.len() == 0 {
+    if st.length() == 0 {
         st = "running"
     }
     self.saves.push("{st} {p.files_done}/{p.files_total} {p.bytes_done}/{p.bytes_total} {p.failed}")
 }
 
 fn (mut self: FakeDesktopSink) desktop_graphics(_tab: str, graphics: str, sw: domain.RdpModeSwitch) {
-    if sw.why.len() == 0 {
+    if sw.why.length() == 0 {
         self.graphics.push("{graphics} as {sw.graphics}")
     } else {
         self.graphics.push("{graphics}: {sw.why}")
@@ -277,7 +277,7 @@ fn rdp_fake(crypto: FakeCrypto, mut store: FakeStore, s: VaultSession, password:
     p.set_user = true
     p.domain = "CORP"
     p.set_domain = true
-    if password.len() > 0 {
+    if password.length() > 0 {
         p.password = password
         p.set_password = true
     }
@@ -316,7 +316,7 @@ test "the graphics choice reaches the engine, empty reads auto (resolved by the 
     mut refused := new_fake_desktop("ab:cd", "s3cret")
     open_remote_desktop(crypto, mut store, s, mut refused, no_prompter(), mut ui0, req) or err { msg = "{err.message()}" }
     assert(msg.contains("graphics"))
-    assert_eq(refused.opens.len(), 0)
+    assert_eq(refused.opens.length(), 0)
 }
 
 test "a host's audio and microphone reach the engine, and an edit changes the next connection" {
@@ -369,7 +369,7 @@ test "a first RDP connection asks for the certificate, keeps it, and connects wi
     d := try open_remote_desktop(crypto, mut store, s, mut rd, trusting(), mut ui0, rdp_req("win"))
     assert_eq(d.width, 1600)
     assert_eq(d.height, 900)
-    assert_eq(rd.opens.len(), 2)
+    assert_eq(rd.opens.length(), 2)
     assert_eq(rd.opens[0].trusted_fingerprint, "")
     assert_eq(rd.opens[1].trusted_fingerprint, "ab:cd")
     assert_eq(rd.opens[1].user, "luis")
@@ -377,7 +377,7 @@ test "a first RDP connection asks for the certificate, keeps it, and connects wi
     assert_eq(rd.opens[1].password, "s3cret")
     assert_eq(rd.opens[1].port, 3389)
     known := try store.known_hosts_all()
-    assert_eq(known.len(), 1)
+    assert_eq(known.length(), 1)
     assert_eq(known[0].addr, "rdp://win11.lan:3389")
     assert_eq(known[0].key_type, "x509")
     assert_eq(known[0].fingerprint, "ab:cd")
@@ -385,7 +385,7 @@ test "a first RDP connection asks for the certificate, keeps it, and connects wi
     // The next connection trusts it at once.
     mut again := new_fake_desktop("ab:cd", "s3cret")
     _ = try open_remote_desktop(crypto, mut store, s, mut again, no_prompter(), mut ui0, rdp_req("win"))
-    assert_eq(again.opens.len(), 1)
+    assert_eq(again.opens.length(), 1)
 }
 
 test "an RDP certificate not trusted, or with nobody to ask, does not connect" {
@@ -398,7 +398,7 @@ test "an RDP certificate not trusted, or with nobody to ask, does not connect" {
     mut msg := ""
     open_remote_desktop(crypto, mut store, s, mut rd, fake_prompter(true, false, ""), mut ui0, rdp_req("win")) or err { msg = "{err.message()}" }
     assert_eq(msg, "host_key: the certificate of 'win' was not trusted")
-    assert_eq((try store.known_hosts_all()).len(), 0)
+    assert_eq((try store.known_hosts_all()).length(), 0)
     msg = ""
     open_remote_desktop(crypto, mut store, s, mut rd, no_prompter(), mut ui0, rdp_req("win")) or err { msg = "{err.message()}" }
     assert_eq(domain.error_code_of(msg), "host_key")
@@ -418,7 +418,7 @@ test "a changed RDP certificate is refused with the reason and nothing is truste
     assert(msg.contains("CHANGED"))
     assert(msg.contains("ab:cd"))
     assert(!msg.contains("s3cret"))
-    assert_eq(rd.opens.len(), 1)
+    assert_eq(rd.opens.length(), 1)
     assert_eq(rd.opens[0].trusted_fingerprint, "11:22")
     known := try store.known_hosts_all()
     assert_eq(known[0].fingerprint, "11:22")
@@ -435,7 +435,7 @@ test "an RDP host's alias forgets its certificate, not an SSH key at the same na
     gone := try remove_known_host(mut store, "WIN")
     assert_eq(gone.addr, "rdp://win11.lan:3389")
     known := try store.known_hosts_all()
-    assert_eq(known.len(), 1)
+    assert_eq(known.length(), 1)
     assert_eq(known[0].addr, "[win11.lan]:3389")
 
     mut rd := new_fake_desktop("ab:cd", "s3cret")
@@ -504,7 +504,7 @@ test "only an RDP host opens a remote desktop" {
     mut msg := ""
     open_remote_desktop(crypto, mut store, s, mut rd, trusting(), mut ui0, rdp_req("web")) or err { msg = "{err.message()}" }
     assert_eq(domain.error_code_of(msg), "wrong_host_type")
-    assert_eq(rd.opens.len(), 0)
+    assert_eq(rd.opens.length(), 0)
     msg = ""
     open_remote_desktop(crypto, mut store, s, mut rd, trusting(), mut ui0, rdp_req("nope")) or err { msg = "{err.message()}" }
     assert_eq(domain.error_code_of(msg), "not_found")
@@ -529,8 +529,8 @@ test "a watched desktop reconnects at a new size without Display Control and rep
     mut msg := ""
     run_remote_desktop(crypto, mut store, s, mut rd, no_prompter(), mut sink, mut clip0, local0, mut ui0, rdp_req("win")) or err { msg = "{err.message()}" }
     assert_eq(msg, "network: the connection was lost")
-    assert_eq(sink.ready.len(), 1)
-    assert_eq(rd.opens.len(), 2)
+    assert_eq(sink.ready.length(), 1)
+    assert_eq(rd.opens.length(), 2)
     assert_eq(rd.opens[1].width, 1024)
     assert_eq(rd.opens[1].height, 700)
     assert_eq(rd.opens[1].password, "s3cret")
@@ -567,7 +567,7 @@ test "a tab closed while it connects or reconnects ends on purpose, not as a los
     sized.closed_from = 2
     mut sink := FakeDesktopSink{ ready: [], locked: false, cursors: [], graphics: [], remote_files: [], saves: [] }
     try run_remote_desktop(crypto, mut store, s, mut sized, no_prompter(), mut sink, mut clip0, local0, mut ui0, rdp_req("win"))
-    assert_eq(sized.opens.len(), 2)
+    assert_eq(sized.opens.length(), 2)
     assert(sized.closed >= 1)
 
     // Disconnect during a graphics switch: no error, and no switch reported.
@@ -576,14 +576,14 @@ test "a tab closed while it connects or reconnects ends on purpose, not as a los
     moded.closed_from = 2
     mut sink2 := FakeDesktopSink{ ready: [], locked: false, cursors: [], graphics: [], remote_files: [], saves: [] }
     try run_remote_desktop(crypto, mut store, s, mut moded, no_prompter(), mut sink2, mut clip0, local0, mut ui0, rdp_req("win"))
-    assert_eq(sink2.graphics.len(), 0)
+    assert_eq(sink2.graphics.length(), 0)
 
     // Closed during the first connection.
     mut first := new_fake_desktop("ab:cd", "s3cret")
     first.closed_from = 1
     mut sink3 := FakeDesktopSink{ ready: [], locked: false, cursors: [], graphics: [], remote_files: [], saves: [] }
     try run_remote_desktop(crypto, mut store, s, mut first, no_prompter(), mut sink3, mut clip0, local0, mut ui0, rdp_req("win"))
-    assert_eq(sink3.ready.len(), 0)
+    assert_eq(sink3.ready.length(), 0)
     assert_eq(first.closed, 1)
 
     // A reconnect that really fails still ends with its reason.
@@ -610,7 +610,7 @@ test "a reconnect for a new size is skipped when the vault cannot give the passw
     mut clip0 := no_clipboard()
     try run_remote_desktop(crypto, mut store, s, mut rd, trusting(), mut sink, mut clip0, local0, mut ui0, rdp_req("win"))
     // The typed password is not kept for a reconnect.
-    assert_eq(rd.opens.len(), 1)
+    assert_eq(rd.opens.length(), 1)
 }
 
 test "input and resizes reach the engine once checked" {
@@ -624,9 +624,9 @@ test "input and resizes reach the engine once checked" {
     try resize_remote_desktop(mut rd, "t1", 99, 5000)
     close_remote_desktop(mut rd, "t1")
     assert_eq(refused, 2)
-    assert_eq(rd.keys.len(), 2)
+    assert_eq(rd.keys.length(), 2)
     assert_eq(rd.keys[0], "KeyA down")
-    assert_eq(rd.pointers.len(), 1)
+    assert_eq(rd.pointers.length(), 1)
     assert_eq(rd.resizes[0].width, 200)
     assert_eq(rd.resizes[0].height, 5000)
     assert_eq(rd.closed, 1)
@@ -653,7 +653,7 @@ test "the remote's copies reach this machine's clipboard and its pastes get this
     assert_eq(clip.text, "from windows\nline 2")
     assert_eq(clip.copies, 1)
     assert_eq(clip.clear_after_ms, 0)
-    assert_eq(rd.answers.len(), 1)
+    assert_eq(rd.answers.length(), 1)
     assert_eq(rd.answers[0], "ok from windows\nline 2")
 }
 
@@ -665,7 +665,7 @@ test "a locked window or a clipboard without text answers no paste" {
     mut empty := no_clipboard()
     empty.held = domain.ClipboardContent{ text: "", mime: "image/png", image: "PNG" }
     answer_remote_paste(mut rd, mut empty, "t1", true)
-    assert_eq(rd.answers.len(), 2)
+    assert_eq(rd.answers.length(), 2)
     assert_eq(rd.answers[0], "fail")
     assert_eq(rd.answers[1], "fail")
 }
@@ -676,10 +676,10 @@ test "the tab announces whether this machine's clipboard holds text, never the t
     try announce_desktop_clipboard(mut rd, mut clip, "t1")
     clip.text = "hello"
     try announce_desktop_clipboard(mut rd, mut clip, "t1")
-    assert_eq(rd.announces.len(), 2)
+    assert_eq(rd.announces.length(), 2)
     assert(!rd.announces[0])
     assert(rd.announces[1])
-    assert_eq(rd.answers.len(), 0)
+    assert_eq(rd.answers.length(), 0)
 }
 
 // A FakeDesktop whose session copies this machine's clipboard partway through: each
@@ -701,7 +701,7 @@ test "a copy on this machine is announced to the server, and the remote's own co
     mut sink := FakeDesktopSink{ ready: [], locked: false, cursors: [], graphics: [], remote_files: [], saves: [] }
     mut clip := no_clipboard()
     try run_remote_desktop(crypto, mut store, s, mut rd, no_prompter(), mut sink, mut clip, local0, mut ui0, rdp_req("win"))
-    assert_eq(rd.announces.len(), 0)
+    assert_eq(rd.announces.length(), 0)
 
     // A copy made here before the session opened is not new; one made after is.
     mut rd2 := new_fake_desktop("ab:cd", "s3cret")
@@ -714,9 +714,9 @@ test "a copy on this machine is announced to the server, and the remote's own co
     clip2.copies = 5
     mut ticking := TickingClipboard{ inner: clip2, at_wait: 1, reads: 0 }
     try run_remote_desktop(crypto, mut store, s, mut rd2, no_prompter(), mut sink, mut ticking, local0, mut ui0, rdp_req("win"))
-    assert_eq(rd2.announces.len(), 1)
+    assert_eq(rd2.announces.length(), 1)
     assert(rd2.announces[0])
-    assert_eq(rd2.answers.len(), 0)
+    assert_eq(rd2.answers.length(), 0)
 }
 
 // A clipboard whose count moves once, after `at_wait` reads of it: a copy made in
@@ -772,17 +772,17 @@ test "a graphics switch reconnects the tab in the new mode and later reconnects 
     mut sink := FakeDesktopSink{ ready: [], locked: false, cursors: [], graphics: [], remote_files: [], saves: [] }
     mut clip0 := no_clipboard()
     try run_remote_desktop(crypto, mut store, s, mut rd, no_prompter(), mut sink, mut clip0, local0, mut ui0, rdp_req("win"))
-    assert_eq(rd.opens.len(), 3)
+    assert_eq(rd.opens.length(), 3)
     assert_eq(rd.opens[0].graphics, "pipeline")
     assert_eq(rd.opens[1].graphics, "compatible")
     assert_eq(rd.opens[1].width, 1600)
     assert_eq(rd.opens[1].height, 900)
     assert_eq(rd.opens[1].password, "s3cret")
     assert_eq(rd.opens[2].graphics, "compatible")
-    assert_eq(sink.graphics.len(), 1)
+    assert_eq(sink.graphics.length(), 1)
     assert_eq(sink.graphics[0], "compatible as compatible")
     // One desktop_ready: the page keeps reading the same frame channel.
-    assert_eq(sink.ready.len(), 1)
+    assert_eq(sink.ready.length(), 1)
 }
 
 // Milestone 38, D-091: on a local network Automatic picks bitmaps, but across monitors
@@ -811,13 +811,13 @@ test "Automatic takes the pipeline across monitors and bitmaps again on one" {
     mut req := rdp_req("win")
     req.graphics = "auto"
     try run_remote_desktop(crypto, mut store, s, mut rd, no_prompter(), mut sink, mut clip0, local0, mut ui0, req)
-    assert_eq(rd.opens.len(), 3)
+    assert_eq(rd.opens.length(), 3)
     assert_eq(rd.opens[0].graphics, "compatible")
     assert_eq(rd.opens[1].graphics, "pipeline")
-    assert_eq(rd.opens[1].monitors.len(), 2)
+    assert_eq(rd.opens[1].monitors.length(), 2)
     assert_eq(rd.opens[2].graphics, "compatible")
-    assert_eq(rd.opens[2].monitors.len(), 0)
-    assert_eq(sink.graphics.len(), 2)
+    assert_eq(rd.opens[2].monitors.length(), 0)
+    assert_eq(sink.graphics.length(), 2)
     assert_eq(sink.graphics[0], "auto as pipeline")
     assert_eq(sink.graphics[1], "auto as compatible")
 }
@@ -835,8 +835,8 @@ test "a graphics switch is refused, the mode kept, when the vault has no saved p
     mut sink := FakeDesktopSink{ ready: [], locked: false, cursors: [], graphics: [], remote_files: [], saves: [] }
     mut clip0 := no_clipboard()
     try run_remote_desktop(crypto, mut store, s, mut rd, trusting(), mut sink, mut clip0, local0, mut ui0, rdp_req("win"))
-    assert_eq(rd.opens.len(), 1)
-    assert_eq(sink.graphics.len(), 1)
+    assert_eq(rd.opens.length(), 1)
+    assert_eq(sink.graphics.length(), 1)
     assert(sink.graphics[0].starts_with("auto: the password is not saved"))
 }
 
@@ -858,18 +858,18 @@ test "a graphics switch whose reconnect fails closes the tab with the reason" {
     run_remote_desktop(crypto, mut store, s, mut rd, no_prompter(), mut sink, mut clip0, local0, mut ui0, rdp_req("win")) or err { msg = "{err.message()}" }
     assert_eq(domain.error_code_of(msg), "network")
     assert(rd.closed >= 1)
-    assert_eq(sink.graphics.len(), 0)
+    assert_eq(sink.graphics.length(), 0)
 }
 
 test "switching graphics checks the mode before it reaches the engine" {
     mut rd := new_fake_desktop("ab:cd", "x")
     try switch_desktop_graphics(mut rd, "t1", "compatible")
-    assert_eq(rd.modes.len(), 1)
+    assert_eq(rd.modes.length(), 1)
     assert_eq(rd.modes[0], "compatible")
     mut msg := ""
     switch_desktop_graphics(mut rd, "t1", "h264") or err { msg = "{err.message()}" }
     assert_eq(domain.error_code_of(msg), "invalid")
-    assert_eq(rd.modes.len(), 1)
+    assert_eq(rd.modes.length(), 1)
 }
 
 test "auto picks bitmaps on a local network, keeps its choice on a resize and measures again when chosen" {
@@ -890,7 +890,7 @@ test "auto picks bitmaps on a local network, keeps its choice on a resize and me
     mut sink := FakeDesktopSink{ ready: [], locked: false, cursors: [], graphics: [], remote_files: [], saves: [] }
     mut clip0 := no_clipboard()
     try run_remote_desktop(crypto, mut store, s, mut rd, no_prompter(), mut sink, mut clip0, local0, mut ui0, rdp_req("win"))
-    assert_eq(rd.opens.len(), 4)
+    assert_eq(rd.opens.length(), 4)
     assert_eq(rd.opens[0].graphics, "compatible")
     assert_eq(rd.ready_rtt(sink), 1)
     // The resize keeps what auto chose, without measuring again.
@@ -898,7 +898,7 @@ test "auto picks bitmaps on a local network, keeps its choice on a resize and me
     assert_eq(rd.opens[2].graphics, "pipeline")
     assert_eq(rd.opens[3].graphics, "compatible")
     assert_eq(rd.probes, 2)
-    assert_eq(sink.graphics.len(), 2)
+    assert_eq(sink.graphics.length(), 2)
     assert_eq(sink.graphics[0], "pipeline as pipeline")
     assert_eq(sink.graphics[1], "auto as compatible")
 }
@@ -932,8 +932,8 @@ test "the vault's password is wiped once the engine has it, on a first connectio
     mut sink := FakeDesktopSink{ ready: [], locked: false, cursors: [], graphics: [], remote_files: [], saves: [] }
     mut clip0 := no_clipboard()
     try run_remote_desktop(crypto, mut store, s, mut again, no_prompter(), mut sink, mut clip0, local0, mut ui0, rdp_req("win"))
-    assert_eq(again.opens.len(), 2)
-    assert_eq(WIPED_TEXTS.len(), 2)
+    assert_eq(again.opens.length(), 2)
+    assert_eq(WIPED_TEXTS.length(), 2)
     assert(was_wiped("s3cret"))
 }
 
@@ -970,7 +970,9 @@ test "a pointer change reaches the page" {
 
 test "lock keys are a set of the three" {
     mut rd := new_fake_desktop("ab:cd", "s3cret")
-    try sync_desktop_locks(mut rd, "t1", domain.RDP_LOCK_CAPS | domain.RDP_LOCK_NUM)
+    // CFIRE-UPSTREAM: CF-249 (two of another package's globals in one expression)
+    caps: i64 = domain.RDP_LOCK_CAPS
+    try sync_desktop_locks(mut rd, "t1", caps | domain.RDP_LOCK_NUM)
     try sync_desktop_locks(mut rd, "t1", 0)
     assert_eq(rd.syncs, [6, 0])
     mut msg := ""
@@ -994,9 +996,9 @@ test "Type refuses no text, too much text and a closed tab" {
     type_into_desktop(mut rd, "t1", "") or err { msg = "{err.message()}" }
     assert_eq(domain.error_code_of(msg), "invalid")
     msg = ""
-    type_into_desktop(mut rd, "t1", "a".repeat(usize(domain.RDP_TYPE_MAX_CHARS + 1))) or err { msg = "{err.message()}" }
+    type_into_desktop(mut rd, "t1", "a".repeat(i64(domain.RDP_TYPE_MAX_CHARS + 1))) or err { msg = "{err.message()}" }
     assert_eq(domain.error_code_of(msg), "invalid")
-    assert_eq(rd.typed.len(), 0)
+    assert_eq(rd.typed.length(), 0)
     rd.klid = 0
     msg = ""
     type_into_desktop(mut rd, "t1", "a") or err { msg = "{err.message()}" }
@@ -1035,7 +1037,7 @@ test "Type password types the host's saved password only into a tab connected to
     type_host_password_into_desktop(crypto, store, s, mut rd, touch, "", "t1", "win") or err { msg = "{err.message()}" }
     assert_eq(domain.error_code_of(msg), "invalid")
     assert(!msg.contains("pw"))
-    assert_eq(rd.typed.len(), 0)
+    assert_eq(rd.typed.length(), 0)
     // No saved password.
     try rdp_fake_named(crypto, mut store, s, "bare", "Bare.lan")
     rd.address = "rdp://bare.lan:3389"
@@ -1053,12 +1055,12 @@ test "Type password asks for presence every time, and types nothing without it" 
     mut msg := ""
     type_host_password_into_desktop(crypto, store, s, mut rd, FakePresence{ method: "touchid", answer: false }, "", "t1", "win") or err { msg = "{err.message()}" }
     assert_eq(domain.error_code_of(msg), "denied")
-    assert_eq(rd.typed.len(), 0)
+    assert_eq(rd.typed.length(), 0)
     // Where the OS has no check, the vault's master password.
     msg = ""
     type_host_password_into_desktop(crypto, store, s, mut rd, FakePresence{ method: "password", answer: true }, "wrong", "t1", "win") or err { msg = "{err.message()}" }
     assert_eq(domain.error_code_of(msg), "wrong_password")
-    assert_eq(rd.typed.len(), 0)
+    assert_eq(rd.typed.length(), 0)
     assert_eq(try type_host_password_into_desktop(crypto, store, s, mut rd, FakePresence{ method: "password", answer: false }, "correct horse", "t1", "win"), 2)
 }
 
@@ -1107,7 +1109,7 @@ test "Automatic falls back to the pipeline once when the server closes during se
     rd.setup_closes = "compatible"
     d := try open_remote_desktop(crypto, mut store, s, mut rd, trusting(), mut ui0, rdp_req("win"))
     // The certificate first (open 1), then Compatible (2), then the pipeline (3).
-    assert_eq(rd.opens.len(), 3)
+    assert_eq(rd.opens.length(), 3)
     assert_eq(rd.opens[1].graphics, "compatible")
     assert_eq(rd.opens[2].graphics, "pipeline")
     assert_eq(rd.opens[2].password, "s3cret")
@@ -1119,7 +1121,7 @@ test "Automatic falls back to the pipeline once when the server closes during se
     next.rtt = 1
     next.setup_closes = "compatible"
     _ = try open_remote_desktop(crypto, mut store, s, mut next, no_prompter(), mut ui0, rdp_req("win"))
-    assert_eq(next.opens.len(), 1)
+    assert_eq(next.opens.length(), 1)
     assert_eq(next.opens[0].graphics, "pipeline")
     assert_eq(next.probes, 0)
     assert_eq(ui0.saves, 1)
@@ -1140,14 +1142,14 @@ test "a mode the person chose, a pipeline that closes, or another failure is nev
     chosen.opens = []
     chosen.setup_closes = "compatible"
     open_remote_desktop(crypto, mut store, s, mut chosen, no_prompter(), mut ui0, req) or err { msg = "{err.message()}" }
-    assert_eq(chosen.opens.len(), 1)
+    assert_eq(chosen.opens.length(), 1)
     assert(domain.rdp_server_closed_setup(msg))
     // "auto" on a slow link picks the pipeline: when it closes there is nothing to fall to.
     mut slow := new_fake_desktop("ab:cd", "s3cret")
     slow.setup_closes = "all"
     msg = ""
     open_remote_desktop(crypto, mut store, s, mut slow, no_prompter(), mut ui0, rdp_req("win")) or err { msg = "{err.message()}" }
-    assert_eq(slow.opens.len(), 1)
+    assert_eq(slow.opens.length(), 1)
     assert(domain.rdp_server_closed_setup(msg))
     // Compatible, then the pipeline closes too: two attempts, the error said, nothing kept.
     mut both := new_fake_desktop("ab:cd", "s3cret")
@@ -1155,7 +1157,7 @@ test "a mode the person chose, a pipeline that closes, or another failure is nev
     both.setup_closes = "all"
     msg = ""
     open_remote_desktop(crypto, mut store, s, mut both, no_prompter(), mut ui0, rdp_req("win")) or err { msg = "{err.message()}" }
-    assert_eq(both.opens.len(), 2)
+    assert_eq(both.opens.length(), 2)
     assert_eq(both.opens[1].graphics, "pipeline")
     assert(domain.rdp_server_closed_setup(msg))
     // A server that cannot be reached is not a setup close.
@@ -1164,8 +1166,8 @@ test "a mode the person chose, a pipeline that closes, or another failure is nev
     gone.fail_from = 1
     msg = ""
     open_remote_desktop(crypto, mut store, s, mut gone, no_prompter(), mut ui0, rdp_req("win")) or err { msg = "{err.message()}" }
-    assert_eq(gone.opens.len(), 1)
+    assert_eq(gone.opens.length(), 1)
     assert_eq(domain.error_code_of(msg), domain.ERR_NETWORK)
     assert_eq(ui0.saves, 0)
-    assert_eq(ui0.saved.rdp_pipeline_hosts.len(), 0)
+    assert_eq(ui0.saved.rdp_pipeline_hosts.length(), 0)
 }

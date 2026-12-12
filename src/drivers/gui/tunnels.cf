@@ -98,7 +98,7 @@ fn rpc_tunnel_save(params: str, c: flint_crypto.Sodium, store: vault.LockedVault
     mut tun := store
     runner := flint_ssh.new_native_tunnels()
     mut v: application.TunnelView! = error("")
-    if req.target.len() == 0 {
+    if req.target.length() == 0 {
         v = application.add_tunnel(c, store, mut tun, runner, req.host, p)
     } else {
         v = application.edit_tunnel(store, mut tun, runner, req.host, req.target, p)
@@ -131,7 +131,7 @@ fn rpc_tunnel_stop(params: str, store: vault.LockedVaultStore, st: GuiState, mut
 fn tunnel_start_check(params: str, st: GuiState) -> TunnelStartReq! {
     try st.require_unlocked()
     req := try parse_req[TunnelStartReq](params)
-    if req.session.len() == 0 || req.host.len() == 0 {
+    if req.session.length() == 0 || req.host.length() == 0 {
         return error(domain.coded(domain.ERR_INVALID, "a tunnel start needs an id and a host alias"))
     }
     if !uievents.gui_session_open(req.session, 0, 0) {
@@ -157,7 +157,7 @@ fn run_tunnel_start(mut app: webui.App, c: flint_crypto.Sodium, mut store: vault
     mut link := flint_ssh.new_ssh_link()
     tun := store
     for o in application.start_tunnels(c, mut store, tun, vs, mut link, prompter, mut runner, req.host, names, application.default_connect_options()) {
-        if o.error.len() == 0 {
+        if o.error.length() == 0 {
             done.results.push(TunnelStartResult{ name: o.name, code: "", message: "" })
             continue
         }
@@ -175,7 +175,7 @@ fn run_tunnel_start(mut app: webui.App, c: flint_crypto.Sodium, mut store: vault
 // The tunnels a start opens: the ones asked for, or the host's own picks.
 // CFIRE-UPSTREAM: CF-113 (a helper, since the caller cannot keep a list result)
 fn start_names(store: vault.LockedVaultStore, mut runner: flint_ssh.NativeTunnels, req: TunnelStartReq) -> []str! {
-    if req.names.len() > 0 {
+    if req.names.length() > 0 {
         return req.names
     }
     return try application.tunnels_to_start(store, store, mut runner, req.host, req.all)

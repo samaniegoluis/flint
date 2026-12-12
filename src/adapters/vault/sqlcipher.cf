@@ -47,7 +47,7 @@ fn sql_text(v: str) -> SqlCell {
 
 // Text that maps "" to NULL, for optional foreign keys.
 fn sql_ref(v: str) -> SqlCell {
-    if v.len() == 0 {
+    if v.length() == 0 {
         return sql_null()
     }
     return sql_text(v)
@@ -55,7 +55,7 @@ fn sql_ref(v: str) -> SqlCell {
 
 // A blob that maps an empty slice to NULL, for optional sealed secrets.
 fn sql_blob(v: []byte) -> SqlCell {
-    if v.len() == 0 {
+    if v.length() == 0 {
         return sql_null()
     }
     return SqlCell{ kind: 3, int_val: 0, text_val: "", blob_val: v }
@@ -84,7 +84,7 @@ fn (self: CipherDb) is_open() -> bool {
 // 16 bytes; without it, the file must exist. A wrong key fails with
 // `wrong_password`.
 fn open_cipher_db(path: str, key: []byte, salt: []byte, create: bool) -> CipherDb! {
-    if key.len() != 32 || salt.len() != 16 {
+    if key.length() != 32 || salt.length() != 16 {
         return error("internal: vault key must be 32 bytes and salt 16 bytes")
     }
     // SQLCipher raw key-and-salt form: x'<64 hex key><32 hex salt>' skips its PBKDF2
@@ -230,7 +230,7 @@ fn (self: CipherDb) run_sql(sql: str, args: []SqlCell) -> void! {
 // The first column of the first row as text, or "" when there is no row.
 fn (self: CipherDb) query_text(sql: str) -> str! {
     res := try self.query_cells(sql, [])
-    if res.len() == 0 || res[0].len() == 0 {
+    if res.length() == 0 || res[0].length() == 0 {
         return ""
     }
     return cell_str(res[0][0])

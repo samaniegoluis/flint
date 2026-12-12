@@ -122,7 +122,7 @@ fn wait_refusal(host: str, retry_after: str) -> str {
 fn refusal(r: RemoteReply, host: str) -> str {
     mut why := ""
     parsed := json.parse[RemoteErrorBody](str(r.body)) or RemoteErrorBody{ error: "", message: "" }
-    if parsed.message.len() > 0 && parsed.message.len() < 200 {
+    if parsed.message.length() > 0 && parsed.message.length() < 200 {
         why = ": " + parsed.message
     }
     if r.status == 401 {
@@ -161,7 +161,7 @@ fn (self: HttpVaultRemote) remote_get(url: str, token: str, known_version: i64) 
         return error(refusal(r, host))
     }
     version := domain.parse_version_tag(r.etag)
-    if version < 1 || !domain.valid_vault_id(r.vault_id) || r.body.len() == 0 {
+    if version < 1 || !domain.valid_vault_id(r.vault_id) || r.body.length() == 0 {
         return error(domain.coded(domain.ERR_INVALID, "{host} did not answer as a Flint vault server"))
     }
     return domain.RemoteVault{ found: true, changed: true, version: version, vault_id: r.vault_id, data: r.body }

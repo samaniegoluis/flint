@@ -45,8 +45,7 @@ pub type RdpClipList struct {
 // The UTF-16 units a UTF-8 string takes: one per code point, two above U+FFFF.
 pub fn rdp_clip_units(s: str) -> i64 {
     mut n: i64 = 0
-    for i in 0..s.len() {
-        b := s[i]
+    for b in s.bytes() {
         if (b & 0xC0) != 0x80 {
             n += 1
         }
@@ -67,15 +66,16 @@ pub fn rdp_clip_units(s: str) -> i64 {
 // hold any of them; none may climb out of the folder the remote pastes into.
 pub fn rdp_clip_safe_name(name: str) -> str {
     mut out := ""
-    mut start: usize = 0
-    for i in 0..name.len() {
-        c := name[i]
-        if c == '\\' || c == ':' || c == '*' || c == '?' || c == '"' || c == '<' || c == '>' || c == '|' || c < 0x20 {
-            out += str(name[start..i]) + "_"
+    mut start: i64 = 0
+    nb := name.bytes()
+    for i in 0..nb.length() {
+        c := nb[i]
+        if c == b'\\' || c == b':' || c == b'*' || c == b'?' || c == b'"' || c == b'<' || c == b'>' || c == b'|' || c < 0x20 {
+            out += byte_slice(name, start, i) + "_"
             start = i + 1
         }
     }
-    return out + str(name[start..])
+    return out + byte_tail(name, start)
 }
 
 /// ```cf
@@ -85,7 +85,7 @@ pub fn rdp_clip_safe_name(name: str) -> str {
 /// ```
 // The last element of a path on this machine, `/` or `\` between folders.
 pub fn rdp_clip_local_base(path: str) -> str {
-    mut end := path.len()
+    mut end := path.length()
     for end > 0 && (path[end - 1] == '/' || path[end - 1] == '\\') {
         end -= 1
     }
@@ -103,7 +103,7 @@ pub fn rdp_clip_local_base(path: str) -> str {
 // The name of an entry inside folder `parent` (its own list name, "" for none).
 pub fn rdp_clip_child_name(parent: str, name: str) -> str {
     safe := rdp_clip_safe_name(name)
-    if parent.len() == 0 {
+    if parent.length() == 0 {
         return safe
     }
     return parent + "\\" + safe

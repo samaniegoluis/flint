@@ -71,7 +71,7 @@ BUNDLE_EXE_TAIL: str = "/Contents/MacOS"
 fn install_root() -> str {
     exe := process.executable_dir()
     if exe.ends_with(".app" + BUNDLE_EXE_TAIL) {
-        return "{exe[0..exe.len() - BUNDLE_EXE_TAIL.len()]}"
+        return "{exe[0..exe.length() - BUNDLE_EXE_TAIL.length()]}"
     }
     return exe
 }
@@ -97,12 +97,12 @@ fn update_here() -> domain.UpdateHere {
     mut here := domain.UpdateHere{ version: version.FLINT_VERSION, os: process.os_name(), arch: process.cpu_arch(), kind: kind, writable: writable, source: "", place: domain.install_place(process.os_name(), root, writable) }
     // A build from source, under test, may pretend to be a package (FLINT_UPDATE_TEST_KIND).
     test_kind := (os.getenv("FLINT_UPDATE_TEST_KIND") or "")
-    if test_kind.len() > 0 && domain.update_override_allowed(kind, (os.getenv("FLINT_UPDATE_FEED") or "")) {
+    if test_kind.length() > 0 && domain.update_override_allowed(kind, (os.getenv("FLINT_UPDATE_FEED") or "")) {
         here.kind = domain.install_kind_of(test_kind)
         here.writable = true
     }
     // A .deb or .rpm: from a file, or a repository (milestone 54), asked once.
-    if domain.package_format(here.kind).len() > 0 {
+    if domain.package_format(here.kind).length() > 0 {
         here.source = application.package_source(process.new_os_package_source_probe(), here.kind)
     }
     return here
@@ -113,7 +113,7 @@ fn update_here() -> domain.UpdateHere {
 // is the one HOME names when Flint starts).
 fn update_stage_paths(here: domain.UpdateHere, root: str) -> domain.UpdatePaths {
     format := domain.package_format(here.kind)
-    if format.len() > 0 {
+    if format.length() > 0 {
         return domain.update_package_paths((os.getenv("HOME") or ""), format, root)
     }
     return domain.update_paths(root, process.os_name())
@@ -125,17 +125,17 @@ fn update_source(kind: str) -> application.UpdateSource {
     key := hex.decode(domain.UPDATE_PUBLIC_KEY_HEX) or []
     // A test package (milestone 54, `package.sh linux --test-feed`): its local feed and
     // key are compiled in, and nothing else is checked. A release has neither.
-    if version.UPDATE_TEST_KEY_HEX.len() > 0 {
+    if version.UPDATE_TEST_KEY_HEX.length() > 0 {
         process.write_stderr("flint-gui: a test package: update check against {version.UPDATE_TEST_FEED}\n")
         return application.UpdateSource{ manifest_url: version.UPDATE_TEST_FEED, public_key: hex.decode(version.UPDATE_TEST_KEY_HEX) or [] }
     }
     feed := (os.getenv("FLINT_UPDATE_FEED") or "")
-    if feed.len() > 0 && domain.update_override_allowed(kind, feed) {
+    if feed.length() > 0 && domain.update_override_allowed(kind, feed) {
         test_key := hex.decode((os.getenv("FLINT_UPDATE_TEST_KEY") or "")) or []
         process.write_stderr("flint-gui: update check against the test feed {feed}\n")
         return application.UpdateSource{ manifest_url: feed, public_key: test_key }
     }
-    if feed.len() > 0 {
+    if feed.length() > 0 {
         process.write_stderr("flint-gui: FLINT_UPDATE_FEED ignored: only a build from source checks a local feed\n")
     }
     return application.UpdateSource{ manifest_url: domain.UPDATE_FEED_URL, public_key: key }
@@ -196,7 +196,7 @@ fn rpc_open_link(params: str, e2e: bool) -> str! {
     if e2e {
         process.write_stderr("flint-gui: e2e: would open {req.url}\n")
         seen := (os.getenv("FLINT_E2E_OPENED") or "")
-        os.setenv("FLINT_E2E_OPENED", if seen.len() == 0 { req.url } else { seen + "\n" + req.url })
+        os.setenv("FLINT_E2E_OPENED", if seen.length() == 0 { req.url } else { seen + "\n" + req.url })
         return ok_json()
     }
     try process.open_in_browser(req.url)
@@ -206,7 +206,7 @@ fn rpc_open_link(params: str, e2e: bool) -> str! {
 // A check's outcome with what is on disk: the version found already unpacked is Ready;
 // a newer one than the unpacked replaces it (the staging folder goes).
 fn with_staged(s: domain.UpdateStatus, staged: str, mut files: process.OsUpdateFiles, p: domain.UpdatePaths) -> (domain.UpdateStatus, str) {
-    if staged.len() == 0 {
+    if staged.length() == 0 {
         return (s, staged)
     }
     mut out := s
@@ -247,7 +247,7 @@ fn run_update_loop(c: flint_crypto.Sodium, settings_store: config.JsonSettingsSt
     here := update_here()
     root := install_root()
     stage := update_stage_paths(here, root)
-    as_package := domain.package_format(here.kind).len() > 0
+    as_package := domain.package_format(here.kind).length() > 0
     // The real kind decides whether a test feed is allowed, never the one a test pretends.
     src := update_source(real_install_kind())
     mut settings := settings_store
@@ -262,7 +262,7 @@ fn run_update_loop(c: flint_crypto.Sodium, settings_store: config.JsonSettingsSt
     if here.kind == domain.INSTALL_PORTABLE || as_package {
         staged = application.staged_update_at(mut files, stage, here.version)
     }
-    if staged.len() > 0 {
+    if staged.length() > 0 {
         last.state = domain.UPDATE_READY
         last.version = staged
         last.action = domain.UPDATE_ACTION_DOWNLOAD
@@ -271,7 +271,7 @@ fn run_update_loop(c: flint_crypto.Sodium, settings_store: config.JsonSettingsSt
     mut said_started := false
     mut next_auto := time.now_ms() + UPDATE_FIRST_CHECK_MS
     // An end-to-end run never checks GitHub on its own: only its own feed, or Check now.
-    quiet := (os.getenv("FLINT_GUI_E2E") or "").len() > 0 && (os.getenv("FLINT_UPDATE_FEED") or "").len() == 0
+    quiet := (os.getenv("FLINT_GUI_E2E") or "").length() > 0 && (os.getenv("FLINT_UPDATE_FEED") or "").length() == 0
     process.write_stderr("flint-gui: updates: {here.kind} {here.source} on {here.os}-{here.arch}, automatic check {first.update_check}\n")
     for !st.holder.quitting() {
         hint := st.update_hints.recv_timeout(UPDATE_TICK_MS) or ""
@@ -349,7 +349,7 @@ fn run_update_loop(c: flint_crypto.Sodium, settings_store: config.JsonSettingsSt
                 files.upd_mkdir(temp) or {}
                 r := application.relaunch_package_update(mut files, mut procs, mut runner, stage, root + "/" + domain.UPDATE_ROOT_HELPER, here.version, process.current_pid(), temp + "/update-apply.log")
                 if r.installed {
-                    if r.message.len() > 0 {
+                    if r.message.length() > 0 {
                         process.write_stderr("flint-gui: {r.message}\n")
                     }
                     process.write_stderr("flint-gui: Flint {last.version} installed; relaunching (log: {temp}/update-apply.log)\n")

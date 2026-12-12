@@ -26,7 +26,7 @@ fn port_roundtrip[C: ports.Crypto](c: C) -> bool {
 
 // libsodium's OPSLIMIT/MEMLIMIT_INTERACTIVE: fast enough for tests.
 TEST_OPS: u64 = 2
-TEST_MEM: usize = 67108864
+TEST_MEM: i64 = 67108864
 
 fn test_salt() -> []byte {
     mut salt := make([]byte, SALT_LEN)
@@ -41,7 +41,7 @@ test "argon2id derivation is deterministic and password-sensitive" {
     a := try c.derive_key("correct horse", test_salt(), TEST_OPS, TEST_MEM)
     b := try c.derive_key("correct horse", test_salt(), TEST_OPS, TEST_MEM)
     d := try c.derive_key("correct horsf", test_salt(), TEST_OPS, TEST_MEM)
-    assert_eq(a.len(), KEY_LEN)
+    assert_eq(a.length(), KEY_LEN)
     assert(a == b)
     assert(a != d)
 }
@@ -61,7 +61,7 @@ test "seal/open round-trips and fresh nonces differ" {
     aad: []byte = [byte(1)]
     s1 := try c.seal(key, msg, aad)
     s2 := try c.seal(key, msg, aad)
-    assert_eq(s1.len(), NONCE_LEN + msg.len() + TAG_LEN)
+    assert_eq(s1.length(), NONCE_LEN + msg.length() + TAG_LEN)
     assert(s1 != s2)
     back := try c.unseal(key, s1, aad)
     assert(back == msg)

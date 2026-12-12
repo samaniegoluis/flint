@@ -9,6 +9,6 @@ test "presence reasons keep their English text" {
     assert_eq(token_create_reason("ci", "Work").text, "create the token \"ci\" in the vault Work")
     assert_eq(grant_allow_reason("claude", "Work").text, "let \"claude\" use the vault Work")
     assert_eq(rdp_type_password_reason("win1").text, "type the password of win1 into its remote desktop")
-    assert_eq(sudo_period_reason("claude", "db1", "5").params.len(), 3)
+    assert_eq(sudo_period_reason("claude", "db1", "5").params.length(), 3)
     assert_eq(grant_allow_reason("claude", "Work").id, "grant.allow")
 }

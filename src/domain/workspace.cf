@@ -8,9 +8,9 @@ package domain
 //
 // The shape of a tab (`TabShape`) is the one type milestone 75's restore shares.
 
-pub WORKSPACE_NAME_MAX: usize = 64
+pub WORKSPACE_NAME_MAX: i64 = 64
 // A tab holds one to four panes (the page's MAX_PANES, milestone 20).
-pub WORKSPACE_PLACES_MAX: usize = 4
+pub WORKSPACE_PLACES_MAX: i64 = 4
 // A divider position is a track's share of the space in thousandths (1000 is one
 // share; the large pane starts at 1700). Whole numbers, so the vault and the merge
 // never compare floats.
@@ -70,8 +70,8 @@ pub fn layout_track_counts(layout: str, n: i64) -> (i64, i64) {
 }
 
 fn check_tracks(tracks: []i64, want: i64, what: str) -> void! {
-    if i64(tracks.len()) != want {
-        return error(coded(ERR_INVALID, "this layout takes {want} {what}, not {tracks.len()}"))
+    if i64(tracks.length()) != want {
+        return error(coded(ERR_INVALID, "this layout takes {want} {what}, not {tracks.length()}"))
     }
     for t in tracks {
         if t < TRACK_MIN || t > TRACK_MAX {
@@ -84,15 +84,15 @@ pub fn check_tab_shape(s: TabShape) -> void! {
     if !layout_known(s.layout) {
         return error(coded(ERR_INVALID, "unknown layout '{s.layout}'"))
     }
-    if s.places.len() == 0 || s.places.len() > WORKSPACE_PLACES_MAX {
+    if s.places.length() == 0 || s.places.length() > WORKSPACE_PLACES_MAX {
         return error(coded(ERR_INVALID, "a workspace has 1 to {WORKSPACE_PLACES_MAX} places"))
     }
     for p in s.places {
-        if p.len() > 0 && !is_hex_id(p) {
+        if p.length() > 0 && !is_hex_id(p) {
             return error(coded(ERR_INVALID, "a place holds a host id or nothing"))
         }
     }
-    (c, r) := layout_track_counts(s.layout, i64(s.places.len()))
+    (c, r) := layout_track_counts(s.layout, i64(s.places.length()))
     try check_tracks(s.cols, c, "columns")
     try check_tracks(s.rows, r, "rows")
 }
@@ -110,7 +110,7 @@ pub fn tracks_text(list: []i64) -> str {
 // `check_tab_shape` refuses.
 pub fn tracks_from_text(s: str) -> []i64 {
     mut list: []i64 = []
-    if s.len() == 0 {
+    if s.length() == 0 {
         return list
     }
     for part in s.split(",") {
@@ -120,10 +120,10 @@ pub fn tracks_from_text(s: str) -> []i64 {
 }
 
 pub fn check_workspace_name(name: str) -> void! {
-    if name.len() == 0 {
+    if name.length() == 0 {
         return error(core_msg(MSG_WORKSPACE_NAME_MISSING, []))
     }
-    if name.len() > WORKSPACE_NAME_MAX {
+    if name.length() > WORKSPACE_NAME_MAX {
         return error(core_msg(MSG_WORKSPACE_NAME_LENGTH, ["{WORKSPACE_NAME_MAX}"]))
     }
     for b in name.bytes() {
@@ -137,11 +137,11 @@ pub fn check_workspace_name(name: str) -> void! {
 pub fn check_workspace(w: Workspace) -> void! {
     try check_workspace_name(w.name)
     try check_tab_shape(w.shape)
-    if w.place_names.len() != w.shape.places.len() {
+    if w.place_names.length() != w.shape.places.length() {
         return error(coded(ERR_INVALID, "a workspace names each of its places"))
     }
     for n in w.place_names {
-        if n.len() > 64 {
+        if n.length() > 64 {
             return error(coded(ERR_INVALID, "a place's host name is too long"))
         }
         for b in n.bytes() {

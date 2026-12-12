@@ -87,7 +87,7 @@ test "the gate forgets the client seen longest ago, never a locked-out one" {
     for i in 0..(GATE_CLIENTS_MAX + 10) {
         _ = g.gate_admit("c{i}", 10 + i)
     }
-    assert_eq(i64(g.clients.len()), GATE_CLIENTS_MAX)
+    assert_eq(i64(g.clients.length()), GATE_CLIENTS_MAX)
     assert(g.gate_admit("locked", 5000) > 0)
 }
 
@@ -108,7 +108,7 @@ test "a vault's label is short, printable and trimmed; empty clears it" {
     check_vault_label(long) or err {
         codes.push(error_code_of(err.message()))
     }
-    assert_eq(codes.len(), usize(3))
+    assert_eq(codes.length(), i64(3))
     assert_eq(codes[0], ERR_INVALID)
 }
 
@@ -130,7 +130,7 @@ test "a server's vault is picked by its id or a unique prefix of 4 or more" {
     pick_server_vault(all, "ffff") or err {
         codes.push(error_code_of(err.message()))
     }
-    assert_eq(codes.len(), usize(3))
+    assert_eq(codes.length(), i64(3))
     assert_eq(codes[0], ERR_USAGE)
     assert_eq(codes[1], ERR_USAGE)
     assert_eq(codes[2], ERR_NOT_FOUND)

@@ -57,17 +57,17 @@ test "pad fills to whole blocks and unpad gives the message back" {
     c := try new_sodium()
     msg: []byte = [byte(123), byte(125)]
     p := try c.pad(msg, 512)
-    assert_eq(p.len(), 512)
+    assert_eq(p.length(), 512)
     back := try c.unpad(p, 512)
     assert(back == msg)
     full := make([]byte, 512)
     p2 := try c.pad(full, 512)
-    assert_eq(p2.len(), 1024)
+    assert_eq(p2.length(), 1024)
     empty: []byte = []
     p3 := try c.pad(empty, 512)
-    assert_eq(p3.len(), 512)
+    assert_eq(p3.length(), 512)
     back3 := try c.unpad(p3, 512)
-    assert_eq(back3.len(), 0)
+    assert_eq(back3.length(), 0)
 }
 
 test "unpad refuses a buffer with no padding or a broken length" {

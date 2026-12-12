@@ -20,8 +20,8 @@ pub type UpdateSource struct {
 }
 
 UPDATE_SIGNATURE_MAX_BYTES: i64 = 4096
-ED25519_SIGNATURE_LEN: usize = 64
-ED25519_PUBLIC_KEY_LEN: usize = 32
+ED25519_SIGNATURE_LEN: i64 = 64
+ED25519_PUBLIC_KEY_LEN: i64 = 32
 
 fn update_signature_url(manifest_url: str) -> str {
     return manifest_url + ".sig"
@@ -50,13 +50,13 @@ type SignedManifest struct {
 // `manifest.json`'s bytes and `manifest.json.sig`'s text, verified against `public_key`
 // and only then read and checked (Principle 15; root's check, Principle 17).
 fn verify_signed_manifest[V: ports.UpdateVerifier](verifier: V, body: []byte, sig_text: str, public_key: []byte, download_prefix: str) -> domain.UpdateManifest! {
-    if public_key.len() != ED25519_PUBLIC_KEY_LEN {
+    if public_key.length() != ED25519_PUBLIC_KEY_LEN {
         return error(domain.coded(domain.ERR_INTERNAL, "this build of Flint has no key to verify updates with"))
     }
     sig := base64.decode(sig_text.trim()) or {
         return error(not_verified())
     }
-    if sig.len() != ED25519_SIGNATURE_LEN || !verifier.update_verify(body, sig, public_key) {
+    if sig.length() != ED25519_SIGNATURE_LEN || !verifier.update_verify(body, sig, public_key) {
         return error(not_verified())
     }
     // Read only once verified.
@@ -68,7 +68,7 @@ fn verify_signed_manifest[V: ports.UpdateVerifier](verifier: V, body: []byte, si
 }
 
 fn fetch_signed_manifest[F: ports.UpdateFeed, V: ports.UpdateVerifier](feed: F, verifier: V, src: UpdateSource) -> SignedManifest! {
-    if src.public_key.len() != ED25519_PUBLIC_KEY_LEN {
+    if src.public_key.length() != ED25519_PUBLIC_KEY_LEN {
         return error(domain.coded(domain.ERR_INTERNAL, "this build of Flint has no key to verify updates with"))
     }
     body := try feed.update_get(src.manifest_url, domain.UPDATE_MANIFEST_MAX_BYTES)
@@ -107,7 +107,7 @@ pub fn check_for_update[F: ports.UpdateFeed, V: ports.UpdateVerifier, S: ports.S
 pub fn whats_new_at_launch[S: ports.SettingsStore](mut settings: S, changelog: str, current: str) -> []domain.ChangeVersion! {
     mut s := try load_settings(settings)
     shown := domain.whats_new_since(domain.parse_changelog(changelog), s.last_seen_version, current)
-    if s.last_seen_version.len() == 0 || domain.version_is_newer(current, s.last_seen_version) {
+    if s.last_seen_version.length() == 0 || domain.version_is_newer(current, s.last_seen_version) {
         s.last_seen_version = current
         try settings.settings_save(s)
     }

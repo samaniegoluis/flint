@@ -177,7 +177,7 @@ fn (self: SshConn) host_key_sha256() -> str! {
             ssh_key_free(key);
         }
     }
-    if rc != 0 || fp.len() == 0 {
+    if rc != 0 || fp.length() == 0 {
         return error("ssh: cannot read the server host key")
     }
     return fp

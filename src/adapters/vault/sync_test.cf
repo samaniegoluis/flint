@@ -66,8 +66,8 @@ test "a delete leaves a tombstone later than the row, a host's tunnels theirs, a
     try store.tunnel_put(domain.Tunnel{ id: "t1", host_id: "h1", name: "pg", local_port: 5432, dest_host: "localhost", dest_port: 5432 })
     try store.conn().run_sql("UPDATE hosts SET updated_at = ?1 WHERE id = 'h1';", [sql_int(9000000000000)])
     try store.host_drop("h1")
-    assert_eq((try store.hosts_all()).len(), 0)
-    assert_eq((try store.tunnels_all()).len(), 0)
+    assert_eq((try store.hosts_all()).length(), 0)
+    assert_eq((try store.tunnels_all()).length(), 0)
     assert_eq(try tomb_at(store, domain.MERGE_KIND_HOST, "h1"), 9000000000001)
     assert(try tomb_at(store, domain.MERGE_KIND_TUNNEL, "t1") > 0)
     // Written again: alive, no tombstone, and newer than the tombstone was.
@@ -125,15 +125,15 @@ test "records replaced whole keep their stamps, in any order of references" {
     try store.vault_replace_records(r)
     try store.vault_commit()
     back := try store.vault_records()
-    assert_eq(back.groups.len(), 2)
-    assert_eq(back.hosts.len(), 2)
+    assert_eq(back.groups.length(), 2)
+    assert_eq(back.hosts.length(), 2)
     assert_eq(try stamp_of(store, "hosts", "h2"), 500)
     assert_eq(try stamp_of(store, "groups", "g2"), 20)
     assert_eq(back.known_hosts[0].added_at, "2026-01-02T03:04:05Z")
     assert_eq(back.known_hosts[0].updated_at, 50)
     assert_eq(back.tunnels[0].updated_at, 60)
     assert_eq(back.tokens[0].revoked_at, 7)
-    assert_eq(back.tombstones.len(), 1)
+    assert_eq(back.tombstones.length(), 1)
     assert_eq(back.tombstones[0].deleted_at, 70)
     for h in back.hosts {
         if h.id == "h2" {
@@ -156,7 +156,7 @@ test "records replaced whole keep their stamps, in any order of references" {
         store.vault_rollback()
     }
     assert(refused)
-    assert_eq((try store.vault_records()).hosts.len(), 2)
+    assert_eq((try store.vault_records()).hosts.length(), 2)
     store.vault_detach()
     try fs.remove(fs.dirname(path))
 }
@@ -172,10 +172,10 @@ test "a conflict copy opens through a private copy and is never changed" {
     try fs.mkdir_all(work)
     mut copy := new_copy_vault_store(work)
     try copy.vault_attach_copy(path, test_key(7), test_salt_bytes())
-    assert_eq((try copy.hosts_all()).len(), 1)
-    assert_eq((try fs.list_dir(work)).len(), 1)
+    assert_eq((try copy.hosts_all()).length(), 1)
+    assert_eq((try fs.list_dir(work)).length(), 1)
     copy.vault_detach()
-    assert_eq((try fs.list_dir(work)).len(), 0)
+    assert_eq((try fs.list_dir(work)).length(), 0)
     assert_eq(sha256.hash_hex(try fs.read_bytes(path)), before)
     // A wrong key: refused, and no copy is left behind.
     mut refused := false
@@ -184,7 +184,7 @@ test "a conflict copy opens through a private copy and is never changed" {
         assert(domain.error_code_of("{err.message()}") == domain.ERR_WRONG_PASSWORD)
     }
     assert(refused)
-    assert_eq((try fs.list_dir(work)).len(), 0)
+    assert_eq((try fs.list_dir(work)).length(), 0)
     try fs.remove(fs.dirname(path))
 }
 
@@ -201,9 +201,9 @@ test "a vault at schema 10 gains stamps of 0 and an empty tombstone table" {
     store.act_dir = fs.dirname(path) + "/activity"
     try store.vault_attach(path, test_key(7), test_salt_bytes())
     r := try store.vault_records()
-    assert_eq(r.hosts.len(), 1)
+    assert_eq(r.hosts.length(), 1)
     assert_eq(r.hosts[0].updated_at, 0)
-    assert_eq(r.tombstones.len(), 0)
+    assert_eq(r.tombstones.length(), 0)
     store.vault_detach()
     try fs.remove(fs.dirname(path))
 }
@@ -220,15 +220,15 @@ test "a downloaded copy opens with the open vault's own key, through a private f
     data := try store.vault_file_bytes(path)
     assert_eq(try domain.vault_blob_salt(data), test_salt_bytes())
     got := try store.vault_blob_records(data, [], [])
-    assert_eq(got.records.hosts.len(), 1)
+    assert_eq(got.records.hosts.length(), 1)
     assert_eq(got.vault_id, "00112233445566778899aabbccddeeff")
-    assert_eq((try fs.list_dir(work)).len(), 0)
+    assert_eq((try fs.list_dir(work)).length(), 0)
     // Another key: refused, nothing left behind, the vault still open.
     mut msg := ""
     store.vault_blob_records(data, test_key(8), test_salt_bytes()) or err { msg = "{err.message()}" }
     assert_eq(domain.error_code_of(msg), domain.ERR_WRONG_PASSWORD)
-    assert_eq((try fs.list_dir(work)).len(), 0)
-    assert_eq((try store.hosts_all()).len(), 1)
+    assert_eq((try fs.list_dir(work)).length(), 0)
+    assert_eq((try store.hosts_all()).length(), 1)
     // Detached, the store holds no key to open a copy with.
     store.vault_detach()
     msg = ""
@@ -248,7 +248,7 @@ test "a vault downloaded as a new file is written 0600 and opens; a taken path i
     try store.vault_write_new(next, data)
     assert(!fs.exists(next + ".download"))
     try store.vault_attach(next, test_key(7), test_salt_bytes())
-    assert_eq((try store.hosts_all()).len(), 1)
+    assert_eq((try store.hosts_all()).length(), 1)
     store.vault_detach()
     mut msg := ""
     store.vault_write_new(next, data) or err { msg = "{err.message()}" }

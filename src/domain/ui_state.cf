@@ -55,11 +55,11 @@ FILES_WIDTH_MIN: i64 = 200
 FILES_WIDTH_MAX: i64 = 480
 pub FILES_WIDTH_DEFAULT: i64 = 340
 // Vaults remembered, most recently used first; older ones are dropped.
-pub UI_STATE_MAX_VAULTS: usize = 32
+pub UI_STATE_MAX_VAULTS: i64 = 32
 // Collapsed groups kept per vault.
-UI_STATE_MAX_COLLAPSED: usize = 2048
+UI_STATE_MAX_COLLAPSED: i64 = 2048
 // RDP hosts remembered as pipeline-only (milestone 59); the oldest fall off.
-UI_STATE_MAX_PIPELINE_HOSTS: usize = 256
+UI_STATE_MAX_PIPELINE_HOSTS: i64 = 256
 
 pub fn default_ui_state() -> UiState {
     return UiState{ sidebar_open: true, sidebar_width: SIDEBAR_WIDTH_DEFAULT, files_width: FILES_WIDTH_DEFAULT, vaults: [], rdp_pipeline_hosts: [], window: WindowUiState{ saved: false, filled: false, x: 0, y: 0, w: 0, h: 0 }, rdp_share_hosts: [] }
@@ -67,7 +67,7 @@ pub fn default_ui_state() -> UiState {
 
 // A 128-bit id as 32 lowercase hex characters: row ids and vault ids alike.
 pub fn is_hex_id(s: str) -> bool {
-    if s.len() != 32 {
+    if s.length() != 32 {
         return false
     }
     for b in s.bytes() {
@@ -105,15 +105,15 @@ fn clamp_files_width(w: i64) -> i64 {
 
 // A monitor id as a system gives it (a number on macOS, a connector or device name on
 // Linux and Windows): printable ASCII, at most 64 bytes; at most RDP_MAX_MONITORS kept.
-UI_STATE_MAX_MONITOR_ID: usize = 64
+UI_STATE_MAX_MONITOR_ID: i64 = 64
 
 fn clean_monitor_ids(ids: []str) -> []str {
     mut res: []str = []
     for id in ids {
-        if i64(res.len()) >= RDP_MAX_MONITORS {
+        if i64(res.length()) >= RDP_MAX_MONITORS {
             break
         }
-        if id.len() == 0 || id.len() > UI_STATE_MAX_MONITOR_ID {
+        if id.length() == 0 || id.length() > UI_STATE_MAX_MONITOR_ID {
             continue
         }
         mut ok := true
@@ -134,7 +134,7 @@ fn clean_monitor_ids(ids: []str) -> []str {
 fn clean_collapsed(ids: []str) -> []str {
     mut res: []str = []
     for id in ids {
-        if res.len() >= UI_STATE_MAX_COLLAPSED {
+        if res.length() >= UI_STATE_MAX_COLLAPSED {
             break
         }
         if !is_hex_id(id) {
@@ -159,7 +159,7 @@ fn clean_collapsed(ids: []str) -> []str {
 pub fn clean_ui_state(s: UiState) -> UiState {
     mut res := UiState{ sidebar_open: s.sidebar_open, sidebar_width: clamp_sidebar_width(s.sidebar_width), files_width: clamp_files_width(s.files_width), fullscreen_note_seen: s.fullscreen_note_seen, monitors: clean_monitor_ids(s.monitors), monitors_note_seen: s.monitors_note_seen, vaults: [], rdp_pipeline_hosts: clean_pipeline_hosts(s.rdp_pipeline_hosts), window: clean_window_state(s.window), rdp_share_hosts: clean_pipeline_hosts(s.rdp_share_hosts) }
     for v in s.vaults {
-        if res.vaults.len() >= UI_STATE_MAX_VAULTS {
+        if res.vaults.length() >= UI_STATE_MAX_VAULTS {
             break
         }
         if !is_hex_id(v.vault) {
@@ -183,7 +183,7 @@ pub fn clean_ui_state(s: UiState) -> UiState {
 fn clean_pipeline_hosts(ids: []str) -> []str {
     mut res: []str = []
     for id in ids {
-        if res.len() >= UI_STATE_MAX_PIPELINE_HOSTS {
+        if res.length() >= UI_STATE_MAX_PIPELINE_HOSTS {
             break
         }
         if is_hex_id(id) && !str_in(res, id) {
@@ -240,7 +240,7 @@ pub fn with_rdp_share(s: UiState, id: str, on: bool) -> UiState {
 pub OPEN_TAB_SSH: str = "ssh"
 pub OPEN_TAB_RDP: str = "rdp"
 // Tabs kept per vault; the rest of a larger session are not reopened.
-pub UI_STATE_MAX_TABS: usize = 32
+pub UI_STATE_MAX_TABS: i64 = 32
 
 pub type OpenTab struct {
     kind:      str   `json:"kind"`
@@ -259,11 +259,11 @@ pub fn open_tab_shape(t: OpenTab) -> TabShape {
 // remote desktop one place holding a host (alone in its tab, spec v8); a workspace
 // id or nothing.
 pub fn open_tab_ok(t: OpenTab) -> bool {
-    if t.workspace.len() > 0 && !is_hex_id(t.workspace) {
+    if t.workspace.length() > 0 && !is_hex_id(t.workspace) {
         return false
     }
     if t.kind == OPEN_TAB_RDP {
-        return t.places.len() == 1 && is_hex_id(t.places[0])
+        return t.places.length() == 1 && is_hex_id(t.places[0])
     }
     if t.kind != OPEN_TAB_SSH {
         return false
@@ -280,14 +280,14 @@ pub fn clean_open_tabs(tabs: []OpenTab, active: i64) -> ([]OpenTab, i64) {
     mut res: []OpenTab = []
     mut act: i64 = -1
     for i, t in tabs {
-        if res.len() >= UI_STATE_MAX_TABS {
+        if res.length() >= UI_STATE_MAX_TABS {
             break
         }
         if !open_tab_ok(t) {
             continue
         }
         if i64(i) == active {
-            act = i64(res.len())
+            act = i64(res.length())
         }
         res.push(t)
     }
@@ -301,7 +301,7 @@ pub fn clean_open_tabs(tabs: []OpenTab, active: i64) -> ([]OpenTab, i64) {
 // never an alias (Principle 5).
 
 // Recent hosts kept per vault; the oldest fall off.
-pub UI_STATE_MAX_RECENT: usize = 10
+pub UI_STATE_MAX_RECENT: i64 = 10
 // A time before 2020-01-01 is no wall-clock time of a connection (a monotonic clock
 // read by mistake, or a damaged file): such an entry is dropped.
 pub UI_STATE_RECENT_MIN_AT: i64 = 1577836800000
@@ -311,7 +311,7 @@ pub UI_STATE_RECENT_MIN_AT: i64 = 1577836800000
 pub fn clean_recent_hosts(list: []RecentHost) -> []RecentHost {
     mut res: []RecentHost = []
     for r in list {
-        if res.len() >= UI_STATE_MAX_RECENT {
+        if res.length() >= UI_STATE_MAX_RECENT {
             break
         }
         if !is_hex_id(r.host) || r.at < UI_STATE_RECENT_MIN_AT {

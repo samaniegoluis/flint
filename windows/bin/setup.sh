@@ -22,8 +22,8 @@ set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 [[ "${MSYSTEM:-}" == CLANG64 ]] || { echo "setup: run it in MSYS2 CLANG64 (MSYSTEM=${MSYSTEM:-unset})" >&2; exit 2; }
 
-CFIRE_VERSION=0.13.3
-CFIRE_SHA256=97f25ec9030fe02da3de45c28c525450a16768e266f287cd8dbab0e8fc4a17ef
+CFIRE_VERSION=0.14.1
+CFIRE_SHA256=832407208e7a1ead79a657576d3969f3c5a0cd6ab5d982451169999b1b910967
 WV2_VERSION=1.0.4314.35
 WV2_SHA256=90778deb1b77e36292828b4b5833c9255c27533f40e0ddd55891ae718944edc4
 NODE_VERSION=24.22.3
@@ -58,7 +58,7 @@ fi
 
 echo "== cfire $CFIRE_VERSION"
 dest="$OPT/cfire-$CFIRE_VERSION"
-# `cfire --version` prints "cfire 0.13.3 (<commit>, ...)".
+# `cfire --version` prints "cfire 0.14.1 (<commit>, ...)".
 if [[ -x "$dest/cfire.exe" && "$("$dest/cfire.exe" --version 2>/dev/null)" == "cfire $CFIRE_VERSION "* ]]; then
   echo "cfire ready: $dest"
 else

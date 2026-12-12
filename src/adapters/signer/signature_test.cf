@@ -31,7 +31,7 @@ test "a high s is replaced by n - s" {
 test "a short integer is padded to 32 bytes" {
     der := "3025020101" + "0220" + SIG_S
     assert_eq(raw(der), "0000000000000000000000000000000000000000000000000000000000000001" + SIG_S)
-    assert_eq(raw(der).len(), 128)
+    assert_eq(raw(der).length(), 128)
 }
 
 test "malformed DER is refused" {
@@ -69,7 +69,7 @@ test "r ‖ s back to DER, the inverse of der_to_raw_low_s" {
 
 test "the desktop refuses a high s, a zero, an out-of-range value or a wrong length" {
     assert_eq(der_of(SIG_R + SIG_HIGH_S), "error")
-    assert_eq(der_of("00" + SIG_R[2..] + SIG_S).len() > 10, true)
+    assert_eq(der_of("00" + SIG_R[2..] + SIG_S).length() > 10, true)
     assert_eq(der_of("0000000000000000000000000000000000000000000000000000000000000000" + SIG_S), "error")
     assert_eq(der_of("ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551" + SIG_S), "error")
     assert_eq(der_of(SIG_R), "error")

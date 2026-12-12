@@ -10,7 +10,7 @@ import "core:os"
 
 fn device_language_tag() -> str {
     langs := os.preferred_languages()
-    if langs.len() > 0 {
+    if langs.length() > 0 {
         return langs[0]
     }
     return ""

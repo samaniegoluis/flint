@@ -32,7 +32,7 @@ pub type JsonRecentStore struct {
 // (default ~/.config/flint) on Linux and %APPDATA%\Flint on Windows.
 pub fn flint_config_dir() -> str {
     override := (os.getenv("FLINT_CONFIG_DIR") or "")
-    if override.len() > 0 {
+    if override.length() > 0 {
         return override
     }
     home: str = (os.getenv("HOME") or "")
@@ -54,7 +54,7 @@ pub fn flint_config_dir() -> str {
         return home + "/Library/Application Support/Flint"
     }
     xdg: str = (os.getenv("XDG_CONFIG_HOME") or "")
-    if xdg.len() > 0 {
+    if xdg.length() > 0 {
         return xdg + "/flint"
     }
     return home + "/.config/flint"

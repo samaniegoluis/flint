@@ -8,8 +8,8 @@ package ports
 import "../domain"
 
 pub type PhonePairCrypto interface {
-    random_bytes(n: usize) -> []byte
-    digest(data: []byte, out_len: usize) -> []byte!
+    random_bytes(n: i64) -> []byte
+    digest(data: []byte, out_len: i64) -> []byte!
     // BLAKE2b-256 keyed (the offer's MAC, §2.2).
     keyed_digest(key: []byte, data: []byte) -> []byte!
     // The phone's `P` (X25519).

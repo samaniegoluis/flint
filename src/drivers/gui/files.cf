@@ -73,7 +73,7 @@ type FilesListReply struct {
 // Gives the browse channel back: dropped when the request failed on the network,
 // so the next request opens a fresh one.
 fn finish_browse(session: str, link: flint_ssh.SshLink, failed: str) {
-    if failed.len() > 0 && domain.error_code_of(failed) == domain.ERR_NETWORK {
+    if failed.length() > 0 && domain.error_code_of(failed) == domain.ERR_NETWORK {
         mut l := link
         flint_ssh.drop_browse(session, mut l)
         return
@@ -149,7 +149,7 @@ fn rpc_files_mkdir(req: FilesPathReq, st: GuiState) -> PathReply! {
 // with `force`.
 fn rpc_files_transfer(req: FilesTransferReq, app: webui.App, st: GuiState) -> domain.CopyResult! {
     try st.require_open_window()
-    if req.id.len() == 0 {
+    if req.id.length() == 0 {
         return error(domain.coded(domain.ERR_INVALID, "a transfer needs an id"))
     }
     mut link := try flint_ssh.borrow_transfer(req.session, req.id)
@@ -166,7 +166,7 @@ fn rpc_files_transfer(req: FilesTransferReq, app: webui.App, st: GuiState) -> do
 // under the source session. Closing either session cancels it. Not logged (D-055).
 fn rpc_files_relay(req: FilesRelayReq, app: webui.App, st: GuiState) -> domain.CopyResult! {
     try st.require_open_window()
-    if req.id.len() == 0 || req.to_session.len() == 0 {
+    if req.id.length() == 0 || req.to_session.length() == 0 {
         return error(domain.coded(domain.ERR_INVALID, "a copy between servers needs an id and two sessions"))
     }
     mut from := try flint_ssh.borrow_transfer(req.session, req.id)

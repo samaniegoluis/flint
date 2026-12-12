@@ -29,7 +29,7 @@ CHECK_PAIRING: str = "m06-check"
 
 fn check_mode() -> str {
     env := (os.getenv("FLINT_MOBILE_CHECK") or "")
-    if env.len() > 0 {
+    if env.length() > 0 {
         return env
     }
     for a in os.args() {
@@ -50,7 +50,7 @@ fn run_signer_check[S: ports.Signer](s: S) {
         say("signer check failed: the vector is not hex")
         return
     }
-    say("signer message {message.len()} bytes")
+    say("signer message {message.length()} bytes")
     pub_key := s.signer_create(CHECK_PAIRING) or err {
         say("signer check failed: create: {err.message()}")
         return
@@ -80,7 +80,7 @@ fn run_signer_check[S: ports.Signer](s: S) {
         signer_check_cleanup(s)
         return
     }
-    say("signer check failed: a refused prompt still signed ({refused.len()} bytes)")
+    say("signer check failed: a refused prompt still signed ({refused.length()} bytes)")
     signer_check_cleanup(s)
 }
 
@@ -93,7 +93,7 @@ fn signer_check_cleanup[S: ports.Signer](s: S) {
         say("signer check failed: public key after delete: {err.message()}")
         return
     }
-    if gone.len() != 0 {
+    if gone.length() != 0 {
         say("signer check failed: the key is still there after delete")
         return
     }
@@ -111,5 +111,5 @@ fn log_desk_check(chk: application.DeskCheck, key: []byte, ans: domain.MobileAns
     say("flow desk message {hex.encode(chk.message)}")
     say("flow desk public key {hex.encode(key)}")
     say("flow desk signature {hex.encode(sig)}")
-    say("flow desk verdict {if chk.code.len() == 0 { "ok" } else { chk.code }}")
+    say("flow desk verdict {if chk.code.length() == 0 { "ok" } else { chk.code }}")
 }

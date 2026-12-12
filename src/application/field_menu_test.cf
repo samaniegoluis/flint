@@ -31,6 +31,6 @@ test "the field menu copies plain text, within a bound" {
     assert_eq(clip.text, "root@codebox")
     assert_eq(clip.clear_after_ms, i64(0))
     mut refused := 0
-    field_copy_text(mut clip, "x".repeat(usize(FIELD_COPY_MAX_BYTES + 1))) or { refused += 1 }
+    field_copy_text(mut clip, "x".repeat(i64(FIELD_COPY_MAX_BYTES + 1))) or { refused += 1 }
     assert_eq(refused, 1)
 }

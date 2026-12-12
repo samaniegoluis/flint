@@ -68,10 +68,10 @@ test "merge: a workspace added on each machine is on both after the merge" {
     local := VaultRecords{ workspaces: [ws_grid("w1", "Deploy", 10)] }
     other := VaultRecords{ workspaces: [ws_grid("w2", "Homelab", 20)] }
     res := merge_vaults(local, other)
-    assert_eq(res.records.workspaces.len(), 2)
+    assert_eq(res.records.workspaces.length(), 2)
     assert_eq(res.report.added, 1)
     back := merge_vaults(other, local)
-    assert_eq(back.records.workspaces.len(), 2)
+    assert_eq(back.records.workspaces.length(), 2)
 }
 
 test "merge: a workspace edited on both sides keeps the newer, a delete newer than an edit wins" {
@@ -83,7 +83,7 @@ test "merge: a workspace edited on both sides keeps the newer, a delete newer th
     assert_eq(res.report.updated, 1)
     mine.updated_at = 300
     gone := merge_vaults(VaultRecords{ workspaces: [mine] }, VaultRecords{ tombstones: [Tombstone{ kind: MERGE_KIND_WORKSPACE, id: "w1", deleted_at: 400 }] })
-    assert_eq(gone.records.workspaces.len(), 0)
+    assert_eq(gone.records.workspaces.length(), 0)
     assert_eq(gone.report.removed, 1)
 }
 
@@ -91,15 +91,15 @@ test "merge: a workspace whose host is gone keeps the place, which opens empty" 
     local := VaultRecords{ hosts: [Host{ id: HOST_A, alias: "web-01", updated_at: 1 }, Host{ id: HOST_B, alias: "db-01", updated_at: 1 }], workspaces: [ws_grid("w1", "Deploy", 10)] }
     other := VaultRecords{ hosts: [Host{ id: HOST_A, alias: "web-01", updated_at: 1 }], tombstones: [Tombstone{ kind: MERGE_KIND_HOST, id: HOST_B, deleted_at: 50 }], workspaces: [ws_grid("w1", "Deploy", 10)] }
     res := merge_vaults(local, other)
-    assert_eq(res.records.hosts.len(), 1)
-    assert_eq(res.records.workspaces.len(), 1)
+    assert_eq(res.records.hosts.length(), 1)
+    assert_eq(res.records.workspaces.length(), 1)
     assert_eq(res.records.workspaces[0].shape.places[1], HOST_B)
     assert_eq(res.records.workspaces[0].updated_at, 10)
 }
 
 test "merge: a workspace name taken twice keeps the first and renames the second" {
     res := merge_vaults(VaultRecords{ workspaces: [ws_grid("w1", "Deploy", 10)] }, VaultRecords{ workspaces: [ws_grid("w2", "deploy", 20)] })
-    assert_eq(res.records.workspaces.len(), 2)
+    assert_eq(res.records.workspaces.length(), 2)
     mut renamed := ""
     for w in res.records.workspaces {
         if w.id == "w2" {
@@ -108,6 +108,6 @@ test "merge: a workspace name taken twice keeps the first and renames the second
         }
     }
     assert_eq(renamed, "deploy (2)")
-    assert_eq(res.report.notes.len(), 1)
+    assert_eq(res.report.notes.length(), 1)
     assert_eq(res.report.notes[0].kind, MERGE_KIND_WORKSPACE)
 }

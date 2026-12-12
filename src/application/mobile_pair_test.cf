@@ -19,7 +19,7 @@ fn pair_fake_crypto() -> PairFakeCrypto {
     return PairFakeCrypto{ counter: make(sync.Mutex[i64], i64(0)) }
 }
 
-fn (self: PairFakeCrypto) random_bytes(n: usize) -> []byte {
+fn (self: PairFakeCrypto) random_bytes(n: i64) -> []byte {
     k := self.counter.with_lock(|mut c: i64| -> i64 {
         c += 1
         return c
@@ -31,11 +31,11 @@ fn (self: PairFakeCrypto) random_bytes(n: usize) -> []byte {
     return out
 }
 
-fn pair_bytes_eq(a: []byte, from: usize, b: []byte) -> bool {
-    if a.len() < from + b.len() {
+fn pair_bytes_eq(a: []byte, from: i64, b: []byte) -> bool {
+    if a.length() < from + b.length() {
         return false
     }
-    for i in 0..b.len() {
+    for i in 0..b.length() {
         if a[from + i] != b[i] {
             return false
         }
@@ -54,7 +54,7 @@ fn pair_fold(seed: u8, data: []byte) -> []byte {
     return out
 }
 
-fn (self: PairFakeCrypto) digest(data: []byte, out_len: usize) -> []byte! {
+fn (self: PairFakeCrypto) digest(data: []byte, out_len: i64) -> []byte! {
     full := pair_fold(u8(1), data)
     mut out: []byte = []
     for i in 0..out_len {
@@ -94,11 +94,11 @@ fn pair_fake_seal_to(public_key: []byte, msg: []byte) -> []byte {
 }
 
 fn (self: PairFakeCrypto) box_seal_open(keys: domain.MobileBoxKeys, sealed: []byte) -> []byte! {
-    if sealed.len() <= 32 || !pair_bytes_eq(sealed, 0, keys.public_key) {
+    if sealed.length() <= 32 || !pair_bytes_eq(sealed, 0, keys.public_key) {
         return error("invalid: the sealed box does not open with this key")
     }
     mut out: []byte = []
-    for i in 32..sealed.len() {
+    for i in 32..sealed.length() {
         out.push(sealed[i])
     }
     return out
@@ -111,7 +111,7 @@ fn (self: PairFakeCrypto) box_session_keys(keys: domain.MobileBoxKeys, phone_pub
 // "Sealed" is the additional data's length, the additional data, then the plaintext
 // with every byte flipped by the key's first.
 fn (self: PairFakeCrypto) seal(key: []byte, plaintext: []byte, aad: []byte) -> []byte! {
-    mut out: []byte = [u8(aad.len() % 256)]
+    mut out: []byte = [u8(aad.length() % 256)]
     for b in aad {
         out.push(b)
     }
@@ -122,27 +122,27 @@ fn (self: PairFakeCrypto) seal(key: []byte, plaintext: []byte, aad: []byte) -> [
 }
 
 fn (self: PairFakeCrypto) unseal(key: []byte, sealed: []byte, aad: []byte) -> []byte! {
-    n := usize(sealed[0])
-    if n != aad.len() % 256 || !pair_bytes_eq(sealed, 1, aad) {
+    n := i64(sealed[0])
+    if n != aad.length() % 256 || !pair_bytes_eq(sealed, 1, aad) {
         return error("invalid: wrong additional data")
     }
     mut out: []byte = []
-    for i in 1 + aad.len()..sealed.len() {
+    for i in 1 + aad.length()..sealed.length() {
         out.push(sealed[i] ^ key[0])
     }
     return out
 }
 
-fn (self: PairFakeCrypto) pad(data: []byte, block: usize) -> []byte! {
+fn (self: PairFakeCrypto) pad(data: []byte, block: i64) -> []byte! {
     return data
 }
 
-fn (self: PairFakeCrypto) unpad(padded: []byte, block: usize) -> []byte! {
+fn (self: PairFakeCrypto) unpad(padded: []byte, block: i64) -> []byte! {
     return padded
 }
 
 fn (self: PairFakeCrypto) wipe(mut buf: []byte) {
-    for i in 0..buf.len() {
+    for i in 0..buf.length() {
         buf[i] = u8(0)
     }
 }
@@ -159,7 +159,7 @@ fn (self: PairMemKeys) pair_key_get() -> []byte! {
 
 fn (mut self: PairMemKeys) pair_key_put(key: []byte) -> void! {
     self.key.with_lock(|mut k: []byte| {
-        if k.len() == 0 {
+        if k.length() == 0 {
             k = key
         }
     })
@@ -357,7 +357,7 @@ test "a pairing makes the machine once, registers it and its pairing, and links 
     }
     assert_eq(q.machine, p.machine)
     assert(q.pairing != p.pairing)
-    assert(pair_key_id(w.c, book).len() == 12)
+    assert(pair_key_id(w.c, book).length() == 12)
 }
 
 test "the phone's offer gives the code; They match keeps the phone, its switch off" {
@@ -373,7 +373,7 @@ test "the phone's offer gives the code; They match keeps the phone, its switch o
     assert_eq(p.state, PAIR_ANSWERED)
     assert_eq(p.name, "Luis's iPhone")
     assert_eq(p.device, PAIR_DEVICE)
-    assert_eq(p.code.len(), 14)
+    assert_eq(p.code.length(), 14)
     phone := desk_pair_confirm(w.c, mut w.keys, w.files, w.api, mut p, 3000) or {
         assert(false)
         return
@@ -386,7 +386,7 @@ test "the phone's offer gives the code; They match keeps the phone, its switch o
         assert(false)
         return
     }
-    assert_eq(book.phones.len(), 1)
+    assert_eq(book.phones.length(), 1)
     assert_eq(book.phones[0].name, "Luis's iPhone")
     assert_eq(book.phones[0].paired_at, 3000)
 }
@@ -422,7 +422,7 @@ test "an offer MACed without the secret, or for another pairing, is refused and 
         assert(false)
         return
     }
-    assert_eq(book.phones.len(), 0)
+    assert_eq(book.phones.length(), 0)
 }
 
 test "a pairing expires at ten minutes, or when the server forgot it" {
@@ -482,7 +482,7 @@ test "They don't match drops the pairing on the server and keeps nothing" {
         assert(false)
         return
     }
-    assert_eq(book.phones.len(), 0)
+    assert_eq(book.phones.length(), 0)
 }
 
 fn pair_two_phones(mut w: PairWorld) -> void! {
@@ -509,7 +509,7 @@ test "unpairing one phone keeps the other, and fails whole when the server is ou
         assert(false)
         return
     }
-    assert_eq(book.phones.len(), 1)
+    assert_eq(book.phones.length(), 1)
     assert_eq(book.phones[0].device, "10ffee11d2e34f56a7b8c9d0e1f2a3b4")
 }
 

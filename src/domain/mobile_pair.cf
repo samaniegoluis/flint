@@ -15,11 +15,11 @@ pub MOBILE_PAIR_TTL_MS: i64 = 600000
 pub MOBILE_PAIR_OFFER_DOMAIN: str = "flint/mobile-pair-offer/v1"
 pub MOBILE_PAIR_CODE_DOMAIN: str = "flint/mobile-pair-code/v1"
 pub MOBILE_KEY_ID_DOMAIN: str = "flint/mobile-key-id/v1"
-pub MOBILE_BOX_KEY_LEN: usize = 32
-pub MOBILE_PAIR_SECRET_LEN: usize = 32
+pub MOBILE_BOX_KEY_LEN: i64 = 32
+pub MOBILE_PAIR_SECRET_LEN: i64 = 32
 // The phone's P-256 public key, X9.63 uncompressed: 0x04 ‖ x ‖ y.
-pub MOBILE_SIGN_KEY_LEN: usize = 65
-pub MOBILE_PHONE_NAME_MAX: usize = 64
+pub MOBILE_SIGN_KEY_LEN: i64 = 65
+pub MOBILE_PHONE_NAME_MAX: i64 = 64
 
 // §2.1's payload. `s` and `k` are base64url without padding; `m` and `p` lower-case hex.
 pub type MobilePairPayload struct {
@@ -67,7 +67,7 @@ pub fn pair_code_input(d: []byte, p: []byte, s: []byte, pairing: str) -> []byte 
 // The code from its BLAKE2b-256: the first 8 bytes as a big-endian integer mod 10¹²,
 // in three groups of four (`4821 7730 9152`). "" for a digest shorter than 8 bytes.
 pub fn pair_code_from_digest(digest: []byte) -> str {
-    if digest.len() < 8 {
+    if digest.length() < 8 {
         return ""
     }
     mut n: u64 = 0
@@ -93,14 +93,14 @@ pub fn key_id_input(d: []byte) -> []byte {
 // The fingerprint from its BLAKE2b-256: its first 6 bytes in hex (`9f3a51c077e2`, as
 // `hello`'s `key_id`).
 pub fn key_id_from_digest(digest: []byte) -> str {
-    if digest.len() < 6 {
+    if digest.length() < 6 {
         return ""
     }
     hex_digits := "0123456789abcdef"
     mut out := ""
     for i in 0..6 {
         b := digest[i]
-        out = out + str(hex_digits[usize(b >> 4)..usize(b >> 4) + 1]) + str(hex_digits[usize(b & 15)..usize(b & 15) + 1])
+        out = out + str(hex_digits[i64(b >> 4)..i64(b >> 4) + 1]) + str(hex_digits[i64(b & 15)..i64(b & 15) + 1])
     }
     return out
 }
@@ -108,7 +108,7 @@ pub fn key_id_from_digest(digest: []byte) -> str {
 // `9f3a51c077e2` as the screens show it: `9F3A 51C0 77E2`.
 pub fn key_id_display(id: str) -> str {
     mut out := ""
-    for i in 0..id.len() {
+    for i in 0..id.length() {
         if i > 0 && i % 4 == 0 {
             out = out + " "
         }
@@ -119,7 +119,7 @@ pub fn key_id_display(id: str) -> str {
 
 // Why an opened offer is not one this pairing takes, or "". The MAC is checked apart,
 // with the secret (application/mobile_pair.cf).
-pub fn pair_offer_problem(o: MobilePairOffer, pairing: str, box_len: usize, sign: []byte) -> str {
+pub fn pair_offer_problem(o: MobilePairOffer, pairing: str, box_len: i64, sign: []byte) -> str {
     if o.v != MOBILE_PAIR_VERSION {
         return "version {o.v}"
     }
@@ -129,10 +129,10 @@ pub fn pair_offer_problem(o: MobilePairOffer, pairing: str, box_len: usize, sign
     if box_len != MOBILE_BOX_KEY_LEN {
         return "box key"
     }
-    if sign.len() != MOBILE_SIGN_KEY_LEN || sign[0] != u8(4) {
+    if sign.length() != MOBILE_SIGN_KEY_LEN || sign[0] != u8(4) {
         return "signing key"
     }
-    if o.name.len() == 0 || o.name.len() > MOBILE_PHONE_NAME_MAX {
+    if o.name.length() == 0 || o.name.length() > MOBILE_PHONE_NAME_MAX {
         return "name"
     }
     for b in o.name.bytes() {
@@ -160,7 +160,7 @@ pub type PairedPhone struct {
 
 // A short device id for the screen: `a7c2·f91e` from its first eight hex digits.
 pub fn device_short(device: str) -> str {
-    if device.len() < 8 {
+    if device.length() < 8 {
         return device
     }
     return str(device[0..4]) + "·" + str(device[4..8])

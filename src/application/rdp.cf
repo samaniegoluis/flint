@@ -39,7 +39,7 @@ pub type RdpOpenRequest struct {
 
 // The request's graphics choice, checked: "" is "auto".
 fn rdp_graphics_of(req: RdpOpenRequest) -> str! {
-    if req.graphics.len() == 0 {
+    if req.graphics.length() == 0 {
         return "auto"
     }
     if !domain.one_of(req.graphics, domain.RDP_GRAPHICS) {
@@ -59,22 +59,22 @@ fn rdp_target[C: ports.Crypto, S: ports.VaultStore, P: ports.Prompter](crypto: C
     }
     user := try auth_user(cat, h)
     mut password := ""
-    if h.password.len() > 0 {
+    if h.password.length() > 0 {
         password = try open_secret(crypto, session, "hosts", h.id, "password", h.password)
-    } else if h.credential_id.len() > 0 {
+    } else if h.credential_id.length() > 0 {
         idx := cred_index_by_id(cat.creds, h.credential_id)
         if idx >= 0 {
-            cred := cat.creds[usize(idx)]
+            cred := cat.creds[i64(idx)]
             password = try open_secret(crypto, session, "credentials", cred.id, "password", cred.password)
         }
     }
-    if password.len() == 0 {
+    if password.length() == 0 {
         if !ask || !prompter.prompt_available() {
             return error(domain.core_msg(domain.MSG_RDP_NO_SAVED_PASSWORD, [h.alias]))
         }
         // RDP offers no *Save to vault* (milestone 94 is the SSH login's).
         password = (try prompter.prompt_password(domain.PasswordQuestion{ user: user, alias: h.alias, save_to: "", save_name: "" })).value
-        if password.len() == 0 {
+        if password.length() == 0 {
             return error(domain.core_msg(domain.MSG_RDP_NO_PASSWORD_GIVEN, [h.alias]))
         }
     }
@@ -99,7 +99,7 @@ fn resolve_rdp_graphics[R: ports.RemoteDesktop](mut rd: R, mut t: domain.RdpTarg
     }
     rtt := rd.rd_probe_rtt(t.hostname, t.port, RDP_PROBE_TIMEOUT_MS)
     t.rtt_ms = rtt
-    t.graphics = domain.auto_rdp_graphics(rtt, i64(t.monitors.len()))
+    t.graphics = domain.auto_rdp_graphics(rtt, i64(t.monitors.length()))
 }
 
 // One connection attempt: "" when it opened (`got` holds the desktop), else the error.
@@ -125,13 +125,13 @@ fn rdp_host_pipeline_only[S: ports.VaultStore, U: ports.UiStateStore](store: S, 
 // next time. `t.graphics` is left as the mode last tried.
 fn rd_open_with_fallback[R: ports.RemoteDesktop, U: ports.UiStateStore](mut rd: R, mut ui: U, tab: str, mut t: domain.RdpTarget, asked: str, host_id: str, timeout_ms: i64, mut got: domain.RdpDesktop) -> str {
     failure := rd_try_open(mut rd, tab, t, timeout_ms, mut got)
-    if failure.len() == 0 || !domain.rdp_setup_fallback(asked, t.graphics, failure) {
+    if failure.length() == 0 || !domain.rdp_setup_fallback(asked, t.graphics, failure) {
         return failure
     }
     t.graphics = "pipeline"
     t.rtt_ms = -1
     again := rd_try_open(mut rd, tab, t, timeout_ms, mut got)
-    if again.len() == 0 && host_id.len() > 0 {
+    if again.length() == 0 && host_id.length() > 0 {
         ui.ui_state_save(domain.clean_ui_state(domain.remember_rdp_pipeline(load_ui_state(ui), host_id))) or {}
     }
     return again
@@ -142,7 +142,7 @@ fn rd_open_with_fallback[R: ports.RemoteDesktop, U: ports.UiStateStore](mut rd: 
 // and, once trusted, kept in the known hosts and the connection made again; a changed
 // one is refused with the reason (22d2), never continued.
 fn open_remote_desktop[C: ports.Crypto, S: ports.VaultStore, R: ports.RemoteDesktop, P: ports.Prompter, U: ports.UiStateStore](crypto: C, mut store: S, session: VaultSession, mut rd: R, prompter: P, mut ui: U, req: RdpOpenRequest) -> domain.RdpDesktop! {
-    if req.tab.len() == 0 {
+    if req.tab.length() == 0 {
         return error(domain.coded(domain.ERR_INVALID, "a remote desktop needs a tab id"))
     }
     if req.timeout_ms <= 0 {
@@ -158,14 +158,14 @@ fn open_remote_desktop[C: ports.Crypto, S: ports.VaultStore, R: ports.RemoteDesk
     resolve_rdp_graphics(mut rd, mut t, domain.rdp_pipeline_remembered(load_ui_state(ui), h.id))
     mut d := domain.RdpDesktop{ width: 0, height: 0, frame_port: 0, frame_token: "", graphics: "", rtt_ms: -1, shared_folder: "" }
     failure := rd_open_with_fallback(mut rd, mut ui, req.tab, mut t, graphics, h.id, req.timeout_ms, mut d)
-    if failure.len() == 0 {
+    if failure.length() == 0 {
         return d
     }
     if domain.error_code_of(failure) != domain.ERR_HOST_KEY {
         return error(failure)
     }
     cert := rd.rd_presented_cert(req.tab)
-    if cert.fingerprint.len() == 0 {
+    if cert.fingerprint.length() == 0 {
         return error(failure)
     }
     known := try store.known_hosts_all()
@@ -190,7 +190,7 @@ fn open_remote_desktop[C: ports.Crypto, S: ports.VaultStore, R: ports.RemoteDesk
     try store.known_host_put(domain.KnownHost{ addr: domain.rdp_cert_addr(h.hostname, h.port), key_type: domain.RDP_CERT_KEY_TYPE, fingerprint: cert.fingerprint, host_id: h.id, added_at: "" })
     t.trusted_fingerprint = cert.fingerprint
     again := rd_open_with_fallback(mut rd, mut ui, req.tab, mut t, graphics, h.id, req.timeout_ms, mut d)
-    if again.len() > 0 {
+    if again.length() > 0 {
         return error(again)
     }
     return d
@@ -225,7 +225,7 @@ pub fn run_remote_desktop[C: ports.Crypto, S: ports.VaultStore, R: ports.RemoteD
     // The tab's request as it stands: a graphics switch (milestone 35) changes its mode
     // for every reconnect after it.
     mut cur := req
-    if cur.graphics.len() == 0 {
+    if cur.graphics.length() == 0 {
         cur.graphics = "auto"
     }
     // What the engine runs: "auto" resolved once, kept by a reconnect for a new size so
@@ -243,7 +243,7 @@ pub fn run_remote_desktop[C: ports.Crypto, S: ports.VaultStore, R: ports.RemoteD
         }
         if ev.kind == domain.RDP_EVENT_ENDED {
             rd.rd_close(req.tab)
-            if ev.message.len() > 0 {
+            if ev.message.length() > 0 {
                 return error(ev.message)
             }
             return
@@ -269,10 +269,10 @@ pub fn run_remote_desktop[C: ports.Crypto, S: ports.VaultStore, R: ports.RemoteD
             if domain.rdp_closed_by_tab(failure) {
                 return
             }
-            if failure.len() > 0 {
+            if failure.length() > 0 {
                 return error(failure)
             }
-            if sw.why.len() == 0 {
+            if sw.why.length() == 0 {
                 cur = next
                 engine = sw.graphics
             }
@@ -305,7 +305,7 @@ pub fn run_remote_desktop[C: ports.Crypto, S: ports.VaultStore, R: ports.RemoteD
 // concealed, never cleared), like a copy from a terminal (OSC 52). An empty copy is
 // left out: it would only wipe what is there.
 fn take_remote_copy[L: ports.Clipboard](mut clip: L, text: str) {
-    if text.len() == 0 {
+    if text.length() == 0 {
         return
     }
     clip.clipboard_copy_text(text) or {
@@ -322,7 +322,7 @@ fn answer_remote_paste[R: ports.RemoteDesktop, L: ports.Clipboard](mut rd: R, mu
         got := clip.clipboard_read() or domain.ClipboardContent{ text: "", mime: "", image: "" }
         text = got.text
     }
-    rd.rd_clip_answer(tab, text.len() > 0, text) or {
+    rd.rd_clip_answer(tab, text.length() > 0, text) or {
         return
     }
 }
@@ -332,14 +332,14 @@ fn answer_remote_paste[R: ports.RemoteDesktop, L: ports.Clipboard](mut rd: R, mu
 pub fn announce_desktop_clipboard[R: ports.RemoteDesktop, L: ports.Clipboard](mut rd: R, mut clip: L, tab: str) -> void! {
     got := clip.clipboard_read() or domain.ClipboardContent{ text: "", mime: "", image: "" }
     files := clip.clipboard_files() or []
-    try rd.rd_clip_announce(tab, got.text.len() > 0, files.len() > 0)
+    try rd.rd_clip_announce(tab, got.text.length() > 0, files.length() > 0)
 }
 
 // A reconnect keeps the monitors the desktop spans (milestone 38): the target takes the
 // layout and its bounds as its size. A layout RDP would refuse is left out (one
 // monitor at the size asked), never sent.
 fn with_layout(mut t: domain.RdpTarget, monitors: []domain.RdpMonitor) {
-    if monitors.len() == 0 {
+    if monitors.length() == 0 {
         return
     }
     domain.check_rdp_layout(monitors) or {
@@ -363,13 +363,13 @@ fn reconnect_at_size[C: ports.Crypto, S: ports.VaultStore, R: ports.RemoteDeskto
     }
     t.shared_folder = req.shared_folder
     defer crypto.wipe_text(t.password)
-    if t.trusted_fingerprint.len() == 0 {
+    if t.trusted_fingerprint.length() == 0 {
         return
     }
     with_layout(mut t, ev.monitors)
     mut d := domain.RdpDesktop{ width: 0, height: 0, frame_port: 0, frame_token: "", graphics: "", rtt_ms: -1, shared_folder: "" }
     failure := rd_try_open(mut rd, req.tab, t, req.timeout_ms, mut d)
-    if failure.len() > 0 {
+    if failure.length() > 0 {
         rd.rd_close(req.tab)
         return error(failure)
     }
@@ -394,14 +394,14 @@ fn reconnect_in_mode[C: ports.Crypto, S: ports.VaultStore, R: ports.RemoteDeskto
     }
     t.shared_folder = req.shared_folder
     defer crypto.wipe_text(t.password)
-    if t.trusted_fingerprint.len() == 0 {
+    if t.trusted_fingerprint.length() == 0 {
         return domain.RdpModeSwitch{ why: "the server's certificate is not trusted yet", graphics: "", rtt_ms: -1 }
     }
     with_layout(mut t, ev.monitors)
     resolve_rdp_graphics(mut rd, mut t, pipeline_only)
     mut d := domain.RdpDesktop{ width: 0, height: 0, frame_port: 0, frame_token: "", graphics: "", rtt_ms: -1, shared_folder: "" }
     failure := rd_try_open(mut rd, req.tab, t, req.timeout_ms, mut d)
-    if failure.len() > 0 {
+    if failure.length() > 0 {
         rd.rd_close(req.tab)
         return error(failure)
     }
@@ -445,7 +445,7 @@ pub fn resize_remote_desktop[R: ports.RemoteDesktop](mut rd: R, tab: str, width:
 }
 
 pub fn send_desktop_key[R: ports.RemoteDesktop](mut rd: R, tab: str, code: str, down: bool) -> void! {
-    if code.len() == 0 || code.len() > 32 {
+    if code.length() == 0 || code.length() > 32 {
         return error(domain.coded(domain.ERR_INVALID, "a key needs its code"))
     }
     try rd.rd_key(tab, code, down)
@@ -461,7 +461,7 @@ pub fn send_desktop_pointer[R: ports.RemoteDesktop](mut rd: R, tab: str, p: doma
 // The remote's Caps, Num and Scroll Lock as this machine's (RDP_LOCK_* flags), sent
 // when the tab connects and whenever it takes the focus or a lock key changes.
 pub fn sync_desktop_locks[R: ports.RemoteDesktop](mut rd: R, tab: str, flags: i64) -> void! {
-    if flags < 0 || flags > (domain.RDP_LOCK_SCROLL | domain.RDP_LOCK_NUM | domain.RDP_LOCK_CAPS) {
+    if !domain.rdp_lock_flags_valid(flags) {
         return error(domain.coded(domain.ERR_INVALID, "lock keys are a set of Scroll, Num and Caps Lock"))
     }
     try rd.rd_sync_locks(tab, flags)
@@ -492,7 +492,7 @@ pub fn type_into_desktop[R: ports.RemoteDesktop](mut rd: R, tab: str, text: str)
 // *Type clipboard*: this machine's clipboard text typed into the tab.
 pub fn type_clipboard_into_desktop[R: ports.RemoteDesktop, L: ports.Clipboard](mut rd: R, mut clip: L, tab: str) -> i64! {
     content := try clip.clipboard_read()
-    if content.text.len() == 0 {
+    if content.text.length() == 0 {
         return error(domain.coded(domain.ERR_NOT_FOUND, "the clipboard holds no text"))
     }
     return try type_into_desktop(mut rd, tab, content.text)
@@ -500,14 +500,14 @@ pub fn type_clipboard_into_desktop[R: ports.RemoteDesktop, L: ports.Clipboard](m
 
 // The saved password of RDP host `h`: its own, else its credential's ("" for none).
 fn rdp_saved_password[C: ports.Crypto](crypto: C, session: VaultSession, cat: domain.Catalog, h: domain.Host) -> str! {
-    if h.password.len() > 0 {
+    if h.password.length() > 0 {
         return try open_secret(crypto, session, "hosts", h.id, "password", h.password)
     }
-    if h.credential_id.len() > 0 {
+    if h.credential_id.length() > 0 {
         idx := cred_index_by_id(cat.creds, h.credential_id)
         if idx >= 0 {
-            cred := cat.creds[usize(idx)]
-            if cred.password.len() > 0 {
+            cred := cat.creds[i64(idx)]
+            if cred.password.length() > 0 {
                 return try open_secret(crypto, session, "credentials", cred.id, "password", cred.password)
             }
         }
@@ -517,12 +517,12 @@ fn rdp_saved_password[C: ports.Crypto](crypto: C, session: VaultSession, cat: do
 
 // Whether RDP host `h` has a saved password, without opening it.
 fn rdp_has_saved_password(cat: domain.Catalog, h: domain.Host) -> bool {
-    if h.password.len() > 0 {
+    if h.password.length() > 0 {
         return true
     }
-    if h.credential_id.len() > 0 {
+    if h.credential_id.length() > 0 {
         idx := cred_index_by_id(cat.creds, h.credential_id)
-        return idx >= 0 && cat.creds[usize(idx)].password.len() > 0
+        return idx >= 0 && cat.creds[i64(idx)].password.length() > 0
     }
     return false
 }
@@ -548,7 +548,7 @@ pub fn type_host_password_into_desktop[C: ports.Crypto, S: ports.VaultStore, R: 
     try confirm_presence_for(crypto, store, presence, session, master, domain.rdp_type_password_reason(h.alias), "nothing was typed")
     password := try rdp_saved_password(crypto, session, cat, h)
     defer crypto.wipe_text(password)
-    if password.len() == 0 {
+    if password.length() == 0 {
         return error(domain.coded(domain.ERR_NOT_FOUND, "'{h.alias}' has no saved password"))
     }
     return try type_into_desktop(mut rd, tab, password)
@@ -573,7 +573,7 @@ pub fn desktop_type_info[S: ports.VaultStore, L: ports.Clipboard](store: S, mut 
 
 // What the tab's desktop has done since it opened (milestone 34).
 pub fn remote_desktop_stats[R: ports.RemoteDesktop](rd: R, tab: str) -> domain.RdpStats! {
-    if tab.len() == 0 {
+    if tab.length() == 0 {
         return error(domain.coded(domain.ERR_INVALID, "statistics need a tab id"))
     }
     return try rd.rd_stats(tab)

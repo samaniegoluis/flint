@@ -90,11 +90,11 @@ test "a whole command is capped on a character boundary" {
     }
     long = long + "€tail"
     w := whole_command(long)
-    assert_eq(i64(w.text.len()), COMMAND_MAX_BYTES)
+    assert_eq(i64(w.text.length()), COMMAND_MAX_BYTES)
     assert_eq(w.cut, 7)
     // A three-byte character straddling the cap is left out whole.
-    odd := whole_command(long[..usize(COMMAND_MAX_BYTES - 1)] + "€")
-    assert_eq(i64(odd.text.len()), COMMAND_MAX_BYTES - 1)
+    odd := whole_command(long[..i64(COMMAND_MAX_BYTES - 1)] + "€")
+    assert_eq(i64(odd.text.length()), COMMAND_MAX_BYTES - 1)
     assert_eq(odd.cut, 3)
 }
 
@@ -105,9 +105,9 @@ test "a summary is one line of at most 160 bytes" {
         long = long + "ñ"
     }
     s := command_summary(long)
-    assert(i64(s.len()) <= COMMAND_SUMMARY_MAX)
+    assert(i64(s.length()) <= COMMAND_SUMMARY_MAX)
     assert(s.ends_with("..."))
-    assert(long.starts_with(s[..s.len() - 3]))
+    assert(long.starts_with(s[..s.length() - 3]))
 }
 
 test "retention keeps entries by age" {

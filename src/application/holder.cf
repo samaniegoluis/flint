@@ -80,7 +80,7 @@ pub fn holder_lock_now[S: ports.VaultStore, H: ports.HolderState, E: ports.Holde
 // against the setting. Returns the reason it locked for ("" for none).
 pub fn holder_lock_tick[S: ports.VaultStore, H: ports.HolderState, E: ports.HolderEvents, T: ports.HolderTime, O: ports.OsLockEvents](mut store: S, h: H, mut ev: E, t: T, os: O) -> str {
     event := os.os_lock_event_take()
-    if event.len() > 0 {
+    if event.length() > 0 {
         if holder_lock_now(mut store, h, mut ev, event) {
             return event
         }
@@ -146,7 +146,7 @@ pub fn holder_log_activity[K: ports.TokenStore, H: ports.HolderState, E: ports.H
             Ok(v) => { id = v },
             Err(err) => { failed = domain.error_code_of("{err.message()}") },
         }
-        if failed.len() > 0 {
+        if failed.length() > 0 {
             ev.holder_log("the activity log was not written ({failed})")
         }
     }

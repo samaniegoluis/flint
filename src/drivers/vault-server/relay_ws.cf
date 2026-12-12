@@ -76,7 +76,7 @@ fn relay_upgrade_refusal[C: ports.Crypto](crypto: C, cfg: vaultserver.ServerConf
         return none
     }
     mut tail := ""
-    if adm.reply.note.len() > 0 {
+    if adm.reply.note.length() > 0 {
         tail = " " + adm.reply.note
     }
     log_line("{client} {loggable(req.method)} {loggable(req.path)} {adm.reply.status} 0ms{tail}")
@@ -96,13 +96,13 @@ fn handle_relay_request[C: ports.Crypto](crypto: C, cfg: vaultserver.ServerConfi
         })
     })
     mut tail := ""
-    if reply.note.len() > 0 {
+    if reply.note.length() > 0 {
         tail = " " + reply.note
     }
-    log_line("{client} {loggable(req.method)} {loggable(req.path)} {reply.status} {time.now_ms() - started}ms {reply.body.len()}B{tail}")
+    log_line("{client} {loggable(req.method)} {loggable(req.path)} {reply.status} {time.now_ms() - started}ms {reply.body.length()}B{tail}")
     mut resp := to_http_response(reply)
     allow := vaultserver.relay_allow_of(reply)
-    if allow.len() > 0 {
+    if allow.length() > 0 {
         resp.set_header("Allow", allow)
     }
     return resp
@@ -142,7 +142,7 @@ fn relay_session[C: ports.Crypto](crypto: C, cfg: vaultserver.ServerConfig, trus
     if who.kind == vaultserver.RELAY_END_DESKTOP {
         machine = req.query("machine")
     }
-    if who.kind.len() == 0 {
+    if who.kind.length() == 0 {
         // Unpaired between the middleware and the 101.
         serverfs.relay_close(mut ws, vaultserver.RELAY_CLOSE_UNPAIRED, "unpaired", RELAY_CLOSE_LINGER_MS)
         return
@@ -176,7 +176,7 @@ fn relay_session[C: ports.Crypto](crypto: C, cfg: vaultserver.ServerConfig, trus
             msg := ws.recv_text() or {
                 break
             }
-            if msg.len() > vaultserver.RELAY_MESSAGE_MAX {
+            if msg.length() > vaultserver.RELAY_MESSAGE_MAX {
                 why = "message too large"
                 serverfs.relay_close(mut ws, u16(1009), "message too large", RELAY_CLOSE_LINGER_MS)
                 break
@@ -185,7 +185,7 @@ fn relay_session[C: ports.Crypto](crypto: C, cfg: vaultserver.ServerConfig, trus
             refused := relay.with_lock(|mut rs: RelayState| -> str {
                 return rs.hub.relay_frame(id, msg, wall_now())
             })
-            if refused.len() > 0 {
+            if refused.length() > 0 {
                 why = refused
                 serverfs.relay_close(mut ws, vaultserver.RELAY_CLOSE_BAD_FRAME, refused, RELAY_CLOSE_LINGER_MS)
                 break

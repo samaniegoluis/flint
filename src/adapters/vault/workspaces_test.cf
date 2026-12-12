@@ -18,7 +18,7 @@ fn marker_workspace(id: str, name: str) -> domain.Workspace {
 // Compiles only if SqlVaultStore satisfies the WorkspaceStore port.
 fn workspace_port_check[W: ports.WorkspaceStore](w: W) -> bool {
     list := w.workspaces_all() or { return false }
-    return list.len() >= 0
+    return list.length() >= 0
 }
 
 test "migration 013 is frozen" {
@@ -34,13 +34,13 @@ test "a workspace round-trips with its empty place, and its name stays out of th
     assert(workspace_port_check(store))
     try store.workspace_put(marker_workspace("w1", "flint-wsname-marker"))
     list := try store.workspaces_all()
-    assert_eq(list.len(), 1)
+    assert_eq(list.length(), 1)
     w := list[0]
     assert_eq(w.name, "flint-wsname-marker")
     assert_eq(w.shape.layout, domain.LAYOUT_LARGE)
     assert_eq(w.shape.cols, [1700, 1000])
     assert_eq(w.shape.rows, [1000, 1000])
-    assert_eq(w.shape.places.len(), 3)
+    assert_eq(w.shape.places.length(), 3)
     assert_eq(w.shape.places[1], "")
     assert_eq(w.place_names[2], "flint-wsplace-marker")
     assert(w.updated_at > 0, "a write stamps the row")
@@ -61,8 +61,8 @@ test "a one-place workspace keeps its one place" {
     try store.vault_create(path, test_key(7), test_salt_bytes())
     try store.workspace_put(domain.Workspace{ id: "w1", name: "Solo", shape: domain.TabShape{ layout: domain.LAYOUT_COLS, cols: [1000], rows: [1000], places: [""] }, place_names: [""] })
     w := (try store.workspaces_all())[0]
-    assert_eq(w.shape.places.len(), 1)
-    assert_eq(w.place_names.len(), 1)
+    assert_eq(w.shape.places.length(), 1)
+    assert_eq(w.place_names.length(), 1)
     store.vault_detach()
     try fs.remove(fs.dirname(path))
 }
@@ -78,7 +78,7 @@ test "a workspace name is unique whatever its case, and a delete leaves a tombst
     }
     assert(clash, "the index refuses a second Deploy")
     try store.workspace_drop("w1")
-    assert_eq((try store.workspaces_all()).len(), 0)
+    assert_eq((try store.workspaces_all()).length(), 0)
     assert(try tomb_at(store, domain.MERGE_KIND_WORKSPACE, "w1") > 0)
     // Saved again, it is no longer deleted.
     try store.workspace_put(marker_workspace("w1", "Deploy"))
@@ -114,10 +114,10 @@ test "the records a merge reads and writes back carry workspaces with their stam
     try store.vault_replace_records(r)
     try store.vault_commit()
     back := try store.vault_records()
-    assert_eq(back.workspaces.len(), 1)
+    assert_eq(back.workspaces.length(), 1)
     assert_eq(back.workspaces[0].id, "w1")
     assert_eq(back.workspaces[0].updated_at, 4242)
-    assert_eq(back.tombstones.len(), 1)
+    assert_eq(back.tombstones.length(), 1)
     store.vault_detach()
     try fs.remove(fs.dirname(path))
 }

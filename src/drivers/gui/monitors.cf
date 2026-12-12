@@ -39,7 +39,7 @@ fn rpc_monitors_list(ui: config.JsonUiStateStore) -> str! {
 fn rpc_monitors_open(params: str, st: GuiState) -> str! {
     try st.require_open_window()
     req := try parse_req[MonitorIdsReq](params)
-    if i64(req.ids.len()) >= domain.MAX_MONITORS {
+    if i64(req.ids.length()) >= domain.MAX_MONITORS {
         return error(domain.coded(domain.ERR_INVALID, "at most {domain.MAX_MONITORS - 1} extra monitors"))
     }
     uievents.monitor_windows_open(req.ids)
@@ -54,7 +54,7 @@ fn rpc_monitors_close() -> str! {
 // What the page hands an extra window: its frame channel and crop, or a state to show.
 fn rpc_monitors_send(params: str) -> str! {
     req := try parse_req[MonitorSendReq](params)
-    if req.data.len() > 65536 {
+    if req.data.length() > 65536 {
         return error(domain.coded(domain.ERR_INVALID, "a message to a monitor window is too long"))
     }
     // The page's own JSON, passed as a value: anything else is refused here.

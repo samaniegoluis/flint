@@ -44,9 +44,9 @@ test "a save makes the folders, then starts with the plan" {
     assert_eq(started.files, 3)
     assert_eq(started.folders, 2)
     assert_eq(started.left_out, 3)
-    assert_eq(i64(started.left_out_names.len()), 3)
+    assert_eq(i64(started.left_out_names.length()), 3)
     assert_eq(started.bytes, 15)
-    assert_eq(rd.saves.len(), 1)
+    assert_eq(rd.saves.length(), 1)
     assert(rd.saves[0].contains("1:/home/me/Downloads/Photos (2)/"))
     d := try here.local_stat("/home/me/Downloads/Photos (2)/día 1")
     assert(d.is_dir())
@@ -81,7 +81,7 @@ test "a save is refused while locked, without a folder or with nothing copied" {
     rd.remote = [domain.RdpRemoteFile{ name: "..\\x", dir: false, size: 1 }]
     wrong = save_err(mut rd, mut here, "/home/me/Downloads", true)
     assert_eq(domain.error_code_of(wrong), domain.ERR_NOT_FOUND)
-    assert_eq(rd.saves.len(), 0)
+    assert_eq(rd.saves.length(), 0)
 }
 
 test "the shared folder must be a folder here, other than home or a drive" {
@@ -120,7 +120,7 @@ test "the folder is shared only with a host that has it on, here" {
     try run_remote_desktop(crypto, mut store, s, mut rd, no_prompter(), mut sink, mut clip, downloads(), mut ui0, req)
     assert_eq(rd.opens[0].shared_folder, "")
     assert(!try rdp_host_shares(store, ui0, "win"))
-    assert_eq(i64((try rdp_sharing_hosts(store, ui0)).len()), 0)
+    assert_eq(i64((try rdp_sharing_hosts(store, ui0)).length()), 0)
     try set_rdp_host_shares(store, mut ui0, "win", true)
     assert(try rdp_host_shares(store, ui0, "win"))
     assert_eq((try rdp_sharing_hosts(store, ui0)).join(","), "win")
@@ -128,7 +128,7 @@ test "the folder is shared only with a host that has it on, here" {
     try run_remote_desktop(crypto, mut store, s, mut on, no_prompter(), mut sink, mut clip, downloads(), mut ui0, req)
     assert_eq(on.opens[0].shared_folder, "/home/me/Downloads")
     // The page learns the tab shares it (the toolbar's indicator).
-    assert_eq(sink.ready[sink.ready.len() - 1].shared_folder, "/home/me/Downloads")
+    assert_eq(sink.ready[sink.ready.length() - 1].shared_folder, "/home/me/Downloads")
     assert_eq(sink.ready[0].shared_folder, "")
     // A folder gone since is not shared.
     req.shared_folder = "/home/me/Gone"
@@ -161,7 +161,7 @@ test "the remote's copies and a save's progress reach the driver" {
     mut sink := FakeDesktopSink{ ready: [], locked: false, cursors: [], graphics: [], remote_files: [], saves: [] }
     mut clip := no_clipboard()
     try run_remote_desktop(crypto, mut store, s, mut rd, no_prompter(), mut sink, mut clip, downloads(), mut ui0, rdp_req("win"))
-    assert_eq(sink.remote_files.len(), 2)
+    assert_eq(sink.remote_files.length(), 2)
     assert(sink.remote_files[0])
     assert(!sink.remote_files[1])
     assert_eq(sink.saves.join(";"), "running 1/3 10/15 0;done 3/3 15/15 0")

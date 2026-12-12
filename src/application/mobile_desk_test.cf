@@ -47,14 +47,14 @@ test "each request gets one nonce per device, kept while it waits, dropped once 
     b := dk_book()
     mut sent: []DeskSent = []
     first := dk_sent(mut sent, b)
-    assert_eq((base64.decode(first.nonce) or []).len(), 32)
+    assert_eq((base64.decode(first.nonce) or []).length(), 32)
     again := dk_sent(mut sent, b)
     assert_eq(again.nonce, first.nonce)
     other := desk_nonces(FakeCrypto{ derive_calls: 0 }, mut sent, "another-device", domain.desk_pending(b, dk_cat(), false, 2000, DK_OFFSET))
     assert(other.requests[0].nonce != first.nonce)
-    assert_eq(sent.len(), 2)
+    assert_eq(sent.length(), 2)
     _ = desk_nonces(FakeCrypto{ derive_calls: 0 }, mut sent, DEVICE, domain.desk_pending(domain.empty_access_book(), dk_cat(), false, 2000, DK_OFFSET))
-    assert_eq(sent.len(), 1)
+    assert_eq(sent.length(), 1)
 }
 
 test "a signed allow for an hour becomes the phone's grant, and its nonce is used" {
@@ -66,13 +66,13 @@ test "a signed allow for an hour becomes the phone's grant, and its nonce is use
     assert_eq(out.answered.grant.hosts.join(","), "prod-api-01")
     assert_eq(out.answered.grant.expires, 2000 + 3600000 + DK_OFFSET)
     assert_eq(out.answered.grant.approved.by, "phone")
-    assert_eq(b.grants.len(), 1)
+    assert_eq(b.grants.length(), 1)
     assert_eq(b.pending[0].state, domain.APPROVAL_ALLOWED)
     assert(sent[0].used)
     // The same answer again: the request is closed.
     replay := desk_answer(FakeCrypto{ derive_calls: 0 }, FakeVerifier{ tag: 0 }, mut b, mut sent, MACHINE, DEVICE, fake_public_key("p"), dk_policy(true), dk_cat(), dk_signed(r, "1h"), false, 2000, DK_OFFSET)
     assert_eq(replay.answered.error, domain.MOBILE_ERR_CLOSED)
-    assert_eq(b.grants.len(), 1)
+    assert_eq(b.grants.length(), 1)
 }
 
 test "a tampered answer is refused and the request still waits" {
@@ -92,7 +92,7 @@ test "a tampered answer is refused and the request still waits" {
     shown.argv = ["rm", "-rf", "/"]
     other := desk_answer(FakeCrypto{ derive_calls: 0 }, FakeVerifier{ tag: 0 }, mut b, mut sent, MACHINE, DEVICE, fake_public_key("p"), dk_policy(true), dk_cat(), dk_signed(shown, "1h"), false, 2000, DK_OFFSET)
     assert_eq(other.answered.error, domain.MOBILE_ERR_BAD_SIGNATURE)
-    assert_eq(b.grants.len(), 0)
+    assert_eq(b.grants.length(), 0)
 }
 
 test "with Approve from this phone off, even a good signature gives nothing" {
@@ -165,14 +165,14 @@ test "a page of long commands is cut to fit one frame, its rest left for more" {
     }
     page := domain.MobileLogPage{ query: "q-1", lines: lines, more: false, total: 60, hosts: ["db1"], callers: ["Codex"], error: "" }
     fit := desk_log_page_fit(page)
-    assert(desk_log_page_message(fit).len() <= domain.MOBILE_MESSAGE_MAX)
-    assert(fit.lines.len() > 0 && fit.lines.len() < 50)
+    assert(desk_log_page_message(fit).length() <= domain.MOBILE_MESSAGE_MAX)
+    assert(fit.lines.length() > 0 && fit.lines.length() < 50)
     assert(fit.more)
     assert_eq(fit.lines[0].id, i64(100))
     assert_eq(fit.total, i64(60))
     small := domain.MobileLogPage{ query: "q-2", lines: [fit_line(1, "uptime")], more: false, total: 1, hosts: [], callers: [], error: "" }
     kept := desk_log_page_fit(small)
-    assert_eq(kept.lines.len(), usize(1))
+    assert_eq(kept.lines.length(), i64(1))
     assert(!kept.more)
 }
 
@@ -184,16 +184,16 @@ test "a state whose requests pass one frame leaves the newest at the desk, the o
     }
     mut st := domain.desk_state(domain.DeskPending{ requests: reqs, desk_waits: 1 }, true, 5)
     st.recent = [fit_line(7, "z".repeat(4000)), fit_line(6, "uptime")]
-    assert(desk_state_message(st).len() > domain.MOBILE_MESSAGE_MAX)
+    assert(desk_state_message(st).length() > domain.MOBILE_MESSAGE_MAX)
     fit := desk_state_fit(st)
-    assert(desk_state_message(fit).len() <= domain.MOBILE_MESSAGE_MAX)
-    assert(fit.pending.len() >= 1 && fit.pending.len() < 4)
+    assert(desk_state_message(fit).length() <= domain.MOBILE_MESSAGE_MAX)
+    assert(fit.pending.length() >= 1 && fit.pending.length() < 4)
     assert_eq(fit.pending[0].id, "r0")
-    assert_eq(fit.pending[0].argv[1].len(), usize(16000), "never cut: the signature covers it")
-    assert_eq(fit.desk_waits, 1 + i64(4 - fit.pending.len()))
+    assert_eq(fit.pending[0].argv[1].length(), i64(16000), "never cut: the signature covers it")
+    assert_eq(fit.desk_waits, 1 + i64(4 - fit.pending.length()))
     assert_eq(fit.state, domain.MOBILE_STATE_WAIT)
     small := desk_state_fit(domain.desk_state(domain.DeskPending{ requests: [reqs[0]], desk_waits: 0 }, true, 5))
-    assert_eq(small.pending.len(), usize(1))
+    assert_eq(small.pending.length(), i64(1))
     assert_eq(small.desk_waits, i64(0))
 }
 

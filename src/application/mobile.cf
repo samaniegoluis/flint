@@ -30,7 +30,7 @@ pub fn phone_ensure_keys[S: ports.Signer, R: ports.Relay](s: S, r: R) -> i64! {
     mut made: i64 = 0
     for p in peers {
         mut key := try s.signer_public_key(p.pairing)
-        if key.len() == 0 {
+        if key.length() == 0 {
             key = try s.signer_create(p.pairing)
             made += 1
         }
@@ -71,7 +71,7 @@ pub fn phone_pending[R: ports.Relay](r: R, now: i64) -> []domain.PhoneRequest! {
         st := try r.relay_state(p.machine)
         for req in st.pending {
             pr := domain.phone_request(p.machine, req, phone_offset(st, now))
-            mut at := out.len()
+            mut at := out.length()
             for i, o in out {
                 if pr.asked_at < o.asked_at {
                     at = i
@@ -127,7 +127,7 @@ pub fn phone_request[R: ports.Relay](r: R, id: str, now: i64) -> domain.PhoneReq
 // (§3.3: stopping gives nothing). Fails with `unreachable` when the machine cannot be
 // reached or did not end it in time; the page then says so and keeps the grant.
 pub fn phone_stop[R: ports.Relay](r: R, machine: str, grant: str) -> void! {
-    if grant.len() == 0 {
+    if grant.length() == 0 {
         return error(domain.coded(domain.ERR_INVALID, "no grant to stop"))
     }
     try r.relay_stop(machine, grant)
@@ -163,7 +163,7 @@ pub fn phone_answer[S: ports.Signer, C: ports.Crypto, R: ports.Relay](s: S, c: C
         return error(answered.error)
     }
     mut res := domain.PhoneAnswerResult{ request: domain.phone_request(f.machine, req, f.offset), grant: none }
-    if answered.grant.id.len() > 0 {
+    if answered.grant.id.length() > 0 {
         res.grant = domain.phone_grant(answered.grant, f.offset)
     }
     return res
@@ -183,7 +183,7 @@ pub fn phone_ran[R: ports.Relay](r: R, machine: str, mut watch: []str, now: i64)
     offset := phone_offset(st, now)
     mut out: []PhoneRan = []
     for i, l in st.recent {
-        if l.request.len() == 0 || l.outcome != "allowed" || !domain.str_in(watch, l.request) {
+        if l.request.length() == 0 || l.outcome != "allowed" || !domain.str_in(watch, l.request) {
             continue
         }
         out.push(PhoneRan{ machine: machine, request_id: l.request, line: domain.phone_line(l, offset, i == 0, now) })
@@ -213,7 +213,7 @@ pub type DeskCheck struct {
 // with this device's key. A deny skips step 5.
 pub fn desk_check_answer[C: ports.Crypto, V: ports.ApprovalVerifier](c: C, v: V, ap: domain.DeskApproval, policy: domain.DeskPolicy, device_key: []byte, ans: domain.MobileAnswer, now: i64) -> DeskCheck {
     code := domain.desk_precheck(ap, policy, ans, now)
-    if code.len() > 0 || !ans.allow {
+    if code.length() > 0 || !ans.allow {
         return DeskCheck{ code: code, message: [] }
     }
     bad := DeskCheck{ code: domain.MOBILE_ERR_BAD_SIGNATURE, message: [] }
@@ -229,7 +229,7 @@ pub fn desk_check_answer[C: ports.Crypto, V: ports.ApprovalVerifier](c: C, v: V,
     msg := domain.approval_bytes(domain.mobile_approval(ap.machine, ap.device, ap.request, ans.duration, hash, nonce)) or {
         return bad
     }
-    if sig.len() != 64 || device_key.len() != 65 || !v.approval_verify(device_key, msg, sig) {
+    if sig.length() != 64 || device_key.length() != 65 || !v.approval_verify(device_key, msg, sig) {
         return DeskCheck{ code: domain.MOBILE_ERR_BAD_SIGNATURE, message: msg }
     }
     return DeskCheck{ code: "", message: msg }
@@ -271,7 +271,7 @@ pub fn phone_log[R: ports.Relay](r: R, machine: str, q: PhoneLogQuery, now: i64)
     mq := domain.MobileLogQuery{ query: q.query, from: if q.from > 0 { q.from - offset } else { i64(0) }, to: to, hosts: q.hosts, callers: q.callers,
         outcomes: q.outcomes, grant: q.grant, before: q.before, limit: q.limit }
     page := try r.relay_log(machine, mq)
-    if page.error.len() > 0 {
+    if page.error.length() > 0 {
         return error(domain.MOBILE_ERR_NO_ANSWER)
     }
     return domain.phone_log_page(page, offset, now)
@@ -280,13 +280,13 @@ pub fn phone_log[R: ports.Relay](r: R, machine: str, q: PhoneLogQuery, now: i64)
 // Opens the live view of grant `grant` or request `request` of `machine` (B6.1, B3.4,
 // B4.1c): what already ran under it; its new lines come through phone_live_lines.
 pub fn phone_live[R: ports.Relay](r: R, machine: str, grant: str, request: str, now: i64) -> domain.PhoneLogPage! {
-    if grant.len() == 0 && request.len() == 0 {
+    if grant.length() == 0 && request.length() == 0 {
         return error(domain.coded(domain.ERR_INVALID, "no grant or request to watch"))
     }
     st := try r.relay_state(machine)
     offset := phone_offset(st, now)
     page := try r.relay_live(machine, domain.MobileLive{ grant: grant, request: request })
-    if page.error.len() > 0 {
+    if page.error.length() > 0 {
         return error(domain.MOBILE_ERR_NO_ANSWER)
     }
     return domain.phone_log_page(page, offset, now)

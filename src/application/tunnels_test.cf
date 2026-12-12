@@ -207,11 +207,11 @@ test "a tunnel is saved in its host, with the same port on the server by default
     _ = try add_tunnel(crypto, store, mut tun, runner, "bastion", pg_patch("pg", 5432))
     mut runner2 := runner
     all := try list_tunnels(store, tun, mut runner2, "")
-    assert_eq(all.len(), 3)
+    assert_eq(all.length(), 3)
     assert_eq(all[0].host, "bastion")
     assert_eq(all[1].name, "pg")
     assert_eq(all[2].name, "redis")
-    assert_eq((try list_tunnels(store, tun, mut runner2, "web")).len(), 2)
+    assert_eq((try list_tunnels(store, tun, mut runner2, "web")).length(), 2)
     // A bad port or name never reaches the store.
     got = ""
     add_tunnel(crypto, store, mut tun, runner, "web", pg_patch("x", 70000)) or err { got = "{err.message()}" }
@@ -266,7 +266,7 @@ test "starting a tunnel logs in once per host, hands the session over and listen
     mut got := ""
     start_tunnel(crypto, mut store, tun, s, mut link, no_prompter(), mut runner, "web", "pg", accept_opts()) or err { got = "{err.message()}" }
     assert_eq(domain.error_code_of(got), domain.ERR_NETWORK)
-    assert_eq(link.calls[link.calls.len() - 1], "hand_over {web}")
+    assert_eq(link.calls[link.calls.length() - 1], "hand_over {web}")
     runner.adopt(web)
     v2 := try start_tunnel(crypto, mut store, tun, s, mut link, no_prompter(), mut runner, "web", "pg", accept_opts())
     assert_eq(v2.state, domain.TUNNEL_LISTENING)
@@ -275,15 +275,15 @@ test "starting a tunnel logs in once per host, hands the session over and listen
     mut second := web_link()
     v3 := try start_tunnel(crypto, mut store, tun, s, mut second, no_prompter(), mut runner, "web", "redis", accept_opts())
     assert_eq(v3.state, domain.TUNNEL_LISTENING)
-    assert_eq(second.calls.len(), 0)
-    assert_eq((try running_tunnels(store, tun, mut runner)).len(), 2)
+    assert_eq(second.calls.length(), 0)
+    assert_eq((try running_tunnels(store, tun, mut runner)).length(), 2)
     // Stopping one keeps the session; stopping the last hangs it up.
-    before := runner.released.len()
+    before := runner.released.length()
     d := try stop_tunnel(store, tun, mut runner, "web", "pg")
     assert_eq(d.state, domain.TUNNEL_STOPPED)
-    assert_eq(runner.released.len(), before)
+    assert_eq(runner.released.length(), before)
     _ = try stop_tunnel(store, tun, mut runner, "web", "redis")
-    assert_eq(runner.released.len(), before + 1)
+    assert_eq(runner.released.length(), before + 1)
     assert_eq(runner.tunnel_host_state(web), 0)
     // Stopping a stopped tunnel is not an error.
     again := try stop_tunnel(store, tun, mut runner, "web", "redis")
@@ -304,7 +304,7 @@ test "a port in use fails the start and hangs up a session that carries nothing"
     mut got := ""
     start_tunnel(crypto, mut store, tun, s, mut link, no_prompter(), mut runner, "web", "pg", accept_opts()) or err { got = "{err.message()}" }
     assert_eq(domain.error_code_of(got), domain.ERR_PORT_IN_USE)
-    assert_eq(runner.released.len(), 1)
+    assert_eq(runner.released.length(), 1)
 }
 
 test "a lost session shows its tunnels lost until started again" {
@@ -321,12 +321,12 @@ test "a lost session shows its tunnels lost until started again" {
     runner.lose(web)
     st := try tunnel_status(store, tun, mut runner, "web", "pg")
     assert_eq(st.state, domain.TUNNEL_LOST)
-    assert(st.error.len() > 0)
+    assert(st.error.length() > 0)
     // Starting it again releases the lost session and logs in anew.
     mut fresh := web_link()
     mut got := ""
     start_tunnel(crypto, mut store, tun, s, mut fresh, no_prompter(), mut runner, "web", "pg", accept_opts()) or err { got = "{err.message()}" }
-    assert_eq(fresh.calls[fresh.calls.len() - 1], "hand_over {web}")
+    assert_eq(fresh.calls[fresh.calls.length() - 1], "hand_over {web}")
     assert_eq(runner.released[0], web)
     // (The fake runner never receives the new session, so that start then fails.)
     assert_eq(domain.error_code_of(got), domain.ERR_NETWORK)
@@ -351,11 +351,11 @@ test "a tunnel the system stopped listing reads not listening, and starts again 
     assert_eq(st.listen, "")
     // It is offered again by a start of every tunnel, and listens on the live session.
     names := try tunnels_to_start(store, tun, mut runner, "web", true)
-    assert_eq(names.len(), 1)
+    assert_eq(names.length(), 1)
     mut again := web_link()
     v := try start_tunnel(crypto, mut store, tun, s, mut again, no_prompter(), mut runner, "web", "pg", accept_opts())
     assert_eq(v.state, domain.TUNNEL_LISTENING)
-    assert_eq(runner.released.len(), 0)
+    assert_eq(runner.released.length(), 0)
 }
 
 test "a login that fails hands nothing over" {
@@ -397,7 +397,7 @@ test "removing a running tunnel, or its host, stops it" {
     try tun.host_drop(bastion)
     _ = try list_tunnels(store, tun, mut runner, "")
     assert_eq(runner.tunnel_host_state(bastion), 0)
-    assert_eq(runner.live.len(), 0)
+    assert_eq(runner.live.length(), 0)
 }
 
 test "every start holds its host's gate, and leaves it on failure too" {
@@ -411,12 +411,12 @@ test "every start holds its host's gate, and leaves it on failure too" {
     mut link := web_link()
     // Only the gates it leaves behind are checked, whatever the start gives.
     start_tunnel(crypto, mut store, tun, s, mut link, no_prompter(), mut runner, "web", "pg", accept_opts()) or {}
-    assert_eq(runner.gates.len(), 2)
+    assert_eq(runner.gates.length(), 2)
     assert_eq(runner.gates[0], "+" + web)
     assert_eq(runner.gates[1], "-" + web)
     runner.adopt(web)
     _ = try start_tunnel(crypto, mut store, tun, s, mut link, no_prompter(), mut runner, "web", "pg", accept_opts())
-    assert_eq(runner.gates.len(), 4)
+    assert_eq(runner.gates.length(), 4)
     assert_eq(runner.gates[3], "-" + web)
 }
 
@@ -436,16 +436,16 @@ test "a start from the app picks the Open when I connect tunnels, or all, never 
     b.open_on_connect = true
     _ = try add_tunnel(crypto, store, mut tun, runner, "web", b)
     on_connect := try tunnels_to_start(store, tun, mut runner, "web", false)
-    assert_eq(on_connect.len(), 2)
+    assert_eq(on_connect.length(), 2)
     assert_eq(on_connect[0], "grafana")
     assert_eq(on_connect[1], "pg")
-    assert_eq((try tunnels_to_start(store, tun, mut runner, "web", true)).len(), 3)
+    assert_eq((try tunnels_to_start(store, tun, mut runner, "web", true)).length(), 3)
     web := host_id_of(store, "web")
     runner.adopt(web)
     mut link := web_link()
     _ = try start_tunnel(crypto, mut store, tun, s, mut link, no_prompter(), mut runner, "web", "pg", accept_opts())
     left := try tunnels_to_start(store, tun, mut runner, "web", false)
-    assert_eq(left.len(), 1)
+    assert_eq(left.length(), 1)
     assert_eq(left[0], "grafana")
 }
 
@@ -488,7 +488,7 @@ test "a start from the app opens each tunnel in turn, and stops at a login that 
     runner.busy.push(6379)
     mut link := web_link()
     got := start_tunnels(crypto, mut store, tun, s, mut link, no_prompter(), mut runner, "web", ["pg", "redis"], accept_opts())
-    assert_eq(got.len(), 2)
+    assert_eq(got.length(), 2)
     assert_eq(got[0].error, "")
     assert_eq(domain.error_code_of(got[1].error), domain.ERR_PORT_IN_USE)
     // A login that fails ends the start there: the second would only ask again.
@@ -496,6 +496,6 @@ test "a start from the app opens each tunnel in turn, and stops at a login that 
     mut down := web_link()
     down.fail_dial = true
     lost := start_tunnels(crypto, mut store, tun, s, mut down, no_prompter(), mut runner, "web", ["pg", "redis"], accept_opts())
-    assert_eq(lost.len(), 1)
+    assert_eq(lost.length(), 1)
     assert_eq(domain.error_code_of(lost[0].error), domain.ERR_NETWORK)
 }

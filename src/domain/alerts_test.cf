@@ -51,7 +51,7 @@ test "a topic made from random bytes is flint- and lowercase base32" {
         fifteen.push(byte(i * 17))
     }
     t := ntfy_topic_from(fifteen)
-    assert_eq(t.len(), 6 + 24)
+    assert_eq(t.length(), 6 + 24)
     assert(ntfy_topic_valid(t))
 }
 

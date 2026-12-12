@@ -52,7 +52,7 @@ fn parse_monitor_lines(text: str) -> []domain.LocalMonitor {
     mut res: []domain.LocalMonitor = []
     for line in text.split("\n") {
         f := line.split("\t")
-        if f.len() != 9 || f[0].len() == 0 {
+        if f.length() != 9 || f[0].length() == 0 {
             continue
         }
         x := i64.parse(f[2]) or { continue }

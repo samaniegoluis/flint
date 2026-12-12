@@ -13,6 +13,12 @@ package domain
 
 // The paste folder, under the login folder.
 pub PASTE_HOME_DIRS: []str = [".cache", ".cache/flint", ".cache/flint/paste"]
+
+// PASTE_HOME_DIRS for another package, which cannot index or copy it (CF-249).
+// CFIRE-UPSTREAM: CF-249
+pub fn paste_home_dirs() -> []str {
+    return PASTE_HOME_DIRS
+}
 // What a paste leaves behind is removed after this long (seconds), by the next one.
 pub PASTE_MAX_AGE: i64 = 86400
 // Settings → Terminal → Largest file to paste, in MB. Anything bigger goes through the
@@ -22,7 +28,7 @@ pub PASTE_LIMIT_DEFAULT_MB: i64 = 20
 pub PASTE_DIR_MODE: i64 = 448   // 0700
 pub PASTE_FILE_MODE: i64 = 384  // 0600
 // A cleaned name keeps at most this many bytes, its extension included.
-PASTE_NAME_MAX: usize = 100
+PASTE_NAME_MAX: i64 = 100
 
 fn paste_limit_valid(mb: i64) -> bool {
     for l in PASTE_LIMITS_MB {
@@ -68,27 +74,27 @@ pub fn paste_file_name(name: str, fallback_ext: str) -> str {
         } else {
             // No dash right before the extension ("a-.png").
             if c == 46 && dash {
-                acc = str(acc[..acc.len() - 1])
+                acc = str(acc[..acc.length() - 1])
             }
             acc = acc + byte_to_str(c)
             dash = false
         }
     }
     // No hidden file, no leading or trailing dash, no "." or "..".
-    for acc.len() > 0 && (acc.starts_with(".") || acc.starts_with("-")) {
+    for acc.length() > 0 && (acc.starts_with(".") || acc.starts_with("-")) {
         acc = str(acc[1..])
     }
-    for acc.len() > 0 && acc.ends_with("-") {
-        acc = str(acc[..acc.len() - 1])
+    for acc.length() > 0 && acc.ends_with("-") {
+        acc = str(acc[..acc.length() - 1])
     }
-    if acc.len() == 0 {
+    if acc.length() == 0 {
         return "paste." + paste_ext(fallback_ext)
     }
     dot := acc.last_index_of(".") or 0
-    if acc.len() > PASTE_NAME_MAX {
-        if dot > 0 && acc.len() - dot <= 16 {
+    if acc.length() > PASTE_NAME_MAX {
+        if dot > 0 && acc.length() - dot <= 16 {
             ext := acc[dot..]
-            acc = acc[..PASTE_NAME_MAX - ext.len()] + ext
+            acc = acc[..PASTE_NAME_MAX - ext.length()] + ext
         } else {
             acc = str(acc[..PASTE_NAME_MAX])
         }
@@ -116,7 +122,7 @@ fn paste_ext(hint: str) -> str {
     if acc == "jpeg" {
         return "jpg"
     }
-    if acc.len() == 0 || acc.len() > 5 {
+    if acc.length() == 0 || acc.length() > 5 {
         return "png"
     }
     return acc

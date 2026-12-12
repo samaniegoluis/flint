@@ -57,7 +57,7 @@ pub type MobileLive struct {
 // The id a live view goes by: the grant's or the request's. Its first page's `query`
 // is `live:<id>`, and each `line` carries it as `live`.
 pub fn mobile_live_id(l: MobileLive) -> str {
-    if l.grant.len() > 0 {
+    if l.grant.length() > 0 {
         return l.grant
     }
     return l.request
@@ -75,7 +75,7 @@ fn str_in_fold(list: []str, s: str) -> bool {
 
 // Whether line `l` has outcome `o` as the phone names them (§4 `outcomes`).
 pub fn mobile_line_outcome(l: MobileLine, o: str) -> bool {
-    if l.event.len() > 0 {
+    if l.event.length() > 0 {
         return false
     }
     if o == MOBILE_OUTCOME_FAILED {
@@ -87,16 +87,16 @@ pub fn mobile_line_outcome(l: MobileLine, o: str) -> bool {
 // Whether `l` passes the query's host, caller, outcome and grant filters (its window is
 // the read's). Each list empty keeps everything; several values of one keep any of them.
 pub fn mobile_log_keeps(q: MobileLogQuery, l: MobileLine) -> bool {
-    if q.grant.len() > 0 && l.grant != q.grant {
+    if q.grant.length() > 0 && l.grant != q.grant {
         return false
     }
-    if q.hosts.len() > 0 && !str_in_fold(q.hosts, l.host) {
+    if q.hosts.length() > 0 && !str_in_fold(q.hosts, l.host) {
         return false
     }
-    if q.callers.len() > 0 && !str_in(q.callers, l.caller) {
+    if q.callers.length() > 0 && !str_in(q.callers, l.caller) {
         return false
     }
-    if q.outcomes.len() > 0 {
+    if q.outcomes.length() > 0 {
         mut any := false
         for o in q.outcomes {
             if mobile_line_outcome(l, o) {
@@ -144,10 +144,10 @@ pub fn mobile_log_page(q: MobileLogQuery, all: []MobileLine) -> MobileLogPage {
     mut total: i64 = 0
     mut more := false
     for l in all {
-        if l.host.len() > 0 && !str_in_fold(hosts, l.host) {
+        if l.host.length() > 0 && !str_in_fold(hosts, l.host) {
             hosts.push(l.host)
         }
-        if l.caller.len() > 0 && !str_in(callers, l.caller) {
+        if l.caller.length() > 0 && !str_in(callers, l.caller) {
             callers.push(l.caller)
         }
         if !mobile_log_keeps(q, l) {
@@ -157,7 +157,7 @@ pub fn mobile_log_page(q: MobileLogQuery, all: []MobileLine) -> MobileLogPage {
         if q.before > 0 && l.id >= q.before {
             continue
         }
-        if i64(lines.len()) < limit {
+        if i64(lines.length()) < limit {
             lines.push(l)
         } else {
             more = true
@@ -214,9 +214,9 @@ pub fn desk_live_key(e: ActivityEntry) -> str {
 // is in `seen` from the start.
 pub fn desk_live_news(entries: []ActivityEntry, seen: []str) -> []ActivityEntry {
     mut out: []ActivityEntry = []
-    mut i := i64(entries.len()) - 1
+    mut i := i64(entries.length()) - 1
     for i >= 0 {
-        e := entries[usize(i)]
+        e := entries[i64(i)]
         if !str_in(seen, desk_live_key(e)) {
             out.push(e)
         }

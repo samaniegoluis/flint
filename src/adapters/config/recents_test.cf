@@ -6,7 +6,7 @@ import "../../ports"
 
 fn recents_port_check[R: ports.RecentStore](r: R) -> bool {
     list := r.recents_load() or { return false }
-    return list.len() == 0
+    return list.length() == 0
 }
 
 test "recent vaults round-trip through the JSON file" {
@@ -16,7 +16,7 @@ test "recent vaults round-trip through the JSON file" {
     assert(recents_port_check(store))
     try store.recents_save([domain.RecentVault{ path: "/a/b.flint", name: "Home", id: "0123456789abcdef0123456789abcdef" }, domain.RecentVault{ path: "/c \"q\".flint", name: "Work", id: "" }])
     list := try store.recents_load()
-    assert_eq(list.len(), 2)
+    assert_eq(list.length(), 2)
     assert_eq(list[0].name, "Home")
     assert_eq(list[1].path, "/c \"q\".flint")
     assert_eq(list[0].id, "0123456789abcdef0123456789abcdef")
@@ -32,5 +32,5 @@ test "recent vaults round-trip through the JSON file" {
 }
 
 test "the config folder honours FLINT_CONFIG_DIR" {
-    assert(flint_config_dir().len() > 0)
+    assert(flint_config_dir().length() > 0)
 }

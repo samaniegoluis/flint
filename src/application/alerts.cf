@@ -11,7 +11,7 @@ import "../ports"
 // Whether a request's alert goes out: alerts on with a topic, the person not at the
 // window (window_attended), and none sent for this request yet.
 pub fn alert_due(t: domain.AlertTarget, attended: bool, already_sent: bool) -> bool {
-    return t.on && t.topic.len() > 0 && !attended && !already_sent
+    return t.on && t.topic.length() > 0 && !attended && !already_sent
 }
 
 // Publishes `kind` to the target and says how it went. Nothing but the kind is

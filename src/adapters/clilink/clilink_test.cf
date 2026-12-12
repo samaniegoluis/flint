@@ -9,7 +9,7 @@ test "a link is made, read back, replaced and removed in a folder this process w
         return
     }
     mut tmp := (os.getenv("TMPDIR") or "")
-    if tmp.len() == 0 {
+    if tmp.length() == 0 {
         tmp = "/tmp"   // unset in the Linux check's container
     }
     dir := tmp + "/flint-clilink-test-{os.getpid()}"
@@ -43,7 +43,7 @@ test "Windows: the user's Path is read as written, written back and its entries 
         return
     }
     tmp := (os.getenv("FLINT_TEST_TMP") or "")
-    if tmp.len() == 0 {
+    if tmp.length() == 0 {
         return
     }
     dir := tmp + "/flint-clipath-test-{os.getpid()}"
@@ -73,7 +73,7 @@ test "Windows: the user's Path is read as written, written back and its entries 
 // it back after (windows/vm/path-check.sh).
 test "Windows: the user's real Path takes the bin folder (opt-in)" {
     bin := (os.getenv("FLINT_TEST_REAL_PATH_BIN") or "")
-    if (os.getenv("OS") or "") != "Windows_NT" || bin.len() == 0 {
+    if (os.getenv("OS") or "") != "Windows_NT" || bin.length() == 0 {
         return
     }
     mut env := new_os_cli_path(CLI_PATH_KEY)

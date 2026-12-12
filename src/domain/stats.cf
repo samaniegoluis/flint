@@ -19,7 +19,7 @@ pub STATS_INTERVAL_MS: i64 = 2000
 pub STATS_SAMPLE_TIMEOUT_MS: i64 = 10000
 // The most a sample may hold before it is thrown away as unparsable (a sample of a
 // 64-core host is ~5 KB).
-pub STATS_SAMPLE_MAX_BYTES: usize = 65536
+pub STATS_SAMPLE_MAX_BYTES: i64 = 65536
 
 // The end of the OS block and of every sample.
 pub STATS_END: str = "@@end"
@@ -41,7 +41,7 @@ pub fn stats_command() -> str {
 STATS_SKIPPED_INTERFACES: []str = ["veth", "docker", "br-", "virbr", "vnet", "cni", "flannel", "cali", "vxlan", "tun", "tap", "wg", "tailscale", "zt", "kube", "lxc", "lxdbr", "podman", "ifb"]
 
 fn stats_interface_counted(name: str) -> bool {
-    if name == "lo" || name.len() == 0 {
+    if name == "lo" || name.length() == 0 {
         return false
     }
     for p in STATS_SKIPPED_INTERFACES {
@@ -129,13 +129,13 @@ pub fn sample_has_fields(s: ServerSample) -> bool {
 fn stats_words(line: str) -> []str {
     mut out: []str = []
     bs := line.bytes()
-    mut start: usize = 0
+    mut start: i64 = 0
     mut in_word := false
-    for i in 0..bs.len() {
+    for i in 0..bs.length() {
         b := bs[i]
         space := b == 32 || b == 9 || b == 13
         if space && in_word {
-            out.push("{line[start..i]}")
+            out.push(byte_slice(line, start, i))
             in_word = false
         } else if !space && !in_word {
             start = i
@@ -143,7 +143,7 @@ fn stats_words(line: str) -> []str {
         }
     }
     if in_word {
-        out.push("{line[start..bs.len()]}")
+        out.push(byte_tail(line, start))
     }
     return out
 }
@@ -174,8 +174,8 @@ fn stats_sections(text: str) -> []StatsSection {
             out.push(StatsSection{ name: name, lines: [] })
             continue
         }
-        if out.len() > 0 {
-            out[out.len() - 1].lines.push("{line}")
+        if out.length() > 0 {
+            out[out.length() - 1].lines.push("{line}")
         }
     }
     return out
@@ -189,7 +189,7 @@ fn parse_proc_stat(lines: []str, mut r: StatsReading) {
     mut cores: i64 = 0
     for line in lines {
         w := stats_words(line)
-        if w.len() < 5 {
+        if w.length() < 5 {
             continue
         }
         if w[0] == "cpu" {
@@ -197,7 +197,7 @@ fn parse_proc_stat(lines: []str, mut r: StatsReading) {
             mut idle: i64 = 0
             mut ok := true
             // guest and guest_nice are already inside user and nice.
-            mut n := w.len()
+            mut n := w.length()
             if n > 9 {
                 n = 9
             }
@@ -234,7 +234,7 @@ fn parse_meminfo(lines: []str, mut r: StatsReading) {
     mut swap_free: i64 = 0
     for line in lines {
         w := stats_words(line)
-        if w.len() < 2 {
+        if w.length() < 2 {
             continue
         }
         v := stats_int(w[1]) or { continue }
@@ -285,25 +285,25 @@ fn parse_net_dev(lines: []str, mut r: StatsReading) {
             continue
         }
         w := stats_words(line[colon + 1..])
-        if w.len() < 9 {
+        if w.length() < 9 {
             continue
         }
         rx := stats_int(w[0]) or { continue }
         tx := stats_int(w[8]) or { continue }
         list.push(NetCounter{ name: name, rx: rx, tx: tx })
     }
-    if list.len() > 0 {
+    if list.length() > 0 {
         r.has_net = true
         r.net = list
     }
 }
 
 fn parse_loadavg(lines: []str, mut r: StatsReading) {
-    if lines.len() == 0 {
+    if lines.length() == 0 {
         return
     }
     w := stats_words(lines[0])
-    if w.len() < 3 {
+    if w.length() < 3 {
         return
     }
     a := stats_float(w[0]) or { return }
@@ -316,11 +316,11 @@ fn parse_loadavg(lines: []str, mut r: StatsReading) {
 }
 
 fn parse_uptime(lines: []str, mut r: StatsReading) {
-    if lines.len() == 0 {
+    if lines.length() == 0 {
         return
     }
     w := stats_words(lines[0])
-    if w.len() < 1 {
+    if w.length() < 1 {
         return
     }
     up := stats_float(w[0]) or { return }
@@ -335,24 +335,24 @@ fn parse_uptime(lines: []str, mut r: StatsReading) {
 // available capacity mount". A long device name may wrap onto its own line, so the
 // numbers are the last five words of what follows the header.
 fn parse_df(lines: []str, mut r: StatsReading) {
-    if lines.len() < 2 {
+    if lines.length() < 2 {
         return
     }
     head := stats_words(lines[0])
     mut unit: i64 = 1024
-    if head.len() > 1 && head[1].ends_with("-blocks") {
-        u := stats_int(head[1][0..head[1].len() - 7]) or { return }
+    if head.length() > 1 && head[1].ends_with("-blocks") {
+        u := stats_int(head[1][0..head[1].length() - 7]) or { return }
         unit = u
     }
     mut rest := ""
-    for i in 1..lines.len() {
+    for i in 1..lines.length() {
         rest = rest + " " + lines[i]
     }
     w := stats_words(rest)
-    if w.len() < 5 {
+    if w.length() < 5 {
         return
     }
-    n := w.len()
+    n := w.length()
     total := stats_int(w[n - 5]) or { return }
     used := stats_int(w[n - 4]) or { return }
     avail := stats_int(w[n - 3]) or { return }
@@ -388,8 +388,8 @@ pub fn parse_stats_reading(text: str) -> StatsReading {
 
 fn os_release_value(raw: str) -> str {
     mut v := raw.trim()
-    if v.len() >= 2 && (v.starts_with("\"") || v.starts_with("'")) {
-        v = v[1..v.len() - 1]
+    if v.length() >= 2 && (v.starts_with("\"") || v.starts_with("'")) {
+        v = v[1..v.length() - 1]
     }
     return "{v}"
 }
@@ -406,7 +406,7 @@ pub fn parse_os_name(text: str) -> str {
         }
         for line in sec.lines {
             kv := line.split_n("=", 2)
-            if kv.len() != 2 {
+            if kv.length() != 2 {
                 continue
             }
             if kv[0] == "NAME" {
@@ -418,13 +418,13 @@ pub fn parse_os_name(text: str) -> str {
             }
         }
     }
-    if name.len() > 0 && version.len() > 0 {
+    if name.length() > 0 && version.length() > 0 {
         return "{name} {version}"
     }
-    if pretty.len() > 0 {
+    if pretty.length() > 0 {
         return pretty
     }
-    if name.len() > 0 {
+    if name.length() > 0 {
         return name
     }
     return "Linux"
@@ -485,7 +485,7 @@ pub fn server_sample(session: str, os: str, prev: StatsReading, cur: StatsReadin
                 tx += c.tx - p.tx
             }
         }
-        if names.len() > 0 {
+        if names.length() > 0 {
             s.has_net = true
             s.rx_rate = f64(rx) / dt
             s.tx_rate = f64(tx) / dt

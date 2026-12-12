@@ -15,7 +15,7 @@ pub RDP_CERT_KEY_TYPE: str = "x509"
 
 // The host's type, `ssh` for a host that carries none.
 pub fn host_type_of(h: Host) -> str {
-    if h.host_type.len() == 0 {
+    if h.host_type.length() == 0 {
         return HOST_TYPE_SSH
     }
     return h.host_type
@@ -39,7 +39,7 @@ pub RDP_AUDIO_REMOTE: str = "remote"
 pub RDP_AUDIO_OFF: str = "off"
 
 pub fn rdp_audio_of(h: Host) -> str {
-    if h.rdp_audio.len() == 0 {
+    if h.rdp_audio.length() == 0 {
         return RDP_AUDIO_LOCAL
     }
     return h.rdp_audio
@@ -83,27 +83,27 @@ pub fn default_port_for(t: str) -> i64 {
 pub fn check_rdp_host(h: Host) -> void! {
     try check_text("domain", h.domain, 128, false)
     if !is_rdp_host(h) {
-        if h.domain.len() > 0 {
+        if h.domain.length() > 0 {
             return error(coded(ERR_INVALID, "a domain applies to RDP hosts only"))
         }
-        if h.rdp_audio.len() > 0 || h.rdp_microphone {
+        if h.rdp_audio.length() > 0 || h.rdp_microphone {
             return error(coded(ERR_INVALID, "audio and the microphone apply to RDP hosts only"))
         }
         return
     }
-    if h.rdp_audio.len() > 0 {
+    if h.rdp_audio.length() > 0 {
         try check_rdp_audio(h.rdp_audio)
     }
-    if h.key_id.len() > 0 {
+    if h.key_id.length() > 0 {
         return error(core_msg(MSG_HOST_RDP_NO_KEY, []))
     }
-    if h.jump_host_id.len() > 0 {
+    if h.jump_host_id.length() > 0 {
         return error(core_msg(MSG_HOST_RDP_NO_JUMP, []))
     }
-    if h.initial_command.len() > 0 {
+    if h.initial_command.length() > 0 {
         return error(coded(ERR_INVALID, "an RDP host has no initial command"))
     }
-    if h.sudo_password.len() > 0 {
+    if h.sudo_password.length() > 0 {
         return error(coded(ERR_INVALID, "an RDP host has no sudo password"))
     }
 }
@@ -424,7 +424,7 @@ pub type RdpEvent struct {
 // 22d2). `known_fingerprint` is the trusted one when it changed.
 pub fn rdp_cert_question(alias: str, hostname: str, port: i64, c: RdpCert, known_fingerprint: str) -> HostKeyQuestion {
     mut known_type := ""
-    if known_fingerprint.len() > 0 {
+    if known_fingerprint.length() > 0 {
         known_type = RDP_CERT_KEY_TYPE
     }
     return HostKeyQuestion{ alias: alias, addr: rdp_cert_addr(hostname, port), key_type: RDP_CERT_KEY_TYPE, fingerprint: c.fingerprint, known_key_type: known_type, known_fingerprint: known_fingerprint, subject: c.subject, issuer: c.issuer, valid_from: c.valid_from, valid_to: c.valid_to }

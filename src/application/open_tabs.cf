@@ -38,8 +38,8 @@ fn open_tab_view(hosts: []domain.Host, t: domain.OpenTab) -> OpenTabView {
     for id in t.places {
         mut alias := ""
         idx := host_index_by_id(hosts, id)
-        if id.len() > 0 && idx >= 0 {
-            h := hosts[usize(idx)]
+        if id.length() > 0 && idx >= 0 {
+            h := hosts[i64(idx)]
             if domain.is_rdp_host(h) == (t.kind == domain.OPEN_TAB_RDP) {
                 alias = h.alias
             } else if t.kind == domain.OPEN_TAB_RDP {
@@ -62,8 +62,8 @@ fn stored_open_tab(hosts: []domain.Host, v: OpenTabView) -> (domain.OpenTab, boo
     for alias in v.places {
         mut id := ""
         idx := host_index_by_alias(hosts, alias)
-        if alias.len() > 0 && idx >= 0 {
-            h := hosts[usize(idx)]
+        if alias.length() > 0 && idx >= 0 {
+            h := hosts[i64(idx)]
             if domain.is_rdp_host(h) == (v.kind == domain.OPEN_TAB_RDP) {
                 id = h.id
             }
@@ -83,7 +83,7 @@ fn reopen_tabs_on[T: ports.SettingsStore](settings: T) -> bool {
 // The open tabs kept for vault `vault`, as aliases; none with *Reopen tabs at start*
 // off or no vault.
 pub fn open_tabs[U: ports.UiStateStore, S: ports.VaultStore, T: ports.SettingsStore](ui: U, store: S, settings: T, vault: str) -> OpenTabsView! {
-    if vault.len() == 0 || !reopen_tabs_on(settings) {
+    if vault.length() == 0 || !reopen_tabs_on(settings) {
         return no_open_tabs()
     }
     s := load_ui_state(ui)
@@ -117,7 +117,7 @@ pub fn save_open_tabs[U: ports.UiStateStore, S: ports.VaultStore, T: ports.Setti
                 continue
             }
             if i64(i) == view.active {
-                active = i64(tabs.len())
+                active = i64(tabs.length())
             }
             tabs.push(t)
         }
@@ -151,7 +151,7 @@ pub fn forget_open_tabs[U: ports.UiStateStore](mut ui: U) -> i64! {
     mut n: i64 = 0
     for v in current.vaults {
         mut e := v
-        if e.tabs.len() > 0 {
+        if e.tabs.length() > 0 {
             n += 1
         }
         e.tabs = []

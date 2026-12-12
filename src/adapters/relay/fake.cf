@@ -183,7 +183,7 @@ fn settle(mut m: FakeMachine) {
 
 fn add_recent(mut m: FakeMachine, l: domain.MobileLine) {
     m.recent.insert(0, l)
-    if m.recent.len() > 5 {
+    if m.recent.length() > 5 {
         m.recent.pop()
     }
 }
@@ -195,8 +195,8 @@ fn request_command(r: domain.MobileRequest) -> str {
 // What time does on its own: requests run out at 0:00 (Flint denies them on the
 // computer), and the lines of allowed commands arrive.
 fn advance(mut d: FakeDesks, now: i64) {
-    for mi in 0..d.machines.len() {
-        for ai in 0..d.machines[mi].approvals.len() {
+    for mi in 0..d.machines.length() {
+        for ai in 0..d.machines[mi].approvals.length() {
             ap := d.machines[mi].approvals[ai]
             if ap.pending && ap.request.expires <= now {
                 d.machines[mi].approvals[ai].pending = false
@@ -217,7 +217,7 @@ fn advance(mut d: FakeDesks, now: i64) {
         }
         i := find_machine(d, due.machine)
         if i >= 0 {
-            add_recent(mut d.machines[usize(i)], due.line)
+            add_recent(mut d.machines[i64(i)], due.line)
             mark_changed(mut d, due.machine)
         }
     }
@@ -240,7 +240,7 @@ fn (self: FakeRelay) relay_hello(machine: str) -> domain.MobileHello! {
         if i < 0 {
             return none
         }
-        mut h := d.machines[usize(i)].hello
+        mut h := d.machines[i64(i)].hello
         h.now = wall_ms()
         return h
     })
@@ -258,7 +258,7 @@ fn (self: FakeRelay) relay_state(machine: str) -> domain.MobileState! {
         if i < 0 {
             return none
         }
-        m := d.machines[usize(i)]
+        m := d.machines[i64(i)]
         mut pending: []domain.MobileRequest = []
         for ap in m.approvals {
             if ap.pending {
@@ -289,25 +289,25 @@ fn (self: FakeRelay) relay_answer(machine: str, answer: domain.MobileAnswer) -> 
             // become until locked").
             ans.duration = if ans.duration == "4h" { "lock" } else { "4h" }
         }
-        m := d.machines[usize(mi)]
+        m := d.machines[i64(mi)]
         for ai, ap in m.approvals {
             if ap.request.id != ans.request {
                 continue
             }
             code := check(ap, d.policy, m.key, ans, now)
-            if code.len() > 0 {
+            if code.length() > 0 {
                 return domain.mobile_refused(ans.request, code)
             }
             // §6 step 6: the nonce is used, the approval answered.
-            d.machines[usize(mi)].approvals[ai].pending = false
-            d.machines[usize(mi)].approvals[ai].nonce_used = true
+            d.machines[i64(mi)].approvals[ai].pending = false
+            d.machines[i64(mi)].approvals[ai].nonce_used = true
             d.seq += 1
             r := ap.request
             mut grant := domain.mobile_no_grant()
             if ans.allow {
                 grant = domain.mobile_grant_for(ap, ans.duration, "g{d.seq:04x}", now)
-                if grant.id.len() > 0 {
-                    d.machines[usize(mi)].grants.insert(0, grant)
+                if grant.id.length() > 0 {
+                    d.machines[i64(mi)].grants.insert(0, grant)
                 }
                 mut l := fake_line(6000 + d.seq, now + FAKE_RAN_MS, request_command(r), r.host, "allowed", 0, r.id)
                 l.root = r.root
@@ -318,9 +318,9 @@ fn (self: FakeRelay) relay_answer(machine: str, answer: domain.MobileAnswer) -> 
             } else {
                 mut l := fake_line(6000 + d.seq, now, request_command(r), r.host, "denied", 0, r.id)
                 l.root = r.root
-                add_recent(mut d.machines[usize(mi)], l)
+                add_recent(mut d.machines[i64(mi)], l)
             }
-            settle(mut d.machines[usize(mi)])
+            settle(mut d.machines[i64(mi)])
             mark_changed(mut d, machine)
             return domain.MobileAnswered{ request: r.id, ok: true, grant: grant, error: "" }
         }
@@ -335,12 +335,12 @@ fn (self: FakeRelay) relay_stop(machine: str, grant: str) -> void! {
     code := self.desks.with_lock(|mut d: FakeDesks| -> str {
         advance(mut d, now)
         mi := find_machine(d, machine)
-        if mi < 0 || !d.machines[usize(mi)].peer.online {
+        if mi < 0 || !d.machines[i64(mi)].peer.online {
             return "unreachable"
         }
         mut kept: []domain.MobileGrant = []
         mut stopped: domain.MobileGrant? = none
-        for g in d.machines[usize(mi)].grants {
+        for g in d.machines[i64(mi)].grants {
             if g.id == grant {
                 stopped = g
             } else {
@@ -348,7 +348,7 @@ fn (self: FakeRelay) relay_stop(machine: str, grant: str) -> void! {
             }
         }
         if g := stopped {
-            d.machines[usize(mi)].grants = kept
+            d.machines[i64(mi)].grants = kept
             d.seq += 1
             mut l := fake_line(6000 + d.seq, now, "", g.hosts.join(", "), "stopped", 0, "")
             l.caller = g.caller
@@ -356,13 +356,13 @@ fn (self: FakeRelay) relay_stop(machine: str, grant: str) -> void! {
             l.grant_duration = g.duration
             l.root = g.root
             l.event = "grant_stopped"
-            add_recent(mut d.machines[usize(mi)], l)
-            settle(mut d.machines[usize(mi)])
+            add_recent(mut d.machines[i64(mi)], l)
+            settle(mut d.machines[i64(mi)])
             mark_changed(mut d, machine)
         }
         return ""
     })
-    if code.len() > 0 {
+    if code.length() > 0 {
         return error(code)
     }
 }
@@ -374,10 +374,10 @@ fn (self: FakeRelay) relay_log(machine: str, query: domain.MobileLogQuery) -> do
     page := self.desks.with_lock(|mut d: FakeDesks| -> domain.MobileLogPage? {
         advance(mut d, now)
         mi := find_machine(d, machine)
-        if mi < 0 || !d.machines[usize(mi)].peer.online {
+        if mi < 0 || !d.machines[i64(mi)].peer.online {
             return none
         }
-        return domain.mobile_log_page(query, domain.mobile_log_window(d.machines[usize(mi)].recent, query.from, query.to))
+        return domain.mobile_log_page(query, domain.mobile_log_window(d.machines[i64(mi)].recent, query.from, query.to))
     })
     if p := page {
         return p
@@ -390,12 +390,12 @@ fn (self: FakeRelay) relay_live(machine: str, live: domain.MobileLive) -> domain
     page := self.desks.with_lock(|mut d: FakeDesks| -> domain.MobileLogPage? {
         advance(mut d, now)
         mi := find_machine(d, machine)
-        if mi < 0 || !d.machines[usize(mi)].peer.online {
+        if mi < 0 || !d.machines[i64(mi)].peer.online {
             return none
         }
         mut mine: []domain.MobileLine = []
-        for l in d.machines[usize(mi)].recent {
-            if (live.grant.len() > 0 && l.grant == live.grant) || (live.request.len() > 0 && l.request == live.request) {
+        for l in d.machines[i64(mi)].recent {
+            if (live.grant.length() > 0 && l.grant == live.grant) || (live.request.length() > 0 && l.request == live.request) {
                 mine.push(l)
             }
         }
@@ -419,10 +419,10 @@ fn (self: FakeRelay) relay_lines() -> []domain.MobileLiveLine {
 fn (self: FakeRelay) relay_pair(machine: str, device: str, sign_key: []byte) -> void! {
     ok := self.desks.with_lock(|mut d: FakeDesks| -> bool {
         i := find_machine(d, machine)
-        if i < 0 || device != d.machines[usize(i)].peer.device {
+        if i < 0 || device != d.machines[i64(i)].peer.device {
             return false
         }
-        d.machines[usize(i)].key = sign_key
+        d.machines[i64(i)].key = sign_key
         return true
     })
     if !ok {
@@ -438,7 +438,7 @@ fn (self: FakeRelay) relay_unpair(machine: str) -> void! {
         if i < 0 {
             return false
         }
-        d.machines.remove(usize(i))
+        d.machines.remove(i64(i))
         d.changed.push(machine)
         return true
     })
@@ -456,7 +456,7 @@ fn (self: FakeRelay) relay_wait(timeout_ms: i64) -> []str {
             d.changed = []
             return out
         })
-        if changed.len() > 0 || time.now_ms() >= deadline {
+        if changed.length() > 0 || time.now_ms() >= deadline {
             return changed
         }
         time.sleep_ms(100)

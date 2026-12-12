@@ -36,7 +36,7 @@ fn usage(message: str) -> domain.RootOutcome {
 }
 
 fn main() {
-    if os.args().len() > 1 {
+    if os.args().length() > 1 {
         finish(usage("flint-update-root takes no arguments: Flint runs it through pkexec"))
         return
     }
@@ -55,7 +55,7 @@ fn main() {
     mut key := hex.decode(domain.UPDATE_PUBLIC_KEY_HEX) or []
     // CFIRE-UPSTREAM: CF-196 (`mut x := CONST` of another package infers no type)
     mut prefix: str = domain.UPDATE_DOWNLOAD_PREFIX
-    if version.UPDATE_TEST_KEY_HEX.len() > 0 {
+    if version.UPDATE_TEST_KEY_HEX.length() > 0 {
         key = hex.decode(version.UPDATE_TEST_KEY_HEX) or []
         prefix = domain.update_download_prefix(version.UPDATE_TEST_FEED)
         eprintln("flint-update-root: a test package: the test feed's key")

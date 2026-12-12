@@ -11,7 +11,7 @@ type TestCrypto struct {
     seed: u8
 }
 
-fn (self: TestCrypto) random_bytes(n: usize) -> []byte {
+fn (self: TestCrypto) random_bytes(n: i64) -> []byte {
     mut b := make([]byte, n)
     for i in 0..n {
         b[i] = byte(u8(i) * 7 + self.seed)
@@ -19,7 +19,7 @@ fn (self: TestCrypto) random_bytes(n: usize) -> []byte {
     return b
 }
 
-fn (self: TestCrypto) derive_key(_password: str, _salt: []byte, _ops: u64, _mem_bytes: usize) -> []byte! {
+fn (self: TestCrypto) derive_key(_password: str, _salt: []byte, _ops: u64, _mem_bytes: i64) -> []byte! {
     return error("unused")
 }
 
@@ -35,7 +35,7 @@ fn (self: TestCrypto) unseal(_key: []byte, _sealed: []byte, _aad: []byte) -> []b
     return error("unused")
 }
 
-fn (self: TestCrypto) digest(data: []byte, out_len: usize) -> []byte! {
+fn (self: TestCrypto) digest(data: []byte, out_len: i64) -> []byte! {
     mut res := make([]byte, out_len)
     for i, b in data {
         j := i % out_len
@@ -46,10 +46,10 @@ fn (self: TestCrypto) digest(data: []byte, out_len: usize) -> []byte! {
 }
 
 fn (self: TestCrypto) equal(a: []byte, b: []byte) -> bool {
-    if a.len() != b.len() {
+    if a.length() != b.length() {
         return false
     }
-    for i in 0..a.len() {
+    for i in 0..a.length() {
         if a[i] != b[i] {
             return false
         }
@@ -94,7 +94,7 @@ fn (self: MemStore) blob_vaults() -> []domain.ServerVault! {
     for id in ids {
         head := try self.blob_head(id)
         mut label := ""
-        for i in 0..self.label_of.len() {
+        for i in 0..self.label_of.length() {
             if self.label_of[i] == id {
                 label = self.labels[i].label
             }
@@ -118,7 +118,7 @@ fn (self: MemStore) blob_head(vault_id: str) -> domain.BlobVersion! {
 }
 
 fn (self: MemStore) blob_read(vault_id: str, version: i64) -> str! {
-    for i in 0..self.versions.len() {
+    for i in 0..self.versions.length() {
         if self.versions[i].vault_id == vault_id && self.versions[i].version == version {
             return self.datas[i]
         }
@@ -133,14 +133,14 @@ fn (mut self: MemStore) blob_write(vault_id: str, version: i64, data: str, now_m
         self.datas.push("other")
         return error(domain.coded(domain.ERR_CONFLICT, "another writer"))
     }
-    self.versions.push(domain.BlobVersion{ version: version, vault_id: vault_id, size: i64(data.len()), stored_at: now_ms })
+    self.versions.push(domain.BlobVersion{ version: version, vault_id: vault_id, size: i64(data.length()), stored_at: now_ms })
     self.datas.push(data)
 }
 
 fn (self: MemStore) blob_versions(vault_id: str) -> []domain.BlobVersion! {
     mut newest: []domain.BlobVersion = []
-    for k in 0..self.versions.len() {
-        v := self.versions[self.versions.len() - 1 - k]
+    for k in 0..self.versions.length() {
+        v := self.versions[self.versions.length() - 1 - k]
         if v.vault_id == vault_id {
             newest.push(v)
         }
@@ -151,13 +151,13 @@ fn (self: MemStore) blob_versions(vault_id: str) -> []domain.BlobVersion! {
 fn (mut self: MemStore) blob_delete(vault_id: str) -> void! {
     mut versions: []domain.BlobVersion = []
     mut datas: []str = []
-    for i in 0..self.versions.len() {
+    for i in 0..self.versions.length() {
         if self.versions[i].vault_id != vault_id {
             versions.push(self.versions[i])
             datas.push(self.datas[i])
         }
     }
-    if versions.len() == self.versions.len() {
+    if versions.length() == self.versions.length() {
         return error(domain.coded(domain.ERR_NOT_FOUND, "no vault {vault_id}"))
     }
     self.versions = versions
@@ -169,7 +169,7 @@ fn (mut self: MemStore) blob_set_label(vault_id: str, label: str) -> void! {
     if head.version == 0 {
         return error(domain.coded(domain.ERR_NOT_FOUND, "no vault {vault_id}"))
     }
-    for i in 0..self.label_of.len() {
+    for i in 0..self.label_of.length() {
         if self.label_of[i] == vault_id {
             self.labels[i] = LabelBody{ label: label }
             return
@@ -227,7 +227,7 @@ test "the token or only its hash configures the server, never both and never a s
     server_config_from(crypto, "", hex.encode(h).to_upper(), 10) or err {
         codes.push(domain.error_code_of(err.message()))
     }
-    assert_eq(codes.len(), usize(5))
+    assert_eq(codes.length(), i64(5))
     assert_eq(codes[0], domain.ERR_USAGE)
     assert_eq(codes[1], domain.ERR_USAGE)
     assert_eq(codes[2], domain.ERR_INVALID)
@@ -237,8 +237,8 @@ test "the token or only its hash configures the server, never both and never a s
 test "a new token is 64 hex characters and its hash configures the server" {
     crypto := TestCrypto{ seed: 3 }
     pair := try new_server_token(crypto)
-    assert_eq(pair.token.len(), usize(64))
-    assert_eq(pair.hash.len(), usize(64))
+    assert_eq(pair.token.length(), i64(64))
+    assert_eq(pair.hash.length(), i64(64))
     cfg := try server_config_from(crypto, "", pair.hash, 10)
     assert(token_matches(crypto, cfg, "Bearer " + pair.token))
 }
@@ -309,7 +309,7 @@ test "an upload over a version not merged gets 409 with the newest version" {
     // A first upload where a vault already is conflicts too.
     assert_eq(serve_vault_request(crypto, mut store, mut gate, cfg, first_upload("d"), 4, 4).status, i32(409))
     // Nothing was stored by either.
-    assert_eq(store.versions.len(), usize(2))
+    assert_eq(store.versions.length(), i64(2))
     assert_eq(serve_vault_request(crypto, mut store, mut gate, cfg, rq("GET", "", ""), 5, 5).body, "b")
 }
 
@@ -348,7 +348,7 @@ test "an upload of another vault is refused with 412" {
     reply := serve_vault_request(crypto, mut store, mut gate, cfg, r, 2, 2)
     assert_eq(reply.status, i32(412))
     assert_eq(reply.vault_id, VID)
-    assert_eq(store.versions.len(), usize(1))
+    assert_eq(store.versions.length(), i64(1))
 }
 
 test "an upload without a precondition, a vault id or a body is refused" {
@@ -370,7 +370,7 @@ test "an upload without a precondition, a vault id or a body is refused" {
         big += "x"
     }
     assert_eq(serve_vault_request(crypto, mut store, mut gate, cfg, first_upload(big), 1, 1).status, i32(413))
-    assert_eq(store.versions.len(), usize(0))
+    assert_eq(store.versions.length(), i64(0))
 }
 
 test "another path gets 404 and another method 405, after the token" {
@@ -423,9 +423,9 @@ test "delete removes a vault and every version, and says when there is none" {
     v := try server_vault_named(mut store, VID[..6])
     try delete_server_vault(mut store, v.id)
     left := try list_server_vaults(mut store)
-    assert_eq(left.len(), usize(1))
+    assert_eq(left.length(), i64(1))
     assert_eq(left[0].id, VID2)
-    assert_eq((try store.blob_versions(VID)).len(), usize(0))
+    assert_eq((try store.blob_versions(VID)).length(), i64(0))
     mut code := ""
     delete_server_vault(mut store, VID) or err { code = domain.error_code_of(err.message()) }
     assert_eq(code, domain.ERR_NOT_FOUND)
@@ -453,7 +453,7 @@ test "restore makes a kept version the newest as a new version" {
     restore_vault_version(mut empty, VID, 1, 50) or err {
         codes.push(domain.error_code_of(err.message()))
     }
-    assert_eq(codes.len(), usize(3))
+    assert_eq(codes.length(), i64(3))
     assert_eq(codes[0], domain.ERR_INVALID)
     assert_eq(codes[1], domain.ERR_NOT_FOUND)
     assert_eq(codes[2], domain.ERR_NOT_FOUND)
@@ -506,7 +506,7 @@ test "one server keeps several vaults, each with its own versions" {
     l := serve_vault_request(crypto, mut store, mut gate, cfg, list_req(), 9, 9)
     assert_eq(l.status, i32(200))
     got := try json.parse[VaultsBody](l.body)
-    assert_eq(got.vaults.len(), usize(2))
+    assert_eq(got.vaults.length(), i64(2))
     assert_eq(got.vaults[0].id, VID)
     assert_eq(got.vaults[0].version, i64(2))
     assert_eq(got.vaults[0].updated_at, i64(4))
@@ -596,7 +596,7 @@ test "a server command names a vault by id, a prefix, or none when there is one"
     server_vault_named(mut store, "ff") or err {
         codes.push(domain.error_code_of(err.message()))
     }
-    assert_eq(codes.len(), usize(4))
+    assert_eq(codes.length(), i64(4))
     assert_eq(codes[0], domain.ERR_NOT_FOUND)
     assert_eq(codes[1], domain.ERR_USAGE)
     assert_eq(codes[2], domain.ERR_NOT_FOUND)

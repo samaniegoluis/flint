@@ -13,7 +13,7 @@ test "the pairing key is kept once and follows the activity file through a re-ke
     try store.vault_create(path, test_key(7), test_salt_bytes())
     try attach_test_activity(mut store, path, 8)
     try store.vault_set_meta(domain.VAULT_META_ID, TEST_VAULT_ID)
-    assert_eq((try store.pair_key_get()).len(), 0, "no key before the first pairing")
+    assert_eq((try store.pair_key_get()).length(), 0, "no key before the first pairing")
     try store.pair_key_put(test_key(42))
     try store.pair_key_put(test_key(43))
     assert(try store.pair_key_get() == test_key(42), "the first key stays")

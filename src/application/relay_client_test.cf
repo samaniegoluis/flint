@@ -27,27 +27,27 @@ fn (self: FakeEnvCrypto) seal(key: []byte, plaintext: []byte, aad: []byte) -> []
 }
 
 fn (self: FakeEnvCrypto) unseal(key: []byte, sealed: []byte, aad: []byte) -> []byte! {
-    if sealed.len() < 24 {
+    if sealed.length() < 24 {
         return error("invalid: short")
     }
     return try self.inner.unseal(key, sealed[24..], aad)
 }
 
-fn (self: FakeEnvCrypto) pad(data: []byte, block: usize) -> []byte! {
-    total := (data.len() / block + 1) * block
+fn (self: FakeEnvCrypto) pad(data: []byte, block: i64) -> []byte! {
+    total := (data.length() / block + 1) * block
     mut out := make([]byte, total)
-    for i in 0..data.len() {
+    for i in 0..data.length() {
         out[i] = data[i]
     }
-    out[data.len()] = u8(0x80)
+    out[data.length()] = u8(0x80)
     return out
 }
 
-fn (self: FakeEnvCrypto) unpad(padded: []byte, block: usize) -> []byte! {
-    if padded.len() == 0 || padded.len() % block != 0 {
+fn (self: FakeEnvCrypto) unpad(padded: []byte, block: i64) -> []byte! {
+    if padded.length() == 0 || padded.length() % block != 0 {
         return error("invalid: blocks")
     }
-    mut i := padded.len()
+    mut i := padded.length()
     for i > 0 && padded[i - 1] == 0 {
         i -= 1
     }
@@ -91,7 +91,7 @@ test "a message sealed by one end opens at the other, padded to 512-byte blocks"
     assert_eq(try mobile_open(c, mut desk, back), "{\"type\":\"state_get\"}")
     // the same short message and a 400-byte one seal to boxes of one size
     long := try mobile_seal(c, mut desk, "queue", "x".repeat(400))
-    assert_eq(long.box.len(), e.box.len())
+    assert_eq(long.box.length(), e.box.length())
 }
 
 test "an envelope opens once: a repeat is old, and so is anything at or below the last taken" {
@@ -168,12 +168,12 @@ fn script_socket() -> ScriptSocket {
 fn (mut self: ScriptSocket) socket_open(url: str, token: str, _timeout_ms: i64) -> domain.RelayOpen {
     self.opened_urls.push(url)
     self.tokens.push(token)
-    if self.opens.len() == 0 {
+    if self.opens.length() == 0 {
         return domain.relay_opened()
     }
     r := self.opens[0]
     mut rest: []domain.RelayOpen = []
-    for i in 1..self.opens.len() {
+    for i in 1..self.opens.length() {
         rest.push(self.opens[i])
     }
     self.opens = rest
@@ -190,12 +190,12 @@ fn (mut self: ScriptSocket) socket_send(text: str) -> void! {
 }
 
 fn (mut self: ScriptSocket) socket_recv(_timeout_ms: i64) -> domain.RelayRecv {
-    if self.recvs.len() == 0 {
+    if self.recvs.length() == 0 {
         return domain.relay_recv_idle()
     }
     r := self.recvs[0]
     mut rest: []domain.RelayRecv = []
-    for i in 1..self.recvs.len() {
+    for i in 1..self.recvs.length() {
         rest.push(self.recvs[i])
     }
     self.recvs = rest
@@ -251,7 +251,7 @@ test "a drop is tried again after 1 s, then 2 s, and an open resets the wait" {
     assert_eq(ev.retry_at, i64(1000))
     // not due yet: no open
     assert_eq(relay_turn(mut cl, mut s, 500, 100).kind, "down")
-    assert_eq(s.opened_urls.len(), usize(1))
+    assert_eq(s.opened_urls.length(), i64(1))
     ev = relay_turn(mut cl, mut s, 1000, 100)
     assert_eq(ev.reason, "refused 503")
     assert_eq(ev.status, i64(503))
@@ -283,7 +283,7 @@ test "a refused token, a machine not registered, unpaired, replaced or a refused
         assert_eq(ev.reason, "refused {status}")
         // and it never opens again, so a bad token is counted once in the server's gate
         assert_eq(relay_turn(mut cl, mut s, 999999, 100).kind, "stopped")
-        assert_eq(s.opened_urls.len(), usize(1))
+        assert_eq(s.opened_urls.length(), i64(1))
     }
     for code in [4001, 4000, 1008, 1009] {
         mut s := script_socket()
@@ -303,7 +303,7 @@ test "frames sent while down wait in the outbox and go first, in order, once up"
     mut cl := try relay_client("https://v.example.net", "t", false, RC_MACHINE)
     try relay_send(mut cl, mut s, "a")
     try relay_send(mut cl, mut s, "b")
-    assert_eq(s.sent.len(), usize(0))
+    assert_eq(s.sent.length(), i64(0))
     assert_eq(relay_turn(mut cl, mut s, 0, 100).kind, "connected")
     assert_eq(s.sent, ["a", "b"])
     try relay_send(mut cl, mut s, "c")
@@ -321,7 +321,7 @@ test "frames sent while down wait in the outbox and go first, in order, once up"
     for i in 0..(RELAY_OUTBOX_MAX + 3) {
         try relay_send(mut cl2, mut s, "{i}")
     }
-    assert_eq(cl2.outbox.len(), RELAY_OUTBOX_MAX)
+    assert_eq(cl2.outbox.length(), RELAY_OUTBOX_MAX)
     assert_eq(cl2.outbox[0], "3")
 }
 
@@ -355,14 +355,14 @@ test "an envelope is taken once and acknowledged, a repeat acknowledged again; a
     mut failed := false
     relay_take(c, mut cl, mut s, mut phone, b.frame) or { failed = true }
     assert(failed)
-    assert_eq(s.sent.len(), usize(2))
+    assert_eq(s.sent.length(), i64(2))
 }
 
 test "a message of MOBILE_MESSAGE_MAX bytes seals to a frame under the relay's limit" {
     c := env_crypto()
     mut desk := desk_channel()
     e := try mobile_seal(c, mut desk, "queue", "x".repeat(domain.MOBILE_MESSAGE_MAX))
-    assert(json.stringify(e).len() <= domain.MOBILE_FRAME_MAX, "a page that fits is a frame the relay takes")
+    assert(json.stringify(e).length() <= domain.MOBILE_FRAME_MAX, "a page that fits is a frame the relay takes")
 }
 
 test "a state the desktop sealed before a queued line opens when the relay sends the line first" {

@@ -11,18 +11,18 @@ pub MOBILE_MSG_DOMAIN: str = "flint/mobile-msg/v1"
 pub MOBILE_ENVELOPE_V: i64 = 1
 // The plaintext is padded to a multiple of this (sodium_pad), so the server cannot tell
 // a short message from a long one by its size.
-pub MOBILE_PAD_BLOCK: usize = 512
+pub MOBILE_PAD_BLOCK: i64 = 512
 pub MOBILE_DIR_M2P: str = "m2p"
 pub MOBILE_DIR_P2M: str = "p2m"
 pub MOBILE_SLOT_QUEUE: str = "queue"
 pub MOBILE_SLOT_STATE: str = "state"
 // The relay closes a socket that sends a frame over this (§7.1, 1009).
-pub MOBILE_FRAME_MAX: usize = 65536
+pub MOBILE_FRAME_MAX: i64 = 65536
 // The most a message may take before it is sealed (milestone 107's owner check: a page of
 // the log over it was never sent). Its box is padded to MOBILE_PAD_BLOCK, grows by its
 // tag and by a third in base64url, inside a header of a few hundred bytes:
 // (45056 + 512 + 16) × 4/3 + 1024 stays under MOBILE_FRAME_MAX.
-pub MOBILE_MESSAGE_MAX: usize = 45056
+pub MOBILE_MESSAGE_MAX: i64 = 45056
 
 // What the server sees and routes (§3.2). `nonce` and `box` are base64url without
 // padding: 24 random bytes, and the XChaCha20-Poly1305 box of the padded message.
@@ -69,7 +69,7 @@ pub fn envelope_header_problem(e: MobileEnvelope) -> str {
     if e.seq < 1 {
         return "seq"
     }
-    if e.nonce.len() == 0 || e.box.len() == 0 {
+    if e.nonce.length() == 0 || e.box.length() == 0 {
         return "empty"
     }
     return ""
@@ -167,7 +167,7 @@ pub RELAY_FRAME_UNPAIRED: str = "unpaired"
 // The frame's kind: an envelope, `presence` (to a desktop), `machine` (to a phone),
 // `unpaired` (to a phone); "" for anything else, which a client ignores.
 pub fn relay_frame_kind(f: RelayFrame) -> str {
-    if f.ctl.len() == 0 {
+    if f.ctl.length() == 0 {
         return RELAY_FRAME_ENVELOPE
     }
     if f.ctl == RELAY_FRAME_PRESENCE || f.ctl == RELAY_FRAME_MACHINE || f.ctl == RELAY_FRAME_UNPAIRED {

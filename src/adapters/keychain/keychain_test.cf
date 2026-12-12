@@ -7,7 +7,7 @@ import "../../ports"
 
 fn keychain_port_check[K: ports.Keychain](k: K) -> bool {
     got := k.keychain_load("flint-test-absent-" + sha256.random_hex(8)) or { return true }
-    return got.len() == 0
+    return got.length() == 0
 }
 
 fn random_key_bytes() -> []byte {
@@ -53,7 +53,7 @@ test "save, load, overwrite and forget a vault key in the OS keychain" {
     try kc.keychain_save(account, other)
     assert((try kc.keychain_load(account)) == other)
     try kc.keychain_forget(account)
-    assert_eq((try kc.keychain_load(account)).len(), 0)
+    assert_eq((try kc.keychain_load(account)).length(), 0)
     try kc.keychain_forget(account)
 }
 
@@ -62,7 +62,7 @@ test "a disabled keychain stores nothing and finds nothing" {
     kc := new_os_keychain(false)
     kc.keychain_save("x", [byte(1)]) or { refused += 1 }
     assert_eq(refused, 1)
-    assert_eq((try kc.keychain_load("x")).len(), 0)
+    assert_eq((try kc.keychain_load("x")).length(), 0)
     try kc.keychain_forget("x")
 }
 

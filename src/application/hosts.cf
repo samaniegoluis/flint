@@ -126,7 +126,7 @@ fn host_alias_of(hosts: []domain.Host, id: str) -> str {
     if idx < 0 {
         return ""
     }
-    return hosts[usize(idx)].alias
+    return hosts[i64(idx)].alias
 }
 
 fn host_view(cat: domain.Catalog, h: domain.Host) -> HostView {
@@ -143,8 +143,8 @@ fn host_view(cat: domain.Catalog, h: domain.Host) -> HostView {
         jump: host_alias_of(cat.hosts, h.jump_host_id),
         credential: cred_name_of(cat.creds, h.credential_id),
         key: key_name_of(cat.keys, h.key_id),
-        has_password: h.password.len() > 0,
-        has_sudo_password: h.sudo_password.len() > 0,
+        has_password: h.password.length() > 0,
+        has_sudo_password: h.sudo_password.length() > 0,
         command: h.initial_command,
         keep_shell: h.keep_shell,
         host_type: domain.host_type_of(h),
@@ -167,14 +167,14 @@ fn require_host(hosts: []domain.Host, alias: str) -> domain.Host! {
     if idx < 0 {
         return error(domain.core_msg(domain.MSG_HOST_NOT_FOUND, ["{alias}"]))
     }
-    return hosts[usize(idx)]
+    return hosts[i64(idx)]
 }
 
 // True if following jump hosts from `start` reaches `target`.
 fn jump_chain_reaches(hosts: []domain.Host, start: str, target: str) -> bool {
     mut cur := start
     mut steps := 0
-    for cur.len() > 0 && steps <= hosts.len() {
+    for cur.length() > 0 && steps <= hosts.length() {
         if cur == target {
             return true
         }
@@ -182,7 +182,7 @@ fn jump_chain_reaches(hosts: []domain.Host, start: str, target: str) -> bool {
         if idx < 0 {
             return false
         }
-        cur = hosts[usize(idx)].jump_host_id
+        cur = hosts[i64(idx)].jump_host_id
         steps += 1
     }
     return false
@@ -195,7 +195,7 @@ fn apply_host_patch[C: ports.Crypto, S: ports.VaultStore](crypto: C, mut store: 
     if p.set_alias {
         h.alias = p.alias
         other := host_index_by_alias(cat.hosts, p.alias)
-        if other >= 0 && cat.hosts[usize(other)].id != h.id {
+        if other >= 0 && cat.hosts[i64(other)].id != h.id {
             return error(domain.core_msg(domain.MSG_HOST_EXISTS, ["{p.alias}"]))
         }
     }
@@ -248,14 +248,14 @@ fn apply_host_patch[C: ports.Crypto, S: ports.VaultStore](crypto: C, mut store: 
     // Field rules first, so a bad value is reported before any group is created.
     try domain.check_host(h)
     if p.set_group {
-        if domain.split_group_path(p.group).len() == 0 {
+        if domain.split_group_path(p.group).length() == 0 {
             h.group_id = ""
         } else {
             h.group_id = try ensure_group_path(crypto, mut store, p.group)
         }
     }
     if p.set_jump {
-        if p.jump.len() == 0 {
+        if p.jump.length() == 0 {
             h.jump_host_id = ""
         } else if domain.is_rdp_host(h) {
             return error(domain.core_msg(domain.MSG_HOST_RDP_NO_JUMP, []))
@@ -272,22 +272,22 @@ fn apply_host_patch[C: ports.Crypto, S: ports.VaultStore](crypto: C, mut store: 
         }
     }
     if p.set_credential {
-        if p.credential.len() == 0 {
+        if p.credential.length() == 0 {
             h.credential_id = ""
         } else {
             idx := cred_index_by_name(cat.creds, p.credential)
             if idx < 0 {
                 return error(domain.core_msg(domain.MSG_CREDENTIAL_NOT_FOUND, ["{p.credential}"]))
             }
-            cred := cat.creds[usize(idx)]
-            if domain.is_rdp_host(h) && cred.password.len() == 0 {
+            cred := cat.creds[i64(idx)]
+            if domain.is_rdp_host(h) && cred.password.length() == 0 {
                 return error(domain.core_msg(domain.MSG_HOST_RDP_CREDENTIAL_NO_PASSWORD, ["{cred.name}"]))
             }
             h.credential_id = cred.id
         }
     }
     if p.set_key {
-        if p.key.len() == 0 {
+        if p.key.length() == 0 {
             h.key_id = ""
         } else if domain.is_rdp_host(h) {
             return error(domain.core_msg(domain.MSG_HOST_RDP_NO_KEY, []))
@@ -296,7 +296,7 @@ fn apply_host_patch[C: ports.Crypto, S: ports.VaultStore](crypto: C, mut store: 
             if idx < 0 {
                 return error(domain.core_msg(domain.MSG_KEY_NOT_FOUND, ["{p.key}"]))
             }
-            h.key_id = cat.keys[usize(idx)].id
+            h.key_id = cat.keys[i64(idx)].id
         }
     }
     if p.set_password {
@@ -346,7 +346,7 @@ fn adopt_known_host[S: ports.VaultStore](mut store: S, alias: str) -> void! {
     h := try require_host(cat.hosts, alias)
     addr := domain.known_host_addr(h.hostname, h.port)
     for k in try store.known_hosts_all() {
-        if k.addr == addr && k.host_id.len() == 0 {
+        if k.addr == addr && k.host_id.length() == 0 {
             try store.known_host_put(domain.KnownHost{ addr: k.addr, key_type: k.key_type, fingerprint: k.fingerprint, host_id: h.id, added_at: k.added_at })
         }
     }
@@ -373,7 +373,7 @@ pub fn show_host[S: ports.VaultStore](store: S, alias: str) -> HostView! {
 fn group_within(groups: []domain.Group, id: str, ancestor: str) -> bool {
     mut cur := id
     mut steps := 0
-    for cur.len() > 0 && steps <= groups.len() {
+    for cur.length() > 0 && steps <= groups.length() {
         if cur == ancestor {
             return true
         }
@@ -381,7 +381,7 @@ fn group_within(groups: []domain.Group, id: str, ancestor: str) -> bool {
         if idx < 0 {
             return false
         }
-        cur = groups[usize(idx)].parent_id
+        cur = groups[i64(idx)].parent_id
         steps += 1
     }
     return false
@@ -392,16 +392,16 @@ fn group_within(groups: []domain.Group, id: str, ancestor: str) -> bool {
 pub fn list_hosts[S: ports.VaultStore](store: S, group: str, tag: str) -> []HostView! {
     cat := try load_catalog(store)
     mut group_id := ""
-    if group.len() > 0 {
+    if group.length() > 0 {
         group_id = try require_group_id(cat.groups, group)
     }
     mut views: []HostView = []
     for h in cat.hosts {
         mut keep := true
-        if group_id.len() > 0 && !group_within(cat.groups, h.group_id, group_id) {
+        if group_id.length() > 0 && !group_within(cat.groups, h.group_id, group_id) {
             keep = false
         }
-        if tag.len() > 0 {
+        if tag.length() > 0 {
             mut tagged := false
             for t in h.tags {
                 if lower_ascii(t) == lower_ascii(tag) {

@@ -37,7 +37,7 @@ test "a GUI session mailbox carries input, resizes and close" {
     assert_eq(term.term_size().cols, 120)
     mut bad := ""
     gui_session_resize("t1", 0, 40) or err { bad = "{err.message()}" }
-    assert(bad.len() > 0)
+    assert(bad.length() > 0)
 
     term.term_output("hi")
     assert(app.last_emitted_payload("terminal:output").contains("aGk="))
@@ -47,14 +47,14 @@ test "a GUI session mailbox carries input, resizes and close" {
     assert(gui_session_close("t1"))
     mut gone := ""
     term.term_input(5) or err { gone = "{err.message()}" }
-    assert(gone.len() > 0)
+    assert(gone.length() > 0)
     mut late := ""
     gui_session_input("t1", "x") or err { late = "{err.message()}" }
-    assert(late.len() > 0)
+    assert(late.length() > 0)
     gui_session_drop("t1")
     mut missing := ""
     gui_session_input("t1", "x") or err { missing = "{err.message()}" }
-    assert(missing.len() > 0)
+    assert(missing.length() > 0)
     assert(domain.error_code_of("{missing}") == domain.ERR_NOT_FOUND)
 }
 
@@ -67,7 +67,7 @@ fn answer_when_asked(mut app: webui.App, session: str, ok: bool, value: str) {
                 rest := payload[start + 10..]
                 end := rest.index_of("\"") or 0
                 id := rest[..end]
-                if id.len() > 0 {
+                if id.length() > 0 {
                     // An earlier prompt's payload is refused; keep waiting.
                     mut answered := true
                     gui_session_answer(session, id, ok, value, ok) or {
@@ -158,7 +158,7 @@ test "the GUI prompter blocks until the page answers or cancels" {
     // An answer for a prompt that is not waiting is refused.
     mut stale := ""
     gui_session_answer("p1", "password-0", true, "x", false) or err { stale = "{err.message()}" }
-    assert(stale.len() > 0)
+    assert(stale.length() > 0)
     gui_session_drop("p1")
 }
 
@@ -176,7 +176,7 @@ test "a prompt fails at once when its session is closed" {
         }
         mut r := ""
         p.prompt_password(domain.PasswordQuestion{ user: "luis", alias: "web", save_to: "", save_name: "" }) or err { r = "{err.message()}" }
-        failed = r.len() > 0
+        failed = r.length() > 0
     }
     assert(failed)
     gui_session_drop("c1")

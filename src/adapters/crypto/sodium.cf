@@ -8,10 +8,10 @@ package flint_crypto
 // CFIRE-UPSTREAM: CF-006
 import cpp "sodium.h"
 
-KEY_LEN: usize = 32
-SALT_LEN: usize = 16
-pub NONCE_LEN: usize = 24
-TAG_LEN: usize = 16
+KEY_LEN: i64 = 32
+SALT_LEN: i64 = 16
+pub NONCE_LEN: i64 = 24
+TAG_LEN: i64 = 16
 
 // Stateless: the KDF cost is chosen by the caller (the vault format pins it, D-017).
 pub type Sodium struct {
@@ -39,7 +39,7 @@ pub fn new_sodium() -> Sodium! {
     return Sodium{ ready: true }
 }
 
-fn (self: Sodium) random_bytes(n: usize) -> []byte {
+fn (self: Sodium) random_bytes(n: i64) -> []byte {
     mut buf := make([]byte, n)
     // CFIRE-UPSTREAM: CF-006
     cpp {
@@ -50,8 +50,8 @@ fn (self: Sodium) random_bytes(n: usize) -> []byte {
 
 // Derives a KEY_LEN-byte key from a password with Argon2id (v1.3), at the given
 // cost. `mem_bytes` is the memory limit in bytes.
-fn (self: Sodium) derive_key(password: str, salt: []byte, ops: u64, mem_bytes: usize) -> []byte! {
-    if salt.len() != SALT_LEN {
+fn (self: Sodium) derive_key(password: str, salt: []byte, ops: u64, mem_bytes: i64) -> []byte! {
+    if salt.length() != SALT_LEN {
         return error("internal: salt must be {SALT_LEN} bytes")
     }
     mut key := make([]byte, KEY_LEN)
@@ -71,10 +71,10 @@ fn (self: Sodium) derive_key(password: str, salt: []byte, ops: u64, mem_bytes: u
 // Derives subkey number `id` of `master` for an 8-byte `kdf_context`, with libsodium
 // crypto_kdf (BLAKE2b). Different ids or contexts give independent keys.
 fn (self: Sodium) derive_subkey(master: []byte, id: u64, kdf_context: str) -> []byte! {
-    if master.len() != KEY_LEN {
+    if master.length() != KEY_LEN {
         return error("internal: master key must be {KEY_LEN} bytes")
     }
-    if kdf_context.len() != 8 {
+    if kdf_context.length() != 8 {
         return error("internal: kdf context must be 8 bytes")
     }
     mut sub := make([]byte, KEY_LEN)
@@ -93,7 +93,7 @@ fn (self: Sodium) derive_subkey(master: []byte, id: u64, kdf_context: str) -> []
 
 // A BLAKE2b digest (libsodium crypto_generichash) of `data`, `out_len` bytes long
 // (16 to 64). Not a key derivation: it names things, such as a vault by its salt.
-fn (self: Sodium) digest(data: []byte, out_len: usize) -> []byte! {
+fn (self: Sodium) digest(data: []byte, out_len: i64) -> []byte! {
     if out_len < 16 || out_len > 64 {
         return error("internal: digest length must be 16 to 64 bytes")
     }
@@ -111,10 +111,10 @@ fn (self: Sodium) digest(data: []byte, out_len: usize) -> []byte! {
 
 // Compares in constant time (sodium_memcmp); false when the lengths differ.
 fn (self: Sodium) equal(a: []byte, b: []byte) -> bool {
-    if a.len() != b.len() {
+    if a.length() != b.length() {
         return false
     }
-    if a.len() == 0 {
+    if a.length() == 0 {
         return true
     }
     mut rc: i32 = -1
@@ -128,7 +128,7 @@ fn (self: Sodium) equal(a: []byte, b: []byte) -> bool {
 // The `UpdateVerifier` port (milestone 52, Principle 15): an Ed25519 detached
 // signature of `message` under `public_key`, through crypto_sign_verify_detached.
 fn (self: Sodium) update_verify(message: []byte, signature: []byte, public_key: []byte) -> bool {
-    if signature.len() != 64 || public_key.len() != 32 {
+    if signature.length() != 64 || public_key.length() != 32 {
         return false
     }
     mut rc: i32 = -1
@@ -141,10 +141,10 @@ fn (self: Sodium) update_verify(message: []byte, signature: []byte, public_key: 
 
 // Encrypts `plaintext` and returns nonce || ciphertext || tag.
 fn (self: Sodium) seal(key: []byte, plaintext: []byte, aad: []byte) -> []byte! {
-    if key.len() != KEY_LEN {
+    if key.length() != KEY_LEN {
         return error("internal: key must be {KEY_LEN} bytes")
     }
-    mut sealed := make([]byte, NONCE_LEN + plaintext.len() + TAG_LEN)
+    mut sealed := make([]byte, NONCE_LEN + plaintext.length() + TAG_LEN)
     mut rc: i32 = 0
     // CFIRE-UPSTREAM: CF-006
     cpp {
@@ -163,13 +163,13 @@ fn (self: Sodium) seal(key: []byte, plaintext: []byte, aad: []byte) -> []byte! {
 
 // Decrypts the output of `seal`. Fails if the key, the AAD or any byte is wrong.
 fn (self: Sodium) unseal(key: []byte, sealed: []byte, aad: []byte) -> []byte! {
-    if key.len() != KEY_LEN {
+    if key.length() != KEY_LEN {
         return error("internal: key must be {KEY_LEN} bytes")
     }
-    if sealed.len() < NONCE_LEN + TAG_LEN {
+    if sealed.length() < NONCE_LEN + TAG_LEN {
         return error("invalid: sealed value is too short")
     }
-    mut plain := make([]byte, sealed.len() - NONCE_LEN - TAG_LEN)
+    mut plain := make([]byte, sealed.length() - NONCE_LEN - TAG_LEN)
     mut rc: i32 = 0
     // CFIRE-UPSTREAM: CF-006
     cpp {
@@ -189,7 +189,7 @@ fn (self: Sodium) unseal(key: []byte, sealed: []byte, aad: []byte) -> []byte! {
 // The port's wipe (milestone 36): the caller's buffer overwritten in place (`mut`
 // on an interface method since cfire v0.12.2, CF-124; adopted in milestone 88).
 fn (self: Sodium) wipe(mut buf: []byte) {
-    if buf.len() > 0 {
+    if buf.length() > 0 {
         wipe(mut buf)
     }
 }
@@ -252,7 +252,7 @@ fn (self: Sodium) update_file_sha256(path: str) -> str! {
             }
         }
     }
-    if why.len() > 0 {
+    if why.length() > 0 {
         return error("io: " + why)
     }
     return hex

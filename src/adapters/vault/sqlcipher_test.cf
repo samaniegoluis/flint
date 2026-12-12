@@ -69,7 +69,7 @@ fn marker_host() -> domain.Host {
 // Compiles only if SqlVaultStore satisfies the VaultStore port.
 fn store_port_check[S: ports.VaultStore](mut s: S) -> bool {
     hosts := s.hosts_all() or { return false }
-    return hosts.len() >= 0
+    return hosts.length() >= 0
 }
 
 test "a v1 vault keeps its salt in the header and leaks no plaintext" {
@@ -87,7 +87,7 @@ test "a v1 vault keeps its salt in the header and leaks no plaintext" {
     assert(salt == test_salt_bytes(), "the salt must be the file's first 16 bytes")
 
     raw := try fs.read_text(path)
-    assert(raw.len() >= 4096)
+    assert(raw.length() >= 4096)
     for needle in ["SQLite format 3", "CREATE TABLE", "db01.internal.example.org", "flint-alias-marker", "flint-label-marker", "flint-user-marker", "flint-tag-marker", "flint-notes-marker", "flint-command-marker", "flint-group-marker", "flint-vaultname-marker", "argon2id13"] {
         assert(!raw.contains(needle), "leaked: {needle}")
     }
@@ -104,17 +104,17 @@ test "rows round-trip and migrations are idempotent" {
     try store.vault_attach(path, test_key(7), test_salt_bytes())
     assert_eq(try store.vault_format(), 1)
     hosts := try store.hosts_all()
-    assert_eq(hosts.len(), 1)
+    assert_eq(hosts.length(), 1)
     assert_eq(hosts[0].hostname, "db01.internal.example.org")
     assert_eq(hosts[0].port, 2201)
-    assert_eq(hosts[0].tags.len(), 2)
+    assert_eq(hosts[0].tags.length(), 2)
     assert_eq(hosts[0].tags[0], "flint-tag-marker")
     assert(hosts[0].password == marker_host().password)
     assert_eq(hosts[0].group_id, "")
     assert_eq(hosts[0].initial_command, "flint-command-marker")
     assert(!hosts[0].keep_shell)
     applied := try store.conn().query_text("SELECT count(*) FROM schema_migrations;")
-    assert_eq(applied, "{vault_migrations().len()}")
+    assert_eq(applied, "{vault_migrations().length()}")
 
     // Update in place keeps one row and replaces the tags.
     mut h := hosts[0]
@@ -122,20 +122,20 @@ test "rows round-trip and migrations are idempotent" {
     h.password = []
     try store.host_put(h)
     again := try store.hosts_all()
-    assert_eq(again.len(), 1)
-    assert_eq(again[0].tags.len(), 1)
-    assert_eq(again[0].password.len(), 0)
+    assert_eq(again.length(), 1)
+    assert_eq(again[0].tags.length(), 1)
+    assert_eq(again[0].password.length(), 0)
 
     // Credentials round-trip too, insert and update (the host columns of migration
     // 003 are not theirs).
     try store.cred_put(domain.Credential{ id: "c1", name: "ops", username: "deploy", key_id: "", password: [byte(4), byte(5)] })
     try store.cred_put(domain.Credential{ id: "c1", name: "ops", username: "deploy2", key_id: "", password: [] })
     creds := try store.creds_all()
-    assert_eq(creds.len(), 1)
+    assert_eq(creds.length(), 1)
     assert_eq(creds[0].username, "deploy2")
 
     try store.host_drop(h.id)
-    assert_eq((try store.hosts_all()).len(), 0)
+    assert_eq((try store.hosts_all()).length(), 0)
     assert_eq(try store.conn().query_text("SELECT count(*) FROM host_tags;"), "0")
     store.vault_detach()
     try fs.remove(fs.dirname(path))
@@ -165,7 +165,7 @@ test "a wrong key or salt is reported as wrong_password" {
     store.vault_detach()
     mut bad := ""
     store.vault_attach(path, test_key(8), test_salt_bytes()) or err { bad = "{err.message()}" }
-    assert(bad.len() > 0)
+    assert(bad.length() > 0)
     assert_eq(domain.error_code_of("{bad}"), "wrong_password")
     mut other_salt := test_salt_bytes()
     other_salt[0] = byte(1)
@@ -294,7 +294,7 @@ test "a vault at schema 11 gains an RDP audio that plays here and a microphone t
     db.close_db()
     mut store := new_sql_vault_store()
     try store.vault_attach(path, test_key(7), test_salt_bytes())
-    assert_eq(try store.conn().query_text("SELECT max(version) FROM schema_migrations;"), "{vault_migrations().len()}")
+    assert_eq(try store.conn().query_text("SELECT max(version) FROM schema_migrations;"), "{vault_migrations().length()}")
     mut hosts := try store.hosts_all()
     assert_eq(hosts[0].rdp_audio, "")
     assert_eq(domain.rdp_audio_of(hosts[0]), "local")
@@ -322,9 +322,9 @@ test "a vault at schema 7 gains the type ssh for every host" {
     db.close_db()
     mut store := new_sql_vault_store()
     try store.vault_attach(path, test_key(7), test_salt_bytes())
-    assert_eq(try store.conn().query_text("SELECT max(version) FROM schema_migrations;"), "{vault_migrations().len()}")
+    assert_eq(try store.conn().query_text("SELECT max(version) FROM schema_migrations;"), "{vault_migrations().length()}")
     hosts := try store.hosts_all()
-    assert_eq(hosts.len(), 1)
+    assert_eq(hosts.length(), 1)
     assert_eq(hosts[0].host_type, "ssh")
     assert_eq(hosts[0].domain, "")
     store.vault_detach()
@@ -346,9 +346,9 @@ test "a vault at schema 2 gains an empty initial command that keeps the shell" {
     db.close_db()
     mut store := new_sql_vault_store()
     try store.vault_attach(path, test_key(7), test_salt_bytes())
-    assert_eq(try store.conn().query_text("SELECT max(version) FROM schema_migrations;"), "{vault_migrations().len()}")
+    assert_eq(try store.conn().query_text("SELECT max(version) FROM schema_migrations;"), "{vault_migrations().length()}")
     hosts := try store.hosts_all()
-    assert_eq(hosts.len(), 1)
+    assert_eq(hosts.length(), 1)
     assert_eq(hosts[0].initial_command, "")
     assert(hosts[0].keep_shell)
     store.vault_detach()
@@ -365,9 +365,9 @@ test "a vault at schema 1 upgrades to the latest and keeps its rows" {
     db.close_db()
     mut store := new_sql_vault_store()
     try store.vault_attach(path, test_key(7), test_salt_bytes())
-    assert_eq(try store.conn().query_text("SELECT max(version) FROM schema_migrations;"), "{vault_migrations().len()}")
-    assert_eq((try store.hosts_all()).len(), 1)
-    assert_eq((try store.known_hosts_all()).len(), 0)
+    assert_eq(try store.conn().query_text("SELECT max(version) FROM schema_migrations;"), "{vault_migrations().length()}")
+    assert_eq((try store.hosts_all()).length(), 1)
+    assert_eq((try store.known_hosts_all()).length(), 0)
     store.vault_detach()
     try fs.remove(fs.dirname(path))
 }
@@ -380,16 +380,16 @@ test "known hosts round-trip, replace by address and survive host removal" {
     try store.known_host_put(domain.KnownHost{ addr: "[db01.internal.example.org]:2201", key_type: "ssh-ed25519", fingerprint: "SHA256:one", host_id: "h1", added_at: "" })
     try store.known_host_put(domain.KnownHost{ addr: "[DB01.internal.example.org]:2201", key_type: "ssh-ed25519", fingerprint: "SHA256:two", host_id: "h1", added_at: "" })
     list := try store.known_hosts_all()
-    assert_eq(list.len(), 1)
+    assert_eq(list.length(), 1)
     assert_eq(list[0].fingerprint, "SHA256:two")
     assert_eq(list[0].host_id, "h1")
     assert(list[0].added_at.ends_with("Z"))
     try store.host_drop("h1")
     after := try store.known_hosts_all()
-    assert_eq(after.len(), 1)
+    assert_eq(after.length(), 1)
     assert_eq(after[0].host_id, "")
     try store.known_host_drop(after[0].addr)
-    assert_eq((try store.known_hosts_all()).len(), 0)
+    assert_eq((try store.known_hosts_all()).length(), 0)
     store.vault_detach()
     raw := try fs.read_text(path)
     assert(!raw.contains("db01.internal"), "known host addresses must not leak")
@@ -432,10 +432,10 @@ test "tokens and activity round-trip, stay encrypted, and the log keeps by age" 
     try store.token_put(marker_token("t1", "flint-token-name-marker", 150))
     try attach_test_activity(mut store, path, 8)
     tokens := try store.tokens_all()
-    assert_eq(tokens.len(), 2)
+    assert_eq(tokens.length(), 2)
     assert_eq(tokens[0].id, "t1")
     assert_eq(tokens[0].revoked_at, 150)
-    assert_eq(tokens[0].scope.groups.len(), 2)
+    assert_eq(tokens[0].scope.groups.length(), 2)
     assert_eq(tokens[0].scope.groups[1], "g2")
     assert_eq(tokens[0].scope.hosts[0], "h1")
     assert(!tokens[0].scope.all)
@@ -448,13 +448,13 @@ test "tokens and activity round-trip, stay encrypted, and the log keeps by age" 
         _ = try store.activity_add(marker_entry(n), domain.ActivityKeep{ since_at: 1002, max_bytes: domain.ACTIVITY_MAX_BYTES })
     }
     page := try store.activity_page(0, 10)
-    assert_eq(page.len(), 3)
+    assert_eq(page.length(), 3)
     assert_eq(page[0].at, 1004)
     assert_eq(page[2].at, 1002)
     assert_eq(page[0].host, "flint-activity-host-marker")
     assert_eq(page[0].outcome, domain.ACTIVITY_ALLOWED)
     older := try store.activity_page(page[0].id, 1)
-    assert_eq(older.len(), 1)
+    assert_eq(older.length(), 1)
     assert_eq(older[0].at, 1003)
     store.vault_detach()
 
@@ -481,11 +481,11 @@ test "a vault at schema 3 gains empty tokens and activity" {
     db.close_db()
     mut store := new_sql_vault_store()
     try store.vault_attach(path, test_key(7), test_salt_bytes())
-    assert_eq(try store.conn().query_text("SELECT max(version) FROM schema_migrations;"), "{vault_migrations().len()}")
-    assert_eq((try store.hosts_all()).len(), 1)
-    assert_eq((try store.tokens_all()).len(), 0)
+    assert_eq(try store.conn().query_text("SELECT max(version) FROM schema_migrations;"), "{vault_migrations().length()}")
+    assert_eq((try store.hosts_all()).length(), 1)
+    assert_eq((try store.tokens_all()).length(), 0)
     try attach_test_activity(mut store, path, 8)
-    assert_eq((try store.activity_page(0, 10)).len(), 0)
+    assert_eq((try store.activity_page(0, 10)).length(), 0)
     store.vault_detach()
     try fs.remove(fs.dirname(path))
 }
@@ -501,11 +501,11 @@ test "a vault at schema 4 gains an empty sudo password per host" {
     db.close_db()
     mut store := new_sql_vault_store()
     try store.vault_attach(path, test_key(7), test_salt_bytes())
-    assert_eq(try store.conn().query_text("SELECT max(version) FROM schema_migrations;"), "{vault_migrations().len()}")
+    assert_eq(try store.conn().query_text("SELECT max(version) FROM schema_migrations;"), "{vault_migrations().length()}")
     hosts := try store.hosts_all()
-    assert_eq(hosts.len(), 1)
-    assert_eq(hosts[0].sudo_password.len(), 0)
-    assert_eq(hosts[0].password.len(), 3)
+    assert_eq(hosts.length(), 1)
+    assert_eq(hosts[0].sudo_password.length(), 0)
+    assert_eq(hosts[0].password.length(), 3)
     store.vault_detach()
     try fs.remove(fs.dirname(path))
 }
@@ -521,7 +521,7 @@ test "a host's sudo password round-trips and stays encrypted" {
     assert(got[0].sudo_password == []byte("flint-sudo-marker"))
     h.sudo_password = []
     try store.host_put(h)
-    assert_eq((try store.hosts_all())[0].sudo_password.len(), 0)
+    assert_eq((try store.hosts_all())[0].sudo_password.length(), 0)
     h.sudo_password = []byte("flint-sudo-marker")
     try store.host_put(h)
     store.vault_detach()
@@ -541,10 +541,10 @@ test "a vault at schema 5 keeps its activity, whole and uncut" {
     db.close_db()
     mut store := new_sql_vault_store()
     try store.vault_attach(path, test_key(7), test_salt_bytes())
-    assert_eq(try store.conn().query_text("SELECT max(version) FROM schema_migrations;"), "{vault_migrations().len()}")
+    assert_eq(try store.conn().query_text("SELECT max(version) FROM schema_migrations;"), "{vault_migrations().length()}")
     try attach_test_activity(mut store, path, 8)
     page := try store.activity_page(0, 10)
-    assert_eq(page.len(), 1)
+    assert_eq(page.length(), 1)
     assert_eq(page[0].command, "flint exec web -- uptime")
     assert_eq(page[0].cut, 0)
     assert_eq(try store.activity_retention(), -1)
@@ -572,11 +572,11 @@ test "the activity log keeps a cut, its retention, and stays under its size cap"
         _ = try store.activity_add(marker_entry(n), domain.ActivityKeep{ since_at: 0, max_bytes: 500 })
     }
     kept := try store.activity_page(0, 20)
-    assert(kept.len() >= 1 && kept.len() <= 3, "kept {kept.len()}")
+    assert(kept.length() >= 1 && kept.length() <= 3, "kept {kept.length()}")
     assert_eq(kept[0].at, 1009)
     // A single entry over the cap is still kept: the newest always stays.
-    assert_eq(try store.activity_prune(domain.ActivityKeep{ since_at: 0, max_bytes: 1 }), i64(kept.len()) - 1)
-    assert_eq((try store.activity_page(0, 20)).len(), 1)
+    assert_eq(try store.activity_prune(domain.ActivityKeep{ since_at: 0, max_bytes: 1 }), i64(kept.length()) - 1)
+    assert_eq((try store.activity_page(0, 20)).length(), 1)
 
     assert_eq(try store.activity_count_before(2000), 1)
     assert_eq(try store.activity_count_before(1009), 0)
@@ -596,8 +596,8 @@ test "a vault at schema 6 gains tunnels that round-trip, stay encrypted and go w
     db.close_db()
     mut store := new_sql_vault_store()
     try store.vault_attach(path, test_key(7), test_salt_bytes())
-    assert_eq(try store.conn().query_text("SELECT max(version) FROM schema_migrations;"), "{vault_migrations().len()}")
-    assert_eq((try store.tunnels_all()).len(), 0)
+    assert_eq(try store.conn().query_text("SELECT max(version) FROM schema_migrations;"), "{vault_migrations().length()}")
+    assert_eq((try store.tunnels_all()).length(), 0)
     h := marker_host()
     try store.host_put(h)
     t := domain.Tunnel{ id: "t1", host_id: h.id, name: "flint-tunnel-marker", local_port: 15432, dest_host: "flint-dest-marker.internal", dest_port: 5432, open_on_connect: true }
@@ -607,18 +607,18 @@ test "a vault at schema 6 gains tunnels that round-trip, stay encrypted and go w
     moved.open_on_connect = false
     try store.tunnel_put(moved)
     got := try store.tunnels_all()
-    assert_eq(got.len(), 1)
+    assert_eq(got.length(), 1)
     assert_eq(got[0].local_port, 15433)
     assert(!got[0].open_on_connect)
     assert_eq(got[0].dest_host, "flint-dest-marker.internal")
     // A name is unique in its host, whatever its case.
     mut r := ""
     store.tunnel_put(domain.Tunnel{ id: "t2", host_id: h.id, name: "FLINT-TUNNEL-MARKER", local_port: 1, dest_host: "x", dest_port: 1, open_on_connect: false }) or err { r = "{err.message()}" }
-    assert(r.len() > 0)
+    assert(r.length() > 0)
     // A tunnel needs its host.
     r = ""
     store.tunnel_put(domain.Tunnel{ id: "t3", host_id: "nobody", name: "x", local_port: 1, dest_host: "x", dest_port: 1, open_on_connect: false }) or err { r = "{err.message()}" }
-    assert(r.len() > 0)
+    assert(r.length() > 0)
     store.vault_detach()
     raw := try fs.read_text(path)
     for needle in ["flint-tunnel-marker", "flint-dest-marker"] {
@@ -626,7 +626,7 @@ test "a vault at schema 6 gains tunnels that round-trip, stay encrypted and go w
     }
     try store.vault_attach(path, test_key(7), test_salt_bytes())
     try store.host_drop(h.id)
-    assert_eq((try store.tunnels_all()).len(), 0)
+    assert_eq((try store.tunnels_all()).length(), 0)
     store.vault_detach()
     try fs.remove(fs.dirname(path))
 }
@@ -661,7 +661,7 @@ test "an older vault's activity moves to the machine's file, whole, and leaves t
     assert(!(try has_table(store, "activity")))
     try attach_test_activity(mut store, path, 8)
     page := try store.activity_page(0, 10)
-    assert_eq(page.len(), 3)
+    assert_eq(page.length(), 3)
     assert_eq(page[0].at, 102)
     assert_eq(page[0].cut, 2)
     assert_eq(page[2].command, "flint exec web -- flint-old-command-marker 0")
@@ -671,14 +671,14 @@ test "an older vault's activity moves to the machine's file, whole, and leaves t
     assert_eq(try store.vault_get_meta("activity_retention_days"), "")
     // New entries follow the moved ones.
     _ = try store.activity_add(marker_entry(9), domain.ActivityKeep{ since_at: 0, max_bytes: domain.ACTIVITY_MAX_BYTES })
-    assert_eq((try store.activity_page(0, 10)).len(), 4)
+    assert_eq((try store.activity_page(0, 10)).length(), 4)
     store.vault_detach()
     raw := try fs.read_text(path)
     assert(!raw.contains("flint-old-command-marker"), "the moved rows must not stay readable in the vault")
     // A second unlock moves nothing again.
     try store.vault_attach(path, test_key(7), test_salt_bytes())
     try attach_test_activity(mut store, path, 8)
-    assert_eq((try store.activity_page(0, 10)).len(), 4)
+    assert_eq((try store.activity_page(0, 10)).length(), 4)
     store.vault_detach()
     try fs.remove(fs.dirname(path))
 }
@@ -697,7 +697,7 @@ test "a move cut short is finished at the next attach, without a duplicate" {
     db.close_db()
     try store.vault_attach(path, test_key(7), test_salt_bytes())
     try attach_test_activity(mut store, path, 8)
-    assert_eq((try store.activity_page(0, 10)).len(), 2)
+    assert_eq((try store.activity_page(0, 10)).length(), 2)
     assert(!(try has_table(store, "activity_moving")))
     store.vault_detach()
     try fs.remove(fs.dirname(path))
@@ -733,7 +733,7 @@ test "the activity file is private, closes with the vault, and a key it refuses 
     // Another key: the old file is kept aside and a new, empty log begins.
     try store.vault_attach(path, test_key(7), test_salt_bytes())
     try store.activity_attach(TEST_VAULT_ID, test_key(9), test_salt_bytes())
-    assert_eq((try store.activity_page(0, 10)).len(), 0)
+    assert_eq((try store.activity_page(0, 10)).length(), 0)
     assert(fs.exists(file + ".unreadable"))
     store.vault_detach()
     try fs.remove(fs.dirname(path))
@@ -812,7 +812,7 @@ test "a re-key writes a copy under the new key, and its rename is the commit poi
     assert_eq(hosts[0].alias, "flint-alias-marker")
     assert(hosts[0].password == [byte(9), byte(9)])
     assert_eq(try store.vault_get_meta(domain.VAULT_META_ID), TEST_VAULT_ID)
-    assert_eq((try store.activity_page(0, 10)).len(), 1)
+    assert_eq((try store.activity_page(0, 10)).length(), 1)
     store.vault_detach()
 
     // The old key opens neither file; the new keys open both.
@@ -821,7 +821,7 @@ test "a re-key writes a copy under the new key, and its rename is the commit poi
     assert_eq(domain.error_code_of(wrong), domain.ERR_WRONG_PASSWORD)
     try store.vault_attach(path, test_key(17), other_salt())
     try store.activity_attach(TEST_VAULT_ID, test_key(18), test_salt_bytes())
-    assert_eq((try store.activity_page(0, 10)).len(), 1, "the log came through")
+    assert_eq((try store.activity_page(0, 10)).length(), 1, "the log came through")
     assert(!fs.exists(activity_file(path) + ".unreadable"))
     store.vault_detach()
     try fs.remove(fs.dirname(path))
@@ -846,7 +846,7 @@ test "a re-key refuses a vault that changed after its prepare, and an abort remo
     store.vault_rekey_abort(path)
     assert(!fs.exists(path + REKEY_SUFFIX))
     assert(!fs.exists(activity_file(path) + ACTIVITY_REKEY_SUFFIX))
-    assert_eq((try store.hosts_all()).len(), 2, "the old vault is open and whole")
+    assert_eq((try store.hosts_all()).length(), 2, "the old vault is open and whole")
     assert(try store.vault_read_salt(path) == test_salt_bytes())
 
     // Secrets for fewer rows than the vault holds are refused at prepare.
@@ -875,7 +875,7 @@ test "a change cut short leaves files that open: a stale copy goes, a pending ac
     assert(!fs.exists(path + REKEY_SUFFIX))
     try store.activity_attach(TEST_VAULT_ID, test_key(8), test_salt_bytes())
     assert(!fs.exists(activity_file(path) + ACTIVITY_REKEY_SUFFIX))
-    assert_eq((try store.activity_page(0, 10)).len(), 1)
+    assert_eq((try store.activity_page(0, 10)).length(), 1)
 
     // Cut between the two renames: the new vault opens, and the activity copy is
     // taken at its attach instead of a new log.
@@ -885,7 +885,7 @@ test "a change cut short leaves files that open: a stale copy goes, a pending ac
     store.vault_detach()
     try store.vault_attach(path, test_key(17), other_salt())
     try store.activity_attach(TEST_VAULT_ID, test_key(18), test_salt_bytes())
-    assert_eq((try store.activity_page(0, 10)).len(), 1, "the log is the re-keyed copy")
+    assert_eq((try store.activity_page(0, 10)).length(), 1, "the log is the re-keyed copy")
     assert(!fs.exists(activity_file(path) + ACTIVITY_REKEY_SUFFIX))
     assert(!fs.exists(activity_file(path) + ".unreadable"))
     store.vault_detach()
@@ -919,7 +919,7 @@ test "an activity file at version 1 gains results, and an entry ends once (miles
     old.close_db()
     try attach_test_activity(mut store, path, 8)
     before := try store.activity_page(0, 10)
-    assert_eq(before.len(), 1)
+    assert_eq(before.length(), 1)
     assert_eq(before[0].state, "", "an older entry has no result")
     assert_eq(before[0].grant, "")
 
@@ -933,7 +933,7 @@ test "an activity file at version 1 gains results, and an entry ends once (miles
     e2.state = domain.ACTIVITY_RUNNING
     _ = try store.activity_add(e2, domain.ActivityKeep{ since_at: 0, max_bytes: domain.ACTIVITY_MAX_BYTES })
     running := try store.activity_of_grant("g1", 10)
-    assert_eq(running.len(), 1)
+    assert_eq(running.length(), 1)
     assert_eq(running[0].id, id)
     assert_eq(running[0].state, domain.ACTIVITY_RUNNING)
 
@@ -946,7 +946,7 @@ test "an activity file at version 1 gains results, and an entry ends once (miles
     assert_eq(done[0].duration_ms, 1234)
     assert_eq(done[0].result, domain.ERR_SUDO_PASSWORD)
     assert_eq((try store.activity_page(0, 1))[0].grant, "g2")
-    assert_eq((try store.activity_of_grant("", 10)).len(), 0)
+    assert_eq((try store.activity_of_grant("", 10)).length(), 0)
     store.vault_detach()
     try fs.remove(fs.dirname(path))
 }
@@ -966,7 +966,7 @@ test "an activity file at version 2 gains alerted, older rows read false (milest
     old.close_db()
     try attach_test_activity(mut store, path, 8)
     before := try store.activity_page(0, 10)
-    assert_eq(before.len(), 1)
+    assert_eq(before.length(), 1)
     assert(!before[0].alerted, "an older entry was never alerted")
 
     mut e := marker_entry(1)
@@ -976,7 +976,7 @@ test "an activity file at version 2 gains alerted, older rows read false (milest
     _ = try store.activity_add(e, domain.ActivityKeep{ since_at: 0, max_bytes: domain.ACTIVITY_MAX_BYTES })
     _ = try store.activity_add(marker_entry(2), domain.ActivityKeep{ since_at: 0, max_bytes: domain.ACTIVITY_MAX_BYTES })
     page := try store.activity_page(0, 10)
-    assert_eq(page.len(), 3)
+    assert_eq(page.length(), 3)
     assert(!page[0].alerted)
     assert(page[1].alerted)
     assert_eq(page[1].outcome, domain.ACTIVITY_TIMEOUT)
@@ -1000,7 +1000,7 @@ test "an activity file at version 3 gains the phone's fields, older rows read em
     old.close_db()
     try attach_test_activity(mut store, path, 8)
     before := try store.activity_page(0, 10)
-    assert_eq(before.len(), 1)
+    assert_eq(before.length(), 1)
     assert_eq(before[0].jump, "")
     assert_eq(before[0].waited, 0)
     assert_eq(before[0].grant_duration, "")
@@ -1021,7 +1021,7 @@ test "an activity file at version 3 gains the phone's fields, older rows read em
     stop.event = domain.ACTIVITY_EVENT_GRANT_STOPPED
     _ = try store.activity_add(stop, domain.ActivityKeep{ since_at: 0, max_bytes: domain.ACTIVITY_MAX_BYTES })
     page := try store.activity_page(0, 10)
-    assert_eq(page.len(), 3)
+    assert_eq(page.length(), 3)
     assert_eq(page[0].event, domain.ACTIVITY_EVENT_GRANT_STOPPED)
     assert_eq(page[1].jump, "bastion")
     assert_eq(page[1].waited, 4200)
@@ -1043,11 +1043,11 @@ test "a phone's window reads the entries of its period, newest first, at most th
         _ = try store.activity_add(marker_entry(n), domain.ActivityKeep{ since_at: 0, max_bytes: domain.ACTIVITY_MAX_BYTES })
     }
     w := try store.activity_window(1001, 1004, 10)
-    assert_eq(w.len(), 3)
+    assert_eq(w.length(), 3)
     assert_eq(w[0].at, 1003)
     assert_eq(w[2].at, 1001)
     open := try store.activity_window(1002, 0, 2)
-    assert_eq(open.len(), 2)
+    assert_eq(open.length(), 2)
     assert_eq(open[0].at, 1005, "to 0 reaches the newest")
     store.vault_detach()
     try fs.remove(fs.dirname(path))

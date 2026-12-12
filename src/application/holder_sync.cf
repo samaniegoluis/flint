@@ -55,7 +55,7 @@ pub fn sync_error_event(path: str, msg: str) -> domain.SyncEvent {
 pub fn holder_sync_outcome[E: ports.HolderEvents](mut ev: E, path: str, name: str, got: SyncOutcome) {
     ev.sync_state(domain.SyncEvent{ path: path, state: got.result, version: got.version, report: got.report, code: "", message: "" })
     r := got.report
-    if r.added + r.updated + r.removed > 0 || r.notes.len() > 0 {
+    if r.added + r.updated + r.removed > 0 || r.notes.length() > 0 {
         ev.vault_changed(domain.VaultChanged{ path: path, name: name })
     }
 }

@@ -215,7 +215,7 @@ test "the desktop's link pairs the phone: the same code on both, then active onc
     assert_eq(start.host, "sync.example.dev")
     assert_eq(start.colour, "mac")
     rows := try pw.store.phone_pairings()
-    assert_eq(rows.len(), 1)
+    assert_eq(rows.length(), 1)
     assert_eq(rows[0].state, domain.PHONE_PAIR_PENDING)
     assert_eq(rows[0].device, PAIR_DEVICE)
     assert_eq(rows[0].machine, pw.desk.machine)
@@ -258,7 +258,7 @@ test "once paired, a message the phone seals opens on the desktop, and the deskt
     mut other := rec
     other.desk_box = pair_b64(pw.w.c.random_bytes(32))
     assert(phone_err(phone_take_hello(pw.w.c, mut other, msg)).contains("another key"))
-    assert_eq(start.code.len(), 14)
+    assert_eq(start.code.length(), 14)
 }
 
 test "a link that is not one, a newer one, an expired one or one to http is refused before any key is made" {
@@ -272,9 +272,9 @@ test "a link that is not one, a newer one, an expired one or one to http is refu
     plain.u = "http://sync.example.dev"
     link := "flint-pair:1:" + pair_b64(json.stringify(plain).bytes())
     assert_eq(phone_err(phone_pair_begin(pw.w.c, pw.signer, pw.api, mut pw.store, link, "iPhone", 2000)), PHONE_PAIR_INSECURE)
-    made := pw.signer.log.with_lock(|mut l: PhoneSignerLog| -> usize { return l.made.len() })
-    assert_eq(made, usize(0))
-    assert_eq((try pw.store.phone_pairings()).len(), usize(0))
+    made := pw.signer.log.with_lock(|mut l: PhoneSignerLog| -> i64 { return l.made.length() })
+    assert_eq(made, i64(0))
+    assert_eq((try pw.store.phone_pairings()).length(), i64(0))
 }
 
 test "an offer the server refuses keeps nothing and deletes the key made for it" {
@@ -286,7 +286,7 @@ test "an offer the server refuses keeps nothing and deletes the key made for it"
         got := phone_err(phone_pair_begin(pw.w.c, pw.signer, pw.api, mut pw.store, pw.link, "iPhone", 2000))
         assert_eq(got, wants[i])
         assert(pw.signer.deleted(pw.desk.pairing))
-        assert_eq((try pw.store.phone_pairings()).len(), usize(0))
+        assert_eq((try pw.store.phone_pairings()).length(), i64(0))
     }
     mut pw := phone_world()
     pw.api.set(201, 200, "pending", true)
@@ -299,10 +299,10 @@ test "the computer ending the pairing (401) forgets it; a server out of reach ke
     start := try phone_pair_begin(pw.w.c, pw.signer, pw.api, mut pw.store, pw.link, "iPhone", 2000)
     pw.api.set(201, 200, "pending", true)
     assert_eq(phone_err(phone_pair_poll(pw.signer, pw.api, mut pw.store, start.pairing, 3000)), PHONE_PAIR_UNREACHABLE)
-    assert_eq((try pw.store.phone_pairings()).len(), usize(1))
+    assert_eq((try pw.store.phone_pairings()).length(), i64(1))
     pw.api.set(201, 401, "", false)
     assert_eq(try phone_pair_poll(pw.signer, pw.api, mut pw.store, start.pairing, 4000), PHONE_POLL_ENDED)
-    assert_eq((try pw.store.phone_pairings()).len(), usize(0))
+    assert_eq((try pw.store.phone_pairings()).length(), i64(0))
     assert(pw.signer.deleted(start.pairing))
     // and a pairing nobody keeps is ended
     assert_eq(try phone_pair_poll(pw.signer, pw.api, mut pw.store, start.pairing, 5000), PHONE_POLL_ENDED)
@@ -313,7 +313,7 @@ test "They don't match on the phone keeps nothing; the same link is not offered 
     start := try phone_pair_begin(pw.w.c, pw.signer, pw.api, mut pw.store, pw.link, "iPhone", 2000)
     assert_eq(phone_err(phone_pair_begin(pw.w.c, pw.signer, pw.api, mut pw.store, pw.link, "iPhone", 2100)), PHONE_PAIR_USED)
     phone_pair_cancel(pw.signer, mut pw.store, start.pairing)
-    assert_eq((try pw.store.phone_pairings()).len(), usize(0))
+    assert_eq((try pw.store.phone_pairings()).length(), i64(0))
     assert(pw.signer.deleted(start.pairing))
 }
 
@@ -335,10 +335,10 @@ test "a second machine takes its own keys, the next colour, and a colour can be 
     assert(second.pairing != first.pairing)
     assert_eq(second.colour, "forge")
     rows := try pw.store.phone_pairings()
-    assert_eq(rows.len(), usize(2))
+    assert_eq(rows.length(), i64(2))
     assert(rows[0].box_public != rows[1].box_public)
     try phone_pair_colour(mut pw.store, second.pairing, "tp")
-    assert_eq(phone_err(phone_pair_colour(mut pw.store, second.pairing, "red")).len() > 0, true)
+    assert_eq(phone_err(phone_pair_colour(mut pw.store, second.pairing, "red")).length() > 0, true)
     for r in try pw.store.phone_pairings() {
         if r.pairing == second.pairing {
             assert_eq(r.colour, "tp")
@@ -355,11 +355,11 @@ test "pairing the same machine again replaces the older pairing once the new one
     link2 := try pair_link(pw.w.c, pw.w.keys, pw.w.files, p2)
     pw.api.set(201, 200, "pending", false)
     second := try phone_pair_begin(pw.w.c, pw.signer, pw.api, mut pw.store, link2, "iPhone", 5000)
-    assert_eq((try pw.store.phone_pairings()).len(), usize(2))
+    assert_eq((try pw.store.phone_pairings()).length(), i64(2))
     pw.api.set(201, 200, "active", false)
     _ = try phone_pair_poll(pw.signer, pw.api, mut pw.store, second.pairing, 6000)
     rows := try pw.store.phone_pairings()
-    assert_eq(rows.len(), usize(2), "the older pairing leaves, kept until the machine unpaired it (D-205)")
+    assert_eq(rows.length(), i64(2), "the older pairing leaves, kept until the machine unpaired it (D-205)")
     for r in rows {
         if r.pairing == second.pairing {
             assert_eq(r.state, domain.PHONE_PAIR_ACTIVE)
@@ -382,7 +382,7 @@ test "pairing the same machine again replaces the older pairing once the new one
     assert(!phone_pair_leave(pw.signer, pw.api, mut pw.store, leaving), "a server out of reach keeps it")
     pw.api.set(201, 200, "active", false)
     assert(phone_pair_leave(pw.signer, pw.api, mut pw.store, leaving))
-    assert_eq((try pw.store.phone_pairings()).len(), usize(1))
+    assert_eq((try pw.store.phone_pairings()).length(), i64(1))
     assert(pw.signer.deleted(first.pairing))
 }
 
@@ -405,13 +405,13 @@ test "two active pairings of one machine from an older app: the newest stays, a 
     phone_pairs_tidy(pw.signer, mut pw.store, 10000)
     mut states: []str = []
     for r in try pw.store.phone_pairings() {
-        states.push("{r.pairing.len() > 0 && r.pairing == first.pairing}:{r.pairing == old.pairing}:{r.state}")
+        states.push("{r.pairing.length() > 0 && r.pairing == first.pairing}:{r.pairing == old.pairing}:{r.state}")
     }
     assert(states.contains("true:false:active"), states.join(" "))
     assert(states.contains("false:true:leaving"), states.join(" "))
     assert(states.contains("false:false:pending"), states.join(" "))
     phone_pairs_tidy(pw.signer, mut pw.store, 11000)
-    assert_eq((try pw.store.phone_pairings()).len(), usize(3), "tidy again changes nothing")
+    assert_eq((try pw.store.phone_pairings()).length(), i64(3), "tidy again changes nothing")
 }
 
 test "the phone's name loses control characters and is cut at 64 bytes where a character starts" {
@@ -419,7 +419,7 @@ test "the phone's name loses control characters and is cut at 64 bytes where a c
     assert_eq(phone_name_clean("  "), "iPhone")
     long := "a".repeat(63) + "é"
     assert_eq(phone_name_clean(long), "a".repeat(63))
-    assert_eq(phone_name_clean("b".repeat(70)).len(), usize(64))
+    assert_eq(phone_name_clean("b".repeat(70)).length(), i64(64))
 }
 
 // ---- Milestone 108: unpair and the language on the phone ------------------------------
@@ -433,12 +433,12 @@ test "unpair on the phone: the pairing leaves until its computer unpaired it, an
     r := new_test_relay([], false)
     try phone_unpair(r, mut pw.store, machine, 10000)
     rows := try pw.store.phone_pairings()
-    assert_eq(rows.len(), usize(1))
+    assert_eq(rows.length(), i64(1))
     assert_eq(rows[0].state, domain.PHONE_PAIR_LEAVING, "it tells its computer unpair first (D-205)")
     assert_eq(rows[0].expires, 10000 + domain.PHONE_PAIR_LEAVE_MS)
     assert(!pw.signer.deleted(first.pairing), "its keys go on the computer's unpaired frame")
     gone := r.desk.with_lock(|mut d: TestDesk| -> []str { return d.unpaired })
-    assert_eq(gone.len(), usize(1))
+    assert_eq(gone.length(), i64(1))
     assert_eq(gone[0], machine)
 }
 

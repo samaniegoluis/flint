@@ -27,7 +27,7 @@ fn bearer(token: str) -> str {
 // A client's text frame: FIN, masked, with the length's short, 16-bit or 64-bit form.
 fn client_frame(payload: str) -> str {
     mut b: []byte = [byte(u8(0x81))]
-    n := payload.len()
+    n := payload.length()
     if n < 126 {
         b.push(byte(u8(0x80) | u8(n)))
     } else if n < 65536 {
@@ -37,14 +37,14 @@ fn client_frame(payload: str) -> str {
     } else {
         b.push(byte(u8(0xff)))
         for i in 0..8 {
-            b.push(byte(u8((n >> usize(56 - 8 * i)) & 0xff)))
+            b.push(byte(u8((n >> i64(56 - 8 * i)) & 0xff)))
         }
     }
     mask: []byte = [byte(u8(0x11)), byte(u8(0x22)), byte(u8(0x33)), byte(u8(0x44))]
     for m in mask {
         b.push(m)
     }
-    mut i: usize = 0
+    mut i: i64 = 0
     for c in payload.bytes() {
         b.push(byte(u8(c) ^ u8(mask[i % 4])))
         i += 1
@@ -54,12 +54,12 @@ fn client_frame(payload: str) -> str {
 
 // An end of the relay is its socket and what it read past the last frame, kept apart:
 // a struct holding a `net.TcpConn` does not compile (CF-234).
-fn fill(mut c: net.TcpConn, mut buf: []byte, want: usize) -> bool {
-    for buf.len() < want {
+fn fill(mut c: net.TcpConn, mut buf: []byte, want: i64) -> bool {
+    for buf.length() < want {
         chunk := c.read_text(65536) or {
             return false
         }
-        if chunk.len() == 0 {
+        if chunk.length() == 0 {
             return false
         }
         for x in chunk.bytes() {
@@ -70,9 +70,9 @@ fn fill(mut c: net.TcpConn, mut buf: []byte, want: usize) -> bool {
 }
 
 // The bytes of `buf` from `from` on, as a new buffer.
-fn bytes_from(buf: []byte, from: usize) -> []byte {
+fn bytes_from(buf: []byte, from: i64) -> []byte {
     mut rest: []byte = []
-    for i in from..buf.len() {
+    for i in from..buf.length() {
         rest.push(buf[i])
     }
     return rest
@@ -91,13 +91,13 @@ fn next_frame(mut c: net.TcpConn, mut buf: []byte) -> WsFrame {
             return WsFrame{ op: -1, payload: "" }
         }
         op := i32(u8(buf[0]) & u8(0x0f))
-        mut n := usize(u8(buf[1]) & u8(0x7f))
-        mut head: usize = 2
+        mut n := i64(u8(buf[1]) & u8(0x7f))
+        mut head: i64 = 2
         if n == 126 {
             if !fill(mut c, mut buf, 4) {
                 return WsFrame{ op: -1, payload: "" }
             }
-            n = (usize(u8(buf[2])) << 8) | usize(u8(buf[3]))
+            n = (i64(u8(buf[2])) << 8) | i64(u8(buf[3]))
             head = 4
         }
         if !fill(mut c, mut buf, head + n) {
@@ -110,7 +110,7 @@ fn next_frame(mut c: net.TcpConn, mut buf: []byte) -> WsFrame {
         payload := str(pb)
         buf = bytes_from(buf, head + n)
         if op == 9 {
-            pong: []byte = [byte(u8(0x8a)), byte(u8(0x80) | u8(payload.len())), byte(u8(0)), byte(u8(0)), byte(u8(0)), byte(u8(0))]
+            pong: []byte = [byte(u8(0x8a)), byte(u8(0x80) | u8(payload.length())), byte(u8(0)), byte(u8(0)), byte(u8(0)), byte(u8(0))]
             _ = c.write_text(str(pong) + payload) or {
                 return WsFrame{ op: -1, payload: "" }
             }
@@ -133,7 +133,7 @@ fn next_name(mut c: net.TcpConn, mut buf: []byte) -> str {
     e := json.parse[WsEnvelope](f.payload) or {
         return "?"
     }
-    if e.ctl.len() > 0 {
+    if e.ctl.length() > 0 {
         return e.ctl
     }
     return "{e.dir}{e.seq}"
@@ -162,12 +162,12 @@ fn upgraded(port: u16, authorization: str, mut buf: []byte) -> net.TcpConn! {
     _ = try c.write_text(upgrade_text(authorization))
     buf = []
     // The 101's head is ASCII; the frames after it are read as bytes.
-    mut head_end: usize = 0
+    mut head_end: i64 = 0
     for head_end == 0 {
-        if !fill(mut c, mut buf, buf.len() + 1) {
+        if !fill(mut c, mut buf, buf.length() + 1) {
             break
         }
-        for i in 3..buf.len() {
+        for i in 3..buf.length() {
             if head_end == 0 && buf[i - 3] == byte(u8(13)) && buf[i - 2] == byte(u8(10)) && buf[i - 1] == byte(u8(13)) && buf[i] == byte(u8(10)) {
                 head_end = i + 1
             }
@@ -187,11 +187,11 @@ fn upgraded(port: u16, authorization: str, mut buf: []byte) -> net.TcpConn! {
 
 // One request with a body, its status and body back.
 fn call(port: u16, method: str, path: str, authorization: str, body: str) -> str {
-    return raw(port, "{method} {path} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n{authorization}Content-Length: {body.len()}\r\n\r\n{body}")
+    return raw(port, "{method} {path} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n{authorization}Content-Length: {body.length()}\r\n\r\n{body}")
 }
 
 fn status_of(resp: str) -> str {
-    if resp.len() < 12 {
+    if resp.length() < 12 {
         return resp
     }
     return str(resp[9..12])

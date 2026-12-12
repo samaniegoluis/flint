@@ -11,8 +11,8 @@ test "ui state is cleaned, not refused" {
     c := clean_ui_state(s)
     assert(!c.sidebar_open)
     assert_eq(c.sidebar_width, SIDEBAR_WIDTH_MAX)
-    assert_eq(c.vaults.len(), usize(1))
-    assert_eq(c.vaults[0].collapsed.len(), usize(1))
+    assert_eq(c.vaults.length(), i64(1))
+    assert_eq(c.vaults[0].collapsed.length(), i64(1))
     assert_eq(c.vaults[0].collapsed[0], b)
     assert_eq(clamp_sidebar_width(10), SIDEBAR_WIDTH_MIN)
 }
@@ -23,10 +23,10 @@ test "remembered monitor ids are kept only when they read as ids" {
         long = long + "x"
     }
     c := clean_monitor_ids(["69733382", "DP-1", "69733382", "", "bad\nid", long, "\\\\.\\DISPLAY2"])
-    assert_eq(c.len(), usize(3))
+    assert_eq(c.length(), i64(3))
     assert_eq(c[1], "DP-1")
     s := clean_ui_state(UiState{ sidebar_open: true, sidebar_width: 264, monitors: ["1", "1", "2"], monitors_note_seen: true, vaults: [] })
-    assert_eq(s.monitors.len(), usize(2))
+    assert_eq(s.monitors.length(), i64(2))
     assert(s.monitors_note_seen)
 }
 
@@ -45,17 +45,17 @@ test "RDP hosts remembered as pipeline-only are row ids, each once, the newest f
     s = remember_rdp_pipeline(s, a)
     s = remember_rdp_pipeline(s, b)
     s = remember_rdp_pipeline(s, a)
-    assert_eq(s.rdp_pipeline_hosts.len(), usize(2))
+    assert_eq(s.rdp_pipeline_hosts.length(), i64(2))
     assert_eq(s.rdp_pipeline_hosts[0], a)
     assert(rdp_pipeline_remembered(s, b))
     // An address or a name is never kept: only an id reads as one.
     c := clean_ui_state(UiState{ sidebar_open: true, sidebar_width: 264, vaults: [], rdp_pipeline_hosts: ["192.168.68.99", b, "zorinos-rdp"] })
-    assert_eq(c.rdp_pipeline_hosts.len(), usize(1))
+    assert_eq(c.rdp_pipeline_hosts.length(), i64(1))
     mut many := default_ui_state()
     for i in 0..300 {
         many = remember_rdp_pipeline(many, "{i:032x}")
     }
-    assert_eq(many.rdp_pipeline_hosts.len(), UI_STATE_MAX_PIPELINE_HOSTS)
+    assert_eq(many.rdp_pipeline_hosts.length(), UI_STATE_MAX_PIPELINE_HOSTS)
     last := 299
     assert_eq(many.rdp_pipeline_hosts[0], "{last:032x}")
 }
@@ -71,7 +71,7 @@ test "open tabs are cleaned: bad shapes, kinds and ids dropped, the active one f
     empty_rdp := OpenTab{ kind: OPEN_TAB_RDP, workspace: "", layout: LAYOUT_COLS, cols: [1000], rows: [1000], places: [""] }
     bad_tracks := OpenTab{ kind: OPEN_TAB_SSH, workspace: "", layout: LAYOUT_GRID, cols: [1000], rows: [1000, 1000], places: [h, h] }
     s := clean_ui_state(UiState{ sidebar_open: true, sidebar_width: 264, vaults: [VaultUiState{ vault: a, collapsed: [], tabs: [bad_kind, good, bad_place, bad_ws, empty_rdp, bad_tracks, rdp], active: 6 }] })
-    assert_eq(s.vaults[0].tabs.len(), usize(2))
+    assert_eq(s.vaults[0].tabs.length(), i64(2))
     assert_eq(s.vaults[0].tabs[1].kind, OPEN_TAB_RDP)
     assert_eq(s.vaults[0].active, i64(1))
     (_, gone) := clean_open_tabs([good, bad_kind], 1)
@@ -81,7 +81,7 @@ test "open tabs are cleaned: bad shapes, kinds and ids dropped, the active one f
         many.push(good)
     }
     (capped, act) := clean_open_tabs(many, 39)
-    assert_eq(capped.len(), UI_STATE_MAX_TABS)
+    assert_eq(capped.length(), UI_STATE_MAX_TABS)
     assert_eq(act, i64(-1))
 }
 
@@ -91,7 +91,7 @@ test "recent hosts: ids only, each once, a wall-clock time, newest first, capped
     a := "0123456789abcdef0123456789abcdef"
     b := "00112233445566778899aabbccddeeff"
     clean := clean_recent_hosts([RecentHost{ host: a, at: t0 + 5 }, RecentHost{ host: "web", at: t0 + 4 }, RecentHost{ host: a, at: t0 + 3 }, RecentHost{ host: b, at: 0 }, RecentHost{ host: b, at: 123456789 }, RecentHost{ host: b, at: t0 + 2 }])
-    assert_eq(clean.len(), usize(2))
+    assert_eq(clean.length(), i64(2))
     assert_eq(clean[0].host, a)
     assert_eq(clean[0].at, t0 + 5)
     assert_eq(clean[1].at, t0 + 2)
@@ -99,16 +99,16 @@ test "recent hosts: ids only, each once, a wall-clock time, newest first, capped
     t := touch_recent_host(clean, b, t0 + 9)
     assert_eq(t[0].host, b)
     assert_eq(t[0].at, t0 + 9)
-    assert_eq(t.len(), usize(2))
+    assert_eq(t.length(), i64(2))
     mut many: []RecentHost = []
     for i in 0..20 {
         many = touch_recent_host(many, "{i:032x}", t0 + i64(i + 1))
     }
-    assert_eq(many.len(), UI_STATE_MAX_RECENT)
+    assert_eq(many.length(), UI_STATE_MAX_RECENT)
     last: i64 = 19
     assert_eq(many[0].host, "{last:032x}")
     // A damaged entry in a stored vault is dropped with the rest of its damage.
     s := clean_ui_state(UiState{ sidebar_open: true, sidebar_width: 264, vaults: [VaultUiState{ vault: a, collapsed: [], recent: [RecentHost{ host: "../etc", at: t0 }, RecentHost{ host: b, at: t0 + 7 }] }] })
-    assert_eq(s.vaults[0].recent.len(), usize(1))
+    assert_eq(s.vaults[0].recent.length(), i64(1))
     assert_eq(s.vaults[0].recent[0].host, b)
 }

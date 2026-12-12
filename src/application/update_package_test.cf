@@ -75,7 +75,7 @@ test "a package download whose SHA-256 or manifest is wrong leaves nothing" {
     r = ""
     download_package_update(signed_feed(body, 9), FakeUpdateVerifier{}, mut dl, FakeHasher{ sha: "d".repeat(64) }, mut files, deb_src(), deb_offer("0.21.0"), "package:deb", pkg_paths()) or err { r = "{err.message()}" }
     assert(r.starts_with("invalid:"))
-    assert_eq(dl.urls.len(), 1)
+    assert_eq(dl.urls.length(), 1)
     // A newer release than the one offered: check again first.
     r = ""
     download_package_update(signed_feed(deb_manifest_json("0.22.0", "d".repeat(64)), 7), FakeUpdateVerifier{}, mut dl, FakeHasher{ sha: "d".repeat(64) }, mut files, deb_src(), deb_offer("0.21.0"), "package:deb", pkg_paths()) or err { r = "{err.message()}" }
@@ -84,7 +84,7 @@ test "a package download whose SHA-256 or manifest is wrong leaves nothing" {
     r = ""
     download_package_update(signed_feed(body, 7), FakeUpdateVerifier{}, mut dl, FakeHasher{ sha: "d".repeat(64) }, mut files, deb_src(), deb_offer("0.21.0"), "package:rpm", domain.update_package_paths(PKG_HOME, domain.PACKAGE_RPM, LIB)) or err { r = "{err.message()}" }
     assert(r.starts_with("not_found:"))
-    assert_eq(dl.urls.len(), 1)
+    assert_eq(dl.urls.length(), 1)
 }
 
 type FakeRootRunner struct {
@@ -95,7 +95,7 @@ type FakeRootRunner struct {
 
 fn (mut self: FakeRootRunner) run_root_helper(_helper: str) -> domain.RootRun! {
     self.runs += 1
-    if self.fail.len() > 0 {
+    if self.fail.length() > 0 {
         return error(domain.coded(self.fail, "pkexec is not installed"))
     }
     return self.run
@@ -117,7 +117,7 @@ test "Relaunch: root installs, then the new CLI restarts Flint" {
     mut runner := FakeRootRunner{ run: domain.RootRun{ exit_code: 0, stdout: json.stringify(done) + "\n" }, fail: "", runs: 0 }
     r := relaunch_package_update(mut files, mut procs, mut runner, pkg_paths(), LIB + "/flint-update-root", "0.20.0", 42, "")
     assert(r.installed)
-    assert_eq(procs.spawned.len(), 1)
+    assert_eq(procs.spawned.length(), 1)
     assert_eq(procs.spawned[0], "/usr/lib/flint/flint update-apply --wait 42 --start --to /usr/lib/flint --staging /home/ana/.cache/flint/update")
     // The package is gone, the staging stays for the new app's word.
     assert(!files.upd_exists(PKG_HOME + "/.cache/flint/update/package.deb"))
@@ -132,7 +132,7 @@ test "Relaunch: a dismissed password keeps the package, a failed check discards 
     r := relaunch_package_update(mut files, mut procs, mut runner, pkg_paths(), LIB + "/flint-update-root", "0.20.0", 42, "")
     assert(!r.installed && !r.discard)
     assert(r.message.contains("password"))
-    assert_eq(procs.spawned.len(), 0)
+    assert_eq(procs.spawned.length(), 0)
     assert_eq(staged_update_at(mut files, pkg_paths(), "0.20.0"), "0.21.0")
 
     refused := domain.RootOutcome{ installed: false, version: "0.21.0", code: domain.ERR_INVALID, message: "the package did not match the release's SHA-256", discard: true }
@@ -141,7 +141,7 @@ test "Relaunch: a dismissed password keeps the package, a failed check discards 
     assert(d.discard)
     assert(d.message.contains("SHA-256"))
     assert(!files.upd_exists(PKG_HOME + "/.cache/flint/update"))
-    assert_eq(procs.spawned.len(), 0)
+    assert_eq(procs.spawned.length(), 0)
 
     // Nothing staged now: pkexec is not even asked.
     n := relaunch_package_update(mut files, mut procs, mut runner, pkg_paths(), LIB + "/flint-update-root", "0.20.0", 42, "")
@@ -186,7 +186,7 @@ test "update-apply --start says at the next launch that the new app did not star
     assert(files.upd_exists(PKG_HOME + "/.cache/flint/update/outcome.json"))
     assert(domain.apply_outcome_text(o).contains("was installed"))
     // Nothing to put back: no rename was ever made.
-    assert_eq(files.log.len(), 0)
+    assert_eq(files.log.length(), 0)
     // --start never takes --from.
     mut bad := start_request()
     bad.from = "/tmp/x"
@@ -216,8 +216,8 @@ fn (mut self: FakeRootStage) stage_copy(_uid: i64, name: str, max_bytes: i64) ->
     }
     for i, x in self.staged {
         if x.starts_with(name + "=") {
-            content := "{x[name.len() + 1..]}"
-            if i64(content.len()) > max_bytes {
+            content := "{x[name.length() + 1..]}"
+            if i64(content.length()) > max_bytes {
                 return error(domain.coded(domain.ERR_INVALID, "{name} is too large"))
             }
             path := "/var/tmp/root/" + name
@@ -234,7 +234,7 @@ fn (mut self: FakeRootStage) stage_copy(_uid: i64, name: str, max_bytes: i64) ->
 fn (self: FakeRootStage) copy_of(path: str) -> str {
     for x in self.copies {
         if x.starts_with(path + "=") {
-            return "{x[path.len() + 1..]}"
+            return "{x[path.length() + 1..]}"
         }
     }
     return ""
@@ -249,7 +249,7 @@ fn (self: FakeRootStage) stage_read(path: str, _max_bytes: i64) -> []byte! {
 }
 
 fn (self: FakeRootStage) stage_size(path: str) -> i64! {
-    return i64(self.copy_of(path).len())
+    return i64(self.copy_of(path).length())
 }
 
 fn (mut self: FakeRootStage) stage_done() {
@@ -262,7 +262,7 @@ type FakeInstaller struct {
 }
 
 fn (mut self: FakeInstaller) pkg_install(format: str, path: str) -> void! {
-    if self.fail.len() > 0 {
+    if self.fail.length() > 0 {
         return error(domain.coded(domain.ERR_IO, self.fail))
     }
     self.installed.push(format + " " + path)
@@ -299,7 +299,7 @@ test "root installs a package that passes its own checks" {
 fn refused_by_root(mut stage: FakeRootStage, sha: str, installed: str) -> domain.RootOutcome {
     mut inst := FakeInstaller{ installed: [], fail: "" }
     o := root_install_update(mut stage, FakeUpdateVerifier{}, ContentHasher{ good: sha }, mut inst, root_req(installed))
-    assert_eq(inst.installed.len(), 0)
+    assert_eq(inst.installed.length(), 0)
     assert(stage.done)
     return o
 }

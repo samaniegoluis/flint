@@ -44,7 +44,7 @@ type DeviceAnswer struct {
 fn base_of(base: str) -> str {
     mut b := base
     for b.ends_with("/") {
-        b = b[0..b.len() - 1]
+        b = b[0..b.length() - 1]
     }
     return b
 }

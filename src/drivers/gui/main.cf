@@ -31,7 +31,7 @@ import "../version"
 // ui/ next to the executable, then ui/dist in a source checkout.
 fn find_ui_dir() -> str {
     override := (os.getenv("FLINT_UI_DIR") or "")
-    if override.len() > 0 {
+    if override.length() > 0 {
         return override
     }
     exe := process.executable_dir()
@@ -64,7 +64,7 @@ fn set_keychain_reasons(kc: flint_keychain.OsKeychain, presence: uievents.OsPres
 fn main() {
     ui_dir := find_ui_dir()
     e2e_script: str = (os.getenv("FLINT_GUI_E2E") or "")
-    e2e := e2e_script.len() > 0
+    e2e := e2e_script.length() > 0
 
     // Before any SSH session: libssh copies a terminal stdin's modes into each PTY
     // request, and a launch from a raw-mode terminal left bash with no echo (CF-194).
@@ -697,7 +697,7 @@ fn main() {
         mut verdict := app.get_state("e2e")
         // No verdict: the page never reported (it froze, or the run hit its cap).
         // Name the last thing it logged, so the failure says where it stopped.
-        if verdict.len() == 0 {
+        if verdict.length() == 0 {
             verdict = "fail: no verdict in {e2e_timeout_ms() / 1000} s; last page line: {app.get_state("e2e_last")}"
         }
         process.write_stdout("e2e: {verdict}\n")

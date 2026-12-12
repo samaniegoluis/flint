@@ -38,10 +38,11 @@ pub fn pair_link_parts(text: str) -> PairLinkParts {
     if !t.starts_with(MOBILE_PAIR_SCHEME) {
         return none_
     }
-    rest := str(t[MOBILE_PAIR_SCHEME.len()..])
+    rest := str(t[MOBILE_PAIR_SCHEME.length()..])
+    rb := rest.bytes()
     mut colon: i64 = -1
-    for i in 0..rest.len() {
-        if rest[i] == u8(58) {
+    for i in 0..rb.length() {
+        if rb[i] == u8(58) {
             colon = i64(i)
             break
         }
@@ -50,15 +51,15 @@ pub fn pair_link_parts(text: str) -> PairLinkParts {
         return none_
     }
     mut v: i64 = 0
-    for i in 0..usize(colon) {
-        c := rest[i]
+    for i in 0..i64(colon) {
+        c := rb[i]
         if c < u8(48) || c > u8(57) {
             return none_
         }
         v = v * 10 + i64(c - u8(48))
     }
-    body := str(rest[usize(colon) + 1..])
-    if body.len() == 0 {
+    body := byte_tail(rest, colon + 1)
+    if body.length() == 0 {
         return none_
     }
     for b in body.bytes() {
@@ -73,12 +74,12 @@ pub fn pair_link_parts(text: str) -> PairLinkParts {
 // Whether `url` is a server the phone may pair through (Principle 14's rule, as the
 // relay's URL: `https://`, or `http://` to this machine for the checks).
 pub fn pair_server_allowed(url: str) -> bool {
-    return relay_ws_url(url, "").len() > 0
+    return relay_ws_url(url, "").length() > 0
 }
 
 // Why a payload read from a version-1 link is not one to pair with, or "". `d_len` and
 // `s_len` are its `k` and `s` decoded.
-pub fn pair_payload_problem(p: MobilePairPayload, d_len: usize, s_len: usize, now: i64) -> str {
+pub fn pair_payload_problem(p: MobilePairPayload, d_len: i64, s_len: i64, now: i64) -> str {
     if !valid_relay_id(p.m) || !valid_relay_id(p.p) || d_len != MOBILE_BOX_KEY_LEN || s_len != MOBILE_PAIR_SECRET_LEN || p.e <= 0 {
         return PAIR_LINK_NOT
     }

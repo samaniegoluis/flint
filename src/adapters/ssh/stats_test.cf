@@ -84,7 +84,7 @@ test "the resources loop runs beside the terminal on the tab's session and leave
     }
     assert(first.starts_with("@@os"))
     os_block := try stats_read_until(mut s, domain.STATS_END + "\n", 5000)
-    assert(domain.parse_os_name(first + os_block).len() > 0)
+    assert(domain.parse_os_name(first + os_block).length() > 0)
     // Two samples, a second apart.
     try s.stats_send("\n")
     a := try stats_read_until(mut s, domain.STATS_END + "\n", 5000)

@@ -20,7 +20,7 @@ pub type FileRelayStore struct {
 
 // The relay's records in the data folder `dir` (the one the vaults are in).
 pub fn new_file_relay_store(dir: str) -> FileRelayStore! {
-    if dir.len() == 0 {
+    if dir.length() == 0 {
         return error(domain.coded(domain.ERR_USAGE, "the data folder is not set"))
     }
     return FileRelayStore{ dir: dir }
@@ -44,7 +44,7 @@ fn (self: FileRelayStore) record_ids(kind: str) -> []str! {
         if !name.ends_with(".json") {
             continue
         }
-        id := name[..name.len() - 5]
+        id := name[..name.length() - 5]
         if domain.valid_relay_id(id) {
             ids.push(str(id))
         }

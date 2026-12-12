@@ -26,7 +26,7 @@ test "codebox: two samples give CPU, memory, the real interface's rates, disk, l
     assert_eq(s.swap_used, 0)
     // Only enp6s18: lo, docker0 and the br- bridge are left out. 2 s of uptime apart.
     assert(s.has_net)
-    assert_eq(s.interfaces.len(), 1)
+    assert_eq(s.interfaces.length(), 1)
     assert_eq(s.interfaces[0], "enp6s18")
     assert(close_to(s.rx_rate, 2387.0 / 2.0))
     assert(close_to(s.tx_rate, 6670.0 / 2.0))
@@ -54,7 +54,7 @@ test "a container without lxcfs reads like a host: eth0 counted, the overlay roo
         assert(s.cpu_pct >= 0.0 && s.cpu_pct <= 100.0)
         assert(s.cores >= 1)
         assert(s.has_net)
-        assert_eq(s.interfaces.len(), 1)
+        assert_eq(s.interfaces.length(), 1)
         assert_eq(s.interfaces[0], "eth0")
         assert(s.has_disk && s.disk_total > 0)
         assert(s.mem_used > 0 && s.mem_used <= s.mem_total)

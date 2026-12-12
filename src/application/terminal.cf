@@ -28,19 +28,19 @@ pub fn osc52_copy[B: ports.Clipboard](mut clip: B, payload: str) -> Osc52Result!
         return error(domain.coded(domain.ERR_INVALID, "an OSC 52 request is 'selection;base64'"))
     }
     targets := payload[0..semi]
-    data := payload[semi + 1..payload.len()]
+    data := payload[semi + 1..payload.length()]
     if data == "?" {
         return Osc52Result{ outcome: "ignored", bytes: 0 }
     }
-    if targets.len() > 0 && !targets.contains("c") {
+    if targets.length() > 0 && !targets.contains("c") {
         return Osc52Result{ outcome: "ignored", bytes: 0 }
     }
-    if i64(data.len()) > OSC52_MAX_BYTES / 3 * 4 + 4 {
+    if i64(data.length()) > OSC52_MAX_BYTES / 3 * 4 + 4 {
         return error(domain.coded(domain.ERR_INVALID, "an OSC 52 request is over {OSC52_MAX_BYTES} bytes"))
     }
     text := base64.decode_str(data) or {
         return error(domain.coded(domain.ERR_INVALID, "an OSC 52 request is not valid base64"))
     }
     try clip.clipboard_copy_text(text)
-    return Osc52Result{ outcome: "copied", bytes: i64(text.len()) }
+    return Osc52Result{ outcome: "copied", bytes: i64(text.length()) }
 }

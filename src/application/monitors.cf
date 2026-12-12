@@ -28,7 +28,7 @@ pub fn desktop_monitors[M: ports.Screens, U: ports.UiStateStore](screens: M, ui:
     list := screens.screens_list()
     main := screens.screens_main()
     mut reason := screens.screens_unsupported()
-    if reason.len() == 0 && list.len() < 2 {
+    if reason.length() == 0 && list.length() < 2 {
         reason = MONITORS_ONLY_ONE
     }
     s := load_ui_state(ui)
@@ -49,11 +49,11 @@ type DesktopSpan struct {
 // cap, or for a monitor that is gone. The extra monitors are remembered for next time;
 // failing to write that never fails the span.
 pub fn span_remote_desktop[R: ports.RemoteDesktop, M: ports.Screens, U: ports.UiStateStore](mut rd: R, screens: M, mut ui: U, tab: str, picks: []domain.MonitorPick) -> DesktopSpan! {
-    if tab.len() == 0 {
+    if tab.length() == 0 {
         return error(domain.coded(domain.ERR_INVALID, "a remote desktop needs a tab id"))
     }
     reason := screens.screens_unsupported()
-    if reason.len() > 0 {
+    if reason.length() > 0 {
         return error(domain.coded(domain.ERR_UNSUPPORTED, reason))
     }
     main := screens.screens_main()

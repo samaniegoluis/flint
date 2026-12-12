@@ -10,7 +10,7 @@ import "core:time"
 // Whether `data` is the test server's entry `i` whole: `n` bytes, byte `o` being
 // (o*31 + i*7) & 0xff (copyfiles).
 fn is_served(data: str, i: i64, n: i64) -> bool {
-    if i64(data.len()) != n {
+    if i64(data.length()) != n {
         return false
     }
     mut o: i64 = 0
@@ -27,7 +27,7 @@ fn is_served(data: str, i: i64, n: i64) -> bool {
 fn wait_save_end(rd: FreeRdpDesktop, tab: str) -> domain.RdpSaveProgress {
     for _ in 0..150 {
         ev := rd.rd_wait(tab, 200)
-        if ev.kind == domain.RDP_EVENT_SAVE && ev.save.status.len() > 0 {
+        if ev.kind == domain.RDP_EVENT_SAVE && ev.save.status.length() > 0 {
             return ev.save
         }
         if ev.kind == "ended" {
@@ -102,12 +102,12 @@ test "the remote's copied files are listed, then saved here in ranges, never ove
     big: i64 = 3 * 1024 * 1024 + 5
     // The three hostile names arrive as sent, or blank where FreeRDP's own parser
     // refuses one: either way the core's plan never saves them (rdp_save_parts).
-    assert_eq(i64(names.len()), 6)
+    assert_eq(i64(names.length()), 6)
     assert_eq(names[0], "f:{big}:Report ✓.txt")
     assert_eq(names[1], "d:0:Folder")
     assert_eq(names[2], "f:1000:Folder\\inner.txt")
     for k in 3..6 {
-        assert(i64(domain.rdp_save_parts(list[k].name).len()) == 0, list[k].name)
+        assert(i64(domain.rdp_save_parts(list[k].name).length()) == 0, list[k].name)
     }
     // The core's plan for the safe ones (its folders made), and one file already there.
     try fs.mkdir_all("{dir}/Folder")
@@ -153,9 +153,9 @@ test "the save line reads its progress and its end" {
     assert_eq(w.failed, 2)
     assert_eq(w.failed_why, domain.RDP_SAVE_WHY_SPACE)
     assert_eq(w.failed_names.join(","), "scans 2026.zip,a?b")
-    assert_eq(i64(e.failed_names.len()), 0)
+    assert_eq(i64(e.failed_names.length()), 0)
     got := parse_remote_files("f|12|a|b.txt\nd|-1|Dir\nbad\nf|x|y\n")
-    assert_eq(i64(got.len()), 2)
+    assert_eq(i64(got.length()), 2)
     assert_eq(got[0].name, "a|b.txt")
     assert_eq(got[1].size, -1)
 }

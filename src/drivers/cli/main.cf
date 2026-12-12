@@ -51,7 +51,7 @@ fn main() {
         }
     }
     // The self-update's swap (update_apply.cf): its own flags, no vault, no socket.
-    if args.len() > 0 && args[0] == "update-apply" {
+    if args.length() > 0 && args[0] == "update-apply" {
         process.exit_process(run_update_apply(args, as_json))
         return
     }

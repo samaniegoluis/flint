@@ -18,7 +18,7 @@ PACKAGE_INSTALL_TIMEOUT_S: str = "600"
 // Where root's folder goes.
 ROOT_STAGE_BASE: str = "/var/tmp"
 // The tail of apt's or dnf's output an error carries.
-INSTALL_OUTPUT_TAIL: usize = 400
+INSTALL_OUTPUT_TAIL: i64 = 400
 
 pub type OsRootStage struct {
     // The caller's home ("": from the system's user database, by uid). A test's own.
@@ -39,7 +39,7 @@ fn new_test_root_stage(home: str, base: str) -> OsRootStage {
 
 fn (mut self: OsRootStage) stage_copy(uid: i64, name: str, max_bytes: i64) -> str! {
     mut why := ""
-    if self.dir.len() == 0 {
+    if self.dir.length() == 0 {
         mut made := ""
         mut ok := false
         // CFIRE-UPSTREAM: CF-180
@@ -52,7 +52,7 @@ fn (mut self: OsRootStage) stage_copy(uid: i64, name: str, max_bytes: i64) -> st
         self.dir = made
     }
     mut home := self.home
-    if home.len() == 0 {
+    if home.length() == 0 {
         mut ok := false
         // CFIRE-UPSTREAM: CF-180
         cpp {
@@ -104,7 +104,7 @@ fn (self: OsRootStage) stage_size(path: str) -> i64! {
 }
 
 fn (mut self: OsRootStage) stage_done() {
-    if self.dir.len() > 0 {
+    if self.dir.length() > 0 {
         d := self.dir
         // CFIRE-UPSTREAM: CF-180
         cpp {
@@ -159,10 +159,10 @@ fn new_test_package_installer(tool: str) -> OsPackageInstaller {
 
 fn output_tail(text: str) -> str {
     t := text.trim()
-    if t.len() <= INSTALL_OUTPUT_TAIL {
+    if t.length() <= INSTALL_OUTPUT_TAIL {
         return "{t}"
     }
-    return "{t[t.len() - INSTALL_OUTPUT_TAIL..]}"
+    return "{t[t.length() - INSTALL_OUTPUT_TAIL..]}"
 }
 
 fn (mut self: OsPackageInstaller) pkg_install(format: str, path: str) -> void! {

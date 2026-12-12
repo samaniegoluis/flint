@@ -93,7 +93,7 @@ fn (mut self: OsUpdateFiles) upd_unzip(zip: str, dest: str) -> void! {
         // Windows' own bsdtar, which reads a zip; an MSYS2 or Git tar earlier on the
         // PATH is GNU tar, which does not (milestone 50).
         mut root := (os.getenv("SystemRoot") or "")
-        if root.len() == 0 {
+        if root.length() == 0 {
             root = "C:/Windows"
         }
         cmd = local_slashes(root) + "/System32/tar.exe"
@@ -242,7 +242,9 @@ fn (mut self: OsUpdateProcesses) proc_spawn(exe: str, args: []str, log: str) -> 
         pid = flint_update::upd_spawn_detached(exe, argv, log);
     }
     if pid <= 0 {
-        return error(domain.coded(domain.ERR_IO, "cannot start {exe} (error {-pid})"))
+        // CFIRE-UPSTREAM: CF-250 (a negation inside an interpolation does not compile)
+        code := -pid
+        return error(domain.coded(domain.ERR_IO, "cannot start {exe} (error {code})"))
     }
     return pid
 }
@@ -280,7 +282,7 @@ pub fn current_pid() -> i64 {
 pub fn temp_base() -> str {
     for name in ["TMPDIR", "TEMP", "TMP"] {
         v := (os.getenv(name) or "")
-        if v.len() > 0 {
+        if v.length() > 0 {
             return local_slashes("{v.trim_end()}").replace_all("//", "/")
         }
     }
@@ -313,7 +315,7 @@ fn (mut self: OsRootRunner) run_root_helper(helper: str) -> domain.RootRun! {
     res := os.command(self.pkexec, [helper]) or err {
         return error(domain.coded(domain.ERR_IO, "pkexec could not be started: {err.message()}"))
     }
-    if res.stderr.trim().len() > 0 {
+    if res.stderr.trim().length() > 0 {
         write_stderr("flint-gui: {helper}: {res.stderr.trim()}\n")
     }
     return domain.RootRun{ exit_code: res.exit_code, stdout: res.stdout }

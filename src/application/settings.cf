@@ -183,7 +183,7 @@ pub fn list_mono_fonts[F: ports.FontCatalog](fonts: F) -> []str! {
     raw := try fonts.mono_font_families()
     mut names: []str = []
     for name in raw {
-        if name.len() == 0 || !domain.text_valid("font", name, 128, false) {
+        if name.length() == 0 || !domain.text_valid("font", name, 128, false) {
             continue
         }
         mut seen := false
@@ -197,7 +197,7 @@ pub fn list_mono_fonts[F: ports.FontCatalog](fonts: F) -> []str! {
         }
     }
     // Insertion sort: the list is short.
-    for i in 1..names.len() {
+    for i in 1..names.length() {
         mut j := i
         for j > 0 && names[j - 1] > names[j] {
             tmp := names[j - 1]

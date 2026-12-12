@@ -48,20 +48,20 @@ fn cred_index_by_id(creds: []domain.Credential, id: str) -> i64 {
 fn jump_chain(cat: domain.Catalog, target: domain.Host) -> []domain.Host! {
     mut rev: []domain.Host = [target]
     mut cur := target.jump_host_id
-    for cur.len() > 0 {
-        if rev.len() > cat.hosts.len() {
+    for cur.length() > 0 {
+        if rev.length() > cat.hosts.length() {
             return error(domain.coded(domain.ERR_INVALID, "the jump hosts of '{target.alias}' make a loop"))
         }
         idx := host_index_by_id(cat.hosts, cur)
         if idx < 0 {
             return error(domain.coded(domain.ERR_NOT_FOUND, "a jump host of '{target.alias}' no longer exists"))
         }
-        hop := cat.hosts[usize(idx)]
+        hop := cat.hosts[i64(idx)]
         rev.push(hop)
         cur = hop.jump_host_id
     }
     mut chain: []domain.Host = []
-    mut i := rev.len()
+    mut i := rev.length()
     for i > 0 {
         i -= 1
         chain.push(rev[i])
@@ -71,13 +71,13 @@ fn jump_chain(cat: domain.Catalog, target: domain.Host) -> []domain.Host! {
 
 // The login user: the host's own, else its credential's.
 fn auth_user(cat: domain.Catalog, h: domain.Host) -> str! {
-    if h.username.len() > 0 {
+    if h.username.length() > 0 {
         return h.username
     }
-    if h.credential_id.len() > 0 {
+    if h.credential_id.length() > 0 {
         idx := cred_index_by_id(cat.creds, h.credential_id)
-        if idx >= 0 && cat.creds[usize(idx)].username.len() > 0 {
-            return cat.creds[usize(idx)].username
+        if idx >= 0 && cat.creds[i64(idx)].username.length() > 0 {
+            return cat.creds[i64(idx)].username
         }
     }
     return error(domain.coded(domain.ERR_INVALID, "host '{h.alias}' has no user; set one with `flint host edit {h.alias} --user <user>` or link a credential"))
@@ -88,20 +88,20 @@ fn auth_user(cat: domain.Catalog, h: domain.Host) -> str! {
 // settings come first because they are the more specific ones.
 fn auth_steps(cat: domain.Catalog, h: domain.Host) -> []domain.AuthStep {
     mut steps: []domain.AuthStep = []
-    if h.key_id.len() > 0 {
+    if h.key_id.length() > 0 {
         steps.push(domain.AuthStep{ kind: "key", source: "host", ref_id: h.key_id })
     }
-    if h.password.len() > 0 {
+    if h.password.length() > 0 {
         steps.push(domain.AuthStep{ kind: "password", source: "host", ref_id: h.id })
     }
-    if h.credential_id.len() > 0 {
+    if h.credential_id.length() > 0 {
         idx := cred_index_by_id(cat.creds, h.credential_id)
         if idx >= 0 {
-            c := cat.creds[usize(idx)]
-            if c.key_id.len() > 0 && c.key_id != h.key_id {
+            c := cat.creds[i64(idx)]
+            if c.key_id.length() > 0 && c.key_id != h.key_id {
                 steps.push(domain.AuthStep{ kind: "key", source: "credential", ref_id: c.key_id })
             }
-            if c.password.len() > 0 {
+            if c.password.length() > 0 {
                 steps.push(domain.AuthStep{ kind: "password", source: "credential", ref_id: c.id })
             }
         }
@@ -211,7 +211,7 @@ fn try_key_step[C: ports.Crypto, T: ports.SshTransport, P: ports.Prompter](crypt
     if idx < 0 {
         return error(domain.coded(domain.ERR_NOT_FOUND, "a linked key no longer exists"))
     }
-    k := cat.keys[usize(idx)]
+    k := cat.keys[i64(idx)]
     // Each opened secret is wiped once the transport has it (milestone 36, D-085).
     private_key := try open_secret(crypto, session, "ssh_keys", k.id, "private_key", k.private_key)
     defer crypto.wipe_text(private_key)
@@ -221,10 +221,10 @@ fn try_key_step[C: ports.Crypto, T: ports.SshTransport, P: ports.Prompter](crypt
     link.link_auth_key(private_key, passphrase) or err {
         first = "{err.message()}"
     }
-    if first.len() == 0 {
+    if first.length() == 0 {
         return KeyAuth{ outcome: "ok", note: "", save: nothing_to_save() }
     }
-    if k.passphrase.len() > 0 || !is_unreadable_key(first) {
+    if k.passphrase.length() > 0 || !is_unreadable_key(first) {
         return error(first)
     }
     if !ask || !prompter.prompt_available() {
@@ -233,7 +233,7 @@ fn try_key_step[C: ports.Crypto, T: ports.SshTransport, P: ports.Prompter](crypt
     mut tries: i64 = 0
     for tries < KEY_PASSPHRASE_TRIES {
         typed := try prompter.prompt_passphrase(domain.KeyPassphraseQuestion{ alias: h.alias, key: k.name, key_type: k.key_type, fingerprint: k.fingerprint, retry: tries > 0, can_save: true })
-        if typed.value.len() == 0 {
+        if typed.value.length() == 0 {
             return KeyAuth{ outcome: "rejected", note: " (passphrase not typed)", save: nothing_to_save() }
         }
         tries += 1
@@ -241,7 +241,7 @@ fn try_key_step[C: ports.Crypto, T: ports.SshTransport, P: ports.Prompter](crypt
         link.link_auth_key(private_key, typed.value) or err {
             failure = "{err.message()}"
         }
-        if failure.len() == 0 {
+        if failure.length() == 0 {
             if typed.save {
                 return KeyAuth{ outcome: "ok", note: "", save: PendingSave{ kind: "passphrase", ref_id: k.id, value: typed.value } }
             }
@@ -265,13 +265,13 @@ fn try_password_step[C: ports.Crypto, T: ports.SshTransport](crypto: C, session:
     if s.source == "host" {
         idx := host_index_by_id(cat.hosts, s.ref_id)
         if idx >= 0 {
-            sealed = cat.hosts[usize(idx)].password
+            sealed = cat.hosts[i64(idx)].password
         }
     } else {
         table = "credentials"
         idx := cred_index_by_id(cat.creds, s.ref_id)
         if idx >= 0 {
-            sealed = cat.creds[usize(idx)].password
+            sealed = cat.creds[i64(idx)].password
         }
     }
     password := try open_secret(crypto, session, table, s.ref_id, "password", sealed)
@@ -283,13 +283,13 @@ fn try_password_step[C: ports.Crypto, T: ports.SshTransport](crypto: C, session:
 // host's own password when it has one (the one just rejected), else its linked
 // credential's, else a new credential named for the login, linked to the host.
 fn password_question(cat: domain.Catalog, h: domain.Host, user: str) -> domain.PasswordQuestion {
-    if h.password.len() > 0 {
+    if h.password.length() > 0 {
         return domain.PasswordQuestion{ user: user, alias: h.alias, save_to: domain.SAVE_TO_HOST, save_name: "" }
     }
-    if h.credential_id.len() > 0 {
+    if h.credential_id.length() > 0 {
         idx := cred_index_by_id(cat.creds, h.credential_id)
         if idx >= 0 {
-            return domain.PasswordQuestion{ user: user, alias: h.alias, save_to: domain.SAVE_TO_CREDENTIAL, save_name: cat.creds[usize(idx)].name }
+            return domain.PasswordQuestion{ user: user, alias: h.alias, save_to: domain.SAVE_TO_CREDENTIAL, save_name: cat.creds[i64(idx)].name }
         }
     }
     mut names: []str = []
@@ -349,12 +349,12 @@ fn authenticate_hop[C: ports.Crypto, T: ports.SshTransport, P: ports.Prompter](c
     }
     if ask_password && prompter.prompt_available() {
         typed := try prompter.prompt_password(password_question(cat, h, user))
-        if typed.value.len() > 0 {
+        if typed.value.length() > 0 {
             mut failure := ""
             link.link_auth_password(typed.value) or err {
                 failure = "{err.message()}"
             }
-            if failure.len() == 0 {
+            if failure.length() == 0 {
                 if typed.save {
                     return PendingSave{ kind: "password", ref_id: h.id, value: typed.value }
                 }
@@ -368,7 +368,7 @@ fn authenticate_hop[C: ports.Crypto, T: ports.SshTransport, P: ports.Prompter](c
             tried.push("typed password")
         }
     }
-    if locked_key.len() > 0 {
+    if locked_key.length() > 0 {
         return error(domain.core_msg(domain.MSG_SSH_KEY_PASSPHRASE_NEEDED, [locked_key]))
     }
     return error(domain.core_msg(domain.MSG_SSH_NO_AUTH_ACCEPTED, [user, h.alias, join_labels(tried)]))
@@ -378,7 +378,7 @@ fn authenticate_hop[C: ports.Crypto, T: ports.SshTransport, P: ports.Prompter](c
 // edit keys, hosts and credentials, then wipes the typed value. A failed write
 // does not fail the login: the prompter tells the person.
 fn save_typed_secret[C: ports.Crypto, S: ports.VaultStore, P: ports.Prompter](crypto: C, mut store: S, session: VaultSession, prompter: P, h: domain.Host, user: str, pending: PendingSave) {
-    if pending.kind.len() == 0 {
+    if pending.kind.length() == 0 {
         return
     }
     defer crypto.wipe_text(pending.value)
@@ -430,7 +430,7 @@ fn save_typed_secret[C: ports.Crypto, S: ports.VaultStore, P: ports.Prompter](cr
         add_cred(crypto, mut store, session, p) or err {
             failure = "{err.message()}"
         }
-        if failure.len() == 0 {
+        if failure.length() == 0 {
             mut hp := empty_host_patch()
             hp.credential = q.save_name
             hp.set_credential = true
@@ -472,7 +472,7 @@ fn open_link_in[C: ports.Crypto, S: ports.VaultStore, T: ports.SshTransport, P: 
             return error("{err.message()}")
         }
     }
-    return i64(chain.len())
+    return i64(chain.length())
 }
 
 fn open_hop[C: ports.Crypto, S: ports.VaultStore, T: ports.SshTransport, P: ports.Prompter](crypto: C, mut store: S, session: VaultSession, cat: domain.Catalog, mut link: T, prompter: P, hop: domain.Host, user: str, opts: ConnectOptions) -> void! {
@@ -509,11 +509,11 @@ fn run_shell[T: ports.SshTransport, M: ports.Terminal, K: ports.Clock](mut link:
             continue
         }
         now := clock.clock_now_ms()
-        if chunk.stdout.len() > 0 {
+        if chunk.stdout.length() > 0 {
             term.term_output(chunk.stdout)
             last_heard = now
         }
-        if chunk.stderr.len() > 0 {
+        if chunk.stderr.length() > 0 {
             term.term_output(chunk.stderr)
             last_heard = now
         }
@@ -533,10 +533,10 @@ fn run_shell[T: ports.SshTransport, M: ports.Terminal, K: ports.Clock](mut link:
                 running = false
                 continue
             }
-            if typed.len() > 0 {
+            if typed.length() > 0 {
                 mut lost := ""
                 link.link_channel_write(typed) or err { lost = "{err.message()}" }
-                if lost.len() > 0 {
+                if lost.length() > 0 {
                     // The remote can end the session between the last read and this
                     // write (Windows' console sends bytes after `exit`, milestone 90):
                     // a channel that has ended still gives its output and exit status,
@@ -546,10 +546,10 @@ fn run_shell[T: ports.SshTransport, M: ports.Terminal, K: ports.Clock](mut link:
                     running = false
                     for _ in 0..100 {
                         after := link.link_channel_read(10) or { break }
-                        if after.stdout.len() > 0 {
+                        if after.stdout.length() > 0 {
                             term.term_output(after.stdout)
                         }
-                        if after.stderr.len() > 0 {
+                        if after.stderr.length() > 0 {
                             term.term_output(after.stderr)
                         }
                         if after.done {
@@ -557,7 +557,7 @@ fn run_shell[T: ports.SshTransport, M: ports.Terminal, K: ports.Clock](mut link:
                             failure = ""
                             break
                         }
-                        if after.stdout.len() == 0 && after.stderr.len() == 0 {
+                        if after.stdout.length() == 0 && after.stderr.length() == 0 {
                             break
                         }
                     }
@@ -572,7 +572,7 @@ fn run_shell[T: ports.SshTransport, M: ports.Terminal, K: ports.Clock](mut link:
         }
     }
     term.term_raw_leave()
-    if failure.len() > 0 {
+    if failure.length() > 0 {
         return error(failure)
     }
     return code
@@ -581,7 +581,7 @@ fn run_shell[T: ports.SshTransport, M: ports.Terminal, K: ports.Clock](mut link:
 // Runs one command. With `capture`, stdout and stderr are collected into the
 // result (for --json); otherwise they stream to `sink` as they arrive.
 fn run_exec[T: ports.SshTransport, O: ports.ExecSink, K: ports.Clock](mut link: T, mut sink: O, mut clock: K, alias: str, command: str, timeout_secs: i64, capture: bool) -> domain.ExecResult! {
-    if command.len() == 0 {
+    if command.length() == 0 {
         return error(domain.coded(domain.ERR_USAGE, "no command given; use `flint exec <alias> -- <command>`"))
     }
     if timeout_secs <= 0 {
@@ -604,10 +604,10 @@ fn run_exec[T: ports.SshTransport, O: ports.ExecSink, K: ports.Clock](mut link: 
             res.stdout = res.stdout + chunk.stdout
             res.stderr = res.stderr + chunk.stderr
         } else {
-            if chunk.stdout.len() > 0 {
+            if chunk.stdout.length() > 0 {
                 sink.exec_stdout(chunk.stdout)
             }
-            if chunk.stderr.len() > 0 {
+            if chunk.stderr.length() > 0 {
                 sink.exec_stderr(chunk.stderr)
             }
         }
@@ -623,7 +623,7 @@ fn run_exec[T: ports.SshTransport, O: ports.ExecSink, K: ports.Clock](mut link: 
 
 // Connects to `alias` and runs one command on it.
 pub fn exec_on_host[C: ports.Crypto, S: ports.VaultStore, T: ports.SshTransport, P: ports.Prompter, O: ports.ExecSink, K: ports.Clock](crypto: C, mut store: S, session: VaultSession, mut link: T, prompter: P, mut sink: O, mut clock: K, alias: str, command: str, opts: ConnectOptions, exec_timeout_secs: i64, capture: bool) -> domain.ExecResult! {
-    if command.len() == 0 {
+    if command.length() == 0 {
         return error(domain.coded(domain.ERR_USAGE, "no command given; use `flint exec <alias> -- <command>`"))
     }
     try require_ssh_alias(store, alias, "flint exec")
@@ -685,7 +685,7 @@ pub fn hold_files_session[C: ports.Crypto, S: ports.VaultStore, T: ports.SshTran
     }
     term.term_raw_leave()
     link.link_hangup()
-    if failure.len() > 0 {
+    if failure.length() > 0 {
         return error(failure)
     }
     return 0
@@ -705,7 +705,7 @@ fn test_link[C: ports.Crypto, S: ports.VaultStore, T: ports.SshTransport, P: por
     link.link_hangup()
     mut t := target.hostname
     user := auth_user(cat, target) or ""
-    if user.len() > 0 {
+    if user.length() > 0 {
         t = user + "@" + t
     }
     if target.port != 22 {
@@ -729,10 +729,10 @@ pub fn test_host[C: ports.Crypto, S: ports.VaultStore, T: ports.SshTransport, P:
 pub fn test_host_draft[C: ports.Crypto, S: ports.VaultStore, T: ports.SshTransport, P: ports.Prompter, K: ports.Clock](crypto: C, mut store: S, session: VaultSession, mut link: T, prompter: P, mut clock: K, alias: str, p: HostPatch, opts: ConnectOptions) -> HostTestView! {
     cat := try load_catalog(store)
     mut base := domain.Host{ id: "", alias: "", label: "", hostname: "", port: 22, username: "", group_id: "", tags: [], color: "", notes: "", jump_host_id: "", credential_id: "", key_id: "", password: [], initial_command: "", keep_shell: true, sudo_password: [] }
-    if alias.len() > 0 {
+    if alias.length() > 0 {
         base = try require_host(cat.hosts, alias)
     }
-    if !p.set_hostname && base.hostname.len() == 0 {
+    if !p.set_hostname && base.hostname.length() == 0 {
         return error(domain.coded(domain.ERR_USAGE, "a host needs a hostname to be tested"))
     }
     mut q := p
@@ -771,7 +771,7 @@ pub fn remove_known_host[S: ports.VaultStore](mut store: S, selector: str) -> Kn
     mut addr := selector
     idx := host_index_by_alias(cat.hosts, selector)
     if idx >= 0 {
-        h := cat.hosts[usize(idx)]
+        h := cat.hosts[i64(idx)]
         addr = domain.known_host_addr(h.hostname, h.port)
         // An RDP host's certificate is kept under its own address (milestone 103).
         if domain.is_rdp_host(h) {

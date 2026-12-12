@@ -14,10 +14,10 @@ package domain
 // libsodium upgrade can never change how an existing vault is opened.
 
 pub VAULT_FORMAT_V1: i64 = 1
-pub VAULT_SALT_LEN: usize = 16
-pub VAULT_KEY_LEN: usize = 32
+pub VAULT_SALT_LEN: i64 = 16
+pub VAULT_KEY_LEN: i64 = 32
 pub VAULT_ARGON2_OPS: u64 = 3
-pub VAULT_ARGON2_MEM: usize = 268435456
+pub VAULT_ARGON2_MEM: i64 = 268435456
 pub VAULT_KDF_CONTEXT: str = "flintvlt"
 pub VAULT_SUBKEY_PAGE: u64 = 1
 pub VAULT_SUBKEY_SECRETS: u64 = 2
@@ -151,7 +151,7 @@ fn is_name_byte(b: u8) -> bool {
 // message ids (milestone 95, D-182), so the page can say it in Spanish.
 pub fn check_name(kind: str, value: str) -> void! {
     slug := name_kind_slug(kind)
-    if value.len() == 0 || value.len() > 64 {
+    if value.length() == 0 || value.length() > 64 {
         return error(core_msg_or("name.{slug}.length", [], ERR_INVALID, "{kind} must be 1-64 characters"))
     }
     bytes := value.bytes()
@@ -191,10 +191,10 @@ pub fn typed_credential_name(user: str, alias: str, taken: []str) -> str {
     for base.starts_with("-") || base.starts_with(".") {
         base = base[1..]
     }
-    if base.len() == 0 {
+    if base.length() == 0 {
         base = "login"
     }
-    if base.len() > 60 {
+    if base.length() > 60 {
         base = base[0..60]
     }
     mut name := base
@@ -217,7 +217,7 @@ fn name_taken(taken: []str, name: str) -> bool {
 
 // One segment of a group path: 1-64 characters, no '/', no surrounding spaces.
 pub fn check_group_name(value: str) -> void! {
-    if value.len() == 0 || value.len() > 64 {
+    if value.length() == 0 || value.length() > 64 {
         return error(core_msg(MSG_GROUP_NAME_LENGTH, []))
     }
     if value.contains("/") {
@@ -234,7 +234,7 @@ pub fn split_group_path(path: str) -> []str {
     mut cur := ""
     for b in path.bytes() {
         if u8(b) == 47 {
-            if cur.len() > 0 {
+            if cur.length() > 0 {
                 parts.push(cur)
             }
             cur = ""
@@ -242,7 +242,7 @@ pub fn split_group_path(path: str) -> []str {
             cur = cur + byte_to_str(u8(b))
         }
     }
-    if cur.len() > 0 {
+    if cur.length() > 0 {
         parts.push(cur)
     }
     return parts
@@ -256,7 +256,7 @@ fn check_port(port: i64) -> void! {
 
 // Hostnames and IPs: 1-253 characters with no whitespace or control bytes.
 fn check_hostname(value: str) -> void! {
-    if value.len() == 0 || value.len() > 253 {
+    if value.length() == 0 || value.length() > 253 {
         return error(core_msg(MSG_HOST_HOSTNAME_LENGTH, []))
     }
     for b in value.bytes() {
@@ -267,7 +267,7 @@ fn check_hostname(value: str) -> void! {
 }
 
 // Whether check_text passes.
-pub fn text_valid(kind: str, value: str, max_len: usize, multiline: bool) -> bool {
+pub fn text_valid(kind: str, value: str, max_len: i64, multiline: bool) -> bool {
     check_text(kind, value, max_len, multiline) or {
         return false
     }
@@ -276,11 +276,11 @@ pub fn text_valid(kind: str, value: str, max_len: usize, multiline: bool) -> boo
 
 // Colours are empty (none) or "#rrggbb".
 fn check_color(value: str) -> void! {
-    if value.len() == 0 {
+    if value.length() == 0 {
         return
     }
     bytes := value.bytes()
-    mut ok := value.len() == 7 && u8(bytes[0]) == 35
+    mut ok := bytes.length() == 7 && bytes[0] == 35
     if ok {
         for i in 1..7 {
             b := u8(bytes[i])
@@ -298,9 +298,9 @@ fn check_color(value: str) -> void! {
 // newlines and tabs in notes.
 // `kind` names the field ("label", "user", "notes", "initial command", "domain",
 // "terminal font", "vault name"); each has its own message ids (milestone 95).
-pub fn check_text(kind: str, value: str, max_len: usize, multiline: bool) -> void! {
+pub fn check_text(kind: str, value: str, max_len: i64, multiline: bool) -> void! {
     slug := kind.replace(" ", "_")
-    if value.len() > max_len {
+    if value.length() > max_len {
         return error(core_msg_or("text.{slug}.long", ["{max_len}"], ERR_INVALID, "{kind} must be at most {max_len} characters"))
     }
     for b in value.bytes() {
@@ -329,7 +329,7 @@ pub fn check_host(h: Host) -> void! {
     for t in h.tags {
         try check_name("tag", t)
     }
-    if h.jump_host_id.len() > 0 && h.jump_host_id == h.id {
+    if h.jump_host_id.length() > 0 && h.jump_host_id == h.id {
         return error(core_msg(MSG_HOST_OWN_JUMP, []))
     }
     try check_host_type(host_type_of(h))
@@ -360,13 +360,13 @@ pub fn byte_to_str(b: u8) -> str {
 
 pub fn str_trim_spaces(s: str) -> str {
     bytes := s.bytes()
-    mut start: usize = 0
-    mut end := s.len()
-    for start < end && u8(bytes[start]) == 32 {
+    mut start: i64 = 0
+    mut end := bytes.length()
+    for start < end && bytes[start] == 32 {
         start += 1
     }
-    for end > start && u8(bytes[end - 1]) == 32 {
+    for end > start && bytes[end - 1] == 32 {
         end -= 1
     }
-    return s[start..end]
+    return byte_slice(s, start, end)
 }

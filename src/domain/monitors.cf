@@ -127,19 +127,19 @@ fn logical_monitors(ms: []LocalMonitor, main_id: str) -> []LocalMonitor {
     if main < 0 {
         main = 0
     }
-    if ms.len() == 0 {
+    if ms.length() == 0 {
         return res
     }
-    placed[usize(main)] = true
+    placed[i64(main)] = true
     mut progress := true
     for progress {
         progress = false
-        for i in 0..ms.len() {
+        for i in 0..ms.length() {
             if placed[i] {
                 continue
             }
             m := ms[i]
-            for j in 0..ms.len() {
+            for j in 0..ms.length() {
                 if !placed[j] || placed[i] {
                     continue
                 }
@@ -172,12 +172,12 @@ fn logical_monitors(ms: []LocalMonitor, main_id: str) -> []LocalMonitor {
             }
         }
     }
-    mm := ms[usize(main)]
+    mm := ms[i64(main)]
     ms_scale := scale_of(mm)
-    for i in 0..ms.len() {
+    for i in 0..ms.length() {
         if !placed[i] {
-            res[i].x = res[usize(main)].x + (ms[i].x - mm.x) * 100 / ms_scale
-            res[i].y = res[usize(main)].y + (ms[i].y - mm.y) * 100 / ms_scale
+            res[i].x = res[i64(main)].x + (ms[i].x - mm.x) * 100 / ms_scale
+            res[i].y = res[i64(main)].y + (ms[i].y - mm.y) * 100 / ms_scale
         }
     }
     return res
@@ -193,17 +193,17 @@ fn rects_overlap(a: RdpMonitor, b: RdpMonitor) -> bool {
 // band macOS keeps is at the top), made a size RDP accepts; the primary is moved to
 // 0,0 and the others keep their places around it.
 pub fn desktop_layout(locals: []LocalMonitor, picks: []MonitorPick, main_id: str, max: i64) -> []RdpMonitor! {
-    if picks.len() == 0 {
+    if picks.length() == 0 {
         return error(coded(ERR_INVALID, "a desktop needs at least one monitor"))
     }
     mut cap := max
     if cap > RDP_MAX_MONITORS {
         cap = RDP_MAX_MONITORS
     }
-    if i64(picks.len()) > cap {
+    if i64(picks.length()) > cap {
         return error(coded(ERR_INVALID, "a desktop spans at most {cap} monitors"))
     }
-    for i in 0..picks.len() {
+    for i in 0..picks.length() {
         for j in 0..i {
             if picks[i].id == picks[j].id {
                 return error(coded(ERR_INVALID, "a monitor is chosen twice"))
@@ -223,7 +223,7 @@ pub fn desktop_layout(locals: []LocalMonitor, picks: []MonitorPick, main_id: str
         return error(coded(ERR_INVALID, "the monitor Flint's window is on must be one of the desktop's"))
     }
     logical := logical_monitors(locals, main_id)
-    mut order: []MonitorPick = [picks[usize(main_pick)]]
+    mut order: []MonitorPick = [picks[i64(main_pick)]]
     for j, p in picks {
         if i64(j) != main_pick {
             order.push(p)
@@ -231,7 +231,7 @@ pub fn desktop_layout(locals: []LocalMonitor, picks: []MonitorPick, main_id: str
     }
     mut res: []RdpMonitor = []
     for p in order {
-        f := logical[usize(monitor_index(logical, p.id))]
+        f := logical[i64(monitor_index(logical, p.id))]
         mut w := f.width
         mut h := f.height
         if p.width > 0 && p.width < w {
@@ -245,7 +245,7 @@ pub fn desktop_layout(locals: []LocalMonitor, picks: []MonitorPick, main_id: str
     }
     ox := res[0].x
     oy := res[0].y
-    for i in 0..res.len() {
+    for i in 0..res.length() {
         res[i].x = res[i].x - ox
         res[i].y = res[i].y - oy
     }
@@ -278,23 +278,23 @@ fn gap_y(a: RdpMonitor, b: RdpMonitor) -> i64 {
 // edge only as far as needed for the two to share part of it.
 fn pack_layout(ms: []RdpMonitor) -> []RdpMonitor {
     mut res := ms
-    if res.len() < 2 {
+    if res.length() < 2 {
         return res
     }
     mut placed: []bool = []
-    for i in 0..res.len() {
+    for i in 0..res.length() {
         placed.push(i == 0)
     }
-    for _round in 1..res.len() {
+    for _round in 1..res.length() {
         // The unplaced monitor nearest to a placed one, and that one.
         mut best := -1
         mut to := -1
         mut best_d: i64 = 0
-        for i in 0..res.len() {
+        for i in 0..res.length() {
             if placed[i] {
                 continue
             }
-            for j in 0..res.len() {
+            for j in 0..res.length() {
                 if !placed[j] {
                     continue
                 }
@@ -306,8 +306,8 @@ fn pack_layout(ms: []RdpMonitor) -> []RdpMonitor {
                 }
             }
         }
-        bi := usize(best)
-        p := res[usize(to)]
+        bi := i64(best)
+        p := res[i64(to)]
         mut m := res[bi]
         gx := gap_x(m, p)
         gy := gap_y(m, p)
@@ -336,21 +336,21 @@ fn pack_layout(ms: []RdpMonitor) -> []RdpMonitor {
 
 // Whether every monitor of a layout is reached from the first through shared edges.
 fn layout_connected(ms: []RdpMonitor) -> bool {
-    if ms.len() < 2 {
+    if ms.length() < 2 {
         return true
     }
     mut seen: []bool = []
-    for i in 0..ms.len() {
+    for i in 0..ms.length() {
         seen.push(i == 0)
     }
     mut grew := true
     for grew {
         grew = false
-        for i in 0..ms.len() {
+        for i in 0..ms.length() {
             if seen[i] {
                 continue
             }
-            for j in 0..ms.len() {
+            for j in 0..ms.length() {
                 if seen[j] && rects_touch(ms[i], ms[j]) {
                     seen[i] = true
                     grew = true
@@ -371,7 +371,7 @@ fn layout_connected(ms: []RdpMonitor) -> bool {
 // one, every size one Display Control takes, none overlapping another, and all joined
 // by shared edges with no gap.
 pub fn check_rdp_layout(ms: []RdpMonitor) -> void! {
-    if ms.len() == 0 || i64(ms.len()) > RDP_MAX_MONITORS {
+    if ms.length() == 0 || i64(ms.length()) > RDP_MAX_MONITORS {
         return error(coded(ERR_INVALID, "a layout has 1 to {RDP_MAX_MONITORS} monitors"))
     }
     if !ms[0].primary || ms[0].x != 0 || ms[0].y != 0 {
@@ -401,7 +401,7 @@ pub fn check_rdp_layout(ms: []RdpMonitor) -> void! {
 
 // The desktop's one surface: the box around every monitor.
 pub fn layout_bounds(ms: []RdpMonitor) -> DesktopRect {
-    if ms.len() == 0 {
+    if ms.length() == 0 {
         return DesktopRect{ x: 0, y: 0, width: 0, height: 0 }
     }
     mut x1 := ms[0].x
@@ -451,7 +451,7 @@ pub fn default_monitor_picks(locals: []LocalMonitor, main_id: str, remembered: [
     }
     res.push(main_id)
     for id in remembered {
-        if i64(res.len()) >= max {
+        if i64(res.length()) >= max {
             return res
         }
         if monitor_index(locals, id) >= 0 && !str_in(res, id) {
@@ -459,8 +459,8 @@ pub fn default_monitor_picks(locals: []LocalMonitor, main_id: str, remembered: [
         }
     }
     logical := logical_monitors(locals, main_id)
-    main := logical[usize(mi)]
-    for i64(res.len()) < max {
+    main := logical[i64(mi)]
+    for i64(res.length()) < max {
         mut best := -1
         mut best_edge: i64 = -1
         mut best_dist: i64 = 0
@@ -479,7 +479,7 @@ pub fn default_monitor_picks(locals: []LocalMonitor, main_id: str, remembered: [
         if best < 0 {
             return res
         }
-        res.push(logical[usize(best)].id)
+        res.push(logical[i64(best)].id)
     }
     return res
 }

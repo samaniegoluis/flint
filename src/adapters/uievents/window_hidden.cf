@@ -1,0 +1,16 @@
+package uievents
+
+// Whether the window is hidden: `ext:webui` has `App.is_window_hidden`, but cfire 0.14
+// checks its methods against a list that leaves it out (CF-251), so it is reached here.
+
+import "ext:webui"
+
+// CFIRE-UPSTREAM: CF-251
+pub fn window_hidden(app: webui.App) -> bool {
+    mut hidden := false
+    // CFIRE-UPSTREAM: CF-251
+    cpp {
+        hidden = app.is_window_hidden();
+    }
+    return hidden
+}

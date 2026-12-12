@@ -89,7 +89,7 @@ fn (self: SystemRelaySocket) socket_supported() -> bool {
 }
 
 pub fn relay_ws_supported() -> bool {
-    if (os.getenv("FLINT_GUI_E2E") or "").len() > 0 && (os.getenv("FLINT_E2E_NO_WS") or "") == "1" {
+    if (os.getenv("FLINT_GUI_E2E") or "").length() > 0 && (os.getenv("FLINT_E2E_NO_WS") or "") == "1" {
         return false
     }
     mut ok := false

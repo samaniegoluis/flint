@@ -21,8 +21,8 @@ fn update_apply_usage() -> str {
 fn parse_apply_request(args: []str) -> domain.ApplyRequest! {
     // The end-to-end run keeps the started app's output (scripts/gui-e2e.sh, selfupdate).
     mut r := domain.ApplyRequest{ wait_pid: 0, from: "", to: "", os: process.os_name(), app_log: (os.getenv("FLINT_UPDATE_APP_LOG") or ""), start_only: false, staging: "" }
-    mut i: usize = 1
-    for i < args.len() {
+    mut i: i64 = 1
+    for i < args.length() {
         a := args[i]
         if a == "--json" {
             i += 1
@@ -33,7 +33,7 @@ fn parse_apply_request(args: []str) -> domain.ApplyRequest! {
             i += 1
             continue
         }
-        if i + 1 >= args.len() {
+        if i + 1 >= args.length() {
             return error(update_apply_usage())
         }
         v := "{args[i + 1]}"
@@ -64,7 +64,7 @@ fn run_update_apply(args: []str, as_json: bool) -> i32 {
     // Windows renames no folder that is a process's current directory (error 32). The
     // app passes absolute paths, so moving does not change what they name.
     here := process.executable_dir()
-    if here.len() > 0 && domain.apply_paths_absolute(r) {
+    if here.length() > 0 && domain.apply_paths_absolute(r) {
         process.set_working_dir(here) or err {
             process.write_stderr("flint update-apply: {err.message()}; staying in {os.cwd()}\n")
         }

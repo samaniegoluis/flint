@@ -95,7 +95,7 @@ test "a list over the entry cap is refused whole" {
     assert(!rdp_clip_list_capped(local, ["/many"], 11).over)
     assert(rdp_clip_list_capped(local, ["/many"], 10).over)
     // A paste over the cap is refused: nothing of the folder reaches the remote.
-    assert_eq(rdp_clip_list(local, ["/many"]).files.len(), 11)
+    assert_eq(rdp_clip_list(local, ["/many"]).files.length(), 11)
 }
 
 test "a paste of files gets the list read then; a locked window or no files gets a refusal" {
@@ -117,7 +117,7 @@ test "the announce offers files when the clipboard holds them" {
     try announce_desktop_clipboard(mut rd, mut clip, "t1")
     mut text := FilesClipboard{ files: [], text: "words", copies: 0 }
     try announce_desktop_clipboard(mut rd, mut text, "t1")
-    assert_eq(rd.file_announces.len(), 2)
+    assert_eq(rd.file_announces.length(), 2)
     assert(rd.file_announces[0])
     assert(!rd.file_announces[1])
     assert(rd.announces[0])

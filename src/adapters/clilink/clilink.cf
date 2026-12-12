@@ -61,7 +61,7 @@ fn (mut self: OsCliLinks) cli_link_remove(path: str, admin: bool) -> void! {
 }
 
 fn link_result(why: str, path: str) -> void! {
-    if why.len() == 0 {
+    if why.length() == 0 {
         return
     }
     if why == "cancelled" {
@@ -112,7 +112,7 @@ fn (mut self: OsCliPath) cli_path_write(value: str) -> void! {
     if why == "unsupported" {
         return error(domain.coded(domain.ERR_UNSUPPORTED, "the PATH is offered on Windows"))
     }
-    if why.len() > 0 {
+    if why.length() > 0 {
         return error(domain.coded(domain.ERR_IO, why))
     }
 }

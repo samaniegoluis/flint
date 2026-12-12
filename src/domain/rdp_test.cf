@@ -2,7 +2,7 @@ package domain
 
 // Self-signed: issued by its own subject, the normal case for a Windows host.
 fn rdp_cert_self_signed(c: RdpCert) -> bool {
-    return c.subject.len() > 0 && c.subject == c.issuer
+    return c.subject.length() > 0 && c.subject == c.issuer
 }
 
 fn sample_rdp_host() -> Host {

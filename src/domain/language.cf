@@ -11,14 +11,14 @@ APP_LANGUAGES: []str = ["en", "es"]
 // otherwise, and for "C", "POSIX" or nothing.
 pub fn language_of_locale(tag: str) -> str {
     lower := tag.to_lower()
-    mut n := 0
+    mut n: i64 = 0
     for c in lower.bytes() {
-        if c < 'a' || c > 'z' {
+        if c < b'a' || c > b'z' {
             break
         }
         n += 1
     }
-    primary := str(lower[0..n])
+    primary := byte_slice(lower, 0, n)
     if one_of(primary, APP_LANGUAGES) {
         return primary
     }
@@ -29,11 +29,11 @@ pub fn language_of_locale(tag: str) -> str {
 // (a colon list), LC_ALL, LC_MESSAGES, LANG. Empty values are skipped.
 pub fn locale_of_env(language: str, lc_all: str, lc_messages: str, lang: str) -> str {
     first := language.split(":")
-    if first.len() > 0 && first[0].len() > 0 {
+    if first.length() > 0 && first[0].length() > 0 {
         return first[0]
     }
     for v in [lc_all, lc_messages, lang] {
-        if v.len() > 0 {
+        if v.length() > 0 {
             return v
         }
     }

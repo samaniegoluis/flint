@@ -23,7 +23,7 @@ fn place_window(mut app: webui.App, ui: config.JsonUiStateStore) -> domain.Windo
     if plan.apply && !plan.fill && process.os_name() != "windows" {
         app.set_size(i32(plan.frame.w), i32(plan.frame.h))
     }
-    process.write_stderr("flint-gui: window: {frames.window_work_areas().len()} screen(s), plan {if plan.fill { "fill" } else { "frame" }} {plan.frame.x},{plan.frame.y} {plan.frame.w}x{plan.frame.h}{if plan.apply { "" } else { " (no screens: the system's place)" }}\n")
+    process.write_stderr("flint-gui: window: {frames.window_work_areas().length()} screen(s), plan {if plan.fill { "fill" } else { "frame" }} {plan.frame.x},{plan.frame.y} {plan.frame.w}x{plan.frame.h}{if plan.apply { "" } else { " (no screens: the system's place)" }}\n")
     uievents.window_frame_install(plan)
     return plan
 }

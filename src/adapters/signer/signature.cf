@@ -19,23 +19,23 @@ P256_HALF_N: []byte = [
 // One DER INTEGER at `at`, as 32 big-endian bytes; `next` is where the next element starts.
 type DerInt struct {
     value: []byte
-    next: usize
+    next: i64
 }
 
-fn der_int(der: []byte, at: usize) -> DerInt! {
-    if at + 2 > der.len() || der[at] != 0x02 {
+fn der_int(der: []byte, at: i64) -> DerInt! {
+    if at + 2 > der.length() || der[at] != 0x02 {
         return error("signature: not a DER integer")
     }
-    n := usize(der[at + 1])
+    n := i64(der[at + 1])
     start := at + 2
-    if n == 0 || n > 33 || start + n > der.len() {
+    if n == 0 || n > 33 || start + n > der.length() {
         return error("signature: bad DER integer length")
     }
     // A positive integer: a leading 0x00 only when the next byte has its top bit set.
     if (der[start] & 0x80) != 0 {
         return error("signature: negative DER integer")
     }
-    mut skip: usize = 0
+    mut skip: i64 = 0
     if n > 1 && der[start] == 0x00 {
         if (der[start + 1] & 0x80) == 0 {
             return error("signature: DER integer not minimal")
@@ -74,7 +74,7 @@ fn order_minus(s: []byte) -> []byte {
     }
     mut borrow: i32 = 0
     for j in 0..32 {
-        k := usize(31 - j)
+        k := i64(31 - j)
         mut d: i32 = i32(P256_N[k]) - i32(s[k]) - borrow
         if d < 0 {
             d = d + 256
@@ -99,16 +99,16 @@ fn is_zero(v: []byte) -> bool {
 /// An X9.62 DER ECDSA P-256 signature as raw `r ‖ s`, with `s` replaced by `n - s`
 /// when it is high, so one approval has one valid encoding.
 pub fn der_to_raw_low_s(der: []byte) -> []byte! {
-    if der.len() < 8 || der[0] != 0x30 {
+    if der.length() < 8 || der[0] != 0x30 {
         return error("signature: not a DER sequence")
     }
     // Short-form length only: a P-256 signature is at most 72 bytes.
-    if (der[1] & 0x80) != 0 || usize(der[1]) + 2 != der.len() {
+    if (der[1] & 0x80) != 0 || i64(der[1]) + 2 != der.length() {
         return error("signature: bad DER sequence length")
     }
     r := try der_int(der, 2)
     s := try der_int(der, r.next)
-    if s.next != der.len() {
+    if s.next != der.length() {
         return error("signature: trailing bytes")
     }
     if is_zero(r.value) || is_zero(s.value) || !greater(P256_N, r.value) || !greater(P256_N, s.value) {
@@ -129,7 +129,7 @@ pub fn der_to_raw_low_s(der: []byte) -> []byte! {
 
 // One 32-byte big-endian integer as a minimal DER INTEGER.
 fn der_int_of(v: []byte) -> []byte {
-    mut start: usize = 0
+    mut start: i64 = 0
     for start < 31 && v[start] == 0 {
         start += 1
     }
@@ -140,7 +140,7 @@ fn der_int_of(v: []byte) -> []byte {
     for i in start..32 {
         body.push(v[i])
     }
-    mut out: []byte = [0x02, u8(body.len())]
+    mut out: []byte = [0x02, u8(body.length())]
     for b in body {
         out.push(b)
     }
@@ -152,7 +152,7 @@ fn der_int_of(v: []byte) -> []byte {
 /// Refused: a wrong length, `r` or `s` zero or not below n, and a high `s` (§5.2: one
 /// approval has one valid signature encoding).
 pub fn raw_to_der_low_s(raw: []byte) -> []byte! {
-    if raw.len() != 64 {
+    if raw.length() != 64 {
         return error("signature: not 64 bytes")
     }
     r := raw[0..32]
@@ -165,7 +165,7 @@ pub fn raw_to_der_low_s(raw: []byte) -> []byte! {
     }
     ri := der_int_of(r)
     si := der_int_of(s)
-    mut out: []byte = [0x30, u8(ri.len() + si.len())]
+    mut out: []byte = [0x30, u8(ri.length() + si.length())]
     for b in ri {
         out.push(b)
     }

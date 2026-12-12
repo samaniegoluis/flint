@@ -33,7 +33,7 @@ type ErrorEnvelopeWithId struct {
 // The JSON for an error on stderr: `id` and `params` only when the core names it.
 fn error_json(msg: str) -> str {
     m := domain.core_message_of(msg)
-    if m.id.len() == 0 {
+    if m.id.length() == 0 {
         return json.stringify(ErrorEnvelope{ err_body: ErrorBody{ code: m.code, message: m.message } })
     }
     return json.stringify(ErrorEnvelopeWithId{ err_body: ErrorBodyWithId{ code: m.code, message: m.message, id: m.id, params: m.params } })
@@ -65,9 +65,9 @@ pub fn fail_with(msg: str, as_json: bool) {
     process.exit_process(report_error(msg, as_json))
 }
 
-fn pad_right(s: str, width: usize) -> str {
+fn pad_right(s: str, width: i64) -> str {
     mut res := s
-    for res.len() < width {
+    for res.length() < width {
         res = res + " "
     }
     return res
@@ -75,20 +75,20 @@ fn pad_right(s: str, width: usize) -> str {
 
 // Prints rows as left-aligned columns, two spaces apart.
 fn print_table(headers: []str, rows: [][]str) {
-    mut widths: []usize = []
+    mut widths: []i64 = []
     for h in headers {
-        widths.push(h.len())
+        widths.push(h.length())
     }
     for r in rows {
         for i, cell in r {
-            if cell.len() > widths[i] {
-                widths[i] = cell.len()
+            if cell.length() > widths[i] {
+                widths[i] = cell.length()
             }
         }
     }
     mut head := ""
     for i, h in headers {
-        if i + 1 == headers.len() {
+        if i + 1 == headers.length() {
             head = head + h
         } else {
             head = head + pad_right(h, widths[i] + 2)
@@ -98,7 +98,7 @@ fn print_table(headers: []str, rows: [][]str) {
     for r in rows {
         mut line := ""
         for i, cell in r {
-            if i + 1 == r.len() {
+            if i + 1 == r.length() {
                 line = line + cell
             } else {
                 line = line + pad_right(cell, widths[i] + 2)
@@ -109,10 +109,10 @@ fn print_table(headers: []str, rows: [][]str) {
 }
 
 fn print_fields(names: []str, values: []str) {
-    mut width: usize = 0
+    mut width: i64 = 0
     for n in names {
-        if n.len() > width {
-            width = n.len()
+        if n.length() > width {
+            width = n.length()
         }
     }
     for i, n in names {
@@ -121,7 +121,7 @@ fn print_fields(names: []str, values: []str) {
 }
 
 fn dash_if_empty(s: str) -> str {
-    if s.len() == 0 {
+    if s.length() == 0 {
         return "-"
     }
     return s
@@ -149,10 +149,10 @@ fn join_tags(tags: []str) -> str {
 fn host_target(h: application.HostView) -> str {
     mut t := h.hostname
     mut user := h.user
-    if h.domain.len() > 0 && user.len() > 0 {
+    if h.domain.length() > 0 && user.length() > 0 {
         user = h.domain + "\\" + user
     }
-    if user.len() > 0 {
+    if user.length() > 0 {
         t = user + "@" + t
     }
     if h.port != domain.default_port_for(h.host_type) {
@@ -163,7 +163,7 @@ fn host_target(h: application.HostView) -> str {
 
 // "herdr (then a login shell)", "herdr (ends the session)" or "-".
 fn command_text(h: application.HostView) -> str {
-    if h.command.len() == 0 {
+    if h.command.length() == 0 {
         return "-"
     }
     if h.keep_shell {
@@ -206,7 +206,7 @@ fn print_host(h: application.HostView) {
 }
 
 fn print_host_list(hosts: []application.HostView) {
-    if hosts.len() == 0 {
+    if hosts.length() == 0 {
         say("No hosts.")
         return
     }
@@ -222,7 +222,7 @@ fn print_key(k: application.KeyView) {
 }
 
 fn print_key_list(keys: []application.KeyView) {
-    if keys.len() == 0 {
+    if keys.length() == 0 {
         say("No keys.")
         return
     }
@@ -242,7 +242,7 @@ fn print_cred(c: application.CredView) {
 }
 
 fn print_cred_list(creds: []application.CredView) {
-    if creds.len() == 0 {
+    if creds.length() == 0 {
         say("No credentials.")
         return
     }
@@ -254,7 +254,7 @@ fn print_cred_list(creds: []application.CredView) {
 }
 
 fn print_group_list(groups: []application.GroupView) {
-    if groups.len() == 0 {
+    if groups.length() == 0 {
         say("No groups.")
         return
     }
@@ -279,7 +279,7 @@ fn print_status(st: application.VaultStatus) {
     if !st.unlocked {
         mut lf: []str = ["vault", "path", "state"]
         mut state := "locked (unlock it in Flint, or pass --master-stdin)"
-        if st.lock_detail.len() > 0 {
+        if st.lock_detail.length() > 0 {
             state = "locked ({st.lock_detail}); unlock it in Flint, or pass --master-stdin"
         }
         mut lv: []str = [st.name, st.path, state]
@@ -309,7 +309,7 @@ fn print_status(st: application.VaultStatus) {
 }
 
 fn print_recents(list: []application.RecentView) {
-    if list.len() == 0 {
+    if list.length() == 0 {
         say("No vaults yet. Create one with `flint vault create <path>`.")
         return
     }
@@ -329,7 +329,7 @@ fn print_recents(list: []application.RecentView) {
 }
 
 fn print_known_hosts(list: []application.KnownHostView) {
-    if list.len() == 0 {
+    if list.length() == 0 {
         say("No known hosts yet. A host's key is recorded the first time you connect.")
         return
     }
@@ -358,7 +358,7 @@ fn merge_kind_label(kind: str) -> str {
 // What `vault merge` did, one line per record, the vault's rules last.
 fn print_merge(got: application.MergeOutcome) {
     r := got.report
-    if r.added + r.updated + r.removed == 0 && r.notes.len() == 0 {
+    if r.added + r.updated + r.removed == 0 && r.notes.length() == 0 {
         say("Nothing to merge: vault '{got.name}' already has every change in {got.copy}.")
         return
     }

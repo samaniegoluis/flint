@@ -109,12 +109,12 @@ fn rpc_phone_status(d: PhoneDeps, st: GuiState) -> str! {
     }
     list := try d.links.links_load()
     out.server = true
-    out.host = application.phone_server_host(list[usize(domain.find_remote_link(list, s.path))].url)
+    out.host = application.phone_server_host(list[i64(domain.find_remote_link(list, s.path))].url)
     book := try application.pair_book_load(d.c, d.store, d.files, s.id)
     for p in book.phones {
         out.phones.push(PhoneRow{ device: p.device, short: domain.device_short(p.device), name: p.name, paired_at: p.paired_at, approve: p.approve })
     }
-    if book.phones.len() > 0 {
+    if book.phones.length() > 0 {
         out.key_id = domain.key_id_display(application.pair_key_id(d.c, book))
     }
     return json.stringify(out)
@@ -152,7 +152,7 @@ fn rpc_phone_pair_poll(d: PhoneDeps, st: GuiState, phone: sync.Mutex[PhoneState]
     mut p := phone.with_lock(|mut ps: PhoneState| -> application.DeskPairing {
         return ps.pairing
     })
-    if p.pairing.len() == 0 {
+    if p.pairing.length() == 0 {
         return json.stringify(phone_view(p, "", ""))
     }
     mut err := ""
@@ -160,7 +160,7 @@ fn rpc_phone_pair_poll(d: PhoneDeps, st: GuiState, phone: sync.Mutex[PhoneState]
         err = e.message()
     }
     fails := phone.with_lock(|mut ps: PhoneState| -> i64 {
-        if err.len() > 0 {
+        if err.length() > 0 {
             ps.poll_fails += 1
         } else {
             ps.poll_fails = 0
@@ -168,7 +168,7 @@ fn rpc_phone_pair_poll(d: PhoneDeps, st: GuiState, phone: sync.Mutex[PhoneState]
         ps.pairing = p
         return ps.poll_fails
     })
-    if err.len() > 0 && fails >= PHONE_POLL_FAILS_MAX {
+    if err.length() > 0 && fails >= PHONE_POLL_FAILS_MAX {
         phone_end(d, phone, application.PAIR_CANCELLED)
         mut v := phone_view(p, "", domain.error_text_of(err))
         v.state = "unreachable"
@@ -204,7 +204,7 @@ fn phone_end(d: PhoneDeps, phone: sync.Mutex[PhoneState], state: str) -> applica
     mut p := phone.with_lock(|mut ps: PhoneState| -> application.DeskPairing {
         return ps.pairing
     })
-    if p.pairing.len() > 0 {
+    if p.pairing.length() > 0 {
         application.desk_pair_end(d.c, d.api, mut p, state)
     }
     phone_forget(phone)
@@ -214,7 +214,7 @@ fn phone_end(d: PhoneDeps, phone: sync.Mutex[PhoneState], state: str) -> applica
 fn phone_forget(phone: sync.Mutex[PhoneState]) {
     phone.with_lock(|mut ps: PhoneState| {
         mut secret := ps.pairing.secret
-        for i in 0..secret.len() {
+        for i in 0..secret.length() {
             secret[i] = u8(0)
         }
         ps.active = false

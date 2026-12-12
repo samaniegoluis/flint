@@ -156,7 +156,7 @@ pub fn check_server_key(known: []KnownHost, addr: str, key: ServerKey) -> str {
 // instead of whichever type the client library happens to prefer (D-022).
 pub fn preferred_host_key_algos(known: []KnownHost, addr: str) -> str {
     for k in known {
-        if k.addr == addr && k.key_type.len() > 0 {
+        if k.addr == addr && k.key_type.length() > 0 {
             if k.key_type == "ssh-rsa" {
                 // An RSA key is negotiated with SHA-2 signatures; SHA-1 ssh-rsa stays off.
                 return "^rsa-sha2-512,rsa-sha2-256"
@@ -188,7 +188,7 @@ pub fn shell_single_quote(s: str) -> str {
 // when the command exits; without it, the session ends with the command. ""
 // means a plain login shell.
 pub fn initial_command_line(command: str, keep_shell: bool) -> str {
-    if command.len() == 0 {
+    if command.length() == 0 {
         return ""
     }
     run := "\"$SHELL\" -ilc " + shell_single_quote(command)

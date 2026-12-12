@@ -39,7 +39,7 @@ pub fn real_path[T: ports.SftpTransport](sftp: T, path: str) -> str! {
 }
 
 pub fn rename_path[T: ports.SftpTransport](mut sftp: T, from: str, to: str) -> void! {
-    if domain.remote_base(to).len() == 0 || domain.remote_base(to) == "." || domain.remote_base(to) == ".." {
+    if domain.remote_base(to).length() == 0 || domain.remote_base(to) == "." || domain.remote_base(to) == ".." {
         return error(domain.coded(domain.ERR_INVALID, "'{to}' is not a name a file can have"))
     }
     mut taken := true
@@ -61,8 +61,8 @@ pub fn remove_remote[T: ports.SftpTransport](mut sftp: T, path: str) -> void! {
         return
     }
     mut folders: []str = [path]
-    mut i: usize = 0
-    for i < folders.len() {
+    mut i: i64 = 0
+    for i < folders.length() {
         dir := folders[i]
         i += 1
         for e in try sftp.sftp_list(dir) {
@@ -73,7 +73,7 @@ pub fn remove_remote[T: ports.SftpTransport](mut sftp: T, path: str) -> void! {
             }
         }
     }
-    mut k := folders.len()
+    mut k := folders.length()
     for k > 0 {
         k -= 1
         try sftp.sftp_remove(folders[k], true)
@@ -198,7 +198,7 @@ fn side_name(req: CopyRequest, remote: bool) -> str {
 fn copy_target[T: ports.SftpTransport, L: ports.LocalFiles](remote: bool, sftp: T, local: L, dst: str, name: str, src_is_dir: bool, on: str) -> str! {
     mut st := domain.FileEntry{ name: "", path: "", kind: "", size: 0, mtime: 0, mode: 0, uid: 0 }
     msg := side_stat_into(remote, sftp, local, dst, mut st)
-    if msg.len() == 0 {
+    if msg.length() == 0 {
         if st.is_dir() {
             return domain.remote_join(domain.trim_slashes(dst), name)
         }
@@ -236,7 +236,7 @@ fn copy_one[T: ports.SftpTransport, L: ports.LocalFiles, K: ports.TransferSink](
     dst_remote := upload
     src_remote := !upload
     mut existing := domain.FileEntry{ name: "", path: "", kind: "", size: 0, mtime: 0, mode: 0, uid: 0 }
-    existed := side_stat_into(dst_remote, sftp, local, target, mut existing).len() == 0
+    existed := side_stat_into(dst_remote, sftp, local, target, mut existing).length() == 0
     if existed {
         if existing.is_dir() {
             return error(domain.coded(domain.ERR_EXISTS, "{target}{side_name(req, dst_remote)} is a folder; a file cannot replace it"))
@@ -248,9 +248,9 @@ fn copy_one[T: ports.SftpTransport, L: ports.LocalFiles, K: ports.TransferSink](
     part := domain.part_path(target)
     // A part file a cut copy left (a dropped channel, a killed CLI) goes first.
     mut stale_part := domain.FileEntry{ name: "", path: "", kind: "", size: 0, mtime: 0, mode: 0, uid: 0 }
-    if side_stat_into(dst_remote, sftp, local, part, mut stale_part).len() == 0 {
+    if side_stat_into(dst_remote, sftp, local, part, mut stale_part).length() == 0 {
         stale := side_remove(dst_remote, mut sftp, mut local, part)
-        if stale.len() > 0 {
+        if stale.length() > 0 {
             return error(stale)
         }
     }
@@ -264,7 +264,7 @@ fn copy_one[T: ports.SftpTransport, L: ports.LocalFiles, K: ports.TransferSink](
     prog.file_size = size
     sink.transfer_progress(prog)
     mut failure := ""
-    for failure.len() == 0 {
+    for failure.length() == 0 {
         if sink.transfer_cancelled() {
             failure = copy_cancelled()
             break
@@ -274,41 +274,41 @@ fn copy_one[T: ports.SftpTransport, L: ports.LocalFiles, K: ports.TransferSink](
             break
         }
         data := chunk
-        if data.len() == 0 {
+        if data.length() == 0 {
             break
         }
         side_write(dst_remote, mut sftp, mut local, data) or err {
             failure = "{err.message()}"
             break
         }
-        prog.file_bytes += i64(data.len())
-        prog.bytes_done += i64(data.len())
+        prog.file_bytes += i64(data.length())
+        prog.bytes_done += i64(data.length())
         sink.transfer_progress(prog)
     }
     _ = side_close(src_remote, mut sftp, mut local)
     side_close(dst_remote, mut sftp, mut local) or err {
-        if failure.len() == 0 {
+        if failure.length() == 0 {
             failure = "{err.message()}"
         }
     }
-    if failure.len() == 0 {
+    if failure.length() == 0 {
         mut move_failure := ""
         side_rename(dst_remote, mut sftp, mut local, part, target) or err {
             move_failure = "{err.message()}"
         }
-        if move_failure.len() > 0 && existed {
+        if move_failure.length() > 0 && existed {
             // A server that will not rename over a file: remove it, then rename.
             _ = side_remove(dst_remote, mut sftp, mut local, target)
             side_rename(dst_remote, mut sftp, mut local, part, target) or err {
                 failure = "{err.message()}"
             }
-        } else if move_failure.len() > 0 {
+        } else if move_failure.length() > 0 {
             failure = move_failure
         }
     }
-    if failure.len() > 0 {
+    if failure.length() > 0 {
         left := side_remove(dst_remote, mut sftp, mut local, part)
-        if left.len() > 0 && domain.error_code_of(left) != domain.ERR_NOT_FOUND {
+        if left.length() > 0 && domain.error_code_of(left) != domain.ERR_NOT_FOUND {
             // The channel that would remove it is gone: say where it is.
             return error("{failure} ({remote_base(part)} may be left in {remote_dir(part)}{side_name(req, dst_remote)}; the next copy of this file removes it)")
         }
@@ -332,7 +332,7 @@ fn copy_tree[T: ports.SftpTransport, L: ports.LocalFiles, K: ports.TransferSink]
     src_remote := !upload
     mut existing := domain.FileEntry{ name: "", path: "", kind: "", size: 0, mtime: 0, mode: 0, uid: 0 }
     msg := side_stat_into(dst_remote, sftp, local, target, mut existing)
-    if msg.len() == 0 {
+    if msg.length() == 0 {
         if !existing.is_dir() {
             return error(domain.coded(domain.ERR_NOT_DIR, "{target}{side_name(req, dst_remote)} is a file, not a folder"))
         }
@@ -354,7 +354,7 @@ fn copy_tree[T: ports.SftpTransport, L: ports.LocalFiles, K: ports.TransferSink]
         mut entry := e
         if e.kind == domain.FILE_KIND_LINK {
             mut followed := domain.FileEntry{ name: "", path: "", kind: "", size: 0, mtime: 0, mode: 0, uid: 0 }
-            if side_stat_into(src_remote, sftp, local, e.path, mut followed).len() == 0 && followed.is_file() {
+            if side_stat_into(src_remote, sftp, local, e.path, mut followed).length() == 0 && followed.is_file() {
                 entry = followed
             }
         }

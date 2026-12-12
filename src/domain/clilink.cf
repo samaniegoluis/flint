@@ -54,7 +54,7 @@ pub fn bundle_cli_path(exe_dir: str) -> str {
     if !exe_dir.ends_with(suffix) {
         return ""
     }
-    return exe_dir[0..exe_dir.len() - suffix.len()] + CLI_IN_BUNDLE
+    return exe_dir[0..exe_dir.length() - suffix.length()] + CLI_IN_BUNDLE
 }
 
 // The Flint.app a CLI inside a bundle belongs to, or "" (milestone 48: `flint` starts
@@ -64,7 +64,7 @@ pub fn bundle_of_cli(exe_dir: str) -> str {
     if !exe_dir.ends_with(suffix) {
         return ""
     }
-    bundle := exe_dir[0..exe_dir.len() - suffix.len()]
+    bundle := exe_dir[0..exe_dir.length() - suffix.length()]
     if !bundle.ends_with(".app") {
         return ""
     }
@@ -135,8 +135,8 @@ pub fn windows_cli_dir(exe_dir: str) -> str {
 // ignores case), no surrounding quotes or spaces.
 pub fn path_entry_key(entry: str) -> str {
     mut e := entry.trim().replace_all("\"", "").replace_all("/", "\\").to_lower()
-    for e.len() > 3 && e.ends_with("\\") {
-        e = "{e[0..e.len() - 1]}"
+    for e.length() > 3 && e.ends_with("\\") {
+        e = "{e[0..e.length() - 1]}"
     }
     return e
 }
@@ -145,7 +145,7 @@ pub fn path_entry_key(entry: str) -> str {
 pub fn split_path_value(value: str) -> []str {
     mut out: []str = []
     for part in value.split(";") {
-        if part.trim().len() > 0 {
+        if part.trim().length() > 0 {
             out.push(part)
         }
     }
@@ -198,7 +198,7 @@ pub fn path_spot(bin: str, probes: []PathEntryProbe) -> CliLinkSpot {
 pub fn path_with_cli(bin: str, probes: []PathEntryProbe) -> str {
     mut out: []str = [bin.replace_all("/", "\\")]
     for p in probes {
-        if path_entry_state(bin, p).len() == 0 {
+        if path_entry_state(bin, p).length() == 0 {
             out.push(p.entry)
         }
     }

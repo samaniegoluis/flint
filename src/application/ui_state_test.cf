@@ -11,7 +11,7 @@ test "ui state is kept per vault, most recent first, and cleaned" {
     fresh := ui_state_for(store, a)
     assert(fresh.sidebar_open)
     assert_eq(fresh.sidebar_width, domain.SIDEBAR_WIDTH_DEFAULT)
-    assert_eq(fresh.collapsed.len(), usize(0))
+    assert_eq(fresh.collapsed.length(), i64(0))
 
     _ = try save_ui_state(mut store, a, UiStateView{ sidebar_open: false, sidebar_width: 320, collapsed: [g] })
     _ = try save_ui_state(mut store, b, UiStateView{ sidebar_open: false, sidebar_width: 1000, collapsed: [] })
@@ -20,23 +20,23 @@ test "ui state is kept per vault, most recent first, and cleaned" {
 
     back := ui_state_for(store, a)
     assert(!back.sidebar_open)
-    assert_eq(back.collapsed.len(), usize(1))
+    assert_eq(back.collapsed.length(), i64(1))
     assert_eq(back.collapsed[0], g)
-    assert_eq(ui_state_for(store, "").collapsed.len(), usize(0))
+    assert_eq(ui_state_for(store, "").collapsed.length(), i64(0))
 
     // No vault open: only the sidebar is stored, the vaults are kept.
     _ = try save_ui_state(mut store, "", UiStateView{ sidebar_open: true, sidebar_width: 250, collapsed: [g] })
-    assert_eq(store.saved.vaults.len(), usize(2))
+    assert_eq(store.saved.vaults.length(), i64(2))
     assert(store.saved.sidebar_open)
 
     mut bad := ""
     save_ui_state(mut store, "../../x", UiStateView{ sidebar_open: true, sidebar_width: 250, collapsed: [] }) or err { bad = "{err.message()}" }
-    assert(bad.len() > 0)
+    assert(bad.length() > 0)
 }
 
 fn test_vault_id(i: i64) -> str {
     hex_digits := "0123456789abcdef"
-    return "000000000000000000000000000000" + hex_digits[usize(i / 16)..usize(i / 16) + 1] + hex_digits[usize(i % 16)..usize(i % 16) + 1]
+    return "000000000000000000000000000000" + hex_digits[i64(i / 16)..i64(i / 16) + 1] + hex_digits[i64(i % 16)..i64(i % 16) + 1]
 }
 
 test "ui state keeps at most the cap of vaults" {
@@ -45,7 +45,7 @@ test "ui state keeps at most the cap of vaults" {
         id := test_vault_id(i64(i))
         _ = try save_ui_state(mut store, id, UiStateView{ sidebar_open: true, sidebar_width: 264, collapsed: [] })
     }
-    assert_eq(store.saved.vaults.len(), domain.UI_STATE_MAX_VAULTS)
+    assert_eq(store.saved.vaults.length(), domain.UI_STATE_MAX_VAULTS)
     assert_eq(store.saved.vaults[0].vault, test_vault_id(39))
 }
 
@@ -58,14 +58,14 @@ test "the GUI's group paths are stored as ids and survive a rename" {
     mut ui := FakeUiStateStore{ saved: domain.default_ui_state(), saves: 0 }
 
     saved := try save_ui_state_paths(mut ui, store, s.id, UiStateView{ sidebar_open: true, sidebar_width: 264, collapsed: ["homelab/proxmox", "work", "nope"] })
-    assert_eq(saved.collapsed.len(), usize(2))
+    assert_eq(saved.collapsed.length(), i64(2))
     for id in ui.saved.vaults[0].collapsed {
         assert(domain.is_hex_id(id), "only ids are stored")
     }
 
     _ = try rename_group(mut store, "work", "office")
     back := try ui_state_paths(ui, store, s.id)
-    assert_eq(back.collapsed.len(), usize(2))
+    assert_eq(back.collapsed.length(), i64(2))
     assert(back.collapsed[0] == "office" || back.collapsed[1] == "office")
 }
 

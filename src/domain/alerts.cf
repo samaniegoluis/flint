@@ -19,7 +19,7 @@ NTFY_TOPIC_PREFIX: str = "flint-"
 // ntfy's own limit on a topic's length.
 NTFY_TOPIC_MAX: i64 = 64
 // Random bytes behind a topic: 120 bits, 24 base32 characters.
-pub NTFY_TOPIC_BYTES: usize = 15
+pub NTFY_TOPIC_BYTES: i64 = 15
 
 // The person is at the window when it has the focus and the page saw a key or the
 // mouse this recently (D-136): the focus alone stays on a Flint left in front of a
@@ -59,10 +59,10 @@ pub fn window_attended(focused: bool, last_input_ms: i64, now_ms: i64) -> bool {
 // Plain http:// is allowed (a self-hosted ntfy on the local network); Settings says
 // what it means.
 pub fn check_ntfy_server(url: str) -> void! {
-    if url.len() == 0 {
+    if url.length() == 0 {
         return error(coded(ERR_INVALID, "the ntfy server is empty"))
     }
-    if url.len() > NTFY_SERVER_MAX {
+    if url.length() > NTFY_SERVER_MAX {
         return error(coded(ERR_INVALID, "the ntfy server address is too long"))
     }
     mut rest := ""
@@ -80,14 +80,14 @@ pub fn check_ntfy_server(url: str) -> void! {
         }
     }
     host := rest.split("/")[0]
-    if host.len() == 0 || host.starts_with(":") || host.ends_with(":") {
+    if host.length() == 0 || host.starts_with(":") || host.ends_with(":") {
         return error(coded(ERR_INVALID, "the ntfy server must name a host"))
     }
 }
 
 // A topic Flint made or the person kept: letters, digits, `-` and `_`, at most 64.
 pub fn ntfy_topic_valid(topic: str) -> bool {
-    if topic.len() == 0 || topic.len() > NTFY_TOPIC_MAX {
+    if topic.length() == 0 || topic.length() > NTFY_TOPIC_MAX {
         return false
     }
     for b in topic.bytes() {
@@ -112,12 +112,12 @@ pub fn ntfy_topic_from(random: []byte) -> str {
         bits += 8
         for bits >= 5 {
             bits -= 5
-            out += alphabet[usize((acc >> bits) & 31)..usize((acc >> bits) & 31) + 1]
+            out += alphabet[i64((acc >> bits) & 31)..i64((acc >> bits) & 31) + 1]
         }
         acc = acc & ((u32(1) << bits) - 1)
     }
     if bits > 0 {
-        out += alphabet[usize((acc << (5 - bits)) & 31)..usize((acc << (5 - bits)) & 31) + 1]
+        out += alphabet[i64((acc << (5 - bits)) & 31)..i64((acc << (5 - bits)) & 31) + 1]
     }
     return out
 }
@@ -126,7 +126,7 @@ pub fn ntfy_topic_from(random: []byte) -> str {
 pub fn ntfy_topic_url(server: str, topic: str) -> str {
     mut base := server
     for base.ends_with("/") {
-        base = base[0..base.len() - 1]
+        base = base[0..base.length() - 1]
     }
     return base + "/" + topic
 }

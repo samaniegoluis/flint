@@ -17,10 +17,10 @@ import "../../ports"
 
 pub RELAY_PATH_PREFIX: str = "/v1/relay/"
 // A sealed offer: an X25519 key, a P-256 key, a name and a MAC, sealed (§2.2).
-pub RELAY_OFFER_MAX_BYTES: usize = 4096
+pub RELAY_OFFER_MAX_BYTES: i64 = 4096
 RELAY_DEVICE_TOKEN_CONTEXT: str = "flint/relay-device-token/v1:"
-RELAY_DEVICE_TOKEN_BYTES: usize = 32
-RELAY_ID_BYTES: usize = 16
+RELAY_DEVICE_TOKEN_BYTES: i64 = 32
+RELAY_ID_BYTES: i64 = 16
 
 type PairingBody struct {
     machine: str `json:"machine"`
@@ -97,12 +97,12 @@ pub fn relay_allow_of(r: ServerReply) -> str {
     if r.status != 405 || !r.note.starts_with(prefix) {
         return ""
     }
-    return str(r.note[prefix.len()..])
+    return str(r.note[prefix.length()..])
 }
 
 fn ok_reply(status: i32, body: str) -> ServerReply {
     mut ctype := "application/json"
-    if body.len() == 0 {
+    if body.length() == 0 {
         ctype = ""
     }
     return ServerReply{ status: status, body: body, content_type: ctype, version: 0, vault_id: "", retry_after_s: 0, note: "" }
@@ -133,7 +133,7 @@ pub fn relay_caller[C: ports.Crypto](crypto: C, hub: RelayHub, cfg: ServerConfig
         return RelayCaller{ kind: RELAY_END_DESKTOP, device: "", machine: "" }
     }
     presented := bearer_of(authorization)
-    if presented.len() == 0 {
+    if presented.length() == 0 {
         return nobody
     }
     h := relay_token_hash(crypto, presented) or {
@@ -178,7 +178,7 @@ pub fn admit_relay_upgrade[C: ports.Crypto](crypto: C, mut gate: domain.ServerGa
         return a
     }
     who := relay_caller(crypto, hub, cfg, req.authorization)
-    if who.kind.len() == 0 {
+    if who.kind.length() == 0 {
         a.reply = unauthorized(mut gate, req.client, now_ms)
         return a
     }
@@ -225,26 +225,26 @@ pub fn serve_relay_request[C: ports.Crypto, R: ports.RelayStore](crypto: C, mut 
         return too_many(wait_ms)
     }
     hub.sweep(wall_ms)
-    parts := req.path[RELAY_PATH_PREFIX.len()..].split("/")
+    parts := req.path[RELAY_PATH_PREFIX.length()..].split("/")
     // The offer: no token, the pairing id is the capability (§7.2).
-    if parts.len() == 3 && parts[0] == "pairings" && parts[2] == "offer" {
+    if parts.length() == 3 && parts[0] == "pairings" && parts[2] == "offer" {
         if req.method != "POST" {
             return not_allowed("POST")
         }
         return offer(crypto, mut gate, mut hub, req, str(parts[1]), now_ms)
     }
     // The phone's wait for the desktop's confirm: its token, offered or active.
-    if parts.len() == 1 && parts[0] == "device" {
+    if parts.length() == 1 && parts[0] == "device" {
         if req.method != "GET" {
             return not_allowed("GET")
         }
         return device_state(crypto, mut gate, hub, req, now_ms)
     }
     who := relay_caller(crypto, hub, cfg, req.authorization)
-    if who.kind.len() == 0 {
+    if who.kind.length() == 0 {
         return unauthorized(mut gate, req.client, now_ms)
     }
-    if parts.len() == 2 && parts[0] == "devices" {
+    if parts.length() == 2 && parts[0] == "devices" {
         if req.method != "DELETE" {
             return not_allowed("DELETE")
         }
@@ -254,19 +254,19 @@ pub fn serve_relay_request[C: ports.Crypto, R: ports.RelayStore](crypto: C, mut 
     if who.kind != RELAY_END_DESKTOP {
         return json_reply(403, "forbidden", "a device token reaches only its own pairing")
     }
-    if parts.len() == 2 && parts[0] == "machines" {
+    if parts.length() == 2 && parts[0] == "machines" {
         if req.method != "POST" {
             return not_allowed("POST")
         }
         return register_machine(mut store, mut hub, str(parts[1]), wall_ms)
     }
-    if parts.len() == 1 && parts[0] == "pairings" {
+    if parts.length() == 1 && parts[0] == "pairings" {
         if req.method != "POST" {
             return not_allowed("POST")
         }
         return start_pairing(mut hub, req.body, wall_ms)
     }
-    if parts.len() == 2 && parts[0] == "pairings" {
+    if parts.length() == 2 && parts[0] == "pairings" {
         if req.method == "GET" {
             return fetch_offer(hub, str(parts[1]))
         }
@@ -275,7 +275,7 @@ pub fn serve_relay_request[C: ports.Crypto, R: ports.RelayStore](crypto: C, mut 
         }
         return not_allowed("GET, DELETE")
     }
-    if parts.len() == 3 && parts[0] == "pairings" && parts[2] == "confirm" {
+    if parts.length() == 3 && parts[0] == "pairings" && parts[2] == "confirm" {
         if req.method != "POST" {
             return not_allowed("POST")
         }
@@ -289,7 +289,7 @@ fn register_machine[R: ports.RelayStore](mut store: R, mut hub: RelayHub, machin
     if !domain.valid_relay_id(machine) {
         return json_reply(400, "bad_machine", "a machine id is 32 lower-case hex characters")
     }
-    if !hub.has_machine(machine) && hub.machines.len() >= RELAY_MACHINES_MAX {
+    if !hub.has_machine(machine) && hub.machines.length() >= RELAY_MACHINES_MAX {
         return json_reply(507, "too_many_machines", "the server keeps {RELAY_MACHINES_MAX} machines already")
     }
     m := domain.RelayMachine{ machine: machine, registered_at: wall_ms }
@@ -311,7 +311,7 @@ fn register_machine[R: ports.RelayStore](mut store: R, mut hub: RelayHub, machin
 // `POST /v1/relay/pairings` with `{machine, pairing, expires}`: a pending pairing, in
 // memory, until `expires` (at most ten minutes from now).
 fn start_pairing(mut hub: RelayHub, body: str, wall_ms: i64) -> ServerReply {
-    if body.len() > 1024 {
+    if body.length() > 1024 {
         return json_reply(413, "too_large", "a pairing is short")
     }
     p := json.parse[PairingBody](body) or {
@@ -329,7 +329,7 @@ fn start_pairing(mut hub: RelayHub, body: str, wall_ms: i64) -> ServerReply {
     if hub.pairing_index(p.pairing) >= 0 {
         return json_reply(409, "pairing_exists", "that pairing id is taken")
     }
-    if hub.pairings.len() >= RELAY_PAIRINGS_MAX {
+    if hub.pairings.length() >= RELAY_PAIRINGS_MAX {
         return json_reply(429, "too_many_pairings", "too many pairings are pending")
     }
     hub.pairings.push(RelayPairing{ pairing: p.pairing, machine: p.machine, expires: p.expires, sealed: "", device: "", token_hash: "" })
@@ -360,16 +360,16 @@ fn offer[C: ports.Crypto](crypto: C, mut gate: domain.ServerGate, mut hub: Relay
         _ = gate.gate_bad_token(req.client, now_ms)
         return json_reply(404, "no_pairing", "no such pairing, or it expired")
     }
-    if hub.pairings[usize(i)].sealed.len() > 0 {
+    if hub.pairings[i64(i)].sealed.length() > 0 {
         return json_reply(409, "offered", "this pairing has an offer already")
     }
-    if req.body.len() > RELAY_OFFER_MAX_BYTES {
+    if req.body.length() > RELAY_OFFER_MAX_BYTES {
         return json_reply(413, "too_large", "an offer is at most {RELAY_OFFER_MAX_BYTES} bytes")
     }
     o := json.parse[OfferBody](req.body) or {
         return json_reply(400, "bad_offer", "send \{sealed\}")
     }
-    if o.sealed.len() == 0 || !is_base64url_text(o.sealed) {
+    if o.sealed.length() == 0 || !is_base64url_text(o.sealed) {
         return json_reply(400, "bad_offer", "the sealed offer is base64url")
     }
     mut raw_id := crypto.random_bytes(RELAY_ID_BYTES)
@@ -381,9 +381,9 @@ fn offer[C: ports.Crypto](crypto: C, mut gate: domain.ServerGate, mut hub: Relay
     h := relay_token_hash(crypto, token) or {
         return json_reply(500, "crypto", "the server could not make a token")
     }
-    hub.pairings[usize(i)].sealed = o.sealed
-    hub.pairings[usize(i)].device = device
-    hub.pairings[usize(i)].token_hash = hex.encode(h)
+    hub.pairings[i64(i)].sealed = o.sealed
+    hub.pairings[i64(i)].device = device
+    hub.pairings[i64(i)].token_hash = hex.encode(h)
     mut r := ok_reply(201, json.stringify(OfferReply{ device: device, token: token }))
     r.note = "offer"
     return r
@@ -397,7 +397,7 @@ fn offer[C: ports.Crypto](crypto: C, mut gate: domain.ServerGate, mut hub: Relay
 // on any other route: the phone stops at the first.
 fn device_state[C: ports.Crypto](crypto: C, mut gate: domain.ServerGate, hub: RelayHub, req: ServerRequest, now_ms: i64) -> ServerReply {
     presented := bearer_of(req.authorization)
-    if presented.len() == 0 {
+    if presented.length() == 0 {
         return unauthorized(mut gate, req.client, now_ms)
     }
     h := relay_token_hash(crypto, presented) or {
@@ -410,11 +410,11 @@ fn device_state[C: ports.Crypto](crypto: C, mut gate: domain.ServerGate, hub: Re
         }
     }
     for p in hub.pairings {
-        if p.token_hash.len() > 0 && crypto.equal(h, hash_hex_bytes(p.token_hash)) {
+        if p.token_hash.length() > 0 && crypto.equal(h, hash_hex_bytes(p.token_hash)) {
             found = DeviceStateReply{ device: p.device, machine: p.machine, state: RELAY_DEVICE_PENDING }
         }
     }
-    if found.state.len() == 0 {
+    if found.state.length() == 0 {
         return unauthorized(mut gate, req.client, now_ms)
     }
     return ok_reply(200, json.stringify(found))
@@ -426,8 +426,8 @@ fn fetch_offer(hub: RelayHub, pairing: str) -> ServerReply {
     if i < 0 {
         return json_reply(404, "no_pairing", "no such pairing, or it expired")
     }
-    p := hub.pairings[usize(i)]
-    if p.sealed.len() == 0 {
+    p := hub.pairings[i64(i)]
+    if p.sealed.length() == 0 {
         return ok_reply(204, "")
     }
     return ok_reply(200, json.stringify(OfferFetched{ sealed: p.sealed, device: p.device }))
@@ -455,17 +455,17 @@ fn confirm_pairing[R: ports.RelayStore](mut store: R, mut hub: RelayHub, pairing
     if i < 0 {
         return json_reply(404, "no_pairing", "no such pairing, or it expired")
     }
-    p := hub.pairings[usize(i)]
+    p := hub.pairings[i64(i)]
     c := json.parse[ConfirmBody](body) or {
         return json_reply(400, "bad_confirm", "send \{device\}")
     }
-    if p.device.len() == 0 {
+    if p.device.length() == 0 {
         return json_reply(409, "not_offered", "no phone has offered yet")
     }
     if c.device != p.device {
         return json_reply(400, "bad_confirm", "that is not the device that offered")
     }
-    if hub.devices.len() >= RELAY_DEVICES_MAX {
+    if hub.devices.length() >= RELAY_DEVICES_MAX {
         return json_reply(507, "too_many_devices", "the server keeps {RELAY_DEVICES_MAX} devices already")
     }
     d := domain.RelayDevice{ device: p.device, machine: p.machine, token_hash: p.token_hash, paired_at: wall_ms }
@@ -507,7 +507,7 @@ pub fn list_relay_devices[R: ports.RelayStore](store: R) -> []domain.RelayDevice
 // The device a `relay remove` names: its id or a unique prefix of 4 characters or more.
 pub fn relay_device_named[R: ports.RelayStore](store: R, wanted: str) -> domain.RelayDevice! {
     devices := try store.relay_devices()
-    if wanted.len() < 4 {
+    if wanted.length() < 4 {
         return error(domain.coded(domain.ERR_USAGE, "name a device by its id or 4 characters of it (`flint-vault-server relay devices`)"))
     }
     mut found: []domain.RelayDevice = []
@@ -516,11 +516,11 @@ pub fn relay_device_named[R: ports.RelayStore](store: R, wanted: str) -> domain.
             found.push(d)
         }
     }
-    if found.len() == 0 {
+    if found.length() == 0 {
         return error(domain.coded(domain.ERR_NOT_FOUND, "no paired device {wanted}"))
     }
-    if found.len() > 1 {
-        return error(domain.coded(domain.ERR_USAGE, "{wanted} names {found.len()} devices: give more of the id"))
+    if found.length() > 1 {
+        return error(domain.coded(domain.ERR_USAGE, "{wanted} names {found.length()} devices: give more of the id"))
     }
     return found[0]
 }

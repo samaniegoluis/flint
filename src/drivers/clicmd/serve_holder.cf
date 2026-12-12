@@ -156,7 +156,7 @@ fn holder_serve_client[E: ports.HolderEvents](mut conn: flint_ipc.IpcConn, d: Ho
             caller := flint_ipc.ipc_caller(conn.peer)
             mut ap := domain.new_approval(application.holder_random_id(d.c), "", caller, req.caller, req.need, d.clock.now_ms())
             ap.deadline_ms = ap.created_ms + h.approval_wait()
-            if req.command.len() > 0 {
+            if req.command.length() > 0 {
                 ap.command = domain.whole_command(req.command)
             }
             h.access_hold()
@@ -210,7 +210,7 @@ fn holder_gate_input(conn: flint_ipc.IpcConn, req: ServeRequest) -> (application
     input.need = access_need(parsed)
     input.summary = caller_summary(parsed)
     input.words = caller_command(parsed)
-    if input.need.action == domain.ACCESS_TOKEN && req.token.len() == 0 {
+    if input.need.action == domain.ACCESS_TOKEN && req.token.length() == 0 {
         // A request the command would refuse never reaches the owner.
         treq := token_request_from_flags(parsed) or err {
             return (input, "{err.message()}", false)
@@ -271,7 +271,7 @@ fn holder_serve_run[E: ports.HolderEvents](mut conn: flint_ipc.IpcConn, req: Ser
     if refusal == "gone" {
         return
     }
-    if refusal.len() > 0 {
+    if refusal.length() > 0 {
         _ = conn.send(serve_reply_json(refused_reply(refusal, req)), SERVE_SEND_MS) or {}
         return
     }
@@ -289,7 +289,7 @@ fn holder_serve_run[E: ports.HolderEvents](mut conn: flint_ipc.IpcConn, req: Ser
     if reply.served {
         // `vault rename` changes the name inside the file: keep the holder's in step.
         name := store.vault_get_meta("name") or session.name
-        if name.len() > 0 && name != session.name {
+        if name.length() > 0 && name != session.name {
             mut renamed := session
             renamed.name = name
             application.holder_adopt(h, renamed, d.clock.now_ms())
@@ -298,7 +298,7 @@ fn holder_serve_run[E: ports.HolderEvents](mut conn: flint_ipc.IpcConn, req: Ser
             ev.vault_changed(domain.VaultChanged{ path: session.path, name: application.held_session(h).name })
         }
         if served_changes_tokens(req) {
-            ev.access_changed(domain.GrantsChanged{ count: i64(h.access_book().grants.len()) })
+            ev.access_changed(domain.GrantsChanged{ count: i64(h.access_book().grants.length()) })
         }
     }
     h.release()
@@ -322,7 +322,7 @@ fn holder_serve_session[E: ports.HolderEvents](mut conn: flint_ipc.IpcConn, req:
     if refusal == "gone" {
         return
     }
-    if refusal.len() > 0 {
+    if refusal.length() > 0 {
         _ = conn.send(refused_session_frame(refusal, req), SERVE_SEND_MS) or {}
         return
     }
@@ -340,7 +340,7 @@ fn holder_serve_session[E: ports.HolderEvents](mut conn: flint_ipc.IpcConn, req:
     h.hold()
     desktop := served_desktop_alias(req, store)
     h.release()
-    if desktop.len() > 0 {
+    if desktop.length() > 0 {
         ev.rdp_open_request(domain.RdpOpenAsked{ alias: desktop })
         ev.show_window()
         _ = conn.send(desktop_opened_frame(desktop, req.as_json), SERVE_SEND_MS) or {}

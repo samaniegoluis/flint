@@ -114,7 +114,7 @@ test "settings are validated on save and repaired field by field on load" {
 test "installed mono fonts are deduplicated and sorted" {
     fonts := FakeFonts{ names: ["SF Mono", "JetBrains Mono", "", "SF Mono", "Fira Mono"] }
     list := try list_mono_fonts(fonts)
-    assert_eq(list.len(), usize(3))
+    assert_eq(list.length(), i64(3))
     assert_eq(list[0], "Fira Mono")
     assert_eq(list[2], "SF Mono")
 }

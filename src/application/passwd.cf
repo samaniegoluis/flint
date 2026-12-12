@@ -18,7 +18,7 @@ import "../ports"
 // the person sees while typing a new master password. Not cryptography.
 pub fn password_strength(password: str, vault_name: str) -> domain.PasswordStrength {
     mut words: []str = ["flint"]
-    if vault_name.len() > 0 {
+    if vault_name.length() > 0 {
         words.push(vault_name)
     }
     return domain.estimate_password_strength(password, words)
@@ -50,7 +50,7 @@ fn resealed_secrets[C: ports.Crypto, S: ports.VaultStore](crypto: C, store: S, s
 }
 
 fn reseal[C: ports.Crypto](crypto: C, session: VaultSession, next: VaultSession, table: str, id: str, field: str, sealed: []byte) -> []byte! {
-    if sealed.len() == 0 {
+    if sealed.length() == 0 {
         return []
     }
     plain := try open_secret(crypto, session, table, id, field, sealed)
@@ -64,13 +64,13 @@ fn reseal[C: ports.Crypto](crypto: C, session: VaultSession, next: VaultSession,
 // id, the new secrets key). Any failure before the vault's rename leaves the vault,
 // the activity file and the keychain as they were.
 fn change_master_password[C: ports.Crypto, S: ports.VaultStore, K: ports.Keychain](crypto: C, mut store: S, keychain: K, session: VaultSession, current: str, new_password: str) -> VaultSession! {
-    if session.secrets_key.len() == 0 {
+    if session.secrets_key.length() == 0 {
         return error(domain.coded(domain.ERR_LOCKED, "the vault is locked"))
     }
     if !(try verify_master_password(crypto, store, session, current)) {
         return error(domain.coded(domain.ERR_WRONG_PASSWORD, "the current master password is wrong"))
     }
-    if new_password.len() < MIN_MASTER_PASSWORD_LEN {
+    if new_password.length() < MIN_MASTER_PASSWORD_LEN {
         return error(domain.coded(domain.ERR_INVALID, "the new master password must be at least {MIN_MASTER_PASSWORD_LEN} characters"))
     }
     if new_password == current {
@@ -113,7 +113,7 @@ fn rekey_vault_to[C: ports.Crypto, S: ports.VaultStore, K: ports.Keychain](crypt
     mut remembered := session.cached
     if !remembered {
         mut held := keychain.keychain_load(vault_account(old_salt)) or []
-        remembered = held.len() == domain.VAULT_KEY_LEN
+        remembered = held.length() == domain.VAULT_KEY_LEN
         crypto.wipe(mut held)
     }
     mut cached := false

@@ -8,7 +8,7 @@ import "core:fs"
 import "../../domain"
 
 // The most bytes one read returns.
-LOCAL_READ_CHUNK: usize = 262144
+LOCAL_READ_CHUNK: i64 = 262144
 
 pub type LocalFs struct {
     // The open file, closed when none is (core:fs since cfire v0.13.3, CF-099; a
@@ -161,7 +161,7 @@ fn (mut self: LocalFs) local_file_read() -> str! {
     n := self.file.read_into(mut buf) or err {
         return error(fs_failure(err.code(), "the file", err.message()))
     }
-    buf.truncate(n)
+    buf.truncate(i64(n))
     return str(buf)
 }
 
@@ -189,7 +189,7 @@ fn (mut self: LocalFs) local_file_close() -> void! {
     self.file.close()
     self.open = false
     self.writing = false
-    if failed.len() > 0 {
+    if failed.length() > 0 {
         return error(fs_failure(code, "the file", failed))
     }
 }
@@ -210,7 +210,7 @@ fn (mut self: LocalFs) local_remove(path: str) -> void! {
         inside := fs.list_dir(path) or err {
             return error(fs_failure(err.code(), path, err.message()))
         }
-        if inside.len() > 0 {
+        if inside.length() > 0 {
             return error(local_failure(LOCAL_IO, path, "folder not empty"))
         }
     }
@@ -226,10 +226,10 @@ fn (mut self: LocalFs) local_mkdir(path: str) -> void! {
         return error(local_failure(LOCAL_EXISTS, path, ""))
     }
     parent := fs.dirname(path)
-    if parent.len() > 0 && !fs.exists(parent) {
+    if parent.length() > 0 && !fs.exists(parent) {
         return error(local_failure(LOCAL_NOT_FOUND, path, ""))
     }
-    if parent.len() > 0 && !fs.is_dir(parent) {
+    if parent.length() > 0 && !fs.is_dir(parent) {
         return error(local_failure(LOCAL_NOT_DIR, path, ""))
     }
     fs.mkdir_all(path) or err {

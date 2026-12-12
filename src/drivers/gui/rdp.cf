@@ -111,7 +111,7 @@ fn emit_rdp_state(mut app: webui.App, tab: str, state: str, code: str, message: 
 fn rdp_open_check(params: str, st: GuiState) -> RdpOpenReq! {
     try st.require_unlocked()
     req := try parse_req[RdpOpenReq](params)
-    if req.tab.len() == 0 || req.alias.len() == 0 {
+    if req.tab.length() == 0 || req.alias.length() == 0 {
         return error(domain.coded(domain.ERR_INVALID, "a remote desktop needs a tab id and a host alias"))
     }
     if uievents.gui_session_count() >= MAX_SESSIONS {
@@ -279,12 +279,12 @@ fn rpc_rdp_type_info(params: str, store: vault.LockedVaultStore, mut clip: uieve
 fn rdp_type_check(params: str, st: GuiState) -> RdpTypeReq! {
     try st.require_open_window()
     req := try parse_req[RdpTypeReq](params)
-    if req.tab.len() == 0 {
+    if req.tab.length() == 0 {
         return error(domain.coded(domain.ERR_INVALID, "Type needs a tab"))
     }
     if req.what == "password" {
         try st.require_unlocked()
-        if req.alias.len() == 0 {
+        if req.alias.length() == 0 {
             return error(domain.coded(domain.ERR_INVALID, "Type password needs the host"))
         }
     } else if req.what != "clipboard" {
@@ -343,7 +343,7 @@ fn rpc_rdp_save_files(params: str, st: GuiState, dialogs: GuiOrE2eDialogs) -> st
     try st.require_open_window()
     req := try parse_req[RdpSaveReq](params)
     dest := dialogs.folder(req.title)
-    if dest.len() == 0 {
+    if dest.length() == 0 {
         return json.stringify(RdpSaveReply{ cancelled: true, files: 0, folders: 0, bytes: 0, left_out: 0, left_out_names: [], dest: "" })
     }
     mut rd := rdp.new_freerdp_desktop()
@@ -381,7 +381,7 @@ fn rpc_rdp_show_folder(params: str, e2e: bool) -> str! {
     if e2e {
         process.write_stderr("flint-gui: e2e: would show a folder\n")
         seen := (os.getenv("FLINT_E2E_OPENED") or "")
-        os.setenv("FLINT_E2E_OPENED", if seen.len() == 0 { req.path } else { seen + "\n" + req.path })
+        os.setenv("FLINT_E2E_OPENED", if seen.length() == 0 { req.path } else { seen + "\n" + req.path })
         return ok_json()
     }
     try process.show_folder(req.path)
@@ -411,7 +411,7 @@ fn rpc_rdp_share_folder(params: str, mut settings: config.JsonSettingsStore, st:
     mut path := ""
     if !req.clear {
         path = dialogs.folder(req.title)
-        if path.len() == 0 {
+        if path.length() == 0 {
             return json.stringify(try application.load_settings(settings))
         }
     }
@@ -446,7 +446,7 @@ fn rpc_rdp_share_host_set(params: str, store: vault.LockedVaultStore, mut ui: co
 // This person's home folder, which is never shared whole.
 fn gui_home() -> str {
     h := (os.getenv("HOME") or "")
-    if h.len() > 0 {
+    if h.length() > 0 {
         return h
     }
     return process.local_slashes((os.getenv("USERPROFILE") or ""))

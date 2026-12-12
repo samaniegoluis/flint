@@ -20,7 +20,7 @@ type CliFirstReq struct {
 // bundle and the home folder in gui-e2e, which runs a build with no CLI inside.
 fn self_cli() -> str {
     o := (os.getenv("FLINT_CLI") or "")
-    if o.len() > 0 && (os.getenv("FLINT_GUI_E2E") or "").len() > 0 {
+    if o.length() > 0 && (os.getenv("FLINT_GUI_E2E") or "").length() > 0 {
         return o
     }
     if process.os_name() == "windows" {
@@ -37,7 +37,7 @@ fn cli_bin_dir() -> str {
 
 fn cli_path_env() -> clilink.OsCliPath {
     o := (os.getenv("FLINT_CLI_PATH_KEY") or "")
-    if o.len() > 0 && (os.getenv("FLINT_GUI_E2E") or "").len() > 0 {
+    if o.length() > 0 && (os.getenv("FLINT_GUI_E2E") or "").length() > 0 {
         return clilink.new_os_cli_path(o)
     }
     return clilink.new_os_cli_path(clilink.CLI_PATH_KEY)
@@ -48,7 +48,7 @@ fn cli_path_env() -> clilink.OsCliPath {
 // /usr/local/bin/flint pointed at an installed Flint.app).
 fn cli_system_dir() -> str {
     o := (os.getenv("FLINT_CLI_SYSTEM_DIR") or "")
-    if o.len() > 0 && (os.getenv("FLINT_GUI_E2E") or "").len() > 0 {
+    if o.length() > 0 && (os.getenv("FLINT_GUI_E2E") or "").length() > 0 {
         return o
     }
     return application.CLI_SYSTEM_DIR
@@ -56,7 +56,7 @@ fn cli_system_dir() -> str {
 
 fn cli_home() -> str {
     o := (os.getenv("FLINT_CLI_HOME") or "")
-    if o.len() > 0 && (os.getenv("FLINT_GUI_E2E") or "").len() > 0 {
+    if o.length() > 0 && (os.getenv("FLINT_GUI_E2E") or "").length() > 0 {
         return o
     }
     return (os.getenv("HOME") or "")

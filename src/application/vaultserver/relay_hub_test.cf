@@ -132,7 +132,7 @@ fn frame_seqs(frames: []str) -> str {
             out_s.push("?")
             continue
         }
-        if e.ctl.len() > 0 {
+        if e.ctl.length() > 0 {
             out_s.push(e.ctl)
         } else {
             out_s.push("{e.dir}{e.seq}")
@@ -150,8 +150,8 @@ test "a phone pairs: register, pairing, offer once, fetch, confirm; the token ke
     o := r.call(9, relay_rq("POST", "pairings/{PAIRING}/offer", "", offer_body()), WALL)
     assert_eq(o.status, i32(201))
     got := try json.parse[OfferReply](o.body)
-    assert_eq(got.device.len(), usize(32))
-    assert_eq(got.token.len(), usize(64))
+    assert_eq(got.device.length(), i64(32))
+    assert_eq(got.token.length(), i64(64))
     assert(!o.note.contains(got.token))
     assert_eq(r.call(10, relay_rq("POST", "pairings/{PAIRING}/offer", "", offer_body()), WALL).status, i32(409))
     f := r.call(1, relay_rq("GET", "pairings/" + PAIRING, vault_auth(), ""), WALL)
@@ -164,10 +164,10 @@ test "a phone pairs: register, pairing, offer once, fetch, confirm; the token ke
     assert_eq(r.call(1, relay_rq("POST", "pairings/{PAIRING}/confirm", vault_auth(), json.stringify(ConfirmBody{ device: "00".repeat(16) })), WALL).status, i32(400))
     c := r.call(1, relay_rq("POST", "pairings/{PAIRING}/confirm", vault_auth(), json.stringify(ConfirmBody{ device: got.device })), WALL)
     assert_eq(c.status, i32(200))
-    assert_eq(r.store.devices.len(), usize(1))
+    assert_eq(r.store.devices.length(), i64(1))
     assert_eq(r.store.devices[0].machine, MACHINE)
     assert(r.store.devices[0].token_hash != got.token)
-    assert_eq(r.store.devices[0].token_hash.len(), usize(64))
+    assert_eq(r.store.devices[0].token_hash.length(), i64(64))
     assert_eq(r.call(1, relay_rq("GET", "pairings/" + PAIRING, vault_auth(), ""), WALL).status, i32(404))
     who := relay_caller(TestCrypto{ seed: 1 }, r.hub, test_config(), "Bearer " + got.token)
     assert_eq(who.kind, RELAY_END_PHONE)
@@ -289,7 +289,7 @@ test "no token or a wrong one gets 401; a device token gets 403 on the desktop's
 test "a machine registered twice is one record; the store's failure is a 500 that names it in the note only" {
     mut r := new_relay()
     assert_eq(r.call(1, relay_rq("POST", "machines/" + MACHINE, vault_auth(), ""), WALL + 5).status, i32(200))
-    assert_eq(r.store.machines.len(), usize(1))
+    assert_eq(r.store.machines.length(), i64(1))
     assert_eq(r.store.machines[0].registered_at, WALL + 5)
     r.store.fail = true
     failed := r.call(1, relay_rq("POST", "machines/" + MACHINE2, vault_auth(), ""), WALL)
@@ -359,8 +359,8 @@ test "a message each way at once: each end gets the other's, never its own" {
     assert_eq(frame_seqs(r.hub.relay_take(desk, WALL).frames), "presence,p2m1")
     assert_eq(frame_seqs(r.hub.relay_take(phone, WALL).frames), "machine,m2p1")
     // sent once per socket
-    assert_eq(r.hub.relay_take(desk, WALL).frames.len(), usize(0))
-    assert_eq(r.hub.relay_take(phone, WALL).frames.len(), usize(0))
+    assert_eq(r.hub.relay_take(desk, WALL).frames.length(), i64(0))
+    assert_eq(r.hub.relay_take(phone, WALL).frames.length(), i64(0))
 }
 
 test "an envelope for another pair, the wrong direction or not the protocol's closes the socket" {
@@ -430,7 +430,7 @@ test "a mailbox keeps at most 256 messages and 1 MB, the oldest dropped, and not
     }
     phone := r.hub.relay_open(RELAY_END_PHONE, MACHINE, got.device, WALL)
     frames := r.hub.relay_take(phone, WALL).frames
-    assert_eq(frames.len(), RELAY_MAILBOX_MAX + 1)
+    assert_eq(frames.length(), RELAY_MAILBOX_MAX + 1)
     first := try json.parse[RelayEnvelope](frames[1])
     assert_eq(first.seq, i64(45))
     r.hub.relay_gone(phone, WALL)
@@ -442,14 +442,14 @@ test "a mailbox keeps at most 256 messages and 1 MB, the oldest dropped, and not
         _ = r.hub.relay_frame(desk, json.stringify(big), WALL)
     }
     i := r.hub.mailbox_index(MACHINE, got.device, "m2p")
-    assert(r.hub.mailboxes[usize(i)].bytes <= RELAY_MAILBOX_BYTES)
-    mut bigs: usize = 0
-    for q in r.hub.mailboxes[usize(i)].queue {
+    assert(r.hub.mailboxes[i64(i)].bytes <= RELAY_MAILBOX_BYTES)
+    mut bigs: i64 = 0
+    for q in r.hub.mailboxes[i64(i)].queue {
         if q.seq >= 1000 {
             bigs += 1
         }
     }
-    assert_eq(bigs, usize(17))
+    assert_eq(bigs, i64(17))
     // 30 minutes on, nothing is left
     late := r.hub.relay_open(RELAY_END_PHONE, MACHINE, got.device, WALL + RELAY_MESSAGE_TTL_MS)
     assert_eq(frame_seqs(r.hub.relay_take(late, WALL + RELAY_MESSAGE_TTL_MS).frames), "machine")
@@ -462,7 +462,7 @@ test "presence: the desktop sees a phone come and go; the phone sees the machine
     got := r.pair(9, PAIRING)
     phone := r.hub.relay_open(RELAY_END_PHONE, MACHINE, got.device, WALL)
     before := r.hub.relay_take(phone, WALL).frames
-    assert_eq(before.len(), usize(1))
+    assert_eq(before.length(), i64(1))
     off := try json.parse[MachineFrame](before[0])
     assert(!off.online)
     assert_eq(off.last_seen, i64(0))
@@ -493,9 +493,9 @@ test "a second socket of the same end replaces the first, with no second presenc
     p2 := r.hub.relay_open(RELAY_END_PHONE, MACHINE, got.device, WALL)
     out1 := r.hub.relay_take(p1, WALL)
     assert_eq(out1.close_code, RELAY_CLOSE_REPLACED)
-    assert_eq(r.hub.relay_take(desk, WALL).frames.len(), usize(0))
+    assert_eq(r.hub.relay_take(desk, WALL).frames.length(), i64(0))
     r.hub.relay_gone(p1, WALL)
-    assert_eq(r.hub.relay_take(desk, WALL).frames.len(), usize(0))
+    assert_eq(r.hub.relay_take(desk, WALL).frames.length(), i64(0))
     assert_eq(r.hub.relay_take(p2, WALL).close_code, u16(0))
 }
 
@@ -514,7 +514,7 @@ test "the desktop unpairs a device: its socket is told and closed, its mailbox a
     assert_eq(frame_seqs(out.frames), "unpaired")
     assert_eq(out.close_code, RELAY_CLOSE_UNPAIRED)
     assert_eq(frame_seqs(r.hub.relay_take(desk, WALL).frames), "presence")
-    assert_eq(r.store.devices.len(), usize(0))
+    assert_eq(r.store.devices.length(), i64(0))
     assert_eq(r.hub.mailbox_index(MACHINE, got.device, "m2p"), i64(-1))
     assert_eq(relay_caller(TestCrypto{ seed: 1 }, r.hub, test_config(), "Bearer " + got.token).kind, "")
     assert_eq(r.call(1, relay_rq("DELETE", "devices/" + got.device, vault_auth(), ""), WALL).status, i32(404))
@@ -526,7 +526,7 @@ test "a phone unpairs itself, never another" {
     other := r.pair(11, "11" + PAIRING[2..])
     assert_eq(r.call(1, relay_rq("DELETE", "devices/" + other.device, "Bearer " + got.token, ""), WALL).status, i32(403))
     assert_eq(r.call(1, relay_rq("DELETE", "devices/" + got.device, "Bearer " + got.token, ""), WALL).status, i32(204))
-    assert_eq(r.store.devices.len(), usize(1))
+    assert_eq(r.store.devices.length(), i64(1))
     assert_eq(r.store.devices[0].device, other.device)
 }
 

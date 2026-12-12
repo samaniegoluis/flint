@@ -13,17 +13,17 @@ type FakeUpdateFeed struct {
 }
 
 fn (self: FakeUpdateFeed) update_get(url: str, max_bytes: i64) -> []byte! {
-    if self.fail.len() > 0 {
+    if self.fail.length() > 0 {
         return error(domain.coded(self.fail, "the feed failed"))
     }
     mut body := self.manifest
     if url.ends_with(".sig") {
         body = self.sig
     }
-    if body.len() == 0 {
+    if body.length() == 0 {
         return error(domain.coded(domain.ERR_NOT_FOUND, "no {url}"))
     }
-    if i64(body.len()) > max_bytes {
+    if i64(body.length()) > max_bytes {
         return error(domain.coded(domain.ERR_REFUSED, "too big"))
     }
     mut out: []byte = []
@@ -39,13 +39,13 @@ type FakeUpdateVerifier struct {}
 
 fn fake_sign(message: str, key0: u8) -> str {
     mut sig := make([]byte, 64)
-    sig[0] = u8(message.len() % 256)
+    sig[0] = u8(message.length() % 256)
     sig[1] = key0
     return base64.encode(sig)
 }
 
 fn (self: FakeUpdateVerifier) update_verify(message: []byte, signature: []byte, public_key: []byte) -> bool {
-    return signature.len() == 64 && signature[0] == u8(message.len() % 256) && signature[1] == public_key[0]
+    return signature.length() == 64 && signature[0] == u8(message.length() % 256) && signature[1] == public_key[0]
 }
 
 UPDATE_TEST_URL: str = "https://example.test/manifest.json"
@@ -159,15 +159,15 @@ CHANGES: str = "# Changelog\n\n## 0.17.0 — 2026-11-21\n\nUpdates.\n\n### Added
 test "What's new once per version, nothing on the first launch" {
     mut settings := FakeSettingsStore{ saved: domain.default_settings() }
     first := try whats_new_at_launch(mut settings, CHANGES, "0.15.0")
-    assert_eq(first.len(), 0)
+    assert_eq(first.length(), 0)
     assert_eq(settings.saved.last_seen_version, "0.15.0")
     up := try whats_new_at_launch(mut settings, CHANGES, "0.17.0")
-    assert_eq(up.len(), 2)
+    assert_eq(up.length(), 2)
     assert_eq(up[0].version, "0.17.0")
     assert_eq(up[0].groups[0].items[0].text, "An update notice")
     assert_eq(settings.saved.last_seen_version, "0.17.0")
     again := try whats_new_at_launch(mut settings, CHANGES, "0.17.0")
-    assert_eq(again.len(), 0)
+    assert_eq(again.length(), 0)
     // Going back to an older build does not lower what was seen.
     _ = try whats_new_at_launch(mut settings, CHANGES, "0.16.0")
     assert_eq(settings.saved.last_seen_version, "0.17.0")
@@ -176,8 +176,8 @@ test "What's new once per version, nothing on the first launch" {
 test "What's new in this version" {
     assert_eq(whats_new_here(CHANGES, "0.16.0")[0].version, "0.16.0")
     assert_eq(whats_new_here(CHANGES, "0.17.0-3-gabc1234")[0].version, "0.17.0")
-    assert_eq(whats_new_here(CHANGES, "0.14.0").len(), 0)
-    assert_eq(whats_new_here("", "0.16.0").len(), 0)
+    assert_eq(whats_new_here(CHANGES, "0.14.0").length(), 0)
+    assert_eq(whats_new_here("", "0.16.0").length(), 0)
 }
 
 test "the page keeps the app's update records" {

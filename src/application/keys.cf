@@ -23,11 +23,11 @@ pub fn empty_cred_patch() -> CredPatch {
 }
 
 fn key_view(k: domain.SshKey) -> KeyView {
-    return KeyView{ name: k.name, key_type: k.key_type, public_key: k.public_key, fingerprint: k.fingerprint, has_passphrase: k.passphrase.len() > 0 }
+    return KeyView{ name: k.name, key_type: k.key_type, public_key: k.public_key, fingerprint: k.fingerprint, has_passphrase: k.passphrase.length() > 0 }
 }
 
 fn cred_view(cat: domain.Catalog, c: domain.Credential) -> CredView {
-    return CredView{ name: c.name, user: c.username, key: key_name_of(cat.keys, c.key_id), has_password: c.password.len() > 0 }
+    return CredView{ name: c.name, user: c.username, key: key_name_of(cat.keys, c.key_id), has_password: c.password.length() > 0 }
 }
 
 fn require_key(keys: []domain.SshKey, name: str) -> domain.SshKey! {
@@ -35,7 +35,7 @@ fn require_key(keys: []domain.SshKey, name: str) -> domain.SshKey! {
     if idx < 0 {
         return error(domain.core_msg(domain.MSG_KEY_NOT_FOUND, ["{name}"]))
     }
-    return keys[usize(idx)]
+    return keys[i64(idx)]
 }
 
 fn require_cred(creds: []domain.Credential, name: str) -> domain.Credential! {
@@ -43,7 +43,7 @@ fn require_cred(creds: []domain.Credential, name: str) -> domain.Credential! {
     if idx < 0 {
         return error(domain.core_msg(domain.MSG_CREDENTIAL_NOT_FOUND, ["{name}"]))
     }
-    return creds[usize(idx)]
+    return creds[i64(idx)]
 }
 
 // ---- Keys ----------------------------------------------------------------------
@@ -133,7 +133,7 @@ pub fn edit_key[C: ports.Crypto, S: ports.VaultStore, I: ports.KeyInspector](cry
     if p.set_name {
         try domain.check_name("key name", p.name)
         other := key_index_by_name(keys, p.name)
-        if other >= 0 && keys[usize(other)].id != k.id {
+        if other >= 0 && keys[i64(other)].id != k.id {
             return error(domain.core_msg(domain.MSG_KEY_EXISTS, ["{p.name}"]))
         }
         k.name = p.name
@@ -143,7 +143,7 @@ pub fn edit_key[C: ports.Crypto, S: ports.VaultStore, I: ports.KeyInspector](cry
         private_key := try open_secret(crypto, session, "ssh_keys", k.id, "private_key", k.private_key)
         defer crypto.wipe_text(private_key)
         encrypted := key_is_encrypted(inspector, private_key)
-        if p.passphrase.len() > 0 {
+        if p.passphrase.length() > 0 {
             if !encrypted {
                 return error(domain.core_msg(domain.MSG_KEY_NOT_ENCRYPTED, ["{name}"]))
             }
@@ -181,7 +181,7 @@ pub fn rename_key[S: ports.VaultStore](mut store: S, name: str, new_name: str) -
     keys := try store.keys_all()
     mut k := try require_key(keys, name)
     other := key_index_by_name(keys, new_name)
-    if other >= 0 && keys[usize(other)].id != k.id {
+    if other >= 0 && keys[i64(other)].id != k.id {
         return error(domain.core_msg(domain.MSG_KEY_EXISTS, ["{new_name}"]))
     }
     k.name = new_name
@@ -214,20 +214,20 @@ fn apply_cred_patch[C: ports.Crypto](crypto: C, session: VaultSession, cat: doma
     if p.set_name {
         try domain.check_name("credential name", p.name)
         other := cred_index_by_name(cat.creds, p.name)
-        if other >= 0 && cat.creds[usize(other)].id != c.id {
+        if other >= 0 && cat.creds[i64(other)].id != c.id {
             return error(domain.core_msg(domain.MSG_CREDENTIAL_EXISTS, ["{p.name}"]))
         }
         c.name = p.name
     }
     if p.set_user {
-        if p.user.len() == 0 {
+        if p.user.length() == 0 {
             return error(domain.core_msg(domain.MSG_CREDENTIAL_NEEDS_USER, []))
         }
         try domain.check_text("user", p.user, 128, false)
         c.username = p.user
     }
     if p.set_key {
-        if p.key.len() == 0 {
+        if p.key.length() == 0 {
             c.key_id = ""
         } else {
             c.key_id = (try require_key(cat.keys, p.key)).id

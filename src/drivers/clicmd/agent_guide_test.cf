@@ -15,7 +15,7 @@ fn verbless_noun(noun: str) -> bool {
 }
 
 fn command_key(noun: str, verb: str) -> str {
-    if verb.len() == 0 {
+    if verb.length() == 0 {
         return noun
     }
     return noun + " " + verb
@@ -24,8 +24,8 @@ fn command_key(noun: str, verb: str) -> str {
 // "status." -> "status": a word as prose ends it.
 fn strip_punct(w: str) -> str {
     mut s := w
-    for s.len() > 0 && (s.ends_with(".") || s.ends_with(",") || s.ends_with(":") || s.ends_with(";") || s.ends_with(")")) {
-        s = s[..s.len() - 1]
+    for s.length() > 0 && (s.ends_with(".") || s.ends_with(",") || s.ends_with(":") || s.ends_with(";") || s.ends_with(")")) {
+        s = s[..s.length() - 1]
     }
     return s
 }
@@ -33,7 +33,7 @@ fn strip_punct(w: str) -> str {
 fn words_of(text: str) -> []str {
     mut ws: []str = []
     for w in text.split(" ") {
-        if w.len() > 0 {
+        if w.length() > 0 {
             ws.push(w)
         }
     }
@@ -45,16 +45,16 @@ fn words_of(text: str) -> []str {
 fn usage_commands() -> []str {
     mut keys: []str = []
     for line in usage_text().split("\n") {
-        if line.len() < 3 || !line.starts_with("  ") || line[2..3] == " " {
+        if line.length() < 3 || !line.starts_with("  ") || line[2..3] == " " {
             continue
         }
         for seg in line.split(" | ") {
             ws := words_of(seg)
-            if ws.len() == 0 || !list_has(guide_nouns(), ws[0]) {
+            if ws.length() == 0 || !list_has(guide_nouns(), ws[0]) {
                 continue
             }
             mut verb := ""
-            if !verbless_noun(ws[0]) && ws.len() > 1 {
+            if !verbless_noun(ws[0]) && ws.length() > 1 {
                 verb = ws[1]
             }
             k := command_key(ws[0], verb)
@@ -83,16 +83,16 @@ fn is_flag_char(c: str) -> bool {
 
 // Whether `tok` appears in `text` as a whole word (no flag character on either side).
 fn has_token(text: str, tok: str) -> bool {
-    mut from: usize = 0
-    for from + tok.len() <= text.len() {
+    mut from: i64 = 0
+    for from + tok.length() <= text.length() {
         rest := text[from..]
         at := rest.index_of(tok) or {
             return false
         }
         start := from + at
-        end := start + tok.len()
+        end := start + tok.length()
         before_ok := start == 0 || !is_flag_char(text[start - 1..start])
-        after_ok := end == text.len() || !is_flag_char(text[end..end + 1])
+        after_ok := end == text.length() || !is_flag_char(text[end..end + 1])
         if before_ok && after_ok {
             return true
         }
@@ -104,7 +104,7 @@ fn has_token(text: str, tok: str) -> bool {
 test "the command table names exactly the commands of the usage text" {
     usage := usage_commands()
     table := table_commands()
-    assert(usage.len() > 40)
+    assert(usage.length() > 40)
     for k in usage {
         if !list_has(table, k) {
             print("in usage_text, not in command_table: {k}")
@@ -146,11 +146,11 @@ test "each command's grant is the one Flint asks for" {
     for c in command_table() {
         p := try parse_cli_args(words_of(c.example[6..]))
         assert_eq(p.positional(0), c.noun)
-        if c.verb.len() > 0 {
+        if c.verb.length() > 0 {
             assert_eq(p.positional(1), c.verb)
         }
         through_flint := servable(p) || is_session_command(p)
-        if c.grant.len() == 0 {
+        if c.grant.length() == 0 {
             if through_flint {
                 print("goes through a grant, the table says none: {c.example}")
             }
@@ -168,12 +168,12 @@ test "each command's grant is the one Flint asks for" {
 test "the guide's exit codes are the CLI's, in order" {
     docs := exit_code_docs()
     codes := domain.known_error_codes()
-    assert_eq(docs.len(), codes.len())
+    assert_eq(docs.length(), codes.length())
     for i, code in codes {
         assert_eq(docs[i].code, code)
         assert_eq(docs[i].exit, i64(i) + 1)
         assert_eq(i64(domain.exit_code_for(code)), docs[i].exit)
-        assert(docs[i].meaning.len() > 0)
+        assert(docs[i].meaning.length() > 0)
     }
     guide := agent_guide_text()
     for d in docs {
@@ -191,10 +191,10 @@ test "the hand-written part names only commands that exist" {
             continue
         }
         mut j := i + 1
-        for j < ws.len() && ws[j].starts_with("--") {
+        for j < ws.length() && ws[j].starts_with("--") {
             j += 1
         }
-        if j >= ws.len() || !list_has(guide_nouns(), ws[j]) {
+        if j >= ws.length() || !list_has(guide_nouns(), ws[j]) {
             continue
         }
         noun := ws[j]
@@ -203,7 +203,7 @@ test "the hand-written part names only commands that exist" {
             continue
         }
         mut verb := ""
-        if j + 1 < ws.len() {
+        if j + 1 < ws.length() {
             verb = strip_punct(ws[j + 1])
         }
         k := command_key(noun, verb)

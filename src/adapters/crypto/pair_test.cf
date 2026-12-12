@@ -64,7 +64,7 @@ test "a box sealed to D opens with D and with nothing else" {
     mut refused := 0
     c.box_seal_open(other, sealed) or { refused += 1 }
     mut bad := sealed
-    bad[bad.len() / 2] = bad[bad.len() / 2] ^ u8(1)
+    bad[bad.length() / 2] = bad[bad.length() / 2] ^ u8(1)
     c.box_seal_open(d, bad) or { refused += 1 }
     c.box_seal_open(d, sealed[0..10]) or { refused += 1 }
     assert_eq(refused, 3)

@@ -14,7 +14,7 @@ test "create, lock and unlock a vault through the keychain" {
     s := try create_vault(crypto, mut store, kc, recents, "/v/Home Lab.flint", "", "correct horse", true)
     assert_eq(s.name, "Home Lab")
     assert(s.cached)
-    assert_eq((try list_recents(recents)).len(), 1)
+    assert_eq((try list_recents(recents)).length(), 1)
 
     // Cached: unlock with no password.
     store.vault_detach()
@@ -59,7 +59,7 @@ test "vault lock from a binary the keychain refuses still locks, and says the ke
     // Any other failure still fails.
     mut missing := ""
     lock_vault_keeping_refused(mut store, kc, "/v/missing.flint") or err { missing = "{err.message()}" }
-    assert(missing.len() > 0)
+    assert(missing.length() > 0)
 }
 
 test "create validates its input" {
@@ -100,7 +100,7 @@ test "a stale cached key is dropped and reported as locked" {
     mut stale := ""
     unlock_vault(crypto, mut store, kc, recents, "/v/x.flint", "", true) or err { stale = "{err.message()}" }
     assert_eq(code_of_err("{stale}"), "locked")
-    assert_eq((try kc.keychain_load(vault_account(salt))).len(), 0)
+    assert_eq((try kc.keychain_load(vault_account(salt))).length(), 0)
 }
 
 test "recent vaults resolve by name, path or recency, and can be forgotten" {
@@ -109,7 +109,7 @@ test "recent vaults resolve by name, path or recency, and can be forgotten" {
     try touch_recent(recents, domain.RecentVault{ path: "/a/two.flint", name: "Two", id: "" })
     try touch_recent(recents, domain.RecentVault{ path: "/a/one.flint", name: "One", id: "" })
     list := try list_recents(recents)
-    assert_eq(list.len(), 2)
+    assert_eq(list.length(), 2)
     assert_eq(list[0].name, "One")
     assert_eq((try resolve_vault(recents, "")).name, "One")
     assert_eq((try resolve_vault(recents, "two")).path, "/a/two.flint")
@@ -120,7 +120,7 @@ test "recent vaults resolve by name, path or recency, and can be forgotten" {
     assert_eq(code_of_err("{missing}"), "not_found")
     mut store := new_fake_store()
     _ = try forget_recent(mut store, new_fake_keychain(), recents, "Two")
-    assert_eq((try list_recents(recents)).len(), 1)
+    assert_eq((try list_recents(recents)).length(), 1)
 }
 
 test "status reports counts only when the key is cached" {
@@ -151,13 +151,13 @@ test "secrets are sealed with an AAD bound to row and field" {
     mut store := new_fake_store()
     s := fresh_session(crypto, mut store)
     sealed := try seal_secret(crypto, s, "hosts", "id1", "password", "hunter2!")
-    assert(sealed.len() > 0)
+    assert(sealed.length() > 0)
     assert_eq(try open_secret(crypto, s, "hosts", "id1", "password", sealed), "hunter2!")
     open_secret(crypto, s, "hosts", "id2", "password", sealed) or { refused += 1 }
     assert_eq(refused, 1)
     open_secret(crypto, s, "credentials", "id1", "password", sealed) or { refused += 1 }
     assert_eq(refused, 2)
-    assert_eq((try seal_secret(crypto, s, "hosts", "id1", "password", "")).len(), 0)
+    assert_eq((try seal_secret(crypto, s, "hosts", "id1", "password", "")).length(), 0)
 }
 
 test "a vault has a stable id and a moved vault replaces its recent entry" {
@@ -176,7 +176,7 @@ test "a vault has a stable id and a moved vault replaces its recent entry" {
     try touch_recent(recents, domain.RecentVault{ path: "/v/Other.flint", name: "Other", id: "" })
     try touch_recent(recents, domain.RecentVault{ path: "/moved/Lab.flint", name: "Lab", id: s.id })
     list := try list_recents(recents)
-    assert_eq(list.len(), usize(2))
+    assert_eq(list.length(), i64(2))
     assert_eq(list[0].path, "/moved/Lab.flint")
     assert_eq(list[1].path, "/v/Other.flint")
 
@@ -297,7 +297,7 @@ test "creating, unlocking and checking a vault wipe the derived keys (milestone 
     // file's key (milestone 39).
     assert_eq(WIPED_BUFS, 4)
     // The session keeps its own copy.
-    assert_eq(s.secrets_key.len(), 32)
+    assert_eq(s.secrets_key.length(), 32)
     assert(s.secrets_key[0] != 0 || s.secrets_key[1] != 0)
 
     store.vault_detach()
@@ -318,7 +318,7 @@ test "create and unlock open the machine's activity file with a key of its own" 
     recents := new_fake_recents()
     s := try create_vault(crypto, mut store, kc, recents, "/v/Home Lab.flint", "", "correct horse", false)
     assert_eq(store.act_id, s.id)
-    assert_eq(store.act_key.len(), 32)
+    assert_eq(store.act_key.length(), 32)
     assert(store.act_key != s.secrets_key, "the activity key is not the secrets key")
     assert(store.act_key != store.file_key, "the activity key is not the page key")
     created_key := store.act_key

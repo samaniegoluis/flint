@@ -203,7 +203,7 @@ pub fn check_settings(s: Settings) -> void! {
     if !valid_sync_interval(s.sync_interval) {
         return error(coded(ERR_INVALID, "sync interval must be 0 (off), 60, 300 or 900 seconds"))
     }
-    if s.rdp_shared_folder.len() > 0 && !rdp_share_folder_ok(s.rdp_shared_folder) {
+    if s.rdp_shared_folder.length() > 0 && !rdp_share_folder_ok(s.rdp_shared_folder) {
         return error(core_msg(MSG_RDP_SHARE_FOLDER, []))
     }
     if !one_of(s.rdp_graphics, RDP_GRAPHICS) {
@@ -225,7 +225,7 @@ pub fn check_settings(s: Settings) -> void! {
     if !one_of(s.language, LANGUAGES) {
         return error(coded(ERR_INVALID, "language must be system, en or es"))
     }
-    if s.ntfy_topic.len() > 0 && !ntfy_topic_valid(s.ntfy_topic) {
+    if s.ntfy_topic.length() > 0 && !ntfy_topic_valid(s.ntfy_topic) {
         return error(core_msg(MSG_SETTINGS_NTFY_TOPIC, ["{NTFY_TOPIC_MAX}"]))
     }
     try check_text("terminal font", s.term_font, 128, false)
@@ -294,16 +294,16 @@ pub fn idle_lock_due(now_ms: i64, last_ms: i64, setting: str) -> bool {
 
 // "" or comma-separated `code=target` pairs, each key at most once.
 fn check_rdp_mac_custom(v: str) -> void! {
-    if v.len() == 0 {
+    if v.length() == 0 {
         return
     }
-    if v.len() > 256 {
+    if v.length() > 256 {
         return error(coded(ERR_INVALID, "custom remote desktop keys are too long"))
     }
     mut seen: []str = []
     for pair in v.split(",") {
         parts := pair.split("=")
-        if parts.len() != 2 || !one_of(parts[0], RDP_MAC_KEY_CODES) || !one_of(parts[1], RDP_KEY_TARGETS) {
+        if parts.length() != 2 || !one_of(parts[0], RDP_MAC_KEY_CODES) || !one_of(parts[1], RDP_KEY_TARGETS) {
             return error(coded(ERR_INVALID, "custom remote desktop keys must be pairs such as MetaLeft=ctrl"))
         }
         if one_of(parts[0], seen) {

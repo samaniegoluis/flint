@@ -39,11 +39,11 @@ fn workspace_view(hosts: []domain.Host, w: domain.Workspace) -> WorkspaceView {
     mut places: []WorkspacePlaceView = []
     for i, id in w.shape.places {
         mut p := WorkspacePlaceView{ host: "", missing: "" }
-        if id.len() > 0 {
+        if id.length() > 0 {
             idx := host_index_by_id(hosts, id)
             if idx >= 0 {
-                p.host = hosts[usize(idx)].alias
-            } else if i < w.place_names.len() && w.place_names[i].len() > 0 {
+                p.host = hosts[i64(idx)].alias
+            } else if i < w.place_names.length() && w.place_names[i].length() > 0 {
                 p.missing = w.place_names[i]
             } else {
                 p.missing = "a host"
@@ -68,7 +68,7 @@ fn require_workspace(all: []domain.Workspace, id: str) -> domain.Workspace! {
     if idx < 0 {
         return error(domain.coded(domain.ERR_NOT_FOUND, "no such workspace"))
     }
-    return all[usize(idx)]
+    return all[i64(idx)]
 }
 
 // Refuses a name another workspace has, whatever its case.
@@ -98,7 +98,7 @@ pub fn save_workspace[C: ports.Crypto, S: ports.VaultStore, W: ports.WorkspaceSt
     cat := try load_catalog(store)
     all := try ws.workspaces_all()
     mut id := req.id
-    if id.len() == 0 {
+    if id.length() == 0 {
         id = new_row_id(crypto)
     } else {
         _ = try require_workspace(all, id)
@@ -106,7 +106,7 @@ pub fn save_workspace[C: ports.Crypto, S: ports.VaultStore, W: ports.WorkspaceSt
     mut places: []str = []
     mut names: []str = []
     for alias in req.places {
-        if alias.len() == 0 {
+        if alias.length() == 0 {
             places.push("")
             names.push("")
             continue

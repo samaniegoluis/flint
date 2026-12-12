@@ -24,17 +24,17 @@ type FakeCrypto struct {
     derive_calls: i64
 }
 
-fn (self: FakeCrypto) random_bytes(n: usize) -> []byte {
-    return rand.bytes(n)
+fn (self: FakeCrypto) random_bytes(n: i64) -> []byte {
+    return rand.bytes(usize(n))
 }
 
-fn (self: FakeCrypto) derive_key(password: str, salt: []byte, _ops: u64, _mem_bytes: usize) -> []byte! {
+fn (self: FakeCrypto) derive_key(password: str, salt: []byte, _ops: u64, _mem_bytes: i64) -> []byte! {
     mut k := make([]byte, 32)
     pw := password.bytes()
     for i in 0..32 {
-        mut v := u8(salt[i % salt.len()]) ^ u8(i)
-        if password.len() > 0 {
-            v = v ^ u8(pw[i % password.len()]) ^ u8(password.len())
+        mut v := u8(salt[i % salt.length()]) ^ u8(i)
+        if password.length() > 0 {
+            v = v ^ u8(pw[i % password.length()]) ^ u8(password.length())
         }
         k[i] = byte(v)
     }
@@ -51,7 +51,7 @@ fn (self: FakeCrypto) derive_subkey(master: []byte, id: u64, _kdf_context: str) 
 }
 
 // Not a real hash: distinct inputs of the tests give distinct outputs.
-fn (self: FakeCrypto) digest(data: []byte, out_len: usize) -> []byte! {
+fn (self: FakeCrypto) digest(data: []byte, out_len: i64) -> []byte! {
     mut res := make([]byte, out_len)
     for i, b in data {
         j := i % out_len
@@ -61,10 +61,10 @@ fn (self: FakeCrypto) digest(data: []byte, out_len: usize) -> []byte! {
 }
 
 fn (self: FakeCrypto) equal(a: []byte, b: []byte) -> bool {
-    if a.len() != b.len() {
+    if a.length() != b.length() {
         return false
     }
-    for i in 0..a.len() {
+    for i in 0..a.length() {
         if a[i] != b[i] {
             return false
         }
@@ -74,7 +74,7 @@ fn (self: FakeCrypto) equal(a: []byte, b: []byte) -> bool {
 
 // sealed = [aad_len] aad [key0] (plaintext xor key0)
 fn (self: FakeCrypto) seal(key: []byte, plaintext: []byte, aad: []byte) -> []byte! {
-    mut s: []byte = [u8(aad.len() % 256)]
+    mut s: []byte = [u8(aad.length() % 256)]
     for b in aad {
         s.push(b)
     }
@@ -86,8 +86,8 @@ fn (self: FakeCrypto) seal(key: []byte, plaintext: []byte, aad: []byte) -> []byt
 }
 
 fn (self: FakeCrypto) unseal(key: []byte, sealed: []byte, aad: []byte) -> []byte! {
-    n := usize(sealed[0])
-    if n != aad.len() || sealed[n + 1] != key[0] {
+    n := i64(sealed[0])
+    if n != aad.length() || sealed[n + 1] != key[0] {
         return error("invalid: fake open failed")
     }
     for i in 0..n {
@@ -96,7 +96,7 @@ fn (self: FakeCrypto) unseal(key: []byte, sealed: []byte, aad: []byte) -> []byte
         }
     }
     mut p: []byte = []
-    for i in (n + 2)..sealed.len() {
+    for i in (n + 2)..sealed.length() {
         p.push(sealed[i] ^ key[0])
     }
     return p
@@ -109,7 +109,7 @@ mut WIPED_TEXTS: []str = []
 mut WIPED_BUFS: i64 = 0
 
 fn (self: FakeCrypto) wipe(mut buf: []byte) {
-    for i in 0..buf.len() {
+    for i in 0..buf.length() {
         buf[i] = 0
     }
     WIPED_BUFS += 1
@@ -191,7 +191,7 @@ fn new_fake_store() -> FakeStore {
 }
 
 fn (self: FakeStore) vault_file_exists(path: str) -> bool {
-    return self.file_path.len() > 0 && path == self.file_path
+    return self.file_path.length() > 0 && path == self.file_path
 }
 
 fn (self: FakeStore) vault_read_salt(path: str) -> []byte! {
@@ -202,7 +202,7 @@ fn (self: FakeStore) vault_read_salt(path: str) -> []byte! {
 }
 
 fn (mut self: FakeStore) vault_create(path: str, page_key: []byte, salt: []byte) -> void! {
-    if self.file_path.len() > 0 {
+    if self.file_path.length() > 0 {
         return error(domain.coded(domain.ERR_CONFLICT, "fake holds one file"))
     }
     self.file_path = path
@@ -256,7 +256,7 @@ fn (mut self: FakeStore) vault_replace_records(r: domain.VaultRecords) -> void! 
 
 fn (mut self: FakeStore) activity_attach(vault_id: str, key: []byte, new_salt: []byte) -> void! {
     try self.need_attached()
-    if key.len() != 32 || new_salt.len() != 16 {
+    if key.length() != 32 || new_salt.length() != 16 {
         return error("internal: bad activity key or salt")
     }
     self.act_id = vault_id
@@ -281,7 +281,7 @@ fn (mut self: FakeStore) activity_rekey_prepare(_key: []byte, _new_salt: []byte)
 }
 
 fn (mut self: FakeStore) vault_rekey_commit(_path: str, _page_key: []byte, _salt: []byte) -> void! {
-    if self.rk_fail == "commit" || self.rk_key.len() == 0 {
+    if self.rk_fail == "commit" || self.rk_key.length() == 0 {
         return error(domain.coded(domain.ERR_CONFLICT, "the vault changed"))
     }
     self.file_key = self.rk_key
@@ -585,7 +585,7 @@ fn new_fake_keychain() -> FakeKeychain {
 
 fn (self: FakeKeychain) asks() -> i64 {
     text := fs.read_text(self.dir + "/asks") or { return 0 }
-    return i64(text.len())
+    return i64(text.length())
 }
 
 fn (self: FakeKeychain) ask() -> bool {
@@ -745,7 +745,7 @@ fn str_split_lines(s: str) -> []str {
             cur = cur + domain.byte_to_str(u8(b))
         }
     }
-    if cur.len() > 0 {
+    if cur.length() > 0 {
         lines.push(cur)
     }
     return lines
@@ -765,7 +765,7 @@ fn (self: FakeInspector) inspect_private_key(private_key: str, passphrase: str) 
     }
     // An "OPENSSH-ENCRYPTED" key reads with no passphrase, as the real inspector
     // reads an OpenSSH key's public half (milestone 94).
-    if private_key.contains("OPENSSH-ENCRYPTED") && passphrase.len() == 0 {
+    if private_key.contains("OPENSSH-ENCRYPTED") && passphrase.length() == 0 {
         return domain.KeyInfo{ key_type: "ssh-ed25519", public_key: "ssh-ed25519 AAAAfake", fingerprint: "SHA256:fake", encrypted: true }
     }
     if private_key.contains("ENCRYPTED") && passphrase != "pp" {
@@ -792,7 +792,7 @@ type FakeLink struct {
     server_fp: str
     calls: []str
     chunks: []domain.ExecChunk
-    read_pos: usize
+    read_pos: i64
     written: str
     resized: str
     hung_up: bool
@@ -827,17 +827,17 @@ fn (self: FakeLink) link_server_key() -> domain.ServerKey! {
 
 fn (mut self: FakeLink) link_auth_key(private_key: str, passphrase: str) -> void! {
     self.calls.push("key " + private_key + "/" + passphrase)
-    if self.key_pass.len() > 0 && private_key == self.good_key && passphrase != self.key_pass {
+    if self.key_pass.length() > 0 && private_key == self.good_key && passphrase != self.key_pass {
         return error(domain.core_msg(domain.MSG_SSH_KEY_UNREADABLE, []))
     }
-    if self.good_key.len() == 0 || private_key != self.good_key {
+    if self.good_key.length() == 0 || private_key != self.good_key {
         return error(domain.coded(domain.ERR_AUTH, "public-key authentication was rejected"))
     }
 }
 
 fn (mut self: FakeLink) link_auth_password(password: str) -> void! {
     self.calls.push("password " + password)
-    if self.good_password.len() == 0 || password != self.good_password {
+    if self.good_password.length() == 0 || password != self.good_password {
         return error(domain.coded(domain.ERR_AUTH, "password authentication was rejected"))
     }
 }
@@ -850,7 +850,7 @@ fn (mut self: FakeLink) link_auth_agent() -> void! {
 }
 
 fn (mut self: FakeLink) link_shell_open(term: str, cols: i32, rows: i32, command: str) -> void! {
-    if command.len() > 0 {
+    if command.length() > 0 {
         self.calls.push("shell {term} {cols}x{rows} " + command)
     } else {
         self.calls.push("shell {term} {cols}x{rows}")
@@ -876,10 +876,10 @@ fn (mut self: FakeLink) link_channel_eof() -> void! {
 }
 
 fn (mut self: FakeLink) link_channel_read(_timeout_ms: i32) -> domain.ExecChunk! {
-    if self.read_pos < self.chunks.len() {
+    if self.read_pos < self.chunks.length() {
         mut c := self.chunks[self.read_pos]
         self.read_pos += 1
-        if self.prompt.len() > 0 {
+        if self.prompt.length() > 0 {
             c.stdout = c.stdout.replace_all("@PROMPT@", self.prompt)
             c.stderr = c.stderr.replace_all("@PROMPT@", self.prompt)
         }
@@ -972,7 +972,7 @@ fn (self: FakePrompter) prompt_password(q: domain.PasswordQuestion) -> domain.Ty
         return error(domain.coded(domain.ERR_USAGE, "no terminal"))
     }
     self.asked.passwords.push(q)
-    return domain.TypedSecret{ value: self.password, save: self.save && q.save_to.len() > 0 }
+    return domain.TypedSecret{ value: self.password, save: self.save && q.save_to.length() > 0 }
 }
 
 fn (self: FakePrompter) prompt_passphrase(q: domain.KeyPassphraseQuestion) -> domain.TypedSecret! {
@@ -980,8 +980,8 @@ fn (self: FakePrompter) prompt_passphrase(q: domain.KeyPassphraseQuestion) -> do
         return error(domain.coded(domain.ERR_USAGE, "no terminal"))
     }
     self.asked.passphrases.push(q)
-    n := self.asked.passphrases.len()
-    if n > self.passphrases.len() {
+    n := self.asked.passphrases.length()
+    if n > self.passphrases.length() {
         return domain.no_typed_secret()
     }
     return domain.TypedSecret{ value: self.passphrases[n - 1], save: self.save && q.can_save }
@@ -1000,8 +1000,8 @@ type FakeTerminal struct {
     cols: i32
     rows: i32
     inputs: []str
-    input_pos: usize
-    resize_at: usize
+    input_pos: i64
+    resize_at: i64
     output: str
     raw: bool
     raw_entered: i64
@@ -1027,7 +1027,7 @@ fn (mut self: FakeTerminal) term_raw_leave() {
 }
 
 fn (mut self: FakeTerminal) term_input(_timeout_ms: i32) -> str! {
-    if self.input_pos < self.inputs.len() {
+    if self.input_pos < self.inputs.length() {
         s := self.inputs[self.input_pos]
         self.input_pos += 1
         if self.input_pos == self.resize_at {
@@ -1121,7 +1121,7 @@ fn (self: FakeClipboard) clipboard_holds_secret() -> bool {
 
 // What a paste reads: `text`, else `held` (an image), as the test set them.
 fn (mut self: FakeClipboard) clipboard_read() -> domain.ClipboardContent! {
-    if self.text.len() > 0 {
+    if self.text.length() > 0 {
         return domain.ClipboardContent{ text: self.text, mime: "", image: "" }
     }
     return self.held
@@ -1179,7 +1179,7 @@ fn (self: FakeStore) vault_file_bytes(path: str) -> []byte! {
         }
     }
     mut list := self.bank.blobs
-    n := list.len()
+    n := list.length()
     reads := self.bank.reads + 1
     late := self.bank.late_after
     mut tombs := self.tombs
@@ -1194,7 +1194,7 @@ fn (self: FakeStore) vault_file_bytes(path: str) -> []byte! {
     for i in 0..n {
         x := list[i]
         y := list[n]
-        if !domain.merge_adds_to(x, y) && !domain.merge_adds_to(y, x) && x.tombstones.len() == y.tombstones.len() {
+        if !domain.merge_adds_to(x, y) && !domain.merge_adds_to(y, x) && x.tombstones.length() == y.tombstones.length() {
             same = i
             break
         }
@@ -1217,11 +1217,11 @@ type FakeBlob struct {
 
 fn (self: FakeStore) fake_blob_of(data: []byte) -> FakeBlob! {
     mut rest: []byte = []
-    for i in 16..data.len() {
+    for i in 16..data.length() {
         rest.push(data[i])
     }
     parts := str(rest).split("|")
-    if parts.len() != 3 {
+    if parts.length() != 3 {
         return error(domain.coded(domain.ERR_INVALID, "not a fake vault"))
     }
     n := i64.parse(parts[2]) or -1
@@ -1229,12 +1229,12 @@ fn (self: FakeStore) fake_blob_of(data: []byte) -> FakeBlob! {
         return error(domain.coded(domain.ERR_INVALID, "not a fake vault"))
     }
     list := self.bank.blobs
-    return FakeBlob{ key: parts[0], id: parts[1], records: list[usize(n)] }
+    return FakeBlob{ key: parts[0], id: parts[1], records: list[i64(n)] }
 }
 
 fn (self: FakeStore) vault_blob_records(data: []byte, page_key: []byte, _salt: []byte) -> domain.BlobRecords! {
     mut key := page_key
-    if key.len() == 0 {
+    if key.length() == 0 {
         key = self.file_key
     }
     b := try self.fake_blob_of(data)
@@ -1245,7 +1245,7 @@ fn (self: FakeStore) vault_blob_records(data: []byte, page_key: []byte, _salt: [
 }
 
 fn (mut self: FakeStore) vault_write_new(path: str, data: []byte) -> void! {
-    if self.file_path.len() > 0 {
+    if self.file_path.length() > 0 {
         return error(domain.coded(domain.ERR_EXISTS, "fake holds one file"))
     }
     b := try self.fake_blob_of(data)
@@ -1328,7 +1328,7 @@ fn fake_url_id(u: str, suffix: str) -> str! {
     if !u.starts_with(prefix) || !u.ends_with(suffix) {
         return error(domain.coded(domain.ERR_INVALID, "the fake server has no resource {u}"))
     }
-    return u[prefix.len()..u.len() - suffix.len()]
+    return u[prefix.length()..u.length() - suffix.length()]
 }
 
 fn (self: FakeRemote) reach(token: str) -> FakeRemoteState! {
@@ -1366,7 +1366,7 @@ fn (self: FakeRemote) remote_get(url: str, token: str, known_version: i64) -> do
     }
     mut v := FakeVault{ id: s.id, version: s.version, data: s.data, label: s.label }
     if slot >= 0 {
-        v = s.others[usize(slot)]
+        v = s.others[i64(slot)]
     }
     if known_version == v.version {
         return domain.RemoteVault{ found: true, changed: false, version: v.version, vault_id: v.id, data: [] }
@@ -1380,7 +1380,7 @@ fn (self: FakeRemote) remote_put(url: str, token: str, vault_id: str, base_versi
     if id != vault_id {
         return error(domain.coded(domain.ERR_INVALID, "the URL names {id}, the upload {vault_id}"))
     }
-    if s.race.len() > 0 {
+    if s.race.length() > 0 {
         s.version += 1
         s.data = s.race
         s.race = ""
@@ -1404,7 +1404,7 @@ fn (self: FakeRemote) remote_put(url: str, token: str, vault_id: str, base_versi
     }
     mut current := s.version
     if slot >= 0 {
-        current = s.others[usize(slot)].version
+        current = s.others[i64(slot)].version
     }
     if base_version != current {
         self.save(s)
@@ -1414,8 +1414,8 @@ fn (self: FakeRemote) remote_put(url: str, token: str, vault_id: str, base_versi
         s.version += 1
         s.data = hex.encode(data)
     } else {
-        s.others[usize(slot)].version += 1
-        s.others[usize(slot)].data = hex.encode(data)
+        s.others[i64(slot)].version += 1
+        s.others[i64(slot)].data = hex.encode(data)
     }
     self.save(s)
     return domain.RemoteStored{ stored: true, version: current + 1 }
@@ -1428,10 +1428,10 @@ fn (self: FakeRemote) remote_list(url: str, token: str) -> []domain.ServerVault!
     }
     mut list: []domain.ServerVault = []
     if s.version > 0 {
-        list.push(domain.ServerVault{ id: s.id, label: s.label, version: s.version, size: i64(s.data.len() / 2), updated_at: 1 })
+        list.push(domain.ServerVault{ id: s.id, label: s.label, version: s.version, size: i64(s.data.length() / 2), updated_at: 1 })
     }
     for o in s.others {
-        list.push(domain.ServerVault{ id: o.id, label: o.label, version: o.version, size: i64(o.data.len() / 2), updated_at: 1 })
+        list.push(domain.ServerVault{ id: o.id, label: o.label, version: o.version, size: i64(o.data.length() / 2), updated_at: 1 })
     }
     return list
 }
@@ -1446,7 +1446,7 @@ fn (self: FakeRemote) remote_set_label(url: str, token: str, label: str) -> void
     if slot == -1 {
         s.label = label
     } else {
-        s.others[usize(slot)].label = label
+        s.others[i64(slot)].label = label
     }
     self.save(s)
 }

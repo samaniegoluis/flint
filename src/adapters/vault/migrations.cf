@@ -252,7 +252,7 @@ fn (self: CipherDb) migrate_list(list: []Migration, what: str) -> void! {
     // Bootstrap: the ledger itself is not a migration.
     try self.exec("CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, name TEXT NOT NULL);")
     current := try self.schema_version()
-    if current > list[list.len() - 1].version {
+    if current > list[list.length() - 1].version {
         return error("unsupported: this {what} was written by a newer Flint (schema {current})")
     }
     for m in list {

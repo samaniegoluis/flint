@@ -261,7 +261,7 @@ fn main() {
     // The real relay but in the check modes that play against the fake (`pair` is the
     // real one's own check).
     real_links := new_phone_links()
-    links := AppRelay{ fake: fake_links, real: real_links, use_fake: mode.len() > 0 && mode != "pair" && mode != "approve" }
+    links := AppRelay{ fake: fake_links, real: real_links, use_fake: mode.length() > 0 && mode != "pair" && mode != "approve" }
     mut pairs := phonestore.new_keychain_pair_store()
     api := relayhttp.new_apple_relay_api()
     // Requests this phone allowed whose command has not run yet (contract.js's `ran`).
@@ -338,7 +338,7 @@ fn main() {
                 scope.spawn || {
                     run_approve_check(sodium, keys, api, real_links)
                 }
-            } else if mode.len() > 0 && mode != "touch" && !flow_check {
+            } else if mode.length() > 0 && mode != "touch" && !flow_check {
                 eprintln("flint-mobile: unknown check '{mode}'")
             }
             return "{\}"
@@ -470,7 +470,7 @@ fn main() {
         scope.spawn || {
             for {
                 changed := links.relay_wait(1000)
-                if changed.len() == 0 {
+                if changed.length() == 0 {
                     continue
                 }
                 // Milestone 107: a live view's lines, each its own event; the approve check

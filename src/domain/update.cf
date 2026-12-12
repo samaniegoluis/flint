@@ -181,7 +181,7 @@ pub fn url_open_allowed(url: str) -> bool {
 pub LINK_MAX_LEN: i64 = 2048
 
 pub fn link_open_allowed(url: str) -> bool {
-    if url.len() == 0 || url.len() > LINK_MAX_LEN {
+    if url.length() == 0 || url.length() > LINK_MAX_LEN {
         return false
     }
     for c in url.bytes() {
@@ -199,7 +199,7 @@ pub fn link_open_allowed(url: str) -> bool {
         return false
     }
     // The host: what comes before the path, query or fragment, past any user part.
-    mut end := rest.len()
+    mut end := rest.length()
     for i, c in rest.bytes() {
         if c == 47 || c == 63 || c == 35 {
             end = i
@@ -212,7 +212,7 @@ pub fn link_open_allowed(url: str) -> bool {
     if at != none {
         host = authority[(at or 0) + 1..]
     }
-    return host.len() > 0 && !host.starts_with(":")
+    return host.length() > 0 && !host.starts_with(":")
 }
 
 // ---- Versions ----------------------------------------------------------------------
@@ -236,11 +236,11 @@ fn bad_version() -> FlintVersion {
 }
 
 pub fn digits(text: str) -> i64? {
-    if text.len() == 0 || text.len() > 9 {
+    if text.length() == 0 || text.length() > 9 {
         return none
     }
-    for i in 0..text.len() {
-        if text[i] < 48 || text[i] > 57 {
+    for c in text.bytes() {
+        if c < 48 || c > 57 {
             return none
         }
     }
@@ -253,33 +253,33 @@ fn parse_flint_version(text: str) -> FlintVersion {
         t = t[1..]
     }
     if t.ends_with("-dirty") {
-        t = t[0..t.len() - 6]
+        t = t[0..t.length() - 6]
     }
     if t.ends_with("-dev") {
-        t = t[0..t.len() - 4]
+        t = t[0..t.length() - 4]
     }
     parts := t.split("-")
     nums := parts[0].split(".")
-    if nums.len() != 3 {
+    if nums.length() != 3 {
         return bad_version()
     }
     major := digits(nums[0]) or { return bad_version() }
     minor := digits(nums[1]) or { return bad_version() }
     patch := digits(nums[2]) or { return bad_version() }
     mut v := FlintVersion{ ok: true, major: major, minor: minor, patch: patch, rc: 0, ahead: 0 }
-    mut i: usize = 1
-    if i < parts.len() && parts[i].starts_with("rc.") {
+    mut i: i64 = 1
+    if i < parts.length() && parts[i].starts_with("rc.") {
         v.rc = digits(parts[i][3..]) or { return bad_version() }
         if v.rc == 0 {
             return bad_version()
         }
         i += 1
     }
-    if i + 2 == parts.len() && parts[i + 1].starts_with("g") {
+    if i + 2 == parts.length() && parts[i + 1].starts_with("g") {
         v.ahead = digits(parts[i]) or { return bad_version() }
         i += 2
     }
-    if i != parts.len() {
+    if i != parts.length() {
         return bad_version()
     }
     return v
@@ -330,11 +330,10 @@ pub fn version_is_newer(candidate: str, current: str) -> bool {
 // ---- The manifest -----------------------------------------------------------------
 
 pub fn is_hex64(text: str) -> bool {
-    if text.len() != 64 {
+    if text.length() != 64 {
         return false
     }
-    for i in 0..text.len() {
-        c := text[i]
+    for c in text.bytes() {
         if !((c >= 48 && c <= 57) || (c >= 97 && c <= 102)) {
             return false
         }
@@ -343,10 +342,10 @@ pub fn is_hex64(text: str) -> bool {
 }
 
 fn plain_url(url: str, prefix: str) -> bool {
-    if !url.starts_with(prefix) || url.len() == prefix.len() {
+    if !url.starts_with(prefix) || url.length() == prefix.length() {
         return false
     }
-    rest := url[prefix.len()..]
+    rest := url[prefix.length()..]
     return !rest.contains("..") && !rest.contains("?") && !rest.contains("#") && !rest.contains(" ") && !rest.contains("\\")
 }
 
@@ -374,7 +373,7 @@ pub fn check_update_manifest_from(m: UpdateManifest, download_prefix: str) -> vo
         if !one_of(a.key, UPDATE_ASSET_KEYS) {
             return error(coded(ERR_INVALID, "the update manifest names an unknown package ('{a.key}')"))
         }
-        if !plain_url(a.url, download_prefix) || a.name.len() == 0 || !a.url.ends_with("/" + a.name) {
+        if !plain_url(a.url, download_prefix) || a.name.length() == 0 || !a.url.ends_with("/" + a.name) {
             return error(coded(ERR_INVALID, "the update manifest's {a.key} package is not one of Flint's releases"))
         }
         if a.size <= 0 || !is_hex64(a.sha256) {
@@ -403,7 +402,7 @@ fn update_asset_key(os: str, arch: str, kind: str) -> str {
 // The install-kind file's text as one of INSTALL_* (a package keeps its format).
 pub fn install_kind_of(text: str) -> str {
     lines := text.trim().lines()
-    if lines.len() == 0 {
+    if lines.length() == 0 {
         return INSTALL_SOURCE
     }
     k := "{lines[0].trim()}"
@@ -429,7 +428,7 @@ pub fn update_offer(m: UpdateManifest, here: UpdateHere, auto: bool, checked_at:
     s.page = m.page
     key := update_asset_key(here.os, here.arch, here.kind)
     for a in m.assets {
-        if key.len() > 0 && a.key == key {
+        if key.length() > 0 && a.key == key {
             s.asset_url = a.url
             s.asset_size = a.size
             s.asset_sha256 = a.sha256
@@ -442,18 +441,18 @@ pub fn update_offer(m: UpdateManifest, here: UpdateHere, auto: bool, checked_at:
         if here.source == INSTALL_FROM_REPOSITORY {
             s.how = UPDATE_HOW_REPOSITORY
             s.command = package_update_command(package_format(here.kind))
-        } else if package_format(here.kind).len() == 0 {
+        } else if package_format(here.kind).length() == 0 {
             s.how = UPDATE_HOW_PACKAGE
-        } else if s.asset_url.len() == 0 {
+        } else if s.asset_url.length() == 0 {
             s.how = UPDATE_HOW_NO_ASSET
         } else {
             s.action = UPDATE_ACTION_DOWNLOAD
         }
     } else if here.kind != INSTALL_PORTABLE {
         s.how = UPDATE_HOW_SOURCE
-    } else if s.asset_url.len() == 0 {
+    } else if s.asset_url.length() == 0 {
         s.how = UPDATE_HOW_NO_ASSET
-    } else if here.place.len() > 0 {
+    } else if here.place.length() > 0 {
         s.how = UPDATE_HOW_MOVE
     } else if !here.writable {
         s.how = UPDATE_HOW_READONLY
@@ -514,10 +513,10 @@ pub fn parse_changelog(text: str) -> []ChangeVersion {
             head := line[3..].trim()
             mut version := head
             mut date := ""
-            sep := head.index_of(CHANGELOG_DATE_SEP) or head.len()
-            if sep < head.len() {
+            sep := head.index_of(CHANGELOG_DATE_SEP) or head.length()
+            if sep < head.length() {
                 version = head[0..sep].trim()
-                date = head[sep + CHANGELOG_DATE_SEP.len()..].trim()
+                date = head[sep + CHANGELOG_DATE_SEP.length()..].trim()
             }
             cur = ChangeVersion{ version: version, date: date, summary: "", groups: [] }
             on = parse_flint_version(version).ok
@@ -530,13 +529,13 @@ pub fn parse_changelog(text: str) -> []ChangeVersion {
             cur.groups.push(ChangeGroup{ title: line[4..].trim(), items: [] })
             continue
         }
-        if line.starts_with("- ") && cur.groups.len() > 0 {
-            n := cur.groups.len() - 1
+        if line.starts_with("- ") && cur.groups.length() > 0 {
+            n := cur.groups.length() - 1
             cur.groups[n].items.push(change_item(line))
             continue
         }
-        if line.trim().len() > 0 && cur.groups.len() == 0 {
-            if cur.summary.len() > 0 {
+        if line.trim().length() > 0 && cur.groups.length() == 0 {
+            if cur.summary.length() > 0 {
                 cur.summary = cur.summary + " "
             }
             cur.summary = cur.summary + line.trim()
@@ -553,7 +552,7 @@ pub fn parse_changelog(text: str) -> []ChangeVersion {
 // version did not move forward.
 pub fn whats_new_since(changes: []ChangeVersion, last_seen: str, current: str) -> []ChangeVersion {
     mut out: []ChangeVersion = []
-    if last_seen.len() == 0 || !version_is_newer(current, last_seen) {
+    if last_seen.length() == 0 || !version_is_newer(current, last_seen) {
         return out
     }
     here := parse_flint_version(current)

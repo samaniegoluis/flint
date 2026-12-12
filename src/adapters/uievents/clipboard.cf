@@ -94,11 +94,11 @@ fn (mut self: OsClipboard) clipboard_files() -> []str! {
         joined = flint_clip::read_files(name);
     }
     mut out: []str = []
-    if joined.len() == 0 {
+    if joined.length() == 0 {
         return out
     }
     for p in joined.split("\n") {
-        if p.len() > 0 {
+        if p.length() > 0 {
             out.push(str(p))
         }
     }

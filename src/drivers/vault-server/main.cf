@@ -63,7 +63,7 @@ fn listen_parts(spec: str) -> ServeOptions! {
     }
     mut host := spec[..colon]
     if host.starts_with("[") && host.ends_with("]") {
-        host = str(host[1..host.len() - 1])
+        host = str(host[1..host.length() - 1])
     }
     port := domain.parse_version_tag(spec[colon + 1..])
     if port < 1 || port > 65535 {
@@ -77,7 +77,7 @@ fn cmd_serve() -> void! {
     // CFIRE-UPSTREAM: CF-196 (`mut x := CONST` of another package infers no type)
     mut max_body: i64 = vaultserver.SERVER_MAX_BODY_DEFAULT
     max_text := (os.getenv("FLINT_VAULT_MAX_BYTES") or "")
-    if max_text.len() > 0 {
+    if max_text.length() > 0 {
         max_body = domain.parse_version_tag(max_text)
         if max_body < 1 {
             return error(domain.coded(domain.ERR_USAGE, "FLINT_VAULT_MAX_BYTES must be a number of bytes"))
@@ -85,7 +85,7 @@ fn cmd_serve() -> void! {
     }
     mut cfg := try vaultserver.server_config_from(sodium, (os.getenv("FLINT_VAULT_TOKEN") or ""), (os.getenv("FLINT_VAULT_TOKEN_HASH") or ""), max_body)
     max_vaults_text := (os.getenv("FLINT_VAULT_MAX_VAULTS") or "")
-    if max_vaults_text.len() > 0 {
+    if max_vaults_text.length() > 0 {
         cfg.max_vaults = domain.parse_version_tag(max_vaults_text)
         if cfg.max_vaults < 1 {
             return error(domain.coded(domain.ERR_USAGE, "FLINT_VAULT_MAX_VAULTS must be a number of vaults"))
@@ -119,9 +119,9 @@ fn data_store() -> serverfs.FileBlobStore! {
     return try serverfs.new_file_blob_store((os.getenv("FLINT_VAULT_DATA") or DEFAULT_DATA))
 }
 
-fn pad_left(s: str, width: usize) -> str {
+fn pad_left(s: str, width: i64) -> str {
     mut out_s := s
-    for out_s.len() < width {
+    for out_s.length() < width {
         out_s = " " + out_s
     }
     return out_s
@@ -134,7 +134,7 @@ fn cmd_vaults(as_json: bool) -> void! {
         println(json.stringify(vaults))
         return
     }
-    if vaults.len() == 0 {
+    if vaults.length() == 0 {
         eprintln("no vault stored yet")
         return
     }
@@ -179,7 +179,7 @@ fn cmd_label(wanted: str, label: str) -> void! {
     mut store := try data_store()
     target := try vaultserver.server_vault_named(mut store, wanted)
     try vaultserver.set_server_vault_label(mut store, target.id, label)
-    if label.len() == 0 {
+    if label.length() == 0 {
         println("vault {target.id} has no label now")
         return
     }
@@ -203,10 +203,10 @@ fn cmd_delete(wanted: str, yes: bool, as_json: bool) -> void! {
     kept := try vaultserver.list_vault_versions(mut store, target.id)
     if !yes {
         mut named := target.id
-        if target.label.len() > 0 {
+        if target.label.length() > 0 {
             named = "{target.id} ('{target.label}')"
         }
-        eprintln("vault {named}: version {target.version}, {kept.len()} versions kept, {target.size} bytes")
+        eprintln("vault {named}: version {target.version}, {kept.length()} versions kept, {target.size} bytes")
         eprintln("A machine still connected to it uploads its copy again at its next sync: disconnect them first.")
         if !confirmed("Delete it and every version kept?") {
             return error(domain.coded(domain.ERR_DENIED, "nothing was deleted"))
@@ -217,7 +217,7 @@ fn cmd_delete(wanted: str, yes: bool, as_json: bool) -> void! {
         println(json.stringify(target))
         return
     }
-    println("vault {target.id} deleted, with its {kept.len()} versions kept")
+    println("vault {target.id} deleted, with its {kept.length()} versions kept")
 }
 
 // A paired device as `relay devices` shows it: never its token's hash.
@@ -244,7 +244,7 @@ fn cmd_relay_devices(as_json: bool) -> void! {
         println(json.stringify(out_l))
         return
     }
-    if out_l.len() == 0 {
+    if out_l.length() == 0 {
         eprintln("no device paired yet")
         return
     }
@@ -277,7 +277,7 @@ fn cmd_relay_remove(wanted: str, yes: bool, as_json: bool) -> void! {
 fn main() {
     all := os.args()
     mut args: []str = []
-    for i in 1..all.len() {
+    for i in 1..all.length() {
         args.push(all[i])
     }
     mut as_json := false
@@ -292,39 +292,39 @@ fn main() {
             words.push(a)
         }
     }
-    if words.len() > 0 && (words[0] == "--version" || words[0] == "-V" || words[0] == "version") {
+    if words.length() > 0 && (words[0] == "--version" || words[0] == "-V" || words[0] == "version") {
         println("flint-vault-server {version.FLINT_VERSION}")
         return
     }
-    if words.len() > 0 && (words[0] == "--help" || words[0] == "-h" || words[0] == "help") {
+    if words.length() > 0 && (words[0] == "--help" || words[0] == "-h" || words[0] == "help") {
         println(USAGE)
         return
     }
     mut cmd := "serve"
-    if words.len() > 0 {
+    if words.length() > 0 {
         cmd = words[0]
     }
-    if cmd == "serve" && words.len() <= 1 {
+    if cmd == "serve" && words.length() <= 1 {
         cmd_serve() or err {
             fail(err.message())
         }
         return
     }
-    if cmd == "token" && words.len() == 1 {
+    if cmd == "token" && words.length() == 1 {
         cmd_token(as_json) or err {
             fail(err.message())
         }
         return
     }
-    if cmd == "vaults" && words.len() == 1 {
+    if cmd == "vaults" && words.length() == 1 {
         cmd_vaults(as_json) or err {
             fail(err.message())
         }
         return
     }
-    if cmd == "versions" && words.len() <= 2 {
+    if cmd == "versions" && words.length() <= 2 {
         mut wanted := ""
-        if words.len() == 2 {
+        if words.length() == 2 {
             wanted = words[1]
         }
         cmd_versions(wanted, as_json) or err {
@@ -332,10 +332,10 @@ fn main() {
         }
         return
     }
-    if cmd == "restore" && (words.len() == 2 || words.len() == 3) {
+    if cmd == "restore" && (words.length() == 2 || words.length() == 3) {
         mut wanted := ""
         mut n := words[1]
-        if words.len() == 3 {
+        if words.length() == 3 {
             wanted = words[1]
             n = words[2]
         }
@@ -344,9 +344,9 @@ fn main() {
         }
         return
     }
-    if cmd == "label" && (words.len() == 2 || words.len() == 3) {
+    if cmd == "label" && (words.length() == 2 || words.length() == 3) {
         mut label := ""
-        if words.len() == 3 {
+        if words.length() == 3 {
             label = words[2]
         }
         cmd_label(words[1], label) or err {
@@ -354,9 +354,9 @@ fn main() {
         }
         return
     }
-    if cmd == "delete" && words.len() <= 2 {
+    if cmd == "delete" && words.length() <= 2 {
         mut wanted := ""
-        if words.len() == 2 {
+        if words.length() == 2 {
             wanted = words[1]
         }
         cmd_delete(wanted, yes, as_json) or err {
@@ -364,13 +364,13 @@ fn main() {
         }
         return
     }
-    if cmd == "relay" && words.len() == 2 && words[1] == "devices" {
+    if cmd == "relay" && words.length() == 2 && words[1] == "devices" {
         cmd_relay_devices(as_json) or err {
             fail(err.message())
         }
         return
     }
-    if cmd == "relay" && words.len() == 3 && words[1] == "remove" {
+    if cmd == "relay" && words.length() == 3 && words[1] == "remove" {
         cmd_relay_remove(words[2], yes, as_json) or err {
             fail(err.message())
         }

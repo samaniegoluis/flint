@@ -19,7 +19,7 @@ test "the warning names the pattern" {
     assert_eq(estimate_password_strength("zzzzzzzzzz", []).warning, "Repeats like \"aaa\" are easy to guess")
     assert_eq(estimate_password_strength("19870513", []).warning, "Dates are often easy to guess")
     assert_eq(estimate_password_strength("", []).score, 0)
-    assert_eq(estimate_password_strength("", []).suggestions.len(), 2)
+    assert_eq(estimate_password_strength("", []).suggestions.length(), 2)
 }
 
 test "long passphrases and random strings score 3 or 4" {
@@ -61,7 +61,7 @@ test "the qwerty graph matches zxcvbn's" {
     assert(degree > 4.59 && degree < 4.60)
     (x, y) := qwerty_pos(rows, 113)
     nb := qwerty_neighbours(rows, x, y)
-    assert_eq(nb[0].len(), 0)
+    assert_eq(nb[0].length(), 0)
     assert_eq(bytes_str(nb[1]), "1!")
     assert_eq(bytes_str(nb[2]), "2@")
     assert_eq(bytes_str(nb[4]), "aA")

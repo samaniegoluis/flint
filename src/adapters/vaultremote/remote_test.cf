@@ -13,7 +13,7 @@ VID_B: str = "ffeeddccbbaa99887766554433221100"
 
 fn base_url() -> str {
     base := (os.getenv("FLINT_TEST_VAULT_URL") or "")
-    assert(base.len() > 0, "run through scripts/test.sh, which starts a vault server")
+    assert(base.length() > 0, "run through scripts/test.sh, which starts a vault server")
     return base
 }
 
@@ -49,7 +49,7 @@ test "GET, PUT, 304, 409, 412 and 401 over HTTP, with headers both ways" {
     same := try r.remote_get(url, token(), 1)
     assert(same.found)
     assert(!same.changed, "304 when the version is known")
-    assert_eq(same.data.len(), usize(0))
+    assert_eq(same.data.length(), i64(0))
 
     second := try r.remote_put(url, token(), VID_A, 1, bytes_of("blob-two"))
     assert_eq(second.version, i64(2))
@@ -64,7 +64,7 @@ test "GET, PUT, 304, 409, 412 and 401 over HTTP, with headers both ways" {
     assert_eq(b.version, i64(1))
     try r.remote_set_label(domain.remote_label_url(base_url(), VID_B), token(), "Work")
     list := try r.remote_list(domain.remote_vaults_url(base_url()), token())
-    assert_eq(list.len(), usize(2))
+    assert_eq(list.length(), i64(2))
     assert_eq(list[0].id, VID_A)
     assert_eq(list[0].version, i64(2))
     assert_eq(list[0].label, "")

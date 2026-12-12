@@ -17,7 +17,7 @@ fn cli_link_dirs(system: str, home: str) -> []str {
 }
 
 pub fn cli_link_status[L: ports.CliLinks](links: L, cli: str, system: str, home: str, offer_shown: bool) -> domain.CliLinkStatus {
-    available := cli.len() > 0 && links.cli_link_exists(cli)
+    available := cli.length() > 0 && links.cli_link_exists(cli)
     mut spots: []domain.CliLinkSpot = []
     for dir in cli_link_dirs(system, home) {
         path := dir + "/flint"
@@ -93,7 +93,7 @@ fn path_probes[P: ports.CliPath](env: P) -> []domain.PathEntryProbe {
 }
 
 pub fn cli_path_status[P: ports.CliPath](env: P, cli: str, bin: str, offer_shown: bool) -> domain.CliLinkStatus {
-    available := cli.len() > 0 && env.cli_path_file_exists(cli)
+    available := cli.length() > 0 && env.cli_path_file_exists(cli)
     spots: []domain.CliLinkSpot = [domain.path_spot(bin, path_probes(env))]
     return domain.CliLinkStatus{ available: available, cli: cli, spots: spots, offer: domain.cli_link_offer(available, spots, offer_shown), kind: "path" }
 }

@@ -33,9 +33,9 @@ pub fn merge_vault_copy[C: ports.Crypto, S: ports.VaultStore, P: ports.VaultStor
     }
     salt := try copy.vault_read_salt(copy_path)
     mut master: []byte = []
-    if password.len() == 0 {
+    if password.length() == 0 {
         mut cached := keychain.keychain_load(vault_account(salt)) or []
-        if cached.len() != domain.VAULT_KEY_LEN {
+        if cached.length() != domain.VAULT_KEY_LEN {
             return error(domain.coded(domain.ERR_LOCKED, "the master password is needed to open {copy_path}"))
         }
         master = cached
@@ -57,7 +57,7 @@ pub fn merge_vault_copy[C: ports.Crypto, S: ports.VaultStore, P: ports.VaultStor
     defer copy.vault_detach()
     // A copy from before milestone 40 has no id in meta yet: it had the one of its salt.
     mut copy_id := try copy.vault_get_meta(domain.VAULT_META_ID)
-    if copy_id.len() == 0 {
+    if copy_id.length() == 0 {
         copy_id = try salt_vault_id(crypto, salt)
     }
     if copy_id != session.id {

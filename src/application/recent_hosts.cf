@@ -32,18 +32,18 @@ fn recent_of(s: domain.UiState, vault: str) -> []domain.RecentHost {
 // Vault `vault`'s recent hosts, the newest first, as aliases; none with no vault.
 pub fn recent_hosts[U: ports.UiStateStore, S: ports.VaultStore](ui: U, store: S, vault: str) -> RecentHostsView! {
     mut res := RecentHostsView{ hosts: [] }
-    if vault.len() == 0 {
+    if vault.length() == 0 {
         return res
     }
     list := recent_of(load_ui_state(ui), vault)
-    if list.len() == 0 {
+    if list.length() == 0 {
         return res
     }
     cat := try load_catalog(store)
     for r in list {
         idx := host_index_by_id(cat.hosts, r.host)
         if idx >= 0 {
-            res.hosts.push(RecentHostView{ alias: cat.hosts[usize(idx)].alias, at: r.at })
+            res.hosts.push(RecentHostView{ alias: cat.hosts[i64(idx)].alias, at: r.at })
         }
     }
     return res
@@ -63,7 +63,7 @@ pub fn touch_recent_host[U: ports.UiStateStore, S: ports.VaultStore](mut ui: U, 
     }
     current := load_ui_state(ui)
     mut kept: []domain.RecentHost = []
-    for r in domain.touch_recent_host(recent_of(current, vault), cat.hosts[usize(idx)].id, at) {
+    for r in domain.touch_recent_host(recent_of(current, vault), cat.hosts[i64(idx)].id, at) {
         if host_index_by_id(cat.hosts, r.host) >= 0 {
             kept.push(r)
         }

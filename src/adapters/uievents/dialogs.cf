@@ -68,7 +68,7 @@ fn (self: OsFileDialogs) choose_folder(title: str) -> str {
 fn dialog_paths(text: str) -> []str {
     mut out: []str = []
     for line in text.split("\n") {
-        if line.len() > 0 {
+        if line.length() > 0 {
             out.push(line)
         }
     }

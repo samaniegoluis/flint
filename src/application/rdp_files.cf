@@ -38,7 +38,7 @@ fn add_clip_entry[F: ports.LocalFiles](local: F, e: domain.FileEntry, path: str,
         out.left_out += 1
         return
     }
-    if i64(out.files.len()) >= max {
+    if i64(out.files.length()) >= max {
         out.over = true
         return
     }
@@ -68,7 +68,7 @@ fn answer_remote_files[R: ports.RemoteDesktop, L: ports.Clipboard, F: ports.Loca
         paths := clip.clipboard_files() or []
         list = rdp_clip_list(local, paths)
     }
-    ok := list.files.len() > 0 && !list.over
+    ok := list.files.length() > 0 && !list.over
     if !ok {
         list.files = []
     }

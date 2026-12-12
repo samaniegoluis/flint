@@ -8,9 +8,9 @@ package domain
 // The versions the server keeps on disk; older ones are pruned after each upload.
 pub SERVER_VERSIONS_KEPT: i64 = 10
 // The shortest server token accepted at start (`flint-vault-server token` makes 64).
-SERVER_TOKEN_MIN_LEN: usize = 32
+SERVER_TOKEN_MIN_LEN: i64 = 32
 // A vault id is 128 bits as lowercase hex (D-030, D-095).
-VAULT_ID_HEX_LEN: usize = 32
+VAULT_ID_HEX_LEN: i64 = 32
 
 // Requests one client may make in a window before it is told to wait.
 GATE_RATE_WINDOW_MS: i64 = 60000
@@ -35,7 +35,7 @@ pub type BlobVersion struct {
 // 45, D-103): a stolen token can add vaults, and this bounds what it fills.
 pub SERVER_VAULTS_MAX_DEFAULT: i64 = 50
 // The longest label a person may give a vault on its server, in bytes.
-VAULT_LABEL_MAX_LEN: usize = 64
+VAULT_LABEL_MAX_LEN: i64 = 64
 
 // One vault a server keeps (milestone 45): its id, the label the person chose (in
 // clear, optional: the server cannot read the vault's name), and its newest version.
@@ -51,7 +51,7 @@ pub type ServerVault struct {
 // A label: at most VAULT_LABEL_MAX_LEN bytes, no control characters, no white space
 // at either end. "" clears it.
 pub fn check_vault_label(label: str) -> void! {
-    if label.len() > VAULT_LABEL_MAX_LEN {
+    if label.length() > VAULT_LABEL_MAX_LEN {
         return error(coded(ERR_INVALID, "a vault's label is at most {VAULT_LABEL_MAX_LEN} characters"))
     }
     if label.trim() != label {
@@ -69,7 +69,7 @@ pub fn check_vault_label(label: str) -> void! {
 // characters, as git's short ids); an unknown or ambiguous prefix is refused.
 pub fn pick_server_vault(vaults: []ServerVault, wanted: str) -> ServerVault! {
     w := wanted.trim().to_lower()
-    if w.len() < 4 {
+    if w.length() < 4 {
         return error(coded(ERR_USAGE, "give at least 4 characters of the vault's id"))
     }
     mut found: []ServerVault = []
@@ -81,13 +81,13 @@ pub fn pick_server_vault(vaults: []ServerVault, wanted: str) -> ServerVault! {
             found.push(v)
         }
     }
-    if found.len() == 1 {
+    if found.length() == 1 {
         return found[0]
     }
-    if found.len() == 0 {
+    if found.length() == 0 {
         return error(coded(ERR_NOT_FOUND, "the server holds no vault with id {w}"))
     }
-    return error(coded(ERR_USAGE, "{found.len()} vaults on the server start with {w}: give more of the id"))
+    return error(coded(ERR_USAGE, "{found.length()} vaults on the server start with {w}: give more of the id"))
 }
 
 // "7", "\"7\"" or "W/\"7\"" -> 7; -1 for anything else (a version is at least 1).
@@ -96,10 +96,10 @@ pub fn parse_version_tag(tag: str) -> i64 {
     if t.starts_with("W/") {
         t = t[2..]
     }
-    if t.len() >= 2 && t.starts_with("\"") && t.ends_with("\"") {
-        t = t[1..t.len() - 1]
+    if t.length() >= 2 && t.starts_with("\"") && t.ends_with("\"") {
+        t = t[1..t.length() - 1]
     }
-    if t.len() == 0 || t.len() > 18 {
+    if t.length() == 0 || t.length() > 18 {
         return -1
     }
     mut n: i64 = 0
@@ -122,7 +122,7 @@ pub fn version_tag(version: i64) -> str {
 }
 
 pub fn valid_vault_id(id: str) -> bool {
-    if id.len() != VAULT_ID_HEX_LEN {
+    if id.length() != VAULT_ID_HEX_LEN {
         return false
     }
     for b in id.bytes() {
@@ -137,7 +137,7 @@ pub fn valid_vault_id(id: str) -> bool {
 
 // Refuses a server token too short to stand against guessing.
 pub fn check_server_token(token: str) -> void! {
-    if token.len() < SERVER_TOKEN_MIN_LEN {
+    if token.length() < SERVER_TOKEN_MIN_LEN {
         return error(coded(ERR_INVALID, "the server token is shorter than {SERVER_TOKEN_MIN_LEN} characters: make one with `flint-vault-server token`"))
     }
     if token.trim() != token {
@@ -166,26 +166,26 @@ pub fn new_server_gate() -> ServerGate {
     return ServerGate{ clients: [] }
 }
 
-fn (mut self: ServerGate) gate_index(client: str, now_ms: i64) -> usize {
-    for i in 0..self.clients.len() {
+fn (mut self: ServerGate) gate_index(client: str, now_ms: i64) -> i64 {
+    for i in 0..self.clients.length() {
         if self.clients[i].client == client {
             self.clients[i].last_seen = now_ms
             return i
         }
     }
-    if i64(self.clients.len()) >= GATE_CLIENTS_MAX {
+    if i64(self.clients.length()) >= GATE_CLIENTS_MAX {
         // A locked-out client is forgotten only when every client is locked out, and
         // then the one whose lockout ends first.
-        mut oldest: usize = 0
+        mut oldest: i64 = 0
         mut found := false
-        for i in 0..self.clients.len() {
+        for i in 0..self.clients.length() {
             if self.clients[i].locked_until <= now_ms && (!found || self.clients[i].last_seen < self.clients[oldest].last_seen) {
                 oldest = i
                 found = true
             }
         }
         if !found {
-            for i in 0..self.clients.len() {
+            for i in 0..self.clients.length() {
                 if self.clients[i].locked_until < self.clients[oldest].locked_until {
                     oldest = i
                 }
@@ -195,7 +195,7 @@ fn (mut self: ServerGate) gate_index(client: str, now_ms: i64) -> usize {
         return oldest
     }
     self.clients.push(GateClient{ client: client, last_seen: now_ms, window_start: now_ms, count: 0, bad_start: now_ms, bad_count: 0, locked_until: 0 })
-    return self.clients.len() - 1
+    return self.clients.length() - 1
 }
 
 // 0 when the client may go on, or how many milliseconds it must wait: still locked

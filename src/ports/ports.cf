@@ -13,12 +13,12 @@ import "../domain"
 
 // Key derivation and authenticated encryption (adapters/crypto, libsodium).
 pub type Crypto interface {
-    random_bytes(n: usize) -> []byte
-    derive_key(password: str, salt: []byte, ops: u64, mem_bytes: usize) -> []byte!
+    random_bytes(n: i64) -> []byte
+    derive_key(password: str, salt: []byte, ops: u64, mem_bytes: i64) -> []byte!
     derive_subkey(master: []byte, id: u64, kdf_context: str) -> []byte!
     seal(key: []byte, plaintext: []byte, aad: []byte) -> []byte!
     unseal(key: []byte, sealed: []byte, aad: []byte) -> []byte!
-    digest(data: []byte, out_len: usize) -> []byte!
+    digest(data: []byte, out_len: i64) -> []byte!
     // Compares two byte strings in constant time (false when the lengths differ).
     equal(a: []byte, b: []byte) -> bool
     // Overwrite with zeros, in place, a buffer or a text that held key material or a

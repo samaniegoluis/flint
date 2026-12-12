@@ -68,7 +68,7 @@ pub fn relay_frame(tag: str, payload: str) -> str {
 }
 
 pub fn relay_tag(frame: str) -> str {
-    if frame.len() == 0 {
+    if frame.length() == 0 {
         return ""
     }
     // A frame can carry a file's bytes: cut by byte (CF-155).
@@ -76,7 +76,7 @@ pub fn relay_tag(frame: str) -> str {
 }
 
 pub fn relay_payload(frame: str) -> str {
-    if frame.len() <= 1 {
+    if frame.length() <= 1 {
         return ""
     }
     return domain.byte_tail(frame, 1)

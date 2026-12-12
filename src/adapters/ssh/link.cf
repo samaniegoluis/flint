@@ -36,10 +36,10 @@ pub fn new_ssh_link() -> SshLink {
 }
 
 fn (self: SshLink) last_hop() -> SshConn! {
-    if self.hops.len() == 0 {
+    if self.hops.length() == 0 {
         return error(domain.coded(domain.ERR_INTERNAL, "ssh: no hop is connected"))
     }
-    return self.hops[self.hops.len() - 1]
+    return self.hops[self.hops.length() - 1]
 }
 
 fn (mut self: SshLink) link_dial(hostname: str, port: i64, user: str, timeout_secs: i64, host_key_algos: str) -> void! {
@@ -47,7 +47,7 @@ fn (mut self: SshLink) link_dial(hostname: str, port: i64, user: str, timeout_se
         return error(domain.coded(domain.ERR_INVALID, "port {port} is out of range"))
     }
     self.timeout_secs = timeout_secs
-    if self.hops.len() == 0 {
+    if self.hops.length() == 0 {
         self.hops.push(try ssh_dial_over(hostname, i32(port), user, timeout_secs, -1, host_key_algos))
         return
     }
@@ -87,7 +87,7 @@ fn (self: SshLink) link_server_key() -> domain.ServerKey! {
             ssh_key_free(key);
         }
     }
-    if rc != 0 || key_type.len() == 0 {
+    if rc != 0 || key_type.length() == 0 {
         return error(domain.core_msg(domain.MSG_SSH_HOST_KEY_UNREADABLE, []))
     }
     fp := conn.host_key_sha256() or err {
@@ -147,14 +147,14 @@ fn (mut self: SshLink) link_auth_agent() -> void! {
 }
 
 fn (mut self: SshLink) link_shell_open(term: str, cols: i32, rows: i32, command: str) -> void! {
-    if self.hops.len() == 0 {
+    if self.hops.length() == 0 {
         return error(domain.coded(domain.ERR_INTERNAL, "ssh: no hop is connected"))
     }
-    mut conn := self.hops[self.hops.len() - 1]
+    mut conn := self.hops[self.hops.length() - 1]
     conn.open_pty_shell(term, cols, rows, command) or err {
         return error(domain.coded(domain.ERR_NETWORK, "{err.message()}"))
     }
-    self.hops[self.hops.len() - 1] = conn
+    self.hops[self.hops.length() - 1] = conn
 }
 
 // Starts `command` and closes its stdin at once: stdin is not forwarded yet, and
@@ -170,10 +170,10 @@ fn (mut self: SshLink) link_exec_open(command: str) -> void! {
 }
 
 fn (mut self: SshLink) exec_open(command: str, close_stdin: bool) -> void! {
-    if self.hops.len() == 0 {
+    if self.hops.length() == 0 {
         return error(domain.coded(domain.ERR_INTERNAL, "ssh: no hop is connected"))
     }
-    mut conn := self.hops[self.hops.len() - 1]
+    mut conn := self.hops[self.hops.length() - 1]
     mut channel: cpp.flint_ssh::SshChannel
     mut rc: i32 = 0
     // CFIRE-UPSTREAM: CF-005
@@ -190,7 +190,7 @@ fn (mut self: SshLink) exec_open(command: str, close_stdin: bool) -> void! {
         return error(domain.coded(domain.ERR_NETWORK, "cannot start the command: {conn.last_error()}"))
     }
     conn.channel = channel
-    self.hops[self.hops.len() - 1] = conn
+    self.hops[self.hops.length() - 1] = conn
 }
 
 // Closes the running command's stdin.
@@ -272,7 +272,7 @@ fn (mut self: SshLink) link_lend() -> void! {
 // whose next hop never connected is stopped the same way.
 fn (mut self: SshLink) link_hangup() {
     self.sftp_close()
-    mut i := self.hops.len()
+    mut i := self.hops.length()
     for i > 0 {
         i -= 1
         idx := i

@@ -4,7 +4,7 @@ test "token scope flags" {
     mut refused := 0
     p := try parse_cli_args(["token", "create", "--name", "n", "--hosts", "codebox, @homelab/pve", "--hosts", "web", "--allow", "exec,read"])
     s := token_scope_from_flags(p)
-    assert_eq(s.hosts.len(), 2)
+    assert_eq(s.hosts.length(), 2)
     assert_eq(s.hosts[1], "web")
     assert_eq(s.groups[0], "homelab/pve")
     req := try token_request_from_flags(p)

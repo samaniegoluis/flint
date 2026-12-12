@@ -18,9 +18,9 @@ test "a long name is cut and keeps its extension" {
         long = long + "a"
     }
     n := paste_file_name(long + ".png", "png")
-    assert_eq(n.len(), PASTE_NAME_MAX)
+    assert_eq(n.length(), PASTE_NAME_MAX)
     assert(n.ends_with(".png"))
-    assert_eq(paste_file_name(long, "png").len(), PASTE_NAME_MAX)
+    assert_eq(paste_file_name(long, "png").length(), PASTE_NAME_MAX)
 }
 
 test "an extension comes from a MIME subtype or falls back to png" {
@@ -61,8 +61,8 @@ test "a pasted path is escaped as a terminal escapes a dropped file" {
 
 fuzz "a cleaned name is always safe to write and paste" |name: str| {
     n := paste_file_name(name, "")
-    assert(n.len() > 0)
-    assert(n.len() <= PASTE_NAME_MAX)
+    assert(n.length() > 0)
+    assert(n.length() <= PASTE_NAME_MAX)
     assert(!n.starts_with("."))
     assert(!n.starts_with("-"))
     assert(!n.contains("/"))

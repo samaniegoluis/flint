@@ -17,7 +17,7 @@ pub type OsWebviewData struct {
 
 pub fn new_os_webview_data() -> OsWebviewData {
     base := (os.getenv("LOCALAPPDATA") or "")
-    if base.len() == 0 {
+    if base.length() == 0 {
         return OsWebviewData{ profile: "" }
     }
     return OsWebviewData{ profile: base + "/Flint/WebView2/EBWebView/Default" }
@@ -26,7 +26,7 @@ pub fn new_os_webview_data() -> OsWebviewData {
 // Removes `Web Data` and `Login Data` with their journals before the window opens,
 // so nothing holds them. A missing profile (a first start) removes none.
 fn (mut self: OsWebviewData) webview_autofill_clear() -> i64! {
-    if self.profile.len() == 0 || !fs.is_dir(self.profile) {
+    if self.profile.length() == 0 || !fs.is_dir(self.profile) {
         return 0
     }
     names := try fs.list_dir(self.profile)

@@ -15,7 +15,7 @@ fn owner_desk() -> []LocalMonitor {
 test "the owner's landscape and portrait are laid out as they stand" {
     picks: []MonitorPick = [MonitorPick{ id: "1", width: 0, height: 0 }, MonitorPick{ id: "2", width: 0, height: 0 }]
     l := try desktop_layout(owner_desk(), picks, "1", 2)
-    assert_eq(l.len(), 2)
+    assert_eq(l.length(), 2)
     assert_eq(l[0].local_id, "1")
     assert(l[0].primary)
     assert_eq(l[0].x, 0)
@@ -101,11 +101,11 @@ test "the cap, a duplicate, an unknown monitor and a missing main are refused" {
     desktop_layout(desk, nomain, "1", 2) or err { msgs.push("{err.message()}") }
     no_picks: []MonitorPick = []
     desktop_layout(desk, no_picks, "1", 2) or err { msgs.push("{err.message()}") }
-    assert_eq(msgs.len(), 5)
+    assert_eq(msgs.length(), 5)
     assert_eq(error_code_of(msgs[2]), ERR_NOT_FOUND)
     // Built for N: the same three are a layout once the cap allows them.
     l := try desktop_layout(desk, three, "1", 3)
-    assert_eq(l.len(), 3)
+    assert_eq(l.length(), 3)
     assert_eq(l[2].x, 2560)
     assert_eq(l[2].y, 360)
 }
@@ -155,17 +155,17 @@ test "the default monitors are the main one, the remembered, then the nearest ne
     nothing: []str = []
     // The landscape shares 1440 with the portrait, 1080 with the HP, 1512 with the laptop.
     d := default_monitor_picks(desk, "1", nothing, 2)
-    assert_eq(d.len(), 2)
+    assert_eq(d.length(), 2)
     assert_eq(d[0], "1")
     assert_eq(d[1], "3")
     remembered: []str = ["9", "2"]
     r := default_monitor_picks(desk, "1", remembered, 2)
     assert_eq(r[1], "2")
     all := default_monitor_picks(desk, "1", nothing, 16)
-    assert_eq(all.len(), 4)
+    assert_eq(all.length(), 4)
     one := default_monitor_picks(desk, "1", nothing, 1)
-    assert_eq(one.len(), 1)
-    assert_eq(default_monitor_picks(desk, "7", nothing, 2).len(), 0)
+    assert_eq(one.length(), 1)
+    assert_eq(default_monitor_picks(desk, "7", nothing, 2).length(), 0)
 }
 
 fuzz "a layout from any two side-by-side monitors is one RDP accepts" |w1: i64, h1: i64, w2: i64, h2: i64, dy: i64| {

@@ -38,7 +38,7 @@ test "a blob's salt is its first 16 bytes" {
         assert(false)
         return
     }
-    assert_eq(salt.len(), usize(16))
+    assert_eq(salt.length(), i64(16))
     assert_eq(u8(salt[15]), u8(15))
     short: []byte = [byte(1), byte(2)]
     _got := vault_blob_salt(short) or err {
@@ -133,7 +133,7 @@ test "a refused token pauses the vault until the person acts" {
     // A Sync now the person ran was refused: paused as well.
     sync_pause(mut c, "/v")
     sync_pause(mut c, "/v")
-    assert_eq(c.refused.len(), 1)
+    assert_eq(c.refused.length(), 1)
     assert(!sync_due(mut c, "/v", 40000000, false, 60, ""))
     sync_resume(mut c, "/v")
     // A 429 or an unreachable server only backs off.

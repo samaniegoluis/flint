@@ -14,22 +14,22 @@ import "../../domain"
 // A pending pairing lives at most this long (§7.2), and the server holds at most
 // RELAY_PAIRINGS_MAX at once.
 pub RELAY_PAIRING_MAX_MS: i64 = 600000
-pub RELAY_PAIRINGS_MAX: usize = 16
+pub RELAY_PAIRINGS_MAX: i64 = 16
 // A mailbox, each direction of each pair: at most 256 messages and 1 MB, the oldest
 // dropped first; a message lives at most 30 minutes, the longest approval wait (D-134).
-pub RELAY_MAILBOX_MAX: usize = 256
-pub RELAY_MAILBOX_BYTES: usize = 1048576
+pub RELAY_MAILBOX_MAX: i64 = 256
+pub RELAY_MAILBOX_BYTES: i64 = 1048576
 pub RELAY_MESSAGE_TTL_MS: i64 = 1800000
 // Records the server keeps: machines, and paired devices across them.
-pub RELAY_MACHINES_MAX: usize = 32
-pub RELAY_DEVICES_MAX: usize = 32
+pub RELAY_MACHINES_MAX: i64 = 32
+pub RELAY_DEVICES_MAX: i64 = 32
 // Desktop sockets on the vault token at once (one per machine; a phone's token holds
 // one). Over it an upgrade gets 429.
-pub RELAY_DESKTOP_SOCKETS_MAX: usize = 16
+pub RELAY_DESKTOP_SOCKETS_MAX: i64 = 16
 // Pairing offers from one client in RELAY_OFFER_WINDOW_MS; over it, 429.
 pub RELAY_OFFERS_PER_CLIENT: i64 = 5
 pub RELAY_OFFER_WINDOW_MS: i64 = 600000
-RELAY_OFFER_CLIENTS_MAX: usize = 1024
+RELAY_OFFER_CLIENTS_MAX: i64 = 1024
 
 // The close codes the server sends (RFC 6455 §7.4): another socket of the same end
 // took over; the pairing was removed (after an `unpaired` frame); a frame that is not
@@ -66,7 +66,7 @@ type RelayMailbox struct {
     // `m2p` or `p2m`: the mailbox of the end that receives it.
     dir:       str
     queue:     []RelayQueued
-    bytes:     usize
+    bytes:     i64
     has_state: bool
     state:     RelayQueued
 }
@@ -179,7 +179,7 @@ fn (self: RelayHub) device_index(device: str) -> i64 {
 // Whether `device` is a paired device of `machine`.
 fn (self: RelayHub) pair_known(machine: str, device: str) -> bool {
     i := self.device_index(device)
-    return i >= 0 && self.devices[usize(i)].machine == machine
+    return i >= 0 && self.devices[i64(i)].machine == machine
 }
 
 // The records as the store now has them (the server's own writes, and
@@ -189,7 +189,7 @@ fn (mut self: RelayHub) relay_records(machines: []domain.RelayMachine, devices: 
     self.machines = machines
     self.devices = devices
     self.loaded_at = wall_ms
-    for i in 0..self.ends.len() {
+    for i in 0..self.ends.length() {
         if self.ends[i].kind == RELAY_END_PHONE && !self.pair_known(self.ends[i].machine, self.ends[i].device) {
             self.unpair_end(i)
         }
@@ -203,7 +203,7 @@ fn (mut self: RelayHub) relay_records(machines: []domain.RelayMachine, devices: 
     self.mailboxes = kept
 }
 
-fn (mut self: RelayHub) unpair_end(i: usize) {
+fn (mut self: RelayHub) unpair_end(i: i64) {
     if self.ends[i].close_code != 0 {
         return
     }
@@ -219,7 +219,7 @@ fn (mut self: RelayHub) forget_device(device: str, wall_ms: i64) {
     if i < 0 {
         return
     }
-    machine := self.devices[usize(i)].machine
+    machine := self.devices[i64(i)].machine
     mut rest: []domain.RelayDevice = []
     for d in self.devices {
         if d.device != device {
@@ -264,8 +264,8 @@ fn (self: RelayHub) desktop_online(machine: str) -> bool {
 }
 
 // Desktop sockets open now, but `machine`'s own (a new one replaces it).
-fn (self: RelayHub) relay_desktops_besides(machine: str) -> usize {
-    mut n: usize = 0
+fn (self: RelayHub) relay_desktops_besides(machine: str) -> i64 {
+    mut n: i64 = 0
     for e in self.ends {
         if e.kind == RELAY_END_DESKTOP && e.machine != machine && e.close_code == 0 {
             n += 1
@@ -275,7 +275,7 @@ fn (self: RelayHub) relay_desktops_besides(machine: str) -> usize {
 }
 
 fn (mut self: RelayHub) tell_desktop(machine: str, frame: str) {
-    for i in 0..self.ends.len() {
+    for i in 0..self.ends.length() {
         if self.ends[i].kind == RELAY_END_DESKTOP && self.ends[i].machine == machine && self.ends[i].close_code == 0 {
             self.ends[i].outbox.push(frame)
         }
@@ -283,7 +283,7 @@ fn (mut self: RelayHub) tell_desktop(machine: str, frame: str) {
 }
 
 fn (mut self: RelayHub) tell_phones(machine: str, frame: str) {
-    for i in 0..self.ends.len() {
+    for i in 0..self.ends.length() {
         if self.ends[i].kind == RELAY_END_PHONE && self.ends[i].machine == machine && self.ends[i].close_code == 0 {
             self.ends[i].outbox.push(frame)
         }
@@ -315,7 +315,7 @@ fn (self: RelayHub) machine_frame(machine: str, wall_ms: i64) -> str {
 fn (mut self: RelayHub) relay_open(kind: str, machine: str, device: str, wall_ms: i64) -> i64 {
     phone_was_online := kind == RELAY_END_PHONE && self.phone_online(machine, device)
     desktop_was_online := kind == RELAY_END_DESKTOP && self.desktop_online(machine)
-    for i in 0..self.ends.len() {
+    for i in 0..self.ends.length() {
         e := self.ends[i]
         if e.kind == kind && e.machine == machine && e.device == device && e.close_code == 0 {
             self.ends[i].close_code = RELAY_CLOSE_REPLACED
@@ -351,7 +351,7 @@ fn (mut self: RelayHub) relay_gone(id: i64, wall_ms: i64) {
     if i < 0 {
         return
     }
-    e := self.ends[usize(i)]
+    e := self.ends[i64(i)]
     mut rest: []RelayEnd = []
     for x in self.ends {
         if x.id != id {
@@ -390,32 +390,32 @@ fn (self: RelayHub) mailbox_index(machine: str, device: str, dir: str) -> i64 {
     return -1
 }
 
-fn (mut self: RelayHub) mailbox(machine: str, device: str, dir: str) -> usize {
+fn (mut self: RelayHub) mailbox(machine: str, device: str, dir: str) -> i64 {
     i := self.mailbox_index(machine, device, dir)
     if i >= 0 {
-        return usize(i)
+        return i64(i)
     }
     self.mailboxes.push(RelayMailbox{ machine: machine, device: device, dir: dir, queue: [], bytes: 0, has_state: false, state: RelayQueued{ seq: 0, text: "", at: 0, sent_on: 0 } })
-    return self.mailboxes.len() - 1
+    return self.mailboxes.length() - 1
 }
 
 // Drops what is older than RELAY_MESSAGE_TTL_MS, and the oldest past either cap.
 fn trim_mailbox(mut b: RelayMailbox, wall_ms: i64) {
     mut kept: []RelayQueued = []
-    mut bytes: usize = 0
+    mut bytes: i64 = 0
     for q in b.queue {
         if wall_ms - q.at < RELAY_MESSAGE_TTL_MS {
             kept.push(q)
-            bytes += q.text.len()
+            bytes += q.text.length()
         }
     }
-    mut from: usize = 0
-    for kept.len() - from > RELAY_MAILBOX_MAX || bytes > RELAY_MAILBOX_BYTES {
-        bytes -= kept[from].text.len()
+    mut from: i64 = 0
+    for kept.length() - from > RELAY_MAILBOX_MAX || bytes > RELAY_MAILBOX_BYTES {
+        bytes -= kept[from].text.length()
         from += 1
     }
     mut out_q: []RelayQueued = []
-    for i in from..kept.len() {
+    for i in from..kept.length() {
         out_q.push(kept[i])
     }
     b.queue = out_q
@@ -426,7 +426,7 @@ fn trim_mailbox(mut b: RelayMailbox, wall_ms: i64) {
 }
 
 fn (mut self: RelayHub) sweep(wall_ms: i64) {
-    for i in 0..self.mailboxes.len() {
+    for i in 0..self.mailboxes.length() {
         trim_mailbox(mut self.mailboxes[i], wall_ms)
     }
     mut live: []RelayPairing = []
@@ -442,7 +442,7 @@ fn (mut self: RelayHub) sweep(wall_ms: i64) {
 // direction (§3.2). Kept in the receiver's mailbox until acknowledged; `relay_take`
 // sends it at once if the receiver is online.
 fn (mut self: RelayHub) take_envelope(e: RelayEnd, env: RelayEnvelope, text: str, wall_ms: i64) -> str {
-    if env.v != 1 || env.seq < 1 || env.nonce.len() == 0 || env.box.len() == 0 {
+    if env.v != 1 || env.seq < 1 || env.nonce.length() == 0 || env.box.length() == 0 {
         return "bad envelope"
     }
     if env.slot != "queue" && env.slot != "state" {
@@ -473,7 +473,7 @@ fn (mut self: RelayHub) take_envelope(e: RelayEnd, env: RelayEnvelope, text: str
         return ""
     }
     self.mailboxes[i].queue.push(q)
-    self.mailboxes[i].bytes += text.len()
+    self.mailboxes[i].bytes += text.length()
     trim_mailbox(mut self.mailboxes[i], wall_ms)
     return ""
 }
@@ -498,17 +498,17 @@ fn (mut self: RelayHub) take_ack(e: RelayEnd, ack: RelayCtl) -> str {
         return ""
     }
     mut kept: []RelayQueued = []
-    mut bytes: usize = 0
-    for q in self.mailboxes[usize(i)].queue {
+    mut bytes: i64 = 0
+    for q in self.mailboxes[i64(i)].queue {
         if q.seq > ack.seq {
             kept.push(q)
-            bytes += q.text.len()
+            bytes += q.text.length()
         }
     }
-    self.mailboxes[usize(i)].queue = kept
-    self.mailboxes[usize(i)].bytes = bytes
-    if self.mailboxes[usize(i)].has_state && self.mailboxes[usize(i)].state.seq <= ack.seq {
-        self.mailboxes[usize(i)].has_state = false
+    self.mailboxes[i64(i)].queue = kept
+    self.mailboxes[i64(i)].bytes = bytes
+    if self.mailboxes[i64(i)].has_state && self.mailboxes[i64(i)].state.seq <= ack.seq {
+        self.mailboxes[i64(i)].has_state = false
     }
     return ""
 }
@@ -520,7 +520,7 @@ fn (mut self: RelayHub) relay_frame(id: i64, text: str, wall_ms: i64) -> str {
     if i < 0 {
         return "gone"
     }
-    e := self.ends[usize(i)]
+    e := self.ends[i64(i)]
     if e.close_code != 0 {
         return ""
     }
@@ -528,7 +528,7 @@ fn (mut self: RelayHub) relay_frame(id: i64, text: str, wall_ms: i64) -> str {
         return "not json"
     }
     self.sweep(wall_ms)
-    if env.ctl.len() > 0 {
+    if env.ctl.length() > 0 {
         if env.ctl != "ack" {
             return "unknown control frame"
         }
@@ -549,9 +549,9 @@ fn (mut self: RelayHub) relay_take(id: i64, wall_ms: i64) -> RelayOut {
         return RelayOut{ frames: [], close_code: 1001, close_reason: "gone" }
     }
     self.sweep(wall_ms)
-    e := self.ends[usize(i)]
+    e := self.ends[i64(i)]
     mut frames: []str = e.outbox
-    self.ends[usize(i)].outbox = []
+    self.ends[i64(i)].outbox = []
     if e.close_code != 0 {
         return RelayOut{ frames: frames, close_code: e.close_code, close_reason: e.close_reason }
     }
@@ -559,12 +559,12 @@ fn (mut self: RelayHub) relay_take(id: i64, wall_ms: i64) -> RelayOut {
     if e.kind == RELAY_END_DESKTOP {
         dir = "p2m"
     }
-    for b in 0..self.mailboxes.len() {
+    for b in 0..self.mailboxes.length() {
         box := self.mailboxes[b]
         if box.machine != e.machine || box.dir != dir || (e.kind == RELAY_END_PHONE && box.device != e.device) {
             continue
         }
-        for q in 0..box.queue.len() {
+        for q in 0..box.queue.length() {
             if box.queue[q].sent_on != id {
                 frames.push(box.queue[q].text)
                 self.mailboxes[b].queue[q].sent_on = id
@@ -592,7 +592,7 @@ fn (self: RelayHub) pairing_index(pairing: str) -> i64 {
 // Whether `client` may send another offer now (RELAY_OFFERS_PER_CLIENT per window),
 // counting this one.
 fn (mut self: RelayHub) offer_allowed(client: str, now_ms: i64) -> bool {
-    for i in 0..self.offers.len() {
+    for i in 0..self.offers.length() {
         if self.offers[i].client == client {
             if now_ms - self.offers[i].window_start >= RELAY_OFFER_WINDOW_MS {
                 self.offers[i].window_start = now_ms
@@ -602,7 +602,7 @@ fn (mut self: RelayHub) offer_allowed(client: str, now_ms: i64) -> bool {
             return self.offers[i].count <= RELAY_OFFERS_PER_CLIENT
         }
     }
-    if self.offers.len() >= RELAY_OFFER_CLIENTS_MAX {
+    if self.offers.length() >= RELAY_OFFER_CLIENTS_MAX {
         mut kept: []RelayOfferCount = []
         for o in self.offers {
             if now_ms - o.window_start < RELAY_OFFER_WINDOW_MS {
@@ -610,7 +610,7 @@ fn (mut self: RelayHub) offer_allowed(client: str, now_ms: i64) -> bool {
             }
         }
         self.offers = kept
-        if self.offers.len() >= RELAY_OFFER_CLIENTS_MAX {
+        if self.offers.length() >= RELAY_OFFER_CLIENTS_MAX {
             return false
         }
     }

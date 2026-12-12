@@ -1,5 +1,7 @@
 package domain
 
+import "core:collections"
+
 // The per-record merge of two copies of one vault (milestone 41, D-093, D-096). Pure:
 // two record sets in, one out, plus a report of what it changed in the local copy.
 // Its users: `flint vault merge` on a cloud folder's conflict copy (41), and the sync
@@ -185,11 +187,11 @@ type MergePick struct {
 
 // The newest tombstone of each id of one kind, from both sides.
 type TombTimes struct {
-    at: map[str]i64
+    at: collections.Map[str, i64]
 }
 
 fn tombstone_times(kind: str, a: []Tombstone, b: []Tombstone) -> TombTimes {
-    mut times := TombTimes{ at: {} }
+    mut times := TombTimes{ at: make(collections.Map[str, i64]) }
     for t in a {
         times.add(kind, t)
     }
@@ -213,8 +215,8 @@ fn (mut self: TombTimes) add(kind: str, t: Tombstone) {
 // Decides every id of one kind, in id order.
 fn merge_picks[T: MergeRecord](local: []T, other: []T, tombs: TombTimes) -> []MergePick {
     mut ids: []str = []
-    mut lidx: map[str]i64 = {}
-    mut oidx: map[str]i64 = {}
+    mut lidx: collections.Map[str, i64] = make(collections.Map[str, i64])
+    mut oidx: collections.Map[str, i64] = make(collections.Map[str, i64])
     for i, r in local {
         lidx[r.merge_id()] = i64(i)
         ids.push(r.merge_id())
@@ -242,8 +244,8 @@ fn merge_picks[T: MergeRecord](local: []T, other: []T, tombs: TombTimes) -> []Me
         }
         mut stamp: i64 = 0
         if p.li >= 0 && p.oi >= 0 {
-            l := local[usize(p.li)]
-            o := other[usize(p.oi)]
+            l := local[i64(p.li)]
+            o := other[i64(p.oi)]
             if o.merge_stamp() > l.merge_stamp() {
                 p.side = 1
             } else if o.merge_stamp() < l.merge_stamp() {
@@ -261,10 +263,10 @@ fn merge_picks[T: MergeRecord](local: []T, other: []T, tombs: TombTimes) -> []Me
             }
         } else if p.li >= 0 {
             p.side = 0
-            stamp = local[usize(p.li)].merge_stamp()
+            stamp = local[i64(p.li)].merge_stamp()
         } else if p.oi >= 0 {
             p.side = 1
-            stamp = other[usize(p.oi)].merge_stamp()
+            stamp = other[i64(p.oi)].merge_stamp()
         }
         // -1 when the id has no tombstone.
         dead := tombs.at.get(id) or -1
@@ -293,8 +295,8 @@ fn (mut self: MergeWork) bury(kind: str, id: str, at: i64) {
     self.records.tombstones.push(Tombstone{ kind: kind, id: id, deleted_at: at })
 }
 
-fn live_ids_groups(list: []Group) -> map[str]bool {
-    mut m: map[str]bool = {}
+fn live_ids_groups(list: []Group) -> collections.Map[str, bool] {
+    mut m: collections.Map[str, bool] = make(collections.Map[str, bool])
     for g in list {
         m[g.id] = true
     }
@@ -309,9 +311,9 @@ pub fn merge_vaults(local: VaultRecords, other: VaultRecords) -> MergeResult {
     // Groups.
     for p in merge_picks(local.groups, other.groups, tombstone_times(MERGE_KIND_GROUP, local.tombstones, other.tombstones)) {
         if p.side == 0 {
-            w.records.groups.push(local.groups[usize(p.li)])
+            w.records.groups.push(local.groups[i64(p.li)])
         } else if p.side == 1 {
-            w.records.groups.push(other.groups[usize(p.oi)])
+            w.records.groups.push(other.groups[i64(p.oi)])
         } else {
             w.bury(MERGE_KIND_GROUP, p.id, p.dead_at)
         }
@@ -319,9 +321,9 @@ pub fn merge_vaults(local: VaultRecords, other: VaultRecords) -> MergeResult {
     // Keys.
     for p in merge_picks(local.keys, other.keys, tombstone_times(MERGE_KIND_KEY, local.tombstones, other.tombstones)) {
         if p.side == 0 {
-            w.records.keys.push(local.keys[usize(p.li)])
+            w.records.keys.push(local.keys[i64(p.li)])
         } else if p.side == 1 {
-            w.records.keys.push(other.keys[usize(p.oi)])
+            w.records.keys.push(other.keys[i64(p.oi)])
         } else {
             w.bury(MERGE_KIND_KEY, p.id, p.dead_at)
         }
@@ -329,9 +331,9 @@ pub fn merge_vaults(local: VaultRecords, other: VaultRecords) -> MergeResult {
     // Credentials.
     for p in merge_picks(local.creds, other.creds, tombstone_times(MERGE_KIND_CRED, local.tombstones, other.tombstones)) {
         if p.side == 0 {
-            w.records.creds.push(local.creds[usize(p.li)])
+            w.records.creds.push(local.creds[i64(p.li)])
         } else if p.side == 1 {
-            w.records.creds.push(other.creds[usize(p.oi)])
+            w.records.creds.push(other.creds[i64(p.oi)])
         } else {
             w.bury(MERGE_KIND_CRED, p.id, p.dead_at)
         }
@@ -339,9 +341,9 @@ pub fn merge_vaults(local: VaultRecords, other: VaultRecords) -> MergeResult {
     // Hosts.
     for p in merge_picks(local.hosts, other.hosts, tombstone_times(MERGE_KIND_HOST, local.tombstones, other.tombstones)) {
         if p.side == 0 {
-            w.records.hosts.push(local.hosts[usize(p.li)])
+            w.records.hosts.push(local.hosts[i64(p.li)])
         } else if p.side == 1 {
-            w.records.hosts.push(other.hosts[usize(p.oi)])
+            w.records.hosts.push(other.hosts[i64(p.oi)])
         } else {
             w.bury(MERGE_KIND_HOST, p.id, p.dead_at)
         }
@@ -349,9 +351,9 @@ pub fn merge_vaults(local: VaultRecords, other: VaultRecords) -> MergeResult {
     // Tunnels.
     for p in merge_picks(local.tunnels, other.tunnels, tombstone_times(MERGE_KIND_TUNNEL, local.tombstones, other.tombstones)) {
         if p.side == 0 {
-            w.records.tunnels.push(local.tunnels[usize(p.li)])
+            w.records.tunnels.push(local.tunnels[i64(p.li)])
         } else if p.side == 1 {
-            w.records.tunnels.push(other.tunnels[usize(p.oi)])
+            w.records.tunnels.push(other.tunnels[i64(p.oi)])
         } else {
             w.bury(MERGE_KIND_TUNNEL, p.id, p.dead_at)
         }
@@ -359,9 +361,9 @@ pub fn merge_vaults(local: VaultRecords, other: VaultRecords) -> MergeResult {
     // Known hosts.
     for p in merge_picks(local.known_hosts, other.known_hosts, tombstone_times(MERGE_KIND_KNOWN_HOST, local.tombstones, other.tombstones)) {
         if p.side == 0 {
-            w.records.known_hosts.push(local.known_hosts[usize(p.li)])
+            w.records.known_hosts.push(local.known_hosts[i64(p.li)])
         } else if p.side == 1 {
-            w.records.known_hosts.push(other.known_hosts[usize(p.oi)])
+            w.records.known_hosts.push(other.known_hosts[i64(p.oi)])
         } else {
             w.bury(MERGE_KIND_KNOWN_HOST, p.id, p.dead_at)
         }
@@ -369,9 +371,9 @@ pub fn merge_vaults(local: VaultRecords, other: VaultRecords) -> MergeResult {
     // Tokens (revoked, never deleted; a tombstone is honoured all the same).
     for p in merge_picks(local.tokens, other.tokens, tombstone_times(MERGE_KIND_TOKEN, local.tombstones, other.tombstones)) {
         if p.side == 0 {
-            w.records.tokens.push(local.tokens[usize(p.li)])
+            w.records.tokens.push(local.tokens[i64(p.li)])
         } else if p.side == 1 {
-            w.records.tokens.push(other.tokens[usize(p.oi)])
+            w.records.tokens.push(other.tokens[i64(p.oi)])
         } else {
             w.bury(MERGE_KIND_TOKEN, p.id, p.dead_at)
         }
@@ -380,9 +382,9 @@ pub fn merge_vaults(local: VaultRecords, other: VaultRecords) -> MergeResult {
     // empty, and the workspace is not rewritten for it.
     for p in merge_picks(local.workspaces, other.workspaces, tombstone_times(MERGE_KIND_WORKSPACE, local.tombstones, other.tombstones)) {
         if p.side == 0 {
-            w.records.workspaces.push(local.workspaces[usize(p.li)])
+            w.records.workspaces.push(local.workspaces[i64(p.li)])
         } else if p.side == 1 {
-            w.records.workspaces.push(other.workspaces[usize(p.oi)])
+            w.records.workspaces.push(other.workspaces[i64(p.oi)])
         } else {
             w.bury(MERGE_KIND_WORKSPACE, p.id, p.dead_at)
         }
@@ -416,14 +418,14 @@ fn first_written(a_stamp: i64, a_id: str, b_stamp: i64, b_id: str) -> bool {
 }
 
 // `name` with ` (n)` or `-n` added, cut so the whole fits in `max` bytes.
-fn suffixed_name(name: str, n: i64, spaced: bool, max: usize) -> str {
+fn suffixed_name(name: str, n: i64, spaced: bool, max: i64) -> str {
     mut tail := "-{n}"
     if spaced {
         tail = " ({n})"
     }
     mut base := name
-    if base.len() + tail.len() > max {
-        base = str_cut_utf8(base, max - tail.len())
+    if base.bytes().length() + tail.bytes().length() > max {
+        base = str_cut_utf8(base, max - tail.bytes().length())
         if spaced {
             base = str_trim_spaces(base)
         }
@@ -432,21 +434,21 @@ fn suffixed_name(name: str, n: i64, spaced: bool, max: usize) -> str {
 }
 
 // The longest prefix of `s` of at most `max` bytes that ends on a UTF-8 boundary.
-fn str_cut_utf8(s: str, max: usize) -> str {
-    if s.len() <= max {
+fn str_cut_utf8(s: str, max: i64) -> str {
+    bytes := s.bytes()
+    if bytes.length() <= max {
         return s
     }
     mut end := max
-    bytes := s.bytes()
-    for end > 0 && (u8(bytes[end]) & 192) == 128 {
+    for end > 0 && (bytes[end] & 192) == 128 {
         end -= 1
     }
-    return s[..end]
+    return byte_slice(s, 0, end)
 }
 
 // The first free name for a record that lost `name`: none of `taken` (keys are
 // `prefix` + the folded name).
-fn free_name(name: str, prefix: str, taken: map[str]bool, spaced: bool, max: usize) -> str {
+fn free_name(name: str, prefix: str, taken: collections.Map[str, bool], spaced: bool, max: i64) -> str {
     mut n: i64 = 2
     for true {
         candidate := suffixed_name(name, n, spaced, max)
@@ -469,7 +471,7 @@ type StampOrder struct {
 fn order_first(list: []StampOrder) -> []i64 {
     mut sorted := list
     // A small insertion sort: names collide rarely and lists are short.
-    for i in 1..sorted.len() {
+    for i in 1..sorted.length() {
         mut j := i
         for j > 0 && first_written(sorted[j].stamp, sorted[j].id, sorted[j - 1].stamp, sorted[j - 1].id) {
             tmp := sorted[j]
@@ -487,14 +489,14 @@ fn order_first(list: []StampOrder) -> []i64 {
 
 fn (mut self: MergeWork) fix_groups() {
     live := live_ids_groups(self.records.groups)
-    mut by_id: map[str]i64 = {}
+    mut by_id: collections.Map[str, i64] = make(collections.Map[str, i64])
     for i, g in self.records.groups {
         by_id[g.id] = i64(i)
     }
     // A parent gone: the group moves to the top.
-    for i in 0..self.records.groups.len() {
+    for i in 0..self.records.groups.length() {
         g := self.records.groups[i]
-        if g.parent_id.len() > 0 && !live.contains(g.parent_id) {
+        if g.parent_id.length() > 0 && !live.contains(g.parent_id) {
             self.records.groups[i].parent_id = ""
             self.records.groups[i].updated_at = g.updated_at + 1
             self.note(MERGE_KIND_GROUP, g.name, "unlinked", "parent group removed")
@@ -502,19 +504,19 @@ fn (mut self: MergeWork) fix_groups() {
     }
     // A loop (A moved under B on one machine, B under A on the other): the group in
     // it written last moves to the top.
-    for i in 0..self.records.groups.len() {
-        mut seen: map[str]bool = {}
+    for i in 0..self.records.groups.length() {
+        mut seen: collections.Map[str, bool] = make(collections.Map[str, bool])
         mut chain: []str = []
         mut cur := self.records.groups[i].id
         mut in_loop := false
-        for cur.len() > 0 && by_id.contains(cur) {
+        for cur.length() > 0 && by_id.contains(cur) {
             if seen.contains(cur) {
                 in_loop = cur == self.records.groups[i].id
                 break
             }
             seen[cur] = true
             chain.push(cur)
-            cur = self.records.groups[usize(by_id[cur])].parent_id
+            cur = self.records.groups[i64(by_id[cur])].parent_id
         }
         if !in_loop {
             continue
@@ -523,17 +525,17 @@ fn (mut self: MergeWork) fix_groups() {
         mut cut: i64 = -1
         for id in chain {
             k := by_id[id]
-            if cut < 0 || first_written(self.records.groups[usize(cut)].updated_at, self.records.groups[usize(cut)].id, self.records.groups[usize(k)].updated_at, self.records.groups[usize(k)].id) {
+            if cut < 0 || first_written(self.records.groups[i64(cut)].updated_at, self.records.groups[i64(cut)].id, self.records.groups[i64(k)].updated_at, self.records.groups[i64(k)].id) {
                 cut = k
             }
         }
-        cg := self.records.groups[usize(cut)]
-        self.records.groups[usize(cut)].parent_id = ""
-        self.records.groups[usize(cut)].updated_at = cg.updated_at + 1
+        cg := self.records.groups[i64(cut)]
+        self.records.groups[i64(cut)].parent_id = ""
+        self.records.groups[i64(cut)].updated_at = cg.updated_at + 1
         self.note(MERGE_KIND_GROUP, cg.name, "cut", "moved to the top to break a loop of groups")
     }
     // A name taken twice under one parent.
-    mut by_name: map[str][]StampOrder = {}
+    mut by_name: collections.Map[str, []StampOrder] = make(collections.Map[str, []StampOrder])
     for j, g in self.records.groups {
         k := g.parent_id + "/" + fold(g.name)
         if !by_name.contains(k) {
@@ -541,7 +543,7 @@ fn (mut self: MergeWork) fix_groups() {
         }
         by_name[k].push(StampOrder{ stamp: g.updated_at, id: g.id, idx: i64(j) })
     }
-    mut taken: map[str]bool = {}
+    mut taken: collections.Map[str, bool] = make(collections.Map[str, bool])
     for g in self.records.groups {
         taken[g.parent_id + "/" + fold(g.name)] = true
     }
@@ -549,12 +551,12 @@ fn (mut self: MergeWork) fix_groups() {
     name_keys.sort()
     for key in name_keys {
         list := by_name[key]
-        if list.len() < 2 {
+        if list.length() < 2 {
             continue
         }
         order := order_first(list)
-        for n in 1..order.len() {
-            i := usize(order[n])
+        for n in 1..order.length() {
+            i := i64(order[n])
             g := self.records.groups[i]
             name := free_name(g.name, g.parent_id + "/", taken, true, 64)
             taken[g.parent_id + "/" + fold(name)] = true
@@ -567,10 +569,10 @@ fn (mut self: MergeWork) fix_groups() {
 
 // Renames the later of each name taken twice in a flat namespace. `names` and
 // `stamps` are parallel to the list; the new names are returned in place.
-fn unique_names(names: []str, stamps: []i64, ids: []str, spaced: bool, max: usize) -> []str {
+fn unique_names(names: []str, stamps: []i64, ids: []str, spaced: bool, max: i64) -> []str {
     mut result := names
-    mut by_name: map[str][]StampOrder = {}
-    mut taken: map[str]bool = {}
+    mut by_name: collections.Map[str, []StampOrder] = make(collections.Map[str, []StampOrder])
+    mut taken: collections.Map[str, bool] = make(collections.Map[str, bool])
     for i, n in names {
         k := fold(n)
         taken[k] = true
@@ -585,12 +587,12 @@ fn unique_names(names: []str, stamps: []i64, ids: []str, spaced: bool, max: usiz
     keys.sort()
     for k in keys {
         list := by_name[k]
-        if list.len() < 2 {
+        if list.length() < 2 {
             continue
         }
         order := order_first(list)
-        for n in 1..order.len() {
-            i := usize(order[n])
+        for n in 1..order.length() {
+            i := i64(order[n])
             name := free_name(names[i], "", taken, spaced, max)
             taken[fold(name)] = true
             result[i] = name
@@ -610,8 +612,8 @@ fn (mut self: MergeWork) fix_keys_and_creds() {
         ids.push(k.id)
     }
     fixed := unique_names(names, stamps, ids, false, 64)
-    mut keys_live: map[str]bool = {}
-    for i in 0..self.records.keys.len() {
+    mut keys_live: collections.Map[str, bool] = make(collections.Map[str, bool])
+    for i in 0..self.records.keys.length() {
         k := self.records.keys[i]
         keys_live[k.id] = true
         if fixed[i] != k.name {
@@ -621,9 +623,9 @@ fn (mut self: MergeWork) fix_keys_and_creds() {
         }
     }
     // Credentials: a key gone, then names.
-    for i in 0..self.records.creds.len() {
+    for i in 0..self.records.creds.length() {
         c := self.records.creds[i]
-        if c.key_id.len() > 0 && !keys_live.contains(c.key_id) {
+        if c.key_id.length() > 0 && !keys_live.contains(c.key_id) {
             self.records.creds[i].key_id = ""
             self.records.creds[i].updated_at = c.updated_at + 1
             self.note(MERGE_KIND_CRED, c.name, "unlinked", "its SSH key was removed")
@@ -638,7 +640,7 @@ fn (mut self: MergeWork) fix_keys_and_creds() {
         ids.push(c.id)
     }
     cfixed := unique_names(names, stamps, ids, false, 64)
-    for i in 0..self.records.creds.len() {
+    for i in 0..self.records.creds.length() {
         c := self.records.creds[i]
         if cfixed[i] != c.name {
             self.records.creds[i].name = cfixed[i]
@@ -650,38 +652,38 @@ fn (mut self: MergeWork) fix_keys_and_creds() {
 
 fn (mut self: MergeWork) fix_hosts() {
     groups := live_ids_groups(self.records.groups)
-    mut keys: map[str]bool = {}
+    mut keys: collections.Map[str, bool] = make(collections.Map[str, bool])
     for k in self.records.keys {
         keys[k.id] = true
     }
-    mut creds: map[str]bool = {}
+    mut creds: collections.Map[str, bool] = make(collections.Map[str, bool])
     for c in self.records.creds {
         creds[c.id] = true
     }
-    mut hosts: map[str]bool = {}
+    mut hosts: collections.Map[str, bool] = make(collections.Map[str, bool])
     for h in self.records.hosts {
         hosts[h.id] = true
     }
-    for i in 0..self.records.hosts.len() {
+    for i in 0..self.records.hosts.length() {
         h := self.records.hosts[i]
         mut gone: []str = []
-        if h.group_id.len() > 0 && !groups.contains(h.group_id) {
+        if h.group_id.length() > 0 && !groups.contains(h.group_id) {
             self.records.hosts[i].group_id = ""
             gone.push("its group")
         }
-        if h.jump_host_id.len() > 0 && !hosts.contains(h.jump_host_id) {
+        if h.jump_host_id.length() > 0 && !hosts.contains(h.jump_host_id) {
             self.records.hosts[i].jump_host_id = ""
             gone.push("its jump host")
         }
-        if h.credential_id.len() > 0 && !creds.contains(h.credential_id) {
+        if h.credential_id.length() > 0 && !creds.contains(h.credential_id) {
             self.records.hosts[i].credential_id = ""
             gone.push("its credential")
         }
-        if h.key_id.len() > 0 && !keys.contains(h.key_id) {
+        if h.key_id.length() > 0 && !keys.contains(h.key_id) {
             self.records.hosts[i].key_id = ""
             gone.push("its SSH key")
         }
-        if gone.len() > 0 {
+        if gone.length() > 0 {
             self.records.hosts[i].updated_at = h.updated_at + 1
             self.note(MERGE_KIND_HOST, h.alias, "unlinked", gone.join(", ") + " removed")
         }
@@ -695,7 +697,7 @@ fn (mut self: MergeWork) fix_hosts() {
         ids.push(h.id)
     }
     fixed := unique_names(names, stamps, ids, false, 64)
-    for i in 0..self.records.hosts.len() {
+    for i in 0..self.records.hosts.length() {
         h := self.records.hosts[i]
         if fixed[i] != h.alias {
             self.records.hosts[i].alias = fixed[i]
@@ -715,11 +717,11 @@ fn host_alias_of(hosts: []Host, id: str) -> str {
 }
 
 fn (mut self: MergeWork) fix_tunnels() {
-    mut hosts: map[str]i64 = {}
+    mut hosts: collections.Map[str, i64] = make(collections.Map[str, i64])
     for h in self.records.hosts {
         hosts[h.id] = h.updated_at
     }
-    mut dead_at: map[str]i64 = {}
+    mut dead_at: collections.Map[str, i64] = make(collections.Map[str, i64])
     for t in self.records.tombstones {
         if t.kind == MERGE_KIND_HOST {
             dead_at[t.id] = t.deleted_at
@@ -741,7 +743,7 @@ fn (mut self: MergeWork) fix_tunnels() {
     }
     self.records.tunnels = kept
     // Names, unique per host.
-    mut by_host: map[str][]i64 = {}
+    mut by_host: collections.Map[str, []i64] = make(collections.Map[str, []i64])
     // The hosts in the order their first tunnel comes, which the report follows (a map
     // gives its keys in no set order).
     mut host_ids: []str = []
@@ -754,24 +756,24 @@ fn (mut self: MergeWork) fix_tunnels() {
     }
     for host_id in host_ids {
         idx := by_host[host_id]
-        if idx.len() < 2 {
+        if idx.length() < 2 {
             continue
         }
         mut names: []str = []
         mut stamps: []i64 = []
         mut ids: []str = []
         for i in idx {
-            t := self.records.tunnels[usize(i)]
+            t := self.records.tunnels[i64(i)]
             names.push(t.name)
             stamps.push(t.updated_at)
             ids.push(t.id)
         }
         fixed := unique_names(names, stamps, ids, false, TUNNEL_NAME_MAX)
         for n, i in idx {
-            t := self.records.tunnels[usize(i)]
+            t := self.records.tunnels[i64(i)]
             if fixed[n] != t.name {
-                self.records.tunnels[usize(i)].name = fixed[n]
-                self.records.tunnels[usize(i)].updated_at = t.updated_at + 1
+                self.records.tunnels[i64(i)].name = fixed[n]
+                self.records.tunnels[i64(i)].updated_at = t.updated_at + 1
                 self.note(MERGE_KIND_TUNNEL, host_alias_of(self.records.hosts, host_id) + ":" + fixed[n], "renamed", "was {t.name}")
             }
         }
@@ -779,14 +781,14 @@ fn (mut self: MergeWork) fix_tunnels() {
 }
 
 fn (mut self: MergeWork) fix_known_hosts() {
-    mut hosts: map[str]bool = {}
+    mut hosts: collections.Map[str, bool] = make(collections.Map[str, bool])
     for h in self.records.hosts {
         hosts[h.id] = true
     }
     // A saved host gone: the key stays, tied to no host (as deleting a host does).
-    for i in 0..self.records.known_hosts.len() {
+    for i in 0..self.records.known_hosts.length() {
         k := self.records.known_hosts[i]
-        if k.host_id.len() > 0 && !hosts.contains(k.host_id) {
+        if k.host_id.length() > 0 && !hosts.contains(k.host_id) {
             self.records.known_hosts[i].host_id = ""
             self.records.known_hosts[i].updated_at = k.updated_at + 1
         }
@@ -804,7 +806,7 @@ fn (mut self: MergeWork) fix_workspaces() {
         ids.push(ws.id)
     }
     fixed := unique_names(names, stamps, ids, true, WORKSPACE_NAME_MAX)
-    for i in 0..self.records.workspaces.len() {
+    for i in 0..self.records.workspaces.length() {
         ws := self.records.workspaces[i]
         if fixed[i] != ws.name {
             self.records.workspaces[i].name = fixed[i]
@@ -832,18 +834,18 @@ fn merge_report(local: VaultRecords, merged: VaultRecords, notes: []MergeChange)
 
 // CFIRE-UPSTREAM: CF-134 (a free function: a generic method does not compile)
 fn report_diff[T: MergeRecord](mut self: MergeReport, kind: str, before: []T, after: []T, before_names: []str, after_names: []str) {
-    mut old: map[str]i64 = {}
+    mut old: collections.Map[str, i64] = make(collections.Map[str, i64])
     for i, r in before {
         old[r.merge_id()] = i64(i)
     }
-    mut now: map[str]bool = {}
+    mut now: collections.Map[str, bool] = make(collections.Map[str, bool])
     for j, r in after {
         id := r.merge_id()
         now[id] = true
         if !old.contains(id) {
             self.added += 1
             self.changes.push(MergeChange{ kind: kind, name: after_names[j], change: "added", detail: "" })
-        } else if before[usize(old[id])].merge_print() != r.merge_print() {
+        } else if before[i64(old[id])].merge_print() != r.merge_print() {
             self.updated += 1
             self.changes.push(MergeChange{ kind: kind, name: after_names[j], change: "updated", detail: "" })
         }

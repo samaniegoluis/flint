@@ -21,14 +21,14 @@ fn verifies(public_hex: str, message_hex: str, sig_hex: str) -> bool {
 }
 
 // One byte of `h` at `at` (a byte index) flipped.
-fn flip(h: str, at: usize) -> str {
+fn flip(h: str, at: i64) -> str {
     mut b := bytes_of(h)
     b[at] = b[at] ^ 0x01
     return hex.encode(b)
 }
 
 test "the worked example's signature verifies" {
-    assert(bytes_of(EX_MESSAGE).len() == 248)
+    assert(bytes_of(EX_MESSAGE).length() == 248)
     assert(verifies(EX_PUBLIC, EX_MESSAGE, EX_R + EX_S))
 }
 

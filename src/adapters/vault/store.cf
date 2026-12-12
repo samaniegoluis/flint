@@ -1,5 +1,7 @@
 package vault
 
+import "core:collections"
+
 // The `VaultStore` port over SQLCipher. It moves domain rows in and out and knows
 // nothing about the rules between them; secrets arrive and leave already sealed.
 
@@ -67,7 +69,7 @@ fn copy_of_bytes(b: []byte) -> []byte {
 }
 
 fn wipe_bytes(mut b: []byte) {
-    for i in 0..b.len() {
+    for i in 0..b.length() {
         b[i] = byte(0)
     }
     b.clear()
@@ -104,7 +106,7 @@ fn (mut self: SqlVaultStore) vault_create(path: str, page_key: []byte, salt: []b
         return error(domain.coded(domain.ERR_CONFLICT, "a file already exists at {path}"))
     }
     dir := fs.dirname(path)
-    if dir.len() > 0 && !fs.exists(dir) {
+    if dir.length() > 0 && !fs.exists(dir) {
         return error(domain.coded(domain.ERR_NOT_FOUND, "the folder {dir} does not exist"))
     }
     self.vault_detach()
@@ -163,7 +165,7 @@ fn (self: SqlVaultStore) vault_format() -> i64! {
 fn (self: SqlVaultStore) vault_get_meta(key: str) -> str! {
     try self.require_open()
     res := try self.conn().query_cells("SELECT value FROM meta WHERE key = ?1;", [sql_text(key)])
-    if res.len() == 0 {
+    if res.length() == 0 {
         return ""
     }
     return cell_str(res[0][0])
@@ -222,7 +224,7 @@ fn (self: SqlVaultStore) hosts_all() -> []domain.Host! {
     try self.require_open()
     res := try self.conn().query_cells("SELECT id, alias, label, hostname, port, username, ifnull(group_id, ''), color, notes, ifnull(jump_host_id, ''), ifnull(credential_id, ''), ifnull(key_id, ''), password, initial_command, keep_shell, sudo_password, type, domain, updated_at, rdp_audio, rdp_microphone FROM hosts ORDER BY alias COLLATE NOCASE;", [])
     tag_res := try self.conn().query_cells("SELECT host_id, tag FROM host_tags ORDER BY host_id, position;", [])
-    mut tags_by_host: map[str][]str = {}
+    mut tags_by_host: collections.Map[str, []str] = make(collections.Map[str, []str])
     for t in tag_res {
         hid := cell_str(t[0])
         if !tags_by_host.contains(hid) {
@@ -463,11 +465,11 @@ fn join_ids(ids: []str) -> str {
 
 fn split_ids(s: str) -> []str {
     mut parts: []str = []
-    if s.len() == 0 {
+    if s.length() == 0 {
         return parts
     }
     for part in s.split(",") {
-        if part.len() > 0 {
+        if part.length() > 0 {
             parts.push(part)
         }
     }

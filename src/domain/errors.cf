@@ -52,7 +52,7 @@ pub fn known_error_codes() -> []str {
 // The code an error message starts with, or `internal` when it carries none.
 pub fn error_code_of(msg: str) -> str {
     for code in known_error_codes() {
-        if msg.len() > code.len() + 1 && msg.starts_with(code + ": ") {
+        if msg.length() > code.length() + 1 && msg.starts_with(code + ": ") {
             return code
         }
     }
@@ -64,7 +64,7 @@ pub fn error_text_of(msg: str) -> str {
     code := error_code_of(msg)
     prefix := code + ": "
     if msg.starts_with(prefix) {
-        return msg[prefix.len()..]
+        return msg[prefix.length()..]
     }
     return msg
 }

@@ -2,11 +2,11 @@ package domain
 
 // Params that try to confuse the matcher: the literal text around them, a colon,
 // parentheses and an empty value.
-fn tricky_params(n: usize) -> []str {
+fn tricky_params(n: i64) -> []str {
     samples := ["web (prod): db", "x) y", "", "a: b", "SHA256:abc/def+g", "22"]
     mut out: []str = []
     for i in 0..n {
-        out.push(samples[i % samples.len()])
+        out.push(samples[i % samples.length()])
     }
     return out
 }
@@ -20,12 +20,12 @@ test "every message id is unique and its template is well formed" {
             }
         }
         t := parse_message_template(d.text)
-        assert_eq(t.lits.len(), t.names.len() + 1)
+        assert_eq(t.lits.length(), t.names.length() + 1)
         // Adjacent params cannot be told apart.
-        for k in 1..t.names.len() {
-            assert(t.lits[k].len() > 0)
+        for k in 1..t.names.length() {
+            assert(t.lits[k].length() > 0)
         }
-        assert(known_error_codes().len() > 0)
+        assert(known_error_codes().length() > 0)
         assert(exit_code_for(d.code) >= 1)
         assert(!d.text.contains("{}"))
     }
@@ -34,14 +34,14 @@ test "every message id is unique and its template is well formed" {
 test "every message matches back to its own id and params" {
     for d in message_defs() {
         order := msg_param_order(parse_message_template(d.text).names)
-        params := tricky_params(order.len())
+        params := tricky_params(order.length())
         got := core_message_of(core_msg(d.id, params))
         assert_eq(got.id, d.id)
         assert_eq(got.code, d.code)
         assert_eq(got.message, message_text(d.id, params))
         // A param holding the text after it can make a message ambiguous: any split
         // the matcher picks must give the same sentence back.
-        assert_eq(got.params.len(), params.len())
+        assert_eq(got.params.length(), params.length())
         assert_eq(message_text(d.id, got.params), got.message)
     }
 }
@@ -55,7 +55,7 @@ test "plain params match back too" {
         }
         got := core_message_of(core_msg(d.id, params))
         assert_eq(got.id, d.id)
-        assert_eq(got.params.len(), params.len())
+        assert_eq(got.params.length(), params.length())
         for i, p in params {
             assert_eq(got.params[i], p)
         }
@@ -88,7 +88,7 @@ test "a message with no id keeps its code and text" {
     got := core_message_of(coded(ERR_NOT_FOUND, "host 'web'"))
     assert_eq(got.code, ERR_NOT_FOUND)
     assert_eq(got.id, "")
-    assert_eq(got.params.len(), 0)
+    assert_eq(got.params.length(), 0)
     assert_eq(got.message, "host 'web'")
     // The code is part of the match: the same text under another code has no id.
     other := core_message_of(coded(ERR_IO, "no vault is unlocked"))

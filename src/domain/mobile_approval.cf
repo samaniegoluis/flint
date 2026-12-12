@@ -157,7 +157,7 @@ fn put_u64(mut out: []byte, n: u64) {
 
 // `lp(bytes)` = `u32(len) ‖ bytes`.
 fn put_lp(mut out: []byte, b: []byte) {
-    put_u32(mut out, u64(b.len()))
+    put_u32(mut out, u64(b.length()))
     for x in b {
         out.push(x)
     }
@@ -172,7 +172,7 @@ fn put_text(mut out: []byte, s: str) {
 // `["a b"]` and `["a", "b"]` never encode the same.
 fn argv_bytes(argv: []str) -> []byte {
     mut out: []byte = []
-    put_u32(mut out, u64(argv.len()))
+    put_u32(mut out, u64(argv.length()))
     for a in argv {
         put_text(mut out, a)
     }
@@ -220,10 +220,10 @@ pub fn mobile_approval(machine: str, device: str, req: MobileRequest, duration: 
 
 // The canonical bytes ECDSA signs (§5.2), in this order and no other.
 pub fn approval_bytes(a: MobileApproval) -> []byte! {
-    if a.command_hash.len() != 32 {
+    if a.command_hash.length() != 32 {
         return error("approval: the command hash must be 32 bytes")
     }
-    if a.nonce.len() != 32 {
+    if a.nonce.length() != 32 {
         return error("approval: the nonce must be 32 bytes")
     }
     if a.expires < 0 {

@@ -143,7 +143,7 @@ pub fn relay_event(kind: str) -> RelayEvent {
 pub fn relay_ws_url(base: str, machine: str) -> str {
     mut b := base
     for b.ends_with("/") {
-        b = b[0..b.len() - 1]
+        b = b[0..b.length() - 1]
     }
     mut url := ""
     if b.starts_with("https://") {
@@ -154,7 +154,7 @@ pub fn relay_ws_url(base: str, machine: str) -> str {
         return ""
     }
     url = url + "/v1/relay/ws"
-    if machine.len() > 0 {
+    if machine.length() > 0 {
         if !valid_relay_id(machine) {
             return ""
         }

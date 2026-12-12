@@ -14,7 +14,7 @@ VID2: str = "ffeeddccbbaa99887766554433221100"
 
 fn temp_store_dir(name: str) -> str {
     mut base := (os.getenv("TMPDIR") or "")
-    if base.len() == 0 {
+    if base.length() == 0 {
         base = "/tmp"
     }
     dir := base + "/flint-serverfs-{name}-{time.now_ms()}"
@@ -88,7 +88,7 @@ test "the newest ten versions are kept, newest first" {
         try s.blob_write(VID, n, "v{n}", n * 10)
     }
     kept := try s.blob_versions(VID)
-    assert_eq(i64(kept.len()), domain.SERVER_VERSIONS_KEPT)
+    assert_eq(i64(kept.length()), domain.SERVER_VERSIONS_KEPT)
     assert_eq(kept[0].version, i64(13))
     assert_eq(kept[9].version, i64(4))
     assert(!fs.exists(dir + "/vaults/" + VID + "/versions/3.blob"))
@@ -113,7 +113,7 @@ test "a version cut short past the head and a stray tmp file are not listed" {
     try fs.write_text(dir + "/vaults/" + VID + "/versions/2.json", "\{\}")
     try fs.write_text(dir + "/vaults/" + VID + "/versions/5.blob.tmp", "x")
     kept := try s.blob_versions(VID)
-    assert_eq(kept.len(), usize(1))
+    assert_eq(kept.length(), i64(1))
     // The next write takes number 2 over the leftovers and clears the tmp file.
     try s.blob_write(VID, 2, "two", 2)
     assert_eq(try s.blob_read(VID, 2), "two")
@@ -183,12 +183,12 @@ test "vaults are kept apart, each with its own versions, and listed by id" {
         _ = fs.remove(dir)
     }
     mut s := try new_file_blob_store(dir)
-    assert_eq((try s.blob_vaults()).len(), usize(0))
+    assert_eq((try s.blob_vaults()).length(), i64(0))
     try s.blob_write(VID2, 1, "two-1", 10)
     try s.blob_write(VID, 1, "one-1", 20)
     try s.blob_write(VID, 2, "one-22", 30)
     all := try s.blob_vaults()
-    assert_eq(all.len(), usize(2))
+    assert_eq(all.length(), i64(2))
     assert_eq(all[0].id, VID)
     assert_eq(all[0].version, i64(2))
     assert_eq(all[0].size, i64(6))
@@ -196,8 +196,8 @@ test "vaults are kept apart, each with its own versions, and listed by id" {
     assert_eq(all[1].id, VID2)
     assert_eq(all[1].version, i64(1))
     assert_eq(try s.blob_read(VID2, 1), "two-1")
-    assert_eq((try s.blob_versions(VID2)).len(), usize(1))
-    assert_eq((try s.blob_versions(VID)).len(), usize(2))
+    assert_eq((try s.blob_versions(VID2)).length(), i64(1))
+    assert_eq((try s.blob_versions(VID)).length(), i64(2))
     // An unknown vault has version 0 and nothing kept; a malformed id is refused.
     assert_eq((try s.blob_head("abababababababababababababababab")).version, i64(0))
     mut code := ""
@@ -217,7 +217,7 @@ test "a damaged head leaves its vault out of the listing, not the whole store" {
     try s.blob_write(VID2, 1, "two", 20)
     try fs.write_text(dir + "/vaults/" + VID + "/head.json", "{not json")
     all := try s.blob_vaults()
-    assert_eq(all.len(), usize(1))
+    assert_eq(all.length(), i64(1))
     assert_eq(all[0].id, VID2)
 }
 
@@ -235,7 +235,7 @@ test "delete removes a vault's folder, under its lock, and refuses one not kept"
     assert(!fs.exists(dir + "/vaults/" + VID))
     assert(!fs.exists(dir + "/vaults/.deleting-" + VID))
     all := try s.blob_vaults()
-    assert_eq(all.len(), usize(1))
+    assert_eq(all.length(), i64(1))
     assert_eq(all[0].id, VID2)
     mut code := ""
     s.blob_delete(VID) or err { code = domain.error_code_of(err.message()) }
@@ -296,11 +296,11 @@ test "a store from before milestone 45 moves its vault into a folder of its own"
     assert(!fs.exists(dir + "/versions"))
     assert_eq((try s.blob_head(VID)).version, i64(2))
     assert_eq(try s.blob_read(VID, 1), "v1!")
-    assert_eq((try s.blob_versions(VID)).len(), usize(2))
+    assert_eq((try s.blob_versions(VID)).length(), i64(2))
     // It goes on from there, and a second open has nothing to move.
     try s.blob_write(VID, 3, "v3!", 300)
     s2 := try new_file_blob_store(dir)
-    assert_eq((try s2.blob_vaults()).len(), usize(1))
+    assert_eq((try s2.blob_vaults()).length(), i64(1))
     assert_eq((try s2.blob_head(VID)).version, i64(3))
 }
 
@@ -326,7 +326,7 @@ test "a store from before that never got a vault leaves no folder behind" {
     try fs.mkdir_all(dir + "/versions")
     s := try new_file_blob_store(dir)
     assert(!fs.exists(dir + "/versions"))
-    assert_eq((try s.blob_vaults()).len(), usize(0))
+    assert_eq((try s.blob_vaults()).length(), i64(0))
 }
 
 // The refusal while a listener of its own holds a port on `bound`, and the port.

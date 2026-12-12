@@ -179,7 +179,7 @@ type SessionSaved struct {
 // The core's message for an event's `code` and `message`: an empty id when there is no
 // error or the core does not name it.
 pub fn event_message(code: str, message: str) -> domain.CoreMessage {
-    if code.len() == 0 {
+    if code.length() == 0 {
         return domain.CoreMessage{ code: "", id: "", params: [], message: message }
     }
     return domain.core_message_of(domain.coded(code, message))
@@ -354,7 +354,7 @@ fn (self: GuiPrompter) prompt_password(q: domain.PasswordQuestion) -> domain.Typ
     if a.cancelled {
         return domain.no_typed_secret()
     }
-    return domain.TypedSecret{ value: a.value, save: a.save && q.save_to.len() > 0 }
+    return domain.TypedSecret{ value: a.value, save: a.save && q.save_to.length() > 0 }
 }
 
 // Milestone 94: a key's passphrase (design 10b).
@@ -368,7 +368,7 @@ fn (self: GuiPrompter) prompt_passphrase(q: domain.KeyPassphraseQuestion) -> dom
 
 fn (self: GuiPrompter) secret_saved(alias: str, what: str, name: str, failure: str) {
     // "" is a save that worked: no code (error_code_of would call it internal).
-    m := event_message(if failure.len() == 0 { "" } else { domain.error_code_of(failure) }, domain.error_text_of(failure))
+    m := event_message(if failure.length() == 0 { "" } else { domain.error_code_of(failure) }, domain.error_text_of(failure))
     mut app := self.app
     app.emit("session:saved", SessionSaved{ session: self.session, alias: alias, what: what, name: name, code: m.code, message: m.message, id: m.id, params: m.params })
 }

@@ -132,31 +132,31 @@ CHANGELOG_SAMPLE: str = "# Changelog\n\nWhat changed.\n\n## 0.16.0 — 2026-11-2
 
 test "CHANGELOG.md's sections" {
     c := parse_changelog(CHANGELOG_SAMPLE)
-    assert_eq(c.len(), 3)
+    assert_eq(c.length(), 3)
     assert_eq(c[0].version, "0.16.0")
     assert_eq(c[0].date, "2026-11-20")
     assert_eq(c[0].summary, "Built on GitHub. Also fixed: a lost FreeRDP.")
-    assert_eq(c[0].groups.len(), 2)
+    assert_eq(c[0].groups.length(), 2)
     assert_eq(c[0].groups[1].title, "Fixed")
     assert_eq(c[0].groups[1].items[0].scope, "release")
     assert_eq(c[0].groups[1].items[0].text, "The script names a library")
     assert_eq(c[0].groups[1].items[1].scope, "")
     assert_eq(c[0].groups[1].items[1].text, "A fix with no scope")
-    assert_eq(c[2].groups.len(), 0)
+    assert_eq(c[2].groups.length(), 0)
 }
 
 test "What's new shows the versions since the last one seen" {
     c := parse_changelog(CHANGELOG_SAMPLE)
-    assert_eq(whats_new_since(c, "", "0.16.0").len(), 0)
-    assert_eq(whats_new_since(c, "0.16.0", "0.16.0").len(), 0)
-    assert_eq(whats_new_since(c, "0.16.0", "0.15.0").len(), 0)
+    assert_eq(whats_new_since(c, "", "0.16.0").length(), 0)
+    assert_eq(whats_new_since(c, "0.16.0", "0.16.0").length(), 0)
+    assert_eq(whats_new_since(c, "0.16.0", "0.15.0").length(), 0)
     one := whats_new_since(c, "0.15.0", "0.16.0")
-    assert_eq(one.len(), 1)
+    assert_eq(one.length(), 1)
     assert_eq(one[0].version, "0.16.0")
     two := whats_new_since(c, "0.14.0", "0.16.0-2-gabc1234")
-    assert_eq(two.len(), 2)
+    assert_eq(two.length(), 2)
     assert_eq(two[1].version, "0.15.0")
-    assert_eq(whats_new_since(c, "0.16.0", "0.16.0-2-gabc1234").len(), 0)
+    assert_eq(whats_new_since(c, "0.16.0", "0.16.0-2-gabc1234").length(), 0)
 }
 
 test "only a build from source checks a local feed" {

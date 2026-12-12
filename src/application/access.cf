@@ -40,7 +40,7 @@ pub fn access_scope_from_names(cat: domain.Catalog, s: ScopeByName) -> domain.Ac
     mut groups: []str = []
     for path in s.groups {
         id := find_group_id(cat.groups, path)
-        if id.len() == 0 {
+        if id.length() == 0 {
             return error(domain.coded(domain.ERR_NOT_FOUND, "group '{path}'"))
         }
         groups.push(id)
@@ -51,7 +51,7 @@ pub fn access_scope_from_names(cat: domain.Catalog, s: ScopeByName) -> domain.Ac
         if idx < 0 {
             return error(domain.coded(domain.ERR_NOT_FOUND, "host '{alias}'"))
         }
-        hosts.push(cat.hosts[usize(idx)].id)
+        hosts.push(cat.hosts[i64(idx)].id)
     }
     return domain.AccessScope{ all: false, groups: groups, hosts: hosts }
 }
@@ -61,7 +61,7 @@ fn grant_view(g: domain.Grant, cat: domain.Catalog) -> GrantView {
     mut groups: []str = []
     for id in g.scope.groups {
         p := group_path_of(cat.groups, id)
-        if p.len() > 0 {
+        if p.length() > 0 {
             groups.push(p)
         }
     }
@@ -92,7 +92,7 @@ pub fn grant_views(grants: []domain.Grant, cat: domain.Catalog) -> []GrantView {
 // OS's presence check (Touch ID, polkit) must pass. Where the OS has no check, only
 // the master password opens it.
 pub fn confirm_window_unlock[C: ports.Crypto, S: ports.VaultStore, P: ports.Presence](crypto: C, store: S, presence: P, session: VaultSession, password: str) -> void! {
-    if password.len() > 0 || presence.presence_method() == "password" {
+    if password.length() > 0 || presence.presence_method() == "password" {
         ok := try verify_master_password(crypto, store, session, password)
         if !ok {
             return error(domain.core_msg(domain.MSG_WINDOW_WRONG_PASSWORD, []))

@@ -43,7 +43,7 @@ test "the command preimage is the raw domain string, then argv_bytes" {
 }
 
 test "the approval is §5.3's 248 bytes, field by field" {
-    b := approval_bytes(approval_5_3()) or err {
+    b := approval_bytes(approval_5_3()) or {
         assert(false)
         return
     }
@@ -60,7 +60,7 @@ test "the approval is §5.3's 248 bytes, field by field" {
         "000000023168" +
         "000001a217765240" +
         "00000020000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
-    assert_eq(b.len(), 248)
+    assert_eq(b.length(), 248)
     assert_eq(hex.encode(b), want)
 }
 
@@ -104,7 +104,7 @@ test "every field changes the bytes" {
     variants.push(a)
     for v in variants {
         got := approval_bytes(v) or []
-        assert(got.len() > 0)
+        assert(got.length() > 0)
         assert(hex.encode(got) != hex.encode(base))
     }
 }
@@ -120,10 +120,10 @@ test "the text is not normalised: two spellings of é sign differently" {
 test "a hash or nonce of the wrong length is refused" {
     mut a := approval_5_3()
     a.command_hash = [1, 2, 3]
-    assert_eq((approval_bytes(a) or []).len(), 0)
+    assert_eq((approval_bytes(a) or []).length(), 0)
     mut b := approval_5_3()
     b.nonce = []
-    assert_eq((approval_bytes(b) or []).len(), 0)
+    assert_eq((approval_bytes(b) or []).length(), 0)
 }
 
 // ---- §6 ----

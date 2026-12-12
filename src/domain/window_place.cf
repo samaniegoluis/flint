@@ -119,11 +119,11 @@ pub fn window_screen_of(r: WindowRect, works: []WindowRect) -> i64 {
 // Where the window opens. `works` are the connected screens' work areas, `landing` the
 // index of the screen the system would open it on (out of range: the first).
 pub fn window_plan(works: []WindowRect, landing: i64, saved: WindowUiState, min_w: i64, min_h: i64) -> WindowPlan {
-    if works.len() == 0 {
+    if works.length() == 0 {
         return WindowPlan{ apply: false, fill: false, frame: WindowRect{ x: 0, y: 0, w: 0, h: 0 } }
     }
     mut land := landing
-    if land < 0 || land >= i64(works.len()) {
+    if land < 0 || land >= i64(works.length()) {
         land = 0
     }
     normal := WindowRect{ x: saved.x, y: saved.y, w: saved.w, h: saved.h }

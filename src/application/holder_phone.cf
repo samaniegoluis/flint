@@ -30,7 +30,7 @@ pub HOLDER_PHONE_GRANTS_MS: i64 = 2000
 pub HOLDER_PHONE_LINES: i64 = 20
 // How many messages from the phones wait, unopened, while the vault is locked; past
 // that the oldest is left to the relay, which sends it again on the next socket.
-pub HOLDER_PHONE_DEFERRED: usize = 32
+pub HOLDER_PHONE_DEFERRED: i64 = 32
 
 // What the desktop says of itself in a `hello` (process.machine_facts and the
 // version), read once by the driver.
@@ -110,7 +110,7 @@ pub fn phone_target[P: ports.PairCrypto, K: ports.PairKeyStore, F: ports.PairFil
     book := pair_book_load(pc, keys, files, s.id) or {
         return no_phone_target()
     }
-    if book.phones.len() == 0 {
+    if book.phones.length() == 0 {
         return no_phone_target()
     }
     server := holder_phone_server(links, kc, h) or {
@@ -200,7 +200,7 @@ fn phone_book_key[H: ports.HolderState](h: H, t: PhoneTarget, now_ms: i64) -> st
 pub fn phone_key_of(desk: PhoneDesk, device: str) -> str {
     for k in desk.keys {
         if k.starts_with(device + "=") {
-            return str(k[device.len() + 1..])
+            return str(k[device.length() + 1..])
         }
     }
     return ""
@@ -213,7 +213,7 @@ pub fn phone_set_key(mut desk: PhoneDesk, device: str, key: str) {
             kept.push(k)
         }
     }
-    if key.len() > 0 {
+    if key.length() > 0 {
         kept.push(device + "=" + key)
     }
     desk.keys = kept
@@ -241,7 +241,7 @@ fn phone_seal_send[P: ports.PairCrypto, N: ports.EnvelopeCrypto, K: ports.PairKe
         }
         i := domain.pair_book_find(t.book, device)
         if i >= 0 {
-            t.book.phones[usize(i)].seq.sent = env.seq
+            t.book.phones[i64(i)].seq.sent = env.seq
         }
     }
     relay_send_envelope(mut cl, mut sock, env) or err {
@@ -324,7 +324,7 @@ fn phone_push_states[C: ports.Crypto, P: ports.PairCrypto, N: ports.EnvelopeCryp
         mut mine := p
         if !ph.approve {
             // Nothing to answer reaches a phone that may not answer (§4); its nonces go.
-            mine = domain.DeskPending{ requests: [], desk_waits: p.desk_waits + i64(p.requests.len()) }
+            mine = domain.DeskPending{ requests: [], desk_waits: p.desk_waits + i64(p.requests.length()) }
         }
         with := desk_nonces(c, mut desk.sent, ph.device, mine)
         mut whole := domain.desk_machine_state(with, ph.approve, machine, tm.wall_ms())
@@ -341,7 +341,7 @@ fn phone_push_states[C: ports.Crypto, P: ports.PairCrypto, N: ports.EnvelopeCryp
         msg := desk_state_message(st)
         if phone_seal_send(pc, nc, keys, files, mut ev, mut t, ph.device, domain.MOBILE_SLOT_STATE, msg, mut cl, mut sock) {
             phone_set_key(mut desk, ph.device, key)
-            ev.holder_log("relay: state for {domain.device_short(ph.device)}: {st.state}, {st.pending.len()} to answer, {st.desk_waits} at the desk, {machine.grants.len()} grants")
+            ev.holder_log("relay: state for {domain.device_short(ph.device)}: {st.state}, {st.pending.length()} to answer, {st.desk_waits} at the desk, {machine.grants.length()} grants")
         }
     }
 }
@@ -380,7 +380,7 @@ pub fn run_holder_relay_loop[C: ports.Crypto, P: ports.PairCrypto, N: ports.Enve
         unlocked := holder_unlocked(h)
         // A lock or an unlock is seen at the next turn, not at the next reload.
         flipped := target.ok && target.locked == unlocked
-        if hint.len() > 0 || now - loaded_at > HOLDER_PHONE_RELOAD_MS || !have || flipped {
+        if hint.length() > 0 || now - loaded_at > HOLDER_PHONE_RELOAD_MS || !have || flipped {
             if unlocked {
                 mut fresh := phone_target(pc, keys, files, links, kc, h)
                 if phone_needs_reserve(target, fresh) {
@@ -433,10 +433,10 @@ pub fn run_holder_relay_loop[C: ports.Crypto, P: ports.PairCrypto, N: ports.Enve
                 phone_send_hello(pc, nc, keys, files, mut ev, tm, facts, mut target, dev, mut cl, mut sock)
             }
             hellos = []
-            if deferred.len() > 0 {
+            if deferred.length() > 0 {
                 held := deferred
                 deferred = []
-                ev.holder_log("relay: {held.len()} messages that waited for the vault to open")
+                ev.holder_log("relay: {held.length()} messages that waited for the vault to open")
                 for f in held {
                     phone_take(c, pc, nc, store, tokens, api, keys, files, verifier, h, mut ev, tm, mut target, mut desk, mut cl, mut sock, f)
                 }
@@ -451,8 +451,8 @@ pub fn run_holder_relay_loop[C: ports.Crypto, P: ports.PairCrypto, N: ports.Enve
         if regrants {
             desk.built_at = now
         }
-        phone_push_states(c, pc, nc, store, tokens, keys, files, h, mut ev, tm, mut target, mut desk, hint.len() > 0 || regrants || flipped, mut cl, mut sock)
-        if !target.locked && desk.lives.len() > 0 {
+        phone_push_states(c, pc, nc, store, tokens, keys, files, h, mut ev, tm, mut target, mut desk, hint.length() > 0 || regrants || flipped, mut cl, mut sock)
+        if !target.locked && desk.lives.length() > 0 {
             phone_live_turns(pc, nc, tokens, keys, files, h, mut ev, tm, mut target, mut desk, mut cl, mut sock)
         }
         rev := relay_turn(mut cl, mut sock, now, HOLDER_PHONE_TURN_MS)
@@ -502,7 +502,7 @@ pub fn run_holder_relay_loop[C: ports.Crypto, P: ports.PairCrypto, N: ports.Enve
         if kind == domain.RELAY_FRAME_ENVELOPE {
             if target.locked {
                 // Opened once the vault opens: its `seq` cannot be kept while locked.
-                if deferred.len() >= HOLDER_PHONE_DEFERRED {
+                if deferred.length() >= HOLDER_PHONE_DEFERRED {
                     deferred.remove(0)
                 }
                 deferred.push(rev.frame)
@@ -543,7 +543,7 @@ fn phone_take[C: ports.Crypto, P: ports.PairCrypto, N: ports.EnvelopeCrypto, S: 
         ev.holder_log("relay: a message from {domain.device_short(f.device)} refused: {err.message()}")
         return
     }
-    if msg.len() == 0 {
+    if msg.length() == 0 {
         return
     }
     mut book := pair_book_load(pc, keys, files, t.vault_id) or {
@@ -553,30 +553,30 @@ fn phone_take[C: ports.Crypto, P: ports.PairCrypto, N: ports.EnvelopeCrypto, S: 
     if i < 0 {
         return
     }
-    book.phones[usize(i)].seq.taken = ch.seq.taken
-    book.phones[usize(i)].seq.taken_state = ch.seq.taken_state
+    book.phones[i64(i)].seq.taken = ch.seq.taken
+    book.phones[i64(i)].seq.taken_state = ch.seq.taken_state
     mut k := keys
     pair_book_save(pc, mut k, files, t.vault_id, book) or {}
     j := domain.pair_book_find(t.book, f.device)
     if j >= 0 {
-        t.book.phones[usize(j)].seq.taken = ch.seq.taken
-        t.book.phones[usize(j)].seq.taken_state = ch.seq.taken_state
+        t.book.phones[i64(j)].seq.taken = ch.seq.taken
+        t.book.phones[i64(j)].seq.taken_state = ch.seq.taken_state
     }
     kind := phone_message_type(msg)
     if kind == "stop" {
-        phone_stop_take(c, pc, nc, store, tokens, keys, files, h, mut ev, tm, mut t, mut desk, book.phones[usize(i)], msg, mut cl, mut sock)
+        phone_stop_take(c, pc, nc, store, tokens, keys, files, h, mut ev, tm, mut t, mut desk, book.phones[i64(i)], msg, mut cl, mut sock)
         return
     }
     if kind == "unpair" {
-        phone_unpair_take(pc, keys, files, api, mut ev, mut t, book.phones[usize(i)])
+        phone_unpair_take(pc, keys, files, api, mut ev, mut t, book.phones[i64(i)])
         return
     }
     if kind == "log_query" {
-        phone_log_take(pc, nc, tokens, keys, files, mut ev, mut t, book.phones[usize(i)], msg, mut cl, mut sock)
+        phone_log_take(pc, nc, tokens, keys, files, mut ev, mut t, book.phones[i64(i)], msg, mut cl, mut sock)
         return
     }
     if kind == "live" {
-        phone_live_take(pc, nc, tokens, keys, files, h, mut ev, tm, mut t, mut desk, book.phones[usize(i)], msg, mut cl, mut sock)
+        phone_live_take(pc, nc, tokens, keys, files, h, mut ev, tm, mut t, mut desk, book.phones[i64(i)], msg, mut cl, mut sock)
         return
     }
     if kind == "live_stop" {
@@ -585,7 +585,7 @@ fn phone_take[C: ports.Crypto, P: ports.PairCrypto, N: ports.EnvelopeCrypto, S: 
         return
     }
     if kind == "answer" {
-        phone_answer_take(c, pc, nc, store, tokens, keys, files, v, h, mut ev, tm, mut t, mut desk, book.phones[usize(i)], msg, mut cl, mut sock)
+        phone_answer_take(c, pc, nc, store, tokens, keys, files, v, h, mut ev, tm, mut t, mut desk, book.phones[i64(i)], msg, mut cl, mut sock)
     }
 }
 
@@ -618,15 +618,15 @@ fn phone_answer_take[C: ports.Crypto, P: ports.PairCrypto, N: ports.EnvelopeCryp
         ev.holder_log("relay: an answer from {who} refused: {out.answered.error}")
     } else if !ans.allow {
         ev.holder_log("denied {label} from the phone {who}")
-    } else if out.answered.grant.id.len() == 0 {
+    } else if out.answered.grant.id.length() == 0 {
         ev.holder_log("allowed {label} once from the phone {who}")
     } else if out.root {
         ev.holder_log("allowed {label} to run commands as root on one host ({out.answered.grant.duration}) from the phone {who}")
     } else {
         ev.holder_log("allowed {label} ({out.answered.grant.duration}) from the phone {who}")
     }
-    if out.answered.grant.id.len() > 0 {
-        ev.access_changed(domain.GrantsChanged{ count: i64(h.access_book().grants.len()) })
+    if out.answered.grant.id.length() > 0 {
+        ev.access_changed(domain.GrantsChanged{ count: i64(h.access_book().grants.length()) })
     }
     _ = phone_seal_send(pc, nc, keys, files, mut ev, mut t, ph.device, domain.MOBILE_SLOT_QUEUE, desk_answered_message(out.answered), mut cl, mut sock)
     // The request closed (or still waits after a refusal): every phone's state again.
@@ -640,7 +640,7 @@ fn phone_answer_take[C: ports.Crypto, P: ports.PairCrypto, N: ports.EnvelopeCryp
 fn phone_stop_take[C: ports.Crypto, P: ports.PairCrypto, N: ports.EnvelopeCrypto, S: ports.VaultStore, A: ports.TokenStore, K: ports.PairKeyStore, F: ports.PairFile, X: ports.RelaySocket, H: ports.HolderState, E: ports.HolderEvents, T: ports.HolderTime](c: C, pc: P, nc: N, store: S, tokens: A, keys: K, files: F, h: H, mut ev: E, tm: T, mut t: PhoneTarget, mut desk: PhoneDesk, ph: domain.PairedPhone, msg: str, mut cl: RelayClient, mut sock: X) {
     who := domain.device_short(ph.device)
     grant := phone_stop_grant(msg)
-    if grant.len() == 0 {
+    if grant.length() == 0 {
         ev.holder_log("relay: a stop from {who} does not read")
         return
     }
@@ -684,7 +684,7 @@ fn phone_log_take[P: ports.PairCrypto, N: ports.EnvelopeCrypto, A: ports.TokenSt
     }
     page := desk_log_answer(tokens, q)
     if phone_seal_send(pc, nc, keys, files, mut ev, mut t, ph.device, domain.MOBILE_SLOT_QUEUE, desk_log_page_message(page), mut cl, mut sock) {
-        ev.holder_log("relay: a log page for {who}: {page.lines.len()} of {page.total}")
+        ev.holder_log("relay: a log page for {who}: {page.lines.length()} of {page.total}")
     }
 }
 
@@ -705,7 +705,7 @@ fn phone_live_take[P: ports.PairCrypto, N: ports.EnvelopeCrypto, A: ports.TokenS
     if o.open {
         desk.lives.push(o.live)
     }
-    ev.holder_log("relay: a live view for {who}: {o.page.lines.len()} earlier{if o.open { "" } else { ", ended" }}")
+    ev.holder_log("relay: a live view for {who}: {o.page.lines.length()} earlier{if o.open { "" } else { ", ended" }}")
 }
 
 // Each live view's new lines, sealed for its phone; a view whose grant or request has

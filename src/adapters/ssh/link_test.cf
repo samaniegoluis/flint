@@ -132,7 +132,7 @@ test "a jump to an unreachable port fails with network and cleans up" {
 
 test "the agent authenticates when SSH_AUTH_SOCK holds the key" {
     (port, _) := test_target()
-    if port == 0 || (os.getenv("FLINT_TEST_AGENT") or "").len() == 0 {
+    if port == 0 || (os.getenv("FLINT_TEST_AGENT") or "").length() == 0 {
         println("SKIP: FLINT_TEST_AGENT not set")
         return
     }
@@ -290,5 +290,5 @@ test "a keepalive on a link with no hop fails with network" {
     mut link := new_ssh_link()
     mut r := ""
     link.link_keepalive() or err { r = "{err.message()}" }
-    assert(r.len() > 0)
+    assert(r.length() > 0)
 }

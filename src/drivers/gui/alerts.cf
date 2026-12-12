@@ -21,7 +21,7 @@ fn run_alert_loop(st: GuiState, mut app: webui.App) {
     n := vaultremote.new_ntfy_notifier()
     for !st.holder.quitting() {
         kind := st.alert_hints.hint_wait(ALERT_TICK_MS)
-        if kind.len() == 0 {
+        if kind.length() == 0 {
             continue
         }
         status := application.publish_alert(n, st.holder.alerts(), kind, time.now_ms())

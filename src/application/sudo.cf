@@ -15,10 +15,10 @@ SUDO_PROMPT_WAIT_MS: i64 = 3000
 
 // The credential a host logs in with, if it has one.
 fn host_credential(cat: domain.Catalog, h: domain.Host) -> domain.Credential? {
-    if h.credential_id.len() > 0 {
+    if h.credential_id.length() > 0 {
         idx := cred_index_by_id(cat.creds, h.credential_id)
         if idx >= 0 {
-            return cat.creds[usize(idx)]
+            return cat.creds[i64(idx)]
         }
     }
     return none
@@ -27,21 +27,21 @@ fn host_credential(cat: domain.Catalog, h: domain.Host) -> domain.Credential? {
 // Whether Flint has a password to type for sudo on `h`: its own sudo password, else its
 // login password (the host's, then its credential's).
 fn has_sudo_secret(cat: domain.Catalog, h: domain.Host) -> bool {
-    if h.sudo_password.len() > 0 || h.password.len() > 0 {
+    if h.sudo_password.length() > 0 || h.password.length() > 0 {
         return true
     }
     c := host_credential(cat, h) or {
         return false
     }
-    return c.password.len() > 0
+    return c.password.length() > 0
 }
 
 // The password Flint types when sudo asks on `h`, by the same rule; "" when none.
 fn sudo_password_for[C: ports.Crypto](crypto: C, session: VaultSession, cat: domain.Catalog, h: domain.Host) -> str! {
-    if h.sudo_password.len() > 0 {
+    if h.sudo_password.length() > 0 {
         return try open_secret(crypto, session, "hosts", h.id, "sudo_password", h.sudo_password)
     }
-    if h.password.len() > 0 {
+    if h.password.length() > 0 {
         return try open_secret(crypto, session, "hosts", h.id, "password", h.password)
     }
     c := host_credential(cat, h) or {
@@ -52,7 +52,7 @@ fn sudo_password_for[C: ports.Crypto](crypto: C, session: VaultSession, cat: dom
 
 // What the approval window shows for `exec <alias> --sudo -- <argv>`: never a secret.
 pub fn sudo_ask_for[S: ports.VaultStore](store: S, alias: str, argv: []str) -> domain.SudoAsk! {
-    if argv.len() == 0 {
+    if argv.length() == 0 {
         return error(domain.coded(domain.ERR_USAGE, "no command given; use `flint exec <alias> --sudo -- <command> [args]`"))
     }
     cat := try load_catalog(store)
@@ -74,7 +74,7 @@ pub fn set_host_sudo_password[C: ports.Crypto, S: ports.VaultStore](crypto: C, m
 // ("" when Flint has none: a prompt then fails with `sudo_password`). With `capture`,
 // stdout and stderr are collected into the result; otherwise they stream to `sink`.
 fn run_sudo[C: ports.Crypto, T: ports.SshTransport, O: ports.ExecSink, K: ports.Clock](crypto: C, mut link: T, mut sink: O, mut clock: K, alias: str, user: str, argv: []str, password: str, timeout_secs: i64, capture: bool) -> domain.ExecResult! {
-    if argv.len() == 0 {
+    if argv.length() == 0 {
         return error(domain.coded(domain.ERR_USAGE, "no command given; use `flint exec <alias> --sudo -- <command> [args]`"))
     }
     if timeout_secs <= 0 {
@@ -108,7 +108,7 @@ fn run_sudo[C: ports.Crypto, T: ports.SshTransport, O: ports.ExecSink, K: ports.
             return error(domain.coded(domain.ERR_SUDO_PASSWORD, "sudo on '{alias}' refused the password Flint typed; set the right one with `flint host edit {alias} --sudo-password`"))
         }
         if errs.send_password {
-            if password.len() == 0 {
+            if password.length() == 0 {
                 return error(domain.coded(domain.ERR_SUDO_PASSWORD, "sudo on '{alias}' asks for a password and Flint has none; set one with `flint host edit {alias} --sudo-password`"))
             }
             if stdin_open {
@@ -118,7 +118,7 @@ fn run_sudo[C: ports.Crypto, T: ports.SshTransport, O: ports.ExecSink, K: ports.
             }
         }
         // Output on stdout means the command itself is running: sudo asks nothing more.
-        if stdin_open && outs.output.len() > 0 {
+        if stdin_open && outs.output.length() > 0 {
             try link.link_channel_eof()
             stdin_open = false
         }
@@ -143,10 +143,10 @@ fn emit_exec_output[O: ports.ExecSink](mut sink: O, mut res: domain.ExecResult, 
         res.stderr = res.stderr + errs
         return
     }
-    if stdout_text.len() > 0 {
+    if stdout_text.length() > 0 {
         sink.exec_stdout(stdout_text)
     }
-    if errs.len() > 0 {
+    if errs.length() > 0 {
         sink.exec_stderr(errs)
     }
 }
@@ -155,14 +155,14 @@ fn emit_exec_output[O: ports.ExecSink](mut sink: O, mut res: domain.ExecResult, 
 // owner typed in the approval window for this one command ("" for none); otherwise
 // Flint types the one the vault holds for the host.
 pub fn exec_sudo_on_host[C: ports.Crypto, S: ports.VaultStore, T: ports.SshTransport, P: ports.Prompter, O: ports.ExecSink, K: ports.Clock](crypto: C, mut store: S, session: VaultSession, mut link: T, prompter: P, mut sink: O, mut clock: K, alias: str, argv: []str, typed: str, opts: ConnectOptions, exec_timeout_secs: i64, capture: bool) -> domain.ExecResult! {
-    if argv.len() == 0 {
+    if argv.length() == 0 {
         return error(domain.coded(domain.ERR_USAGE, "no command given; use `flint exec <alias> --sudo -- <command> [args]`"))
     }
     cat := try load_catalog(store)
     h := try require_host(cat.hosts, alias)
     user := try auth_user(cat, h)
     mut password := typed
-    if password.len() == 0 {
+    if password.length() == 0 {
         password = try sudo_password_for(crypto, session, cat, h)
     }
     defer crypto.wipe_text(password)

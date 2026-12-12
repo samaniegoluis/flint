@@ -79,7 +79,7 @@ fn load_link[L: ports.RemoteLinkStore](links: L, path: str) -> domain.RemoteLink
     if i < 0 {
         return error(domain.coded(domain.ERR_NOT_FOUND, "this vault is not connected to a server on this machine: run `flint vault connect <url>`"))
     }
-    return list[usize(i)]
+    return list[i64(i)]
 }
 
 // Puts `link` in the list in place of the one for its path (or adds it), reading the
@@ -90,7 +90,7 @@ fn save_link[L: ports.RemoteLinkStore](links: L, link: domain.RemoteLink) -> voi
     if i < 0 {
         list.push(link)
     } else {
-        list[usize(i)] = link
+        list[i64(i)] = link
     }
     try links.links_save(list)
 }
@@ -107,11 +107,11 @@ fn update_link[L: ports.RemoteLinkStore](links: L, link: domain.RemoteLink) -> v
     if i < 0 {
         return
     }
-    now := list[usize(i)]
+    now := list[i64(i)]
     if now.vault_id != link.vault_id || now.url != link.url {
         return
     }
-    list[usize(i)] = link
+    list[i64(i)] = link
     try links.links_save(list)
 }
 
@@ -136,7 +136,7 @@ fn load_token[K: ports.Keychain](keychain: K, vault_id: str) -> str! {
     raw := keychain.keychain_load(domain.remote_token_account(vault_id)) or {
         return error(domain.coded(domain.ERR_KEYCHAIN, "the OS keychain could not be read for the server's token"))
     }
-    if raw.len() == 0 {
+    if raw.length() == 0 {
         return error(domain.coded(domain.ERR_AUTH, "this machine holds no token for the vault's server: run `flint vault disconnect`, then `flint vault connect` again"))
     }
     return str(raw)
@@ -153,10 +153,10 @@ fn save_token[K: ports.Keychain](keychain: K, vault_id: str, token: str) -> void
 // D-095), named for this command.
 fn check_connect_inputs(url: str, token: str, password: str, vault_name: str) -> str! {
     base := try domain.check_remote_url(url)
-    if str_trim_all(token).len() == 0 {
+    if str_trim_all(token).length() == 0 {
         return error(domain.coded(domain.ERR_USAGE, "the server's token is needed"))
     }
-    if password.len() == 0 {
+    if password.length() == 0 {
         return error(domain.coded(domain.ERR_USAGE, "the vault's master password is needed"))
     }
     st := password_strength(password, vault_name)
@@ -167,8 +167,8 @@ fn check_connect_inputs(url: str, token: str, password: str, vault_name: str) ->
 }
 
 fn str_trim_all(s: str) -> str {
-    mut start: usize = 0
-    mut end := s.len()
+    mut start: i64 = 0
+    mut end := s.length()
     b := s.bytes()
     for start < end && (u8(b[start]) == 32 || u8(b[start]) == 9 || u8(b[start]) == 10 || u8(b[start]) == 13) {
         start += 1
@@ -195,7 +195,7 @@ pub fn connect_remote[C: ports.Crypto, S: ports.VaultStore, L: ports.RemoteLinkS
     existing := try links.links_load()
     i := domain.find_remote_link(existing, session.path)
     if i >= 0 {
-        return error(domain.coded(domain.ERR_CONFLICT, "vault '{session.name}' is already connected to {existing[usize(i)].url}; run `flint vault disconnect` first"))
+        return error(domain.coded(domain.ERR_CONFLICT, "vault '{session.name}' is already connected to {existing[i64(i)].url}; run `flint vault disconnect` first"))
     }
     clean_token := str_trim_all(token)
     // Asked first, so a wrong token or a server that does not answer as one of 0.12
@@ -215,7 +215,7 @@ pub fn connect_remote[C: ports.Crypto, S: ports.VaultStore, L: ports.RemoteLinkS
         _ = tokens.keychain_forget(domain.remote_token_account(session.id))
         return error("{err.message()}")
     }
-    if label.len() > 0 {
+    if label.length() > 0 {
         // The vault is connected and on the server by now; a label that fails to
         // go up is said, and can be set again by connecting again or on the server.
         remote.remote_set_label(domain.remote_label_url(base, session.id), clean_token, label) or err {
@@ -289,7 +289,7 @@ pub type RemoteProbe struct {
 pub fn probe_remote[R: ports.VaultRemote](remote: R, url: str, token: str) -> RemoteProbe! {
     base := try domain.check_remote_url(url)
     clean_token := str_trim_all(token)
-    if clean_token.len() == 0 {
+    if clean_token.length() == 0 {
         return error(domain.coded(domain.ERR_USAGE, "the server's token is needed"))
     }
     vaults := try remote.remote_list(domain.remote_vaults_url(base), clean_token)
@@ -300,12 +300,12 @@ pub fn probe_remote[R: ports.VaultRemote](remote: R, url: str, token: str) -> Re
 // the only one when `wanted` is "".
 fn choose_remote_vault[R: ports.VaultRemote](remote: R, base: str, token: str, wanted: str) -> domain.ServerVault! {
     vaults := try remote.remote_list(domain.remote_vaults_url(base), token)
-    if vaults.len() == 0 {
+    if vaults.length() == 0 {
         return error(domain.coded(domain.ERR_NOT_FOUND, "the server at {base} holds no vault yet: connect one from a machine that has it (`flint vault connect {base}`)"))
     }
-    if str_trim_all(wanted).len() == 0 {
-        if vaults.len() > 1 {
-            return error(domain.coded(domain.ERR_USAGE, "the server at {base} keeps {vaults.len()} vaults: choose one by its id (`flint vault connect {base} --list`, then `--id <id>`)"))
+    if str_trim_all(wanted).length() == 0 {
+        if vaults.length() > 1 {
+            return error(domain.coded(domain.ERR_USAGE, "the server at {base} keeps {vaults.length()} vaults: choose one by its id (`flint vault connect {base} --list`, then `--id <id>`)"))
         }
         return vaults[0]
     }
@@ -319,11 +319,11 @@ fn choose_remote_vault[R: ports.VaultRemote](remote: R, base: str, token: str, w
 pub fn replace_remote_token[L: ports.RemoteLinkStore, R: ports.VaultRemote, T: ports.Keychain](links: L, remote: R, tokens: T, path: str, token: str) -> domain.RemoteLink! {
     link := try load_link(links, path)
     clean_token := str_trim_all(token)
-    if clean_token.len() == 0 {
+    if clean_token.length() == 0 {
         return error(domain.coded(domain.ERR_USAGE, "the server's token is needed"))
     }
     got := try remote.remote_get(domain.remote_vault_url(link.url, link.vault_id), clean_token, link.version)
-    if got.found && got.vault_id.len() > 0 && got.vault_id != link.vault_id {
+    if got.found && got.vault_id.length() > 0 && got.vault_id != link.vault_id {
         return error(domain.coded(domain.ERR_CONFLICT, "the server at {link.url} answered for another vault; the token was not replaced"))
     }
     // Looked up again: a vault disconnected while the server was asked has no token
@@ -370,10 +370,10 @@ pub fn remote_status[C: ports.Crypto, S: ports.VaultStore, L: ports.RemoteLinkSt
     if i < 0 {
         return no_remote_status()
     }
-    l := list[usize(i)]
+    l := list[i64(i)]
     mut pending := true
     data := store.vault_file_bytes(path) or []
-    if data.len() > 0 {
+    if data.length() > 0 {
         h := try file_hash(crypto, data)
         pending = h != l.synced_hash
     }
@@ -405,7 +405,7 @@ pub fn remote_connected[L: ports.RemoteLinkStore](links: L, path: str) -> bool {
 pub fn sync_vault[C: ports.Crypto, S: ports.VaultStore, L: ports.RemoteLinkStore, R: ports.VaultRemote, K: ports.Keychain, T: ports.Keychain](crypto: C, mut store: S, links: L, remote: R, keychain: K, tokens: T, mut session: VaultSession, new_password: str, now_ms: i64) -> SyncOutcome! {
     // The store holds the key a merge opens the server's copy with; re-keying to a
     // password set on another machine also needs the session's secrets key.
-    if new_password.len() > 0 && session.secrets_key.len() == 0 {
+    if new_password.length() > 0 && session.secrets_key.length() == 0 {
         return error(domain.coded(domain.ERR_LOCKED, "the vault is locked; unlock it to take the new master password"))
     }
     mut link := try load_link(links, session.path)
@@ -482,7 +482,7 @@ fn sync_rounds[C: ports.Crypto, S: ports.VaultStore, L: ports.RemoteLinkStore, R
                 return error(domain.coded(domain.ERR_CONFLICT, "the server at {link.url} answered for another vault; run `flint vault disconnect`"))
             }
             theirs := try open_server_copy(crypto, mut store, keychain, mut session, mut res, got.data, new_password)
-            if theirs.vault_id.len() > 0 && theirs.vault_id != session.id {
+            if theirs.vault_id.length() > 0 && theirs.vault_id != session.id {
                 return error(domain.coded(domain.ERR_CONFLICT, "the server's copy is another vault; run `flint vault disconnect`"))
             }
             // Read and replaced in one transaction: a write made here meanwhile waits
@@ -552,7 +552,7 @@ fn open_server_copy[C: ports.Crypto, S: ports.VaultStore, K: ports.Keychain](cry
         if domain.error_code_of(msg) != domain.ERR_WRONG_PASSWORD {
             return error(msg)
         }
-        if new_password.len() == 0 {
+        if new_password.length() == 0 {
             return error(domain.coded(domain.ERR_WRONG_PASSWORD, "the vault's master password was changed on another machine: sync again with the new one (`flint vault sync` asks for it)"))
         }
         salt := try domain.vault_blob_salt(data)

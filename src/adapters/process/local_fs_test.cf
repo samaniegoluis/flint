@@ -21,7 +21,7 @@ test "LocalFs satisfies the LocalFiles port" {
 
 test "local files: write, stat, list, read, rename, remove, with stable codes" {
     mut base := (os.getenv("TMPDIR") or "")
-    if base.len() == 0 {
+    if base.length() == 0 {
         base = "/tmp"
     }
     dir := base + "/flint-localfs-{time.now_ms()}"
@@ -44,12 +44,12 @@ test "local files: write, stat, list, read, rename, remove, with stable codes" {
     assert_eq(st.size, 11)
     try l.local_file_open(path, false, false)
     back := try l.local_file_read()
-    assert_eq(back.len(), 11)
+    assert_eq(back.length(), 11)
     assert_eq(try l.local_file_read(), "")
     try l.local_file_close()
     try l.local_mkdir(dir + "/sub")
     list := try l.local_list(dir)
-    assert_eq(list.len(), 2)
+    assert_eq(list.length(), 2)
     got_code = "ok"
     l.local_list(path) or err { got_code = domain.error_code_of("{err.message()}") }
     assert_eq(got_code, "not_a_directory")

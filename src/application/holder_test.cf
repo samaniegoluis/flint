@@ -169,7 +169,7 @@ fn (self: FakeHolder) sleep_ms(ms: i64) {
             c.book = domain.empty_access_book()
             return
         }
-        for i in 0..c.book.pending.len() {
+        for i in 0..c.book.pending.length() {
             ap := c.book.pending[i]
             if ap.state != domain.APPROVAL_PENDING {
                 continue
@@ -202,12 +202,12 @@ fn (self: FakeHolder) hint_send(h: str) {
 
 fn (self: FakeHolder) hint_wait(_ms: i64) -> str {
     return self.cell.with_lock(|mut c: HolderCell| -> str {
-        if c.hints.len() == 0 {
+        if c.hints.length() == 0 {
             return ""
         }
         h := c.hints[0]
         mut rest: []str = []
-        for i in 1..c.hints.len() {
+        for i in 1..c.hints.length() {
             rest.push(c.hints[i])
         }
         c.hints = rest
@@ -383,7 +383,7 @@ test "an approval is asked in the window, answered, and its grant covers the nex
     assert_eq(ev.count("show_window"), 1)
     assert_eq(ev.count("access_resolved:allowed"), 1)
     assert_eq(ev.count("activity_added:allowed:running"), 1)
-    assert_eq(w.h.access_book().pending.len(), usize(0), "the answered approval leaves the book")
+    assert_eq(w.h.access_book().pending.length(), i64(0), "the answered approval leaves the book")
 
     // The grant covers the next request: no window.
     w.h.set_answer("")
@@ -459,15 +459,15 @@ test "the window's Allow proves presence first, then becomes a grant; Deny and R
     mut refused := false
     holder_access_answer(w.c, w.store, FakePresence{ method: "touchid", answer: false }, w.h, mut ev, w.h, allow) or { refused = true }
     assert(refused, "no presence, no grant")
-    assert_eq(w.h.access_book().grants.len(), usize(0))
+    assert_eq(w.h.access_book().grants.length(), i64(0))
     try holder_access_answer(w.c, w.store, FakePresence{ method: "touchid", answer: true }, w.h, mut ev, w.h, allow)
-    assert_eq(w.h.access_book().grants.len(), usize(1))
+    assert_eq(w.h.access_book().grants.length(), i64(1))
     assert_eq(ev.count("access_changed:1"), 1)
     g := w.h.access_book().grants[0]
     try holder_access_notify(w.h, mut ev, g.id, true)
     assert(w.h.access_book().grants[0].notify)
     try holder_stop_grant(w.store, w.tokens, w.h, mut ev, w.h, "", "")
-    assert_eq(w.h.access_book().grants.len(), usize(0))
+    assert_eq(w.h.access_book().grants.length(), i64(0))
     assert_eq(ev.count("access_changed:0"), 1)
     assert_eq(ev.count("activity_added:stopped"), 1, "the grant stopped leaves its line")
     stopped := try w.tokens.activity_page(0, 1)
@@ -518,7 +518,7 @@ test "a sync tick runs only while unlocked and connected, and tells the front wh
 
     // Locked: nothing.
     holder_sync_tick(crypto, mut a.store, a.links, remote, a.kc, settings, h, mut ev, h, mut clock, domain.SYNC_HINT_NOW, false)
-    assert_eq(ev.heard.len(), usize(0))
+    assert_eq(ev.heard.length(), i64(0))
 
     holder_adopt(h, a.session, 1000)
     holder_sync_tick(crypto, mut a.store, a.links, remote, a.kc, settings, h, mut ev, h, mut clock, domain.SYNC_HINT_NOW, false)
@@ -568,9 +568,9 @@ test "a waiting request reaches a phone that may answer, once, and is only count
     assert_eq(to_answer, 1, ev.logged.join(" | "))
     assert_eq(at_desk, 1)
     // Nothing changed: nothing is sent again.
-    before := ev.logged.len()
+    before := ev.logged.length()
     phone_push_states(FakeCrypto{ derive_calls: 0 }, w.c, w.c, gw.store, gw.tokens, w.keys, w.files, h, mut ev, h, mut target, mut desk, false, mut cl, mut sock)
-    assert_eq(ev.logged.len(), before)
+    assert_eq(ev.logged.length(), before)
 }
 
 fn relay_grant(id: str, gw: GateWorld, expires_ms: i64) -> domain.Grant {
@@ -623,7 +623,7 @@ test "a grant given, used or stopped sends every phone its state again, with wha
     e.grant = "g1"
     _ = try record_activity(mut gw.tokens, e, 5)
     grants := desk_grants(gw.tokens, h.access_book(), held_catalog(h, gw.store), h.now_ms(), desk.offset)
-    assert_eq(grants.len(), usize(1))
+    assert_eq(grants.length(), i64(1))
     assert_eq(grants[0].ran, 1)
     assert_eq(grants[0].approved.by, domain.MOBILE_APPROVED_DESK)
     phone_push_states(FakeCrypto{ derive_calls: 0 }, w.c, w.c, gw.store, gw.tokens, w.keys, w.files, h, mut ev, h, mut target, mut desk, true, mut cl, mut sock)
@@ -647,7 +647,7 @@ test "a phone's stop ends the grant, leaves a line naming it, and a stop of a gr
     relay_both_online(mut desk, book)
     mut ev := new_fake_front()
     phone_stop_take(FakeCrypto{ derive_calls: 0 }, w.c, w.c, gw.store, gw.tokens, w.keys, w.files, h, mut ev, h, mut target, mut desk, ph, phone_stop_message("g1"), mut cl, mut sock)
-    assert_eq(h.access_book().grants.len(), usize(1))
+    assert_eq(h.access_book().grants.length(), i64(1))
     assert_eq(h.access_book().grants[0].id, "g2")
     line := (try gw.tokens.activity_page(0, 1))[0]
     assert_eq(line.event, domain.ACTIVITY_EVENT_GRANT_STOPPED)
@@ -660,10 +660,10 @@ test "a phone's stop ends the grant, leaves a line naming it, and a stop of a gr
 
     phone_stop_take(FakeCrypto{ derive_calls: 0 }, w.c, w.c, gw.store, gw.tokens, w.keys, w.files, h, mut ev, h, mut target, mut desk, ph, phone_stop_message("g1"), mut cl, mut sock)
     phone_stop_take(FakeCrypto{ derive_calls: 0 }, w.c, w.c, gw.store, gw.tokens, w.keys, w.files, h, mut ev, h, mut target, mut desk, ph, "not json", mut cl, mut sock)
-    assert_eq(h.access_book().grants.len(), usize(1), "a repeated stop and one that does not read change nothing")
+    assert_eq(h.access_book().grants.length(), i64(1), "a repeated stop and one that does not read change nothing")
     assert_eq(count_logged(ev, "changed nothing (not_found)"), 1)
     assert_eq(count_logged(ev, "does not read"), 1)
-    assert_eq((try gw.tokens.activity_page(0, 10)).len(), usize(1), "one line for one stop")
+    assert_eq((try gw.tokens.activity_page(0, 10)).length(), i64(1), "one line for one stop")
 }
 
 test "a phone that asks to be unpaired is unpaired on the server and here, the other kept (milestone 105)" {
@@ -674,11 +674,11 @@ test "a phone that asks to be unpaired is unpaired on the server and here, the o
     mut ev := new_fake_front()
     phone_unpair_take(w.c, w.keys, w.files, w.api, mut ev, mut target, book.phones[0])
     after := try pair_book_load(w.c, w.keys, w.files, PAIR_VAULT)
-    assert_eq(after.phones.len(), usize(1))
+    assert_eq(after.phones.length(), i64(1))
     assert_eq(after.phones[0].device, book.phones[1].device)
     assert(w.api.called("unpair {book.phones[0].device}"), "removed on the server as Settings → Phone does (D-205)")
     assert_eq(ev.count("phone_presence:"), 1, "Settings → Phone reads the list again")
-    assert_eq(target.book.phones.len(), usize(1), "the loop's book drops it at once: no state sealed for it until the reload")
+    assert_eq(target.book.phones.length(), i64(1), "the loop's book drops it at once: no state sealed for it until the reload")
     assert_eq(target.book.phones[0].device, book.phones[1].device)
     // Asked again (the message came twice): nothing left to do, nothing broken.
     phone_unpair_take(w.c, w.keys, w.files, w.api, mut ev, mut target, book.phones[0])
@@ -699,7 +699,7 @@ test "a lock keeps the book read at the last unlock; a Flint never unlocked has 
     held := phone_hold_locked(relay_target(book))
     assert(held.ok)
     assert(held.locked)
-    assert_eq(held.ceilings.len(), usize(2))
+    assert_eq(held.ceilings.length(), i64(2))
     assert_eq(held.ceilings[0], book.phones[0].seq.sent + PAIR_SEQ_RESERVE)
     // Held again: the same reserve, not a new one.
     again := phone_hold_locked(held)
@@ -864,9 +864,9 @@ test "a new socket sends every phone its hello again, each once (milestone 108)"
     book := try pair_book_load(w.c, w.keys, w.files, PAIR_VAULT)
     first := book.phones[0].device
     all := phone_all_hellos(book, [first])
-    assert_eq(all.len(), book.phones.len())
+    assert_eq(all.length(), book.phones.length())
     assert_eq(all[0], first)
-    assert_eq(phone_all_hellos(book, all).len(), book.phones.len())
+    assert_eq(phone_all_hellos(book, all).length(), book.phones.length())
 }
 
 test "a system whose WebSocket cannot open the relay refuses to pair, with why (milestone 108)" {
@@ -904,14 +904,14 @@ test "a phone's log query is answered with its page, filtered, and one that does
     phone_log_take(w.c, w.c, gw.tokens, w.keys, w.files, mut ev, mut target, book.phones[0], phone_log_query_message(q), mut cl, mut sock)
     assert_eq(count_logged(ev, "a log page for"), 1, ev.logged.join(" | "))
     assert_eq(count_logged(ev, ": 2 of 3"), 1)
-    assert_eq(cl.outbox.len(), usize(1))
+    assert_eq(cl.outbox.length(), i64(1))
     page := desk_log_answer(gw.tokens, q)
     assert_eq(page.lines[0].command, "df -h")
     assert(page.more)
     assert(!desk_log_page_message(page).contains("flint-token-marker"), "no token in a page")
     phone_log_take(w.c, w.c, gw.tokens, w.keys, w.files, mut ev, mut target, book.phones[0], "{\"type\":\"log_query\",\"limit\":\"x\"}", mut cl, mut sock)
     assert_eq(count_logged(ev, "a log query from"), 1)
-    assert_eq(cl.outbox.len(), usize(1), "nothing sent for a query that does not read")
+    assert_eq(cl.outbox.length(), i64(1), "nothing sent for a query that does not read")
 }
 
 test "a live view sends its page, then each line as it starts and ends, and ends with the grant" {
@@ -938,27 +938,27 @@ test "a live view sends its page, then each line as it starts and ends, and ends
     phone_live_take(w.c, w.c, gw.tokens, w.keys, w.files, h, mut ev, h, mut target, mut desk, ph, phone_live_message(domain.MobileLive{ grant: "g1", request: "" }), mut cl, mut sock)
     assert_eq(count_logged(ev, "a live view for"), 1, ev.logged.join(" | "))
     assert_eq(count_logged(ev, ": 1 earlier"), 1)
-    assert_eq(desk.lives.len(), usize(1))
-    assert_eq(cl.outbox.len(), usize(1))
+    assert_eq(desk.lives.length(), i64(1))
+    assert_eq(cl.outbox.length(), i64(1))
     // Nothing new: nothing sent.
     phone_live_turns(w.c, w.c, gw.tokens, w.keys, w.files, h, mut ev, h, mut target, mut desk, mut cl, mut sock)
-    assert_eq(cl.outbox.len(), usize(1))
+    assert_eq(cl.outbox.length(), i64(1))
     // A command starts under it, then ends: two lines, the same id.
     id := try record_activity(mut gw.tokens, live_entry(gw, "g1", "git pull", domain.ACTIVITY_RUNNING), 5)
     phone_live_turns(w.c, w.c, gw.tokens, w.keys, w.files, h, mut ev, h, mut target, mut desk, mut cl, mut sock)
-    assert_eq(cl.outbox.len(), usize(2))
+    assert_eq(cl.outbox.length(), i64(2))
     _ = try gw.tokens.activity_finish(id, domain.ActivityEnd{ exit: 0, duration_ms: 1200, result: "" })
     phone_live_turns(w.c, w.c, gw.tokens, w.keys, w.files, h, mut ev, h, mut target, mut desk, mut cl, mut sock)
-    assert_eq(cl.outbox.len(), usize(3))
+    assert_eq(cl.outbox.length(), i64(3))
     // Another grant's command is not this view's.
     _ = try record_activity(mut gw.tokens, live_entry(gw, "g9", "whoami", domain.ACTIVITY_ENDED), 5)
     phone_live_turns(w.c, w.c, gw.tokens, w.keys, w.files, h, mut ev, h, mut target, mut desk, mut cl, mut sock)
-    assert_eq(cl.outbox.len(), usize(3))
+    assert_eq(cl.outbox.length(), i64(3))
     // The grant stopped: its stop line goes, then the view ends.
     try holder_stop_grant(gw.store, gw.tokens, h, mut ev, h, "g1", ph.device)
     phone_live_turns(w.c, w.c, gw.tokens, w.keys, w.files, h, mut ev, h, mut target, mut desk, mut cl, mut sock)
-    assert_eq(cl.outbox.len(), usize(4), "the grant_stopped line")
-    assert_eq(desk.lives.len(), usize(0))
+    assert_eq(cl.outbox.length(), i64(4), "the grant_stopped line")
+    assert_eq(desk.lives.length(), i64(0))
     assert_eq(count_logged(ev, "ended with what it watched"), 1)
 }
 
@@ -979,15 +979,15 @@ test "a live view ends with live_stop or the phone leaving, and a grant gone get
     for ph in book.phones {
         phone_live_take(w.c, w.c, gw.tokens, w.keys, w.files, h, mut ev, h, mut target, mut desk, ph, phone_live_message(domain.MobileLive{ grant: "g1", request: "" }), mut cl, mut sock)
     }
-    assert_eq(desk.lives.len(), usize(2))
+    assert_eq(desk.lives.length(), i64(2))
     // A second live from the same phone replaces its first.
     phone_live_take(w.c, w.c, gw.tokens, w.keys, w.files, h, mut ev, h, mut target, mut desk, book.phones[0], phone_live_message(domain.MobileLive{ grant: "g1", request: "" }), mut cl, mut sock)
-    assert_eq(desk.lives.len(), usize(2))
+    assert_eq(desk.lives.length(), i64(2))
     phone_end_live(mut desk, book.phones[0].device)
-    assert_eq(desk.lives.len(), usize(1))
+    assert_eq(desk.lives.length(), i64(1))
     assert_eq(desk.lives[0].device, book.phones[1].device)
     phone_live_take(w.c, w.c, gw.tokens, w.keys, w.files, h, mut ev, h, mut target, mut desk, book.phones[0], phone_live_message(domain.MobileLive{ grant: "gone", request: "" }), mut cl, mut sock)
-    assert_eq(desk.lives.len(), usize(1), "a grant gone: its page, no view")
+    assert_eq(desk.lives.length(), i64(1), "a grant gone: its page, no view")
     assert_eq(count_logged(ev, ", ended"), 1)
     phone_live_take(w.c, w.c, gw.tokens, w.keys, w.files, h, mut ev, h, mut target, mut desk, book.phones[0], "{\"type\":\"live\"}", mut cl, mut sock)
     assert_eq(count_logged(ev, "does not read"), 1)
@@ -1005,12 +1005,12 @@ test "a request allowed once is watched until its command ends" {
     id := try record_activity(mut gw.tokens, e, 5)
     mut lv := o.live
     t1 := desk_live_turn(gw.tokens, h.access_book(), mut lv, h.now_ms())
-    assert_eq(t1.lines.len(), usize(1))
+    assert_eq(t1.lines.length(), i64(1))
     assert(t1.lines[0].running)
     assert(t1.open)
     _ = try gw.tokens.activity_finish(id, domain.ActivityEnd{ exit: 1, duration_ms: 2400, result: "" })
     t2 := desk_live_turn(gw.tokens, h.access_book(), mut lv, h.now_ms())
-    assert_eq(t2.lines.len(), usize(1))
+    assert_eq(t2.lines.length(), i64(1))
     assert_eq(t2.lines[0].exit, 1)
     assert(!t2.open)
 }

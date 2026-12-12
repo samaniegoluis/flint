@@ -162,8 +162,8 @@ test "an approval is answered once" {
     c := Caller{ uid: 501, chain: agent_chain() }
     mut book := empty_access_book()
     book.pending.push(new_approval("a1", "v1", c, "flint host list", AccessNeed{ action: ACCESS_READ, host: "" }, 0))
-    assert_eq(waiting_approvals(book, 10).len(), 1)
-    assert_eq(waiting_approvals(book, APPROVAL_WAIT_MS).len(), 0)
+    assert_eq(waiting_approvals(book, 10).length(), 1)
+    assert_eq(waiting_approvals(book, APPROVAL_WAIT_MS).length(), 0)
     assert(set_approval_state(mut book, "a1", APPROVAL_DENIED))
     assert(!set_approval_state(mut book, "a1", APPROVAL_ALLOWED))
     denied := find_approval(book, "a1") or new_approval("", "", Caller{}, "", AccessNeed{}, 0)
@@ -211,10 +211,10 @@ test "the proposed grant of a copy between two hosts names both" {
     ap := new_approval("a1", "v1", c, "flint cp api-01:/a lab-01:/b", AccessNeed{ action: ACCESS_EXEC, host: "api-01", host2: "lab-01" }, 0)
     g := try proposed_grant(ap, test_catalog(), "g1", 0)
     assert(!g.scope.all)
-    assert_eq(g.scope.hosts.len(), 2)
+    assert_eq(g.scope.hosts.length(), 2)
     assert(grant_covers(g, "v1", ap.need, test_catalog(), 5))
     same := new_approval("a2", "v1", c, "flint cp lab-01:/a lab-01:/b", AccessNeed{ action: ACCESS_EXEC, host: "lab-01", host2: "lab-01" }, 0)
-    assert_eq((try proposed_grant(same, test_catalog(), "g2", 0)).scope.hosts.len(), 1)
+    assert_eq((try proposed_grant(same, test_catalog(), "g2", 0)).scope.hosts.length(), 1)
     half := new_approval("a3", "v1", c, "flint cp api-01:/a nope:/b", AccessNeed{ action: ACCESS_EXEC, host: "api-01", host2: "nope" }, 0)
     assert((try proposed_grant(half, test_catalog(), "g3", 0)).scope.all)
 }
@@ -253,7 +253,7 @@ test "a root period covers exec --sudo by its caller on its one host, until it e
     p := try root_period_from_approval(root_approval("api-01"), cat, "r1", "2m", 1000)
     assert(p.root && p.notify && !p.read && !p.exec && !p.write)
     assert_eq(p.expires_ms, 1000 + 120000)
-    assert_eq(p.scope.hosts.len(), 1)
+    assert_eq(p.scope.hosts.length(), 1)
     assert(find_root_period([p], agent, "v1", sudo_need("api-01"), cat, 1001, true) != none)
     // The alias is matched without case, as everywhere else.
     assert(find_root_period([p], agent, "v1", sudo_need("API-01"), cat, 1001, true) != none)
@@ -321,7 +321,7 @@ test "turning the setting off ends every root period and its typed password" {
     book.period_typed.push(SudoTyped{ id: "r1", password: "pw" })
     assert_eq(period_sudo_typed(book, "r1"), "pw")
     assert_eq(end_root_periods(mut book), 1)
-    assert_eq(book.grants.len(), 1)
+    assert_eq(book.grants.length(), 1)
     assert_eq(period_sudo_typed(book, "r1"), "")
 }
 
@@ -336,7 +336,7 @@ test "a root period's typed password goes when it is revoked or ends" {
     assert_eq(period_sudo_typed(book, "r1"), "")
     assert_eq(period_sudo_typed(book, "r2"), "two")
     assert(revoke_grant(mut book, "r2"))
-    assert_eq(book.period_typed.len(), 0)
+    assert_eq(book.period_typed.length(), 0)
 }
 
 test "a root period's bell stays on" {

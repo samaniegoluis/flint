@@ -33,7 +33,7 @@ fn recent_name(recents: config.JsonRecentStore, path: str) -> str {
 // The headless end-to-end runs (and only they) may shorten every approval wait with
 // FLINT_APPROVAL_WAIT_MS, to check a timeout in seconds; 0 for none.
 fn approval_wait_override_ms() -> i64 {
-    if (os.getenv("FLINT_GUI_E2E") or "").len() > 0 {
+    if (os.getenv("FLINT_GUI_E2E") or "").length() > 0 {
         return i64.parse((os.getenv("FLINT_APPROVAL_WAIT_MS") or "")) or 0
     }
     return 0

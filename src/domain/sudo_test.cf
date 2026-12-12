@@ -82,3 +82,15 @@ test "a password that is part of the prompt's nonce does not hide the prompt" {
     rest := sudo_feed(mut e, "dy")
     assert_eq(rest.output, "y")
 }
+
+test "text outside ASCII before the prompt, and a character cut by a chunk, keep every byte" {
+    mut w := new_sudo_watch(sudo_prompt("ab12"), "contraseña")
+    a := sudo_feed(mut w, "año ✓ 😀\n[flint-sudo:ab12]")
+    assert(a.send_password)
+    assert_eq(a.output, "año ✓ 😀\n")
+    full := "Güenas contraseña\n"
+    b := sudo_feed(mut w, byte_slice(full, 0, 2))
+    c := sudo_feed(mut w, byte_tail(full, 2))
+    assert_eq(b.output + c.output, "Güenas \n")
+    assert_eq(sudo_flush(mut w), "")
+}

@@ -30,7 +30,7 @@ test "a query with no filter keeps every line, newest first, with the window's h
     p := desk_log_page(log_q(), log_fixture())
     assert_eq(p.query, "q-1")
     assert_eq(p.total, i64(6))
-    assert_eq(p.lines.len(), usize(6))
+    assert_eq(p.lines.length(), i64(6))
     assert_eq(p.lines[0].id, i64(6))
     assert(!p.more)
     assert_eq(p.hosts, ["db1", "prod-api-01", "CodeBox"])
@@ -45,7 +45,7 @@ test "host, caller, outcome and grant each narrow total, and the choices stay th
     q.hosts = ["PROD-API-01"]
     p := desk_log_page(q, log_fixture())
     assert_eq(p.total, i64(3))
-    assert_eq(p.hosts.len(), usize(3))
+    assert_eq(p.hosts.length(), i64(3))
     q.callers = ["Claude Code"]
     q.outcomes = [MOBILE_OUTCOME_FAILED]
     f := desk_log_page(q, log_fixture())
@@ -63,7 +63,7 @@ test "pages go by before and limit, total stays the whole match, and limit is ca
     mut q := log_q()
     q.limit = 2
     p1 := desk_log_page(q, log_fixture())
-    assert_eq(p1.lines.len(), usize(2))
+    assert_eq(p1.lines.length(), i64(2))
     assert(p1.more)
     assert_eq(p1.total, i64(6))
     q.before = p1.lines[1].id
@@ -72,7 +72,7 @@ test "pages go by before and limit, total stays the whole match, and limit is ca
     assert(p2.more)
     q.before = 2
     p3 := desk_log_page(q, log_fixture())
-    assert_eq(p3.lines.len(), usize(1))
+    assert_eq(p3.lines.length(), i64(1))
     assert(!p3.more)
     q.limit = 5000
     assert_eq(mobile_log_limit(q), MOBILE_LOG_LIMIT_MAX)
@@ -114,8 +114,8 @@ test "a live view's first page never reaches before the grant and carries no cho
     lv := MobileLive{ grant: "g1", request: "" }
     p := desk_live_page(lv, log_fixture(), 1004)
     assert_eq(p.query, "live:g1")
-    assert_eq(p.lines.len(), usize(3))
-    assert_eq(p.hosts.len(), usize(0))
+    assert_eq(p.lines.length(), i64(3))
+    assert_eq(p.hosts.length(), i64(0))
     assert_eq(mobile_live_id(MobileLive{ grant: "", request: "r9" }), "r9")
 }
 
@@ -131,14 +131,14 @@ test "a live view sends what it has not sent, oldest first, and a command's end 
         seen.push(desk_live_key(e))
     }
     news := desk_live_news(list, seen)
-    assert_eq(news.len(), usize(1))
+    assert_eq(news.length(), i64(1))
     assert_eq(news[0].id, i64(8))
     seen.push(desk_live_key(news[0]))
     mut ended := run
     ended.state = ACTIVITY_ENDED
     list[0] = ended
     again := desk_live_news(list, seen)
-    assert_eq(again.len(), usize(1))
+    assert_eq(again.length(), i64(1))
     assert_eq(again[0].state, ACTIVITY_ENDED)
     mut two := log_entry(9, "Codex", "db1", ACTIVITY_DENIED, 0)
     two.grant = "g1"
@@ -157,13 +157,13 @@ test "a stop line keeps how long its grant was open, for B5.3s's Ran" {
 test "a line carries at most MOBILE_LINE_COMMAND_MAX bytes of its command, cut on a character" {
     short := "uptime"
     assert_eq(mobile_line_command(short), short)
-    edge := "x".repeat(usize(MOBILE_LINE_COMMAND_MAX))
+    edge := "x".repeat(i64(MOBILE_LINE_COMMAND_MAX))
     assert_eq(mobile_line_command(edge), edge)
-    long := "é".repeat(usize(MOBILE_LINE_COMMAND_MAX))
+    long := "é".repeat(i64(MOBILE_LINE_COMMAND_MAX))
     cut := mobile_line_command(long)
-    assert(i64(cut.len()) <= MOBILE_LINE_COMMAND_MAX)
+    assert(cut.bytes().length() <= MOBILE_LINE_COMMAND_MAX)
     assert(cut.ends_with("é…"))
     mut e := log_entry(1, "Codex", "db1", ACTIVITY_ENDED, 0)
     e.command = "cat <<'EOF'\n" + "y".repeat(20000)
-    assert(i64(desk_line(e).command.len()) <= MOBILE_LINE_COMMAND_MAX)
+    assert(desk_line(e).command.bytes().length() <= MOBILE_LINE_COMMAND_MAX)
 }

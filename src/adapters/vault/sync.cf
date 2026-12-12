@@ -143,7 +143,7 @@ fn (mut self: SqlVaultStore) vault_attach_copy(path: str, page_key: []byte, salt
     if !fs.exists(path) {
         return error(domain.coded(domain.ERR_NOT_FOUND, "no file at {path}"))
     }
-    if self.work_dir.len() == 0 {
+    if self.work_dir.length() == 0 {
         return error(domain.coded(domain.ERR_INTERNAL, "no folder for the copy to merge"))
     }
     self.vault_detach()
@@ -169,7 +169,7 @@ fn (mut self: SqlVaultStore) vault_attach_copy(path: str, page_key: []byte, salt
 
 // Removes the private copy `vault_attach_copy` made, if any.
 fn (mut self: SqlVaultStore) drop_copy() {
-    if self.copy_path.len() > 0 {
+    if self.copy_path.length() > 0 {
         _ = fs.remove(self.copy_path)
         _ = fs.remove(self.copy_path + "-journal")
         self.copy_path = ""
@@ -181,10 +181,10 @@ fn (mut self: SqlVaultStore) drop_copy() {
 // Where a downloaded copy is written to be opened: the copy store's folder, or the
 // config folder the activity files live under.
 fn (self: SqlVaultStore) scratch_dir() -> str! {
-    if self.work_dir.len() > 0 {
+    if self.work_dir.length() > 0 {
         return self.work_dir
     }
-    if self.act_dir.len() > 0 {
+    if self.act_dir.length() > 0 {
         return fs.dirname(self.act_dir)
     }
     return error(domain.coded(domain.ERR_INTERNAL, "no folder for a downloaded copy"))
@@ -204,11 +204,11 @@ fn (self: SqlVaultStore) vault_file_bytes(path: str) -> []byte! {
 fn (self: SqlVaultStore) vault_blob_records(data: []byte, page_key: []byte, salt: []byte) -> domain.BlobRecords! {
     mut key := page_key
     mut s := salt
-    if key.len() == 0 {
+    if key.length() == 0 {
         key = self.open_key
         s = self.open_salt
     }
-    if key.len() == 0 {
+    if key.length() == 0 {
         return error(domain.core_msg(domain.MSG_VAULT_NOT_UNLOCKED, []))
     }
     dir := try self.scratch_dir()
@@ -240,7 +240,7 @@ fn (self: SqlVaultStore) vault_write_new(path: str, data: []byte) -> void! {
         return error(domain.coded(domain.ERR_EXISTS, "a file already exists at {path}"))
     }
     dir := fs.dirname(path)
-    if dir.len() > 0 && !fs.is_dir(dir) {
+    if dir.length() > 0 && !fs.is_dir(dir) {
         return error(domain.coded(domain.ERR_NOT_FOUND, "no folder {dir}"))
     }
     tmp := path + ".download"

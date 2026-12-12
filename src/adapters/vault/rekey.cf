@@ -179,7 +179,7 @@ fn write_secret_rows(db: CipherDb, secrets: domain.VaultSecrets) -> void! {
     hosts := try count_rows(db, "hosts")
     keys := try count_rows(db, "ssh_keys")
     creds := try count_rows(db, "credentials")
-    if hosts != i64(secrets.hosts.len()) || keys != i64(secrets.keys.len()) || creds != i64(secrets.creds.len()) {
+    if hosts != i64(secrets.hosts.length()) || keys != i64(secrets.keys.length()) || creds != i64(secrets.creds.length()) {
         return error(domain.coded(domain.ERR_CONFLICT, "the vault changed while its password was being changed; try again"))
     }
     for h in secrets.hosts {
@@ -258,7 +258,7 @@ fn (mut self: SqlVaultStore) vault_rekey_commit(path: str, page_key: []byte, sal
         return error(domain.coded(domain.ERR_IO, "cannot put the new vault in place: {err.message()}"))
     }
     dir := fs.dirname(path)
-    if dir.len() > 0 {
+    if dir.length() > 0 {
         _ = sync_folder(dir)
     }
     mut old := self.conn()
@@ -295,10 +295,10 @@ fn (mut self: SqlVaultStore) activity_rekey_commit(key: []byte) -> void! {
 
 // Removes what a prepare left; the open files are untouched.
 fn (mut self: SqlVaultStore) vault_rekey_abort(path: str) {
-    if path.len() > 0 && fs.exists(path + REKEY_SUFFIX) {
+    if path.length() > 0 && fs.exists(path + REKEY_SUFFIX) {
         _ = fs.remove(path + REKEY_SUFFIX)
     }
-    if self.act_path.len() > 0 && fs.exists(self.act_path + ACTIVITY_REKEY_SUFFIX) {
+    if self.act_path.length() > 0 && fs.exists(self.act_path + ACTIVITY_REKEY_SUFFIX) {
         _ = fs.remove(self.act_path + ACTIVITY_REKEY_SUFFIX)
     }
 }

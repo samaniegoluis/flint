@@ -16,7 +16,7 @@ import "../../domain"
 pub fn process_args() -> []str {
     all := os.args()
     mut list: []str = []
-    for i in 1..all.len() {
+    for i in 1..all.length() {
         list.push(all[i])
     }
     return list

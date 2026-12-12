@@ -10,9 +10,9 @@ package ports
 import "../domain"
 
 pub type PairCrypto interface {
-    random_bytes(n: usize) -> []byte
+    random_bytes(n: i64) -> []byte
     // BLAKE2b of `data`, `out_len` bytes.
-    digest(data: []byte, out_len: usize) -> []byte!
+    digest(data: []byte, out_len: i64) -> []byte!
     // BLAKE2b-256 of `data` keyed with `key` (the offer's MAC, §2.2).
     keyed_digest(key: []byte, data: []byte) -> []byte!
     // Constant-time comparison.

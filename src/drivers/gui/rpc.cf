@@ -415,7 +415,7 @@ fn rpc_app_info(e2e: bool) -> str! {
 }
 
 fn system_language(e2e: bool) -> str {
-    if e2e && (os.getenv("FLINT_E2E_LANGUAGE") or "").len() > 0 {
+    if e2e && (os.getenv("FLINT_E2E_LANGUAGE") or "").length() > 0 {
         return domain.language_of_locale((os.getenv("FLINT_E2E_LANGUAGE") or ""))
     }
     return uievents.os_language()
@@ -472,7 +472,7 @@ type E2eFileDialogs struct {
 fn (self: E2eFileDialogs) choose_files_to_open(_title: str) -> []str {
     mut out: []str = []
     for p in (os.getenv("FLINT_E2E_OPEN_FILES") or "").split("\n") {
-        if p.len() > 0 {
+        if p.length() > 0 {
             out.push(process.local_slashes(p))
         }
     }
@@ -481,7 +481,7 @@ fn (self: E2eFileDialogs) choose_files_to_open(_title: str) -> []str {
 
 fn (self: E2eFileDialogs) choose_folder(_title: str) -> str {
     paths := self.choose_files_to_open("")
-    if paths.len() == 0 {
+    if paths.length() == 0 {
         return ""
     }
     return paths[0]
@@ -496,7 +496,7 @@ fn rpc_e2e_dialog_files(params: str) -> str! {
 fn rpc_e2e_opened() -> str! {
     seen := (os.getenv("FLINT_E2E_OPENED") or "")
     mut urls: []str = []
-    if seen.len() > 0 {
+    if seen.length() > 0 {
         urls = seen.split("\n")
     }
     return json.stringify(E2eDialogFilesReq{ paths: urls })
@@ -543,7 +543,7 @@ fn rpc_settings_set(params: str, c: flint_crypto.Sodium, mut store: config.JsonS
         st.holder.access_release()
         if ended > 0 {
             process.write_stderr("flint-gui: sudo for a while turned off; {ended} root period(s) ended\n")
-            app.emit("access:changed", domain.GrantsChanged{ count: i64(book.grants.len()) })
+            app.emit("access:changed", domain.GrantsChanged{ count: i64(book.grants.length()) })
         }
     }
     return json.stringify(saved)
@@ -606,12 +606,12 @@ fn rpc_vault_recents(store: vault.LockedVaultStore, recents: config.JsonRecentSt
 // holds the state for its whole run, so a command served over the socket never sees
 // the vault switch under it.
 fn rpc_vault_unlock(req: UnlockReq, c: flint_crypto.Sodium, mut store: vault.LockedVaultStore, kc: flint_keychain.OsKeychain, recents: config.JsonRecentStore, mut st: GuiState) -> application.VaultInfo! {
-    if req.password.len() == 0 {
+    if req.password.length() == 0 {
         // A locked window opens with the master password or presence, never with the
         // keychain's key behind it (milestone 14).
         try st.require_open_window()
     }
-    if req.password.len() == 0 && st.holder.relocked(req.path) && !application.reopens_with_presence(store, kc, req.path) {
+    if req.password.length() == 0 && st.holder.relocked(req.path) && !application.reopens_with_presence(store, kc, req.path) {
         return error(domain.core_msg(domain.MSG_VAULT_RELOCKED, []))
     }
     st.hold()
@@ -621,7 +621,7 @@ fn rpc_vault_unlock(req: UnlockReq, c: flint_crypto.Sodium, mut store: vault.Loc
     close_current(mut store, mut st)
     s := application.unlock_vault(c, mut store, kc, recents, req.path, req.password, req.remember) or err {
         msg := "{err.message()}"
-        if req.password.len() == 0 && domain.locked_by_keychain(msg) {
+        if req.password.length() == 0 && domain.locked_by_keychain(msg) {
             // A Keychain *Deny* (milestone 61), or a Touch ID cancelled (milestone 81):
             // `vault status` says so. The key is there, so the unlock screen ticks
             // Remember on this computer, and unticking it removes the key.
@@ -630,7 +630,7 @@ fn rpc_vault_unlock(req: UnlockReq, c: flint_crypto.Sodium, mut store: vault.Loc
         }
         return error(msg)
     }
-    if req.password.len() > 0 && !req.remember && st.holder.remembered(s.path) {
+    if req.password.length() > 0 && !req.remember && st.holder.remembered(s.path) {
         // Unticked: this computer no longer remembers it.
         _ = application.forget_vault_key(store, kc, s.path)
     }
@@ -643,7 +643,7 @@ fn rpc_vault_unlock(req: UnlockReq, c: flint_crypto.Sodium, mut store: vault.Loc
     application.prune_activity(mut ts, time.unix_seconds()) or err {
         process.write_stderr("flint-gui: the activity log was not pruned ({error_code_of("{err.message()}")})\n")
     }
-    if req.password.len() > 0 {
+    if req.password.length() > 0 {
         // The master password just typed opens the window too.
         st.holder.set_window_locked(false)
     }
@@ -651,7 +651,7 @@ fn rpc_vault_unlock(req: UnlockReq, c: flint_crypto.Sodium, mut store: vault.Loc
         st.holder.set_ask("", "")
         // `token create` and `exec --sudo` are never allowed here: only the approval
         // window allows them.
-        if req.allow && req.password.len() > 0 && asking.len() > 0 && domain.allowed_at_unlock(asking[0].need) {
+        if req.allow && req.password.length() > 0 && asking.length() > 0 && domain.allowed_at_unlock(asking[0].need) {
             allow_on_unlock(asking[0], c, store, st, s.id)
         }
     }
@@ -693,13 +693,13 @@ fn rpc_activity(st: GuiState) -> str! {
 // the request: the path is "" when there is none.
 fn rpc_unlock_request(st: GuiState, recents: config.JsonRecentStore) -> str! {
     (path, caller) := st.holder.ask()
-    if path.len() == 0 || st.unlocked() {
+    if path.length() == 0 || st.unlocked() {
         return json.stringify(domain.UnlockRequest{ path: "", name: "", caller: "", label: "", command: domain.CommandText{ text: "", cut: 0 } })
     }
     asking := st.holder.access_book().asking
     mut label := ""
     mut command := domain.CommandText{ text: caller, cut: 0 }
-    if asking.len() > 0 {
+    if asking.length() > 0 {
         command = asking[0].command
         if domain.allowed_at_unlock(asking[0].need) {
             label = asking[0].label
@@ -866,7 +866,7 @@ fn rpc_key_add(params: str, c: flint_crypto.Sodium, mut store: vault.LockedVault
     try st.require_unlocked()
     req := try parse_req[KeyAddReq](params)
     mut content := req.private_key
-    if req.file.len() > 0 {
+    if req.file.length() > 0 {
         content = fs.read_text(req.file) or {
             return error(domain.coded(domain.ERR_NOT_FOUND, "cannot read the key file {req.file}"))
         }
@@ -948,7 +948,7 @@ fn rpc_known_host_rm(params: str, mut store: vault.LockedVaultStore, st: GuiStat
 fn session_open_check(params: str, st: GuiState) -> SessionOpenReq! {
     try st.require_unlocked()
     req := try parse_req[SessionOpenReq](params)
-    if req.session.len() == 0 || req.alias.len() == 0 {
+    if req.session.length() == 0 || req.alias.length() == 0 {
         return error(domain.coded(domain.ERR_INVALID, "a session needs an id and a host alias"))
     }
     if uievents.gui_session_count() >= MAX_SESSIONS {
@@ -1000,7 +1000,7 @@ fn host_test_check(params: str, st: GuiState) -> HostTestReq! {
     try st.require_unlocked()
     req := try parse_req[HostTestReq](params)
     _ = try parse_req[application.HostPatch](params)
-    if req.session.len() == 0 {
+    if req.session.length() == 0 {
         return error(domain.coded(domain.ERR_INVALID, "a host test needs an id"))
     }
     if uievents.gui_session_count() >= MAX_SESSIONS {
@@ -1107,7 +1107,7 @@ fn rpc_e2e_clipboard_files(params: str, clip: uievents.OsClipboard) -> str! {
     req := try parse_req[NameReq](params)
     mut paths: []str = []
     for p in req.name.split("\n") {
-        if p.len() > 0 {
+        if p.length() > 0 {
             paths.push(str(p))
         }
     }

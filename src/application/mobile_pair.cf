@@ -58,7 +58,7 @@ pub fn pair_book_load[C: ports.PairCrypto, K: ports.PairKeyStore, F: ports.PairF
     mut key := try keys.pair_key_get()
     defer c.wipe(mut key)
     sealed := try files.pair_file_read(vault_id)
-    if key.len() == 0 || sealed.len() == 0 {
+    if key.length() == 0 || sealed.length() == 0 {
         return empty
     }
     mut plain := c.unseal(key, sealed, domain.pair_book_ad(vault_id)) or {
@@ -72,7 +72,7 @@ pub fn pair_book_load[C: ports.PairCrypto, K: ports.PairKeyStore, F: ports.PairF
 
 pub fn pair_book_save[C: ports.PairCrypto, K: ports.PairKeyStore, F: ports.PairFile](c: C, mut keys: K, files: F, vault_id: str, book: domain.PairBook) -> void! {
     mut key := try keys.pair_key_get()
-    if key.len() == 0 {
+    if key.length() == 0 {
         try keys.pair_key_put(c.random_bytes(32))
         key = try keys.pair_key_get()
     }
@@ -93,7 +93,7 @@ pub fn pair_key_id[C: ports.PairCrypto](c: C, book: domain.PairBook) -> str {
     d := pair_unb64(book.box_public) or {
         return ""
     }
-    if d.len() == 0 {
+    if d.length() == 0 {
         return ""
     }
     digest := c.digest(domain.key_id_input(d), 32) or {
@@ -107,7 +107,7 @@ pub fn pair_key_id[C: ports.PairCrypto](c: C, book: domain.PairBook) -> str {
 // pairing for ten minutes. The link to show is `pair_link`.
 pub fn desk_pair_start[C: ports.PairCrypto, K: ports.PairKeyStore, F: ports.PairFile, A: ports.RelayApi](c: C, mut keys: K, files: F, api: A, vault_id: str, url: str, token: str, now: i64) -> DeskPairing! {
     mut book := try pair_book_load(c, keys, files, vault_id)
-    if book.machine.len() == 0 {
+    if book.machine.length() == 0 {
         d := c.box_keypair()
         book.machine = hex.encode(c.random_bytes(16))
         book.box_public = pair_b64(d.public_key)
@@ -178,12 +178,12 @@ pub fn desk_pair_poll[C: ports.PairCrypto, K: ports.PairKeyStore, F: ports.PairF
     box := pair_unb64(offer.box) or []
     sign := pair_unb64(offer.sign) or []
     mac := pair_unb64(offer.mac) or []
-    if domain.pair_offer_problem(offer, p.pairing, box.len(), sign).len() > 0 || !domain.valid_relay_id(r.device) {
+    if domain.pair_offer_problem(offer, p.pairing, box.length(), sign).length() > 0 || !domain.valid_relay_id(r.device) {
         pair_refuse(api, mut p, PAIR_REFUSED)
         return
     }
     expected := try c.keyed_digest(p.secret, domain.pair_offer_mac_input(d.public_key, box, sign, p.pairing, p.machine))
-    if mac.len() != expected.len() || !c.equal(mac, expected) {
+    if mac.length() != expected.length() || !c.equal(mac, expected) {
         pair_refuse(api, mut p, PAIR_REFUSED)
         return
     }
@@ -207,7 +207,7 @@ pub fn desk_pair_confirm[C: ports.PairCrypto, K: ports.PairKeyStore, F: ports.Pa
     phone := domain.PairedPhone{ device: p.device, name: p.name, paired_at: now, box: pair_b64(p.box), sign: pair_b64(p.sign), approve: false, seq: domain.mobile_seq_new() }
     i := domain.pair_book_find(book, p.device)
     if i >= 0 {
-        book.phones[usize(i)] = phone
+        book.phones[i64(i)] = phone
     } else {
         book.phones.push(phone)
     }
@@ -252,7 +252,7 @@ pub fn desk_phone_approve[C: ports.PairCrypto, K: ports.PairKeyStore, F: ports.P
     if i < 0 {
         return error(domain.coded(domain.ERR_NOT_FOUND, "no phone {device} is paired"))
     }
-    book.phones[usize(i)].approve = on
+    book.phones[i64(i)].approve = on
     try pair_book_save(c, mut keys, files, vault_id, book)
 }
 
@@ -263,7 +263,7 @@ pub fn desk_pair_channel[C: ports.PairCrypto](c: C, book: domain.PairBook, devic
     if i < 0 {
         return error(domain.coded(domain.ERR_NOT_FOUND, "no phone {device} is paired"))
     }
-    ph := book.phones[usize(i)]
+    ph := book.phones[i64(i)]
     keys := try c.box_session_keys(try pair_box_keys(book), try pair_unb64(ph.box))
     return mobile_channel(book.machine, device, false, keys.tx, keys.rx, ph.seq)
 }
@@ -274,7 +274,7 @@ pub fn desk_seal[C: ports.PairCrypto, E: ports.EnvelopeCrypto, K: ports.PairKeyS
     mut book := try pair_book_load(c, keys, files, vault_id)
     mut ch := try desk_pair_channel(c, book, device)
     env := try mobile_seal(e, mut ch, slot, message)
-    book.phones[usize(domain.pair_book_find(book, device))].seq = ch.seq
+    book.phones[i64(domain.pair_book_find(book, device))].seq = ch.seq
     try pair_book_save(c, mut keys, files, vault_id, book)
     return env
 }
@@ -290,10 +290,10 @@ pub PAIR_SEQ_RESERVE: i64 = 10000
 // locked vault may have used (D-206); the book as kept.
 pub fn pair_book_reserve[C: ports.PairCrypto, K: ports.PairKeyStore, F: ports.PairFile](c: C, mut keys: K, files: F, vault_id: str) -> domain.PairBook! {
     mut book := try pair_book_load(c, keys, files, vault_id)
-    if book.phones.len() == 0 {
+    if book.phones.length() == 0 {
         return book
     }
-    for i in 0..book.phones.len() {
+    for i in 0..book.phones.length() {
         book.phones[i].seq.sent += PAIR_SEQ_RESERVE
     }
     try pair_book_save(c, mut keys, files, vault_id, book)
@@ -315,15 +315,15 @@ pub fn pair_lock_ceilings(book: domain.PairBook) -> []i64 {
 // Fails once a phone's reserve is spent: nothing more is sent to it until an unlock.
 pub fn desk_seal_held[C: ports.PairCrypto, E: ports.EnvelopeCrypto](c: C, e: E, mut book: domain.PairBook, ceilings: []i64, device: str, slot: str, message: str) -> domain.MobileEnvelope! {
     i := domain.pair_book_find(book, device)
-    if i < 0 || usize(i) >= ceilings.len() {
+    if i < 0 || i64(i) >= ceilings.length() {
         return error(domain.coded(domain.ERR_NOT_FOUND, "no phone {device} is paired"))
     }
-    if book.phones[usize(i)].seq.sent >= ceilings[usize(i)] {
+    if book.phones[i64(i)].seq.sent >= ceilings[i64(i)] {
         return error(domain.coded(domain.ERR_LOCKED, "this phone's reserve is spent until the vault opens"))
     }
     mut ch := try desk_pair_channel(c, book, device)
     env := try mobile_seal(e, mut ch, slot, message)
-    book.phones[usize(i)].seq = ch.seq
+    book.phones[i64(i)].seq = ch.seq
     return env
 }
 
@@ -359,7 +359,7 @@ pub fn phone_server[L: ports.RemoteLinkStore, K: ports.Keychain](links: L, keych
         return PhoneServer{ connected: false, url: "", token: "" }
     }
     token := try load_token(keychain, vault_id)
-    return PhoneServer{ connected: true, url: list[usize(i)].url, token: token }
+    return PhoneServer{ connected: true, url: list[i64(i)].url, token: token }
 }
 
 // The host part of the server's URL, for the screen (`sync.example.dev`).

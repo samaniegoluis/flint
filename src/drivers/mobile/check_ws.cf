@@ -27,7 +27,7 @@ fn ws_say(label: str, step: str, value: str) {
 }
 
 fn ws_probe(label: str, url: str, verify_peer: bool) {
-    if url.len() == 0 {
+    if url.length() == 0 {
         ws_say(label, "skipped", "no url")
         return
     }
