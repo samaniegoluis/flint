@@ -13,6 +13,7 @@
   - **Another package's global** cannot be indexed, copied whole or put beside another one in one expression (CF-249): reach it through a function of its package, or a typed local for one side.
   - No interpolated negation, `"{-n}"` (CF-250); no `App.is_window_hidden`, `Response.header`, `Response.to_http_wire`, `Router.all` (CF-251): `uievents.window_hidden`, the server's `use()` middleware.
   - No default parameter values in Flint's own functions.
+  - **`cfire test` stops a test file's binary after 30 s and at 1 GB** (new defaults, `--timeout` / `--mem-limit`, or `Timeout` / `MemLimit` in `build.Test`); `scripts/test.sh` passes `--timeout 300` (D-213).
   - `cfire check` reports the typed HIR's verifier errors (`cfire/IR-VERIFIER-ERROR`); one file that does not parse makes its whole package report thousands of errors: look for `cfire/SYNTAX` first.
   - `cfire emit-cpp <package>` prints the package's C++ with `#line` marks: `cfire::bm::length(` is a `str`'s length, a slice's is `.size()` (how milestone 112 listed every `str` site).
 - **What changed in `v0.13.3`** (since `v0.13.1`, still so):

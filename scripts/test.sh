@@ -242,9 +242,14 @@ print_crashes() {  # <dir> <suite>
 }
 # --release: cfire 0.12 builds tests at -O0 by default, and the password estimator's fuzz
 # test alone then takes 30 s in every suite (CF-163). The test mode's UB traps stay on.
+# --timeout: since cfire 0.14 a test file's binary is stopped after 30 s, with every
+# thread's backtrace. Flint's slowest files pass that on the Windows VM (SQLCipher's fsync,
+# the SSH keepalive's interval), not on a hung test: each file gets FLINT_TEST_TIMEOUT
+# seconds (default 300, D-213), and a hang still ends with its backtrace.
+test_timeout="${FLINT_TEST_TIMEOUT:-300}"
 if [[ "$jobs" == 1 ]]; then
   for t in "${targets[@]}"; do
-    ${crash_bt[@]+"${crash_bt[@]}"} cfire test --release "$t" || status=1
+    ${crash_bt[@]+"${crash_bt[@]}"} cfire test --release --timeout "$test_timeout" "$t" || status=1
     print_crashes "$tmp/crash" "$t"
   done
 else
@@ -287,7 +292,7 @@ else
     mkdir -p "$out.crash"
     # env's later assignment wins: this suite's folder over crash_bt's shared one.
     [[ ${#crash_bt[@]} -gt 0 ]] && pre=("${crash_bt[@]}" FLINT_CRASH_BT_DIR="$out.crash")
-    ${pre[@]+"${pre[@]}"} cfire test --release "$f" >"$out.log" 2>&1 || rc=$?
+    ${pre[@]+"${pre[@]}"} cfire test --release --timeout "$test_timeout" "$f" >"$out.log" 2>&1 || rc=$?
     echo "$rc $((SECONDS - t0))" >"$out.status"
   }
   report_suite() {  # <index> <file>

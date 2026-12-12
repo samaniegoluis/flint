@@ -92,7 +92,7 @@ if want suites; then
     echo "check-times: suite $s" >&2
     t0="$(now)"
     st=pass
-    cfire test --release --no-cache --json "$s" >"$work/out.json" 2>"$work/err.txt" || st=fail
+    cfire test --release --no-cache --timeout "${FLINT_TEST_TIMEOUT:-300}" --json "$s" >"$work/out.json" 2>"$work/err.txt" || st=fail
     secs="$(since "$t0")"
     # `|| true`: grep finds no test in a suite that did not build, and pipefail would end the run.
     all="$( (grep -o '"name": "[^"]*"' "$work/out.json" || true) | wc -l | tr -d ' ')"
