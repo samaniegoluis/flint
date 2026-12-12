@@ -117,9 +117,10 @@ case "$cmd" in
       assets="${assets:+$assets,}$a"
     done < <(find "$dir" -maxdepth 1 -type f | sort)
     [[ -n "$assets" ]] || die "$dir holds no package"
+    # By key, whatever the locale's `sort` did with Flint- and flint_ (the app reads by key).
     jq -n --arg version "$version" --arg date "$date" --arg summary "$summary" \
           --arg page "$REPO_URL/releases/tag/$tag" --argjson assets "[$assets]" \
-          '{version: $version, date: $date, summary: $summary, page: $page, assets: $assets}' > "$dir/manifest.json"
+          '{version: $version, date: $date, summary: $summary, page: $page, assets: ($assets | sort_by(.key))}' > "$dir/manifest.json"
     echo "sign-manifest: $dir/manifest.json for $version ($(jq '.assets | length' "$dir/manifest.json") packages)"
     ;;
   sign|verify)
