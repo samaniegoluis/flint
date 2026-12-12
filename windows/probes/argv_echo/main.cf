@@ -6,7 +6,7 @@ import "core:os"
 // line; `big` writes 300 000 bytes to stdout and to stderr (pipe draining, CF-010.e).
 fn main() {
     args := os.args()
-    if args.len() > 1 && args[1] == "big" {
+    if args.length() > 1 && args[1] == "big" {
         mut line := ""
         for i in 0..99 {
             line = line + "x"
@@ -17,7 +17,7 @@ fn main() {
         }
         return
     }
-    for i in 1..args.len() {
+    for i in 1..args.length() {
         println("[{args[i]}]")
     }
 }
