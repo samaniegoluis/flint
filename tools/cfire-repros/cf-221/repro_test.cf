@@ -8,5 +8,5 @@ type Item struct {
 
 test "round trip" {
     s := json.stringify(Item{ name: "x" })
-    assert(s.len() > 0)
+    assert(s.length() > 0)
 }

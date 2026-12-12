@@ -76,7 +76,7 @@ pub fn relay_tag(frame: str) -> str {
 }
 
 pub fn relay_payload(frame: str) -> str {
-    if frame.length() <= 1 {
+    if frame.bytes().length() <= 1 {
         return ""
     }
     return domain.byte_tail(frame, 1)

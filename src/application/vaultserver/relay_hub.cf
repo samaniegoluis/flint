@@ -406,12 +406,12 @@ fn trim_mailbox(mut b: RelayMailbox, wall_ms: i64) {
     for q in b.queue {
         if wall_ms - q.at < RELAY_MESSAGE_TTL_MS {
             kept.push(q)
-            bytes += q.text.length()
+            bytes += q.text.bytes().length()
         }
     }
     mut from: i64 = 0
     for kept.length() - from > RELAY_MAILBOX_MAX || bytes > RELAY_MAILBOX_BYTES {
-        bytes -= kept[from].text.length()
+        bytes -= kept[from].text.bytes().length()
         from += 1
     }
     mut out_q: []RelayQueued = []
@@ -473,7 +473,7 @@ fn (mut self: RelayHub) take_envelope(e: RelayEnd, env: RelayEnvelope, text: str
         return ""
     }
     self.mailboxes[i].queue.push(q)
-    self.mailboxes[i].bytes += text.length()
+    self.mailboxes[i].bytes += text.bytes().length()
     trim_mailbox(mut self.mailboxes[i], wall_ms)
     return ""
 }
@@ -502,7 +502,7 @@ fn (mut self: RelayHub) take_ack(e: RelayEnd, ack: RelayCtl) -> str {
     for q in self.mailboxes[i64(i)].queue {
         if q.seq > ack.seq {
             kept.push(q)
-            bytes += q.text.length()
+            bytes += q.text.bytes().length()
         }
     }
     self.mailboxes[i64(i)].queue = kept

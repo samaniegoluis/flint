@@ -12,6 +12,6 @@ fn main() {
     if a == "\{\"k\":\"abc\"\}" {
         println("BUILT")
     } else {
-        println("LITERAL: {a.len()} bytes, the interpolation kept as text")
+        println("LITERAL: {a.length()} bytes, the interpolation kept as text")
     }
 }

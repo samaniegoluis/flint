@@ -69,9 +69,9 @@ pub fn desk_log_page_message(p: domain.MobileLogPage) -> str {
 pub fn desk_log_page_fit(p: domain.MobileLogPage) -> domain.MobileLogPage {
     mut out := p
     out.lines = []
-    mut size := desk_log_page_message(out).length()
+    mut size := desk_log_page_message(out).bytes().length()
     for l in p.lines {
-        n := json.stringify(l).length() + 1
+        n := json.stringify(l).bytes().length() + 1
         if size + n > domain.MOBILE_MESSAGE_MAX && out.lines.length() > 0 {
             out.more = true
             break

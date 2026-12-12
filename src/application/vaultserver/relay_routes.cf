@@ -311,7 +311,7 @@ fn register_machine[R: ports.RelayStore](mut store: R, mut hub: RelayHub, machin
 // `POST /v1/relay/pairings` with `{machine, pairing, expires}`: a pending pairing, in
 // memory, until `expires` (at most ten minutes from now).
 fn start_pairing(mut hub: RelayHub, body: str, wall_ms: i64) -> ServerReply {
-    if body.length() > 1024 {
+    if body.bytes().length() > 1024 {
         return json_reply(413, "too_large", "a pairing is short")
     }
     p := json.parse[PairingBody](body) or {
@@ -363,7 +363,7 @@ fn offer[C: ports.Crypto](crypto: C, mut gate: domain.ServerGate, mut hub: Relay
     if hub.pairings[i64(i)].sealed.length() > 0 {
         return json_reply(409, "offered", "this pairing has an offer already")
     }
-    if req.body.length() > RELAY_OFFER_MAX_BYTES {
+    if req.body.bytes().length() > RELAY_OFFER_MAX_BYTES {
         return json_reply(413, "too_large", "an offer is at most {RELAY_OFFER_MAX_BYTES} bytes")
     }
     o := json.parse[OfferBody](req.body) or {

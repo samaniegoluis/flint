@@ -276,7 +276,7 @@ fn (mut self: FileBlobStore) blob_write(vault_id: str, version: i64, data: str, 
     if head.version != version - 1 {
         return error(domain.coded(domain.ERR_CONFLICT, "version {head.version} was stored meanwhile"))
     }
-    rec := domain.BlobVersion{ version: version, vault_id: vault_id, size: i64(data.length()), stored_at: now_ms }
+    rec := domain.BlobVersion{ version: version, vault_id: vault_id, size: data.bytes().length(), stored_at: now_ms }
     meta := json.stringify(rec)
     try replace_synced(self.version_path(vault_id, version, "blob"), data)
     try replace_synced(self.version_path(vault_id, version, "json"), meta)

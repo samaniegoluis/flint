@@ -138,7 +138,7 @@ pub fn create_vault[C: ports.Crypto, S: ports.VaultStore, K: ports.Keychain, R: 
         vault_name = vault_name_from_path(path)
     }
     try check_vault_name(vault_name)
-    if password.length() < MIN_MASTER_PASSWORD_LEN {
+    if password.bytes().length() < MIN_MASTER_PASSWORD_LEN {
         return error(domain.coded(domain.ERR_INVALID, "the master password must be at least {MIN_MASTER_PASSWORD_LEN} characters"))
     }
     if store.vault_file_exists(path) {

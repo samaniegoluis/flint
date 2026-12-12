@@ -1,0 +1,8 @@
+package build
+
+import "core:build"
+
+// CF-249: another package's global, indexed, copied or combined
+X := build.Executable("x", {
+    Entry: "repro_test.cf",
+})

@@ -1,0 +1,9 @@
+package main
+
+import "core:net/http"
+
+test "a response's header is read by name" {
+    mut r := http.Response.text(200, "x")
+    r.set_header("ETag", "\"7\"")
+    assert_eq(r.header("etag"), "\"7\"")
+}

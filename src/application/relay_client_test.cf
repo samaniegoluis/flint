@@ -379,3 +379,13 @@ test "a state the desktop sealed before a queued line opens when the relay sends
     }
     assert_eq(got, MOBILE_OPEN_OLD)
 }
+
+test "a frame's cap is in bytes: one under it in characters and over it in bytes is refused (milestone 112)" {
+    mut s := script_socket()
+    mut cl := try relay_client("https://v.example.net", "t", false, RC_MACHINE)
+    big := "é".repeat(domain.MOBILE_FRAME_MAX / 2 + 1)
+    mut refused := false
+    relay_send(mut cl, mut s, big) or { refused = true }
+    assert(refused)
+    assert_eq(cl.outbox.length(), i64(0))
+}

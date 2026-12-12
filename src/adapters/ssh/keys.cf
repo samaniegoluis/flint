@@ -19,7 +19,7 @@ fn (self: LibsshKeyInspector) inspect_private_key(private_key: str, passphrase: 
     if private_key.length() == 0 {
         return error(domain.coded(domain.ERR_INVALID, "the private key is empty"))
     }
-    if private_key.length() > 65536 {
+    if private_key.bytes().length() > 65536 {
         return error(domain.coded(domain.ERR_INVALID, "the private key is larger than 64 KiB"))
     }
     mut rc: i32 = 0

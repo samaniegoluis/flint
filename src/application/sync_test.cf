@@ -576,3 +576,9 @@ test "a write made while a sync finds nothing new is left to upload" {
     assert_eq(got.result, SYNC_IN_STEP)
     assert(remote_pending(crypto, a.store, a.links, a.session.path), "the write waits for the next sync")
 }
+
+test "str_trim_all trims by byte, past text outside ASCII (milestone 112)" {
+    assert_eq(str_trim_all(" \t año ✓ 😀\r\n"), "año ✓ 😀")
+    assert_eq(str_trim_all("ñ"), "ñ")
+    assert_eq(str_trim_all("  "), "")
+}

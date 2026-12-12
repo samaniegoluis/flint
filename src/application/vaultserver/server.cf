@@ -272,7 +272,7 @@ fn list_vaults_reply[B: ports.BlobStore](mut store: B) -> ServerReply {
 // `PUT /v1/vaults/<id>/label` with `{"label": "..."}`; "" clears it. The label is
 // never logged.
 fn put_label[B: ports.BlobStore](mut store: B, vault_id: str, body: str) -> ServerReply {
-    if body.length() > 1024 {
+    if body.bytes().length() > 1024 {
         return json_reply(413, "too_large", "a label is short")
     }
     parsed := json.parse[LabelBody](body) or {
@@ -316,7 +316,7 @@ fn put_vault[B: ports.BlobStore](mut store: B, cfg: ServerConfig, req: ServerReq
     if req.body.length() == 0 {
         return json_reply(400, "empty_body", "the upload is empty")
     }
-    if i64(req.body.length()) > cfg.max_body {
+    if req.body.bytes().length() > cfg.max_body {
         return json_reply(413, "too_large", "the upload is over the server's cap")
     }
     mut expected: i64 = -1
@@ -428,5 +428,5 @@ pub fn restore_vault_version[B: ports.BlobStore](mut store: B, vault_id: str, ve
     data := try store.blob_read(vault_id, version)
     n := head.version + 1
     try store.blob_write(vault_id, n, data, now_ms)
-    return domain.BlobVersion{ version: n, vault_id: vault_id, size: i64(data.length()), stored_at: now_ms }
+    return domain.BlobVersion{ version: n, vault_id: vault_id, size: data.bytes().length(), stored_at: now_ms }
 }

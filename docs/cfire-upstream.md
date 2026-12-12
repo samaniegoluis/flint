@@ -31,6 +31,22 @@ as is.
 - Each entry gives: what Flint needed, a minimal repro or source pointer, the workaround and
   where it lives, and what an ideal API would look like.
 
+## Status at cfire `v0.14.1` (`0287323`, 2026-12-11): milestone 112's move
+
+Every repro in `tools/cfire-repros/` rerun on `v0.14.1` (macOS first; Docker Linux and the
+Windows VM at the whole set), after their `.len()` became `.length()` and CF-142's and
+CF-146's repros took `v0.14`'s spelling (`collections.Map`, a loop over `headers`).
+**Resolved:** 227 (no workaround to remove). **Fixed upstream, Flint unchanged:** 142 and
+146's repro (Flint's libcurl shim stays for TLS and the connect deadline, ROADMAP).
+**Still open:** 112, 113, 134, 196 (worse: CF-249), 197, 203, 208-212, 214, 216, 229,
+231, 233-238, 240, 243; 220 and 228 are Linux's and Windows'; 230 waits for the VM.
+**New:** CF-248 (an empty `collections.Map` literal), CF-249 (another package's globals in
+the typed HIR), CF-250 (a negation in an interpolation), CF-251 (methods the runtime has and
+Sema's catalog does not). What the move took in Flint: `.len()` to `.length()` (2,243
+sites by `cfire fix --only`), sizes and indices to `i64`, `map[K]V` to `collections.Map`,
+and every `str` site that means bytes moved to `.bytes()` (`str` counts code points since
+`v0.13.6`; D-211).
+
 ## Status at cfire `v0.13.3` (`5339f19`, 2026-11-29): milestone 88's native shims
 
 What milestone 87 left for 88, each with a repro run first (`tools/cfire-repros/`).
@@ -2727,6 +2743,7 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
 - **Ideal:** `make_server(port, host = "0.0.0.0")`; document `put`, `delete`, `handle`.
 
 ### CF-142 · bug · `confirmed`: `http.request` with headers does not compile
+- **At `v0.14.1` (milestone 112, 2026-12-11):** [ran, macOS] **fixed**: `cf-142/` (its header map now `collections.Map[str, str]`, the `v0.14` spelling) builds and the server sees the header. Flint's client stays on libcurl for what CF-146 still lacks, so nothing moves yet.
 - **At `v0.12.7` (milestone 78 audit, 2026-11-26):** [ran] on macOS, Docker Linux and the Windows VM (`--no-shard`), `tools/cfire-repros/cf-142/`: still `cfire/INTERNAL-BACKEND-ERROR` ("C++ backend rejected generated code for a pure .cf file that Sema accepted") for a `map[str]str` variable passed as `headers`, on all three. **Still open.**
 - **At `v0.12.7` (cfire version review, 2026-11-26):** [ran] cfire's plan lists the headers case as handled; a `map[str]str` local passed as `headers` still fails, "no viable conversion from 'cfire::Map<str, str>' to 'const std::unordered_map<str, str>'" (`r142`). **Claimed resolved, still open**; it blocks CF-146's new `max_response_bytes` and macOS headers from cfire code.
 - **Seen (milestone 42 spike) [ran, macOS, `c5b1d4b`]:** passing a `map[str]str` variable as
@@ -2776,6 +2793,7 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
   literal), so `len()` counts every byte.
 
 ### CF-146 · missing · `partly resolved`: no HTTP client usable from cfire for an API with headers and deadlines
+- **At `v0.14.1` (milestone 112, 2026-12-11):** [ran, macOS] `cf-146/` passes: response headers (read by looping over `headers`, since `Response.header` is CF-251) and the deadline against a server that stalls. TLS through the system's stack and a connect deadline apart from the total are still read only, so Flint's libcurl shim stays; whether to move off it is a ROADMAP item.
 - **At `v0.12.7` (milestone 78 audit, 2026-11-26):** [ran] on macOS, Docker Linux and the Windows VM (`--no-shard`), `tools/cfire-repros/cf-146/`: over `http://`, `http.get` returns every response header (`ETag`, `X-Flint-Vault-Id`) and ends at `timeout_ms` against a server that accepts and never answers (700 ms). Sending headers is still blocked by CF-142, so Flint's libcurl client stays; TLS through each system's stack was not run. **In part.**
 - **At `v0.12.7` (cfire version review, 2026-11-26):** [read] `max_response_bytes`, macOS `NSURLSession` with headers; [ran] blocked by CF-142 (9 tags).
 - **At `v0.12.2` (migration step 5):** [read] `http.request` takes a header map and `timeout_ms`; on macOS an `https://` URL still goes through `NSURLConnection` and returns no response headers (Flint needs `ETag` and `X-Flint-Vault-Id`); no response size cap. **in part (kept)** (5 tags).
@@ -3759,6 +3777,7 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
   `cfire/UNQUALIFIED-IMPORT` and a fix-it that adds the package name, for functions too.
 
 ### CF-196 · bug · `confirmed`: a loop over another package's global slice types its element `auto`
+- **At `v0.14.1` (milestone 112):** [ran, macOS] open, and worse: the typed-local workaround itself now fails in the HIR verifier (CF-249).
 - **At `v0.13.3` (milestone 87):** open. `cf-196/` (new, from `rglob`): a loop over another package's global slice still types its element `auto`. The typed locals stay.
 - **At `v0.12.7` (cfire version review, 2026-11-26):** [ran, Linux] unchanged (`rglob`); the five `mut x := CONST` sites too.
 - **Seen (cfire version review) [ran, macOS and Linux, `v0.12.6`]:** `for i, rel in
@@ -4320,7 +4339,8 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
   named by its file, or the prune keeps what any target's last link used.
 
 
-### CF-227 · bug · `confirmed`: the precompiled header gets `CFIRE_APP_ICON_PATH` unquoted, the compile quoted, and a GUI build can fail on it
+### CF-227 · bug · `resolved ✓`: the precompiled header gets `CFIRE_APP_ICON_PATH` unquoted, the compile quoted, and a GUI build can fail on it
+- **At `v0.14.1` (milestone 112, 2026-12-11):** [ran, macOS] **resolved**: `cf-227/` prints `USED: no unit retried without the PCH`. Flint had no workaround to remove.
 - **At `v0.13.3` (milestone 87):** [ran, macOS, Docker, VM] open. `cf-227/` (new): `RETRIED: 1 unit(s) retried without the PCH`; `pch.hpp` still appends flags raw.
 - **Seen (milestone 86) [ran, `v0.13.1`, Docker Linux, `flint-package-deb` image]:**
   `scripts/linux/selfupdate-test.sh` built its first test package (0.90.0, `.deb` and
@@ -4388,6 +4408,7 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
   `= none` resets it, as for any other optional.
 
 ### CF-230 · bug · `confirmed`: `fs.remove` stops at a read-only file on Windows
+- **At `v0.14.1` (milestone 112):** [ran, macOS] the repro passes on macOS, where it always did; the Windows VM's run at the whole set decides it.
 - **Seen (milestone 88) [ran, `v0.13.3`, the Windows VM]:** `fs.remove(dir)` of a tree
   holding a file made with `fs.create_new(path, 0o400)` (`FILE_ATTRIBUTE_READONLY`) fails;
   it passes on macOS and Linux. `std::filesystem::remove_all` does not clear the attribute
@@ -4645,3 +4666,27 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
 - **Repro:** a `_test.cf` with `type E struct { id: i64, name: str }` and a test doing `mut s := E{ id: 1, name: "a" }`, `s.id = 2`, `mut list := [s]`, `list.push(E{ id: 3, name: "b" })`: the backend rejects line `mut list := [s]`. With `s := E{ … }` (not `mut`) the same. Fixed when it compiles and the list holds a copy.
 - **Workaround in Flint:** a declared type, `mut list: []E = [s]`, compiles and passes; no shim, the tests write it so.
 - **Ideal:** the untyped slice literal deduces `[]E` from its element and copies it as the typed one does (CF-091 and CF-236 are the same family: a slice literal Sema accepts and the backend does not).
+
+### CF-248 · bug · `confirmed`: an empty `collections.Map` literal `{}` passes Sema and fails the HIR verifier
+- **Seen (milestone 112, 2026-12-11) [ran, `v0.14.1`, macOS]:** the move from `map[K]V` (retired in `v0.14`) to `collections.Map[K, V]` kept Flint's `= {}`: every such declaration, and a struct literal giving a map field `{}`, stops the build with `cfire/IR-VERIFIER-ERROR`: "HIR invariant violation: pure .cf HIR IrStructLit expression has TypeKind::Unknown". `cfire check` reports it too; nothing before codegen does.
+- **Repro:** `tools/cfire-repros/cf-248/`: `mut m: collections.Map[str, i64] = {}` in a test. Fixed when it compiles and `m.length()` is 0.
+- **Workaround in Flint:** `make(collections.Map[K, V])` (`tools`' map rewrite wrote it for the 30 declarations and four struct literals: `domain/merge.cf`, `domain/strength.cf`, `domain/rdp_type.cf`, `application/clilink_test.cf`); no shim.
+- **Ideal:** `{}` with a declared map type is the empty map, as `[]` is the empty slice; failing that, a Sema error naming `make`.
+
+### CF-249 · bug · `confirmed`: another package's global can no longer be indexed, copied or combined with another (CF-196's workaround fails)
+- **Seen (milestone 112, 2026-12-11) [ran, `v0.14.1`, macOS]:** with `pub X: i64 = 1`, `pub Y: i64 = 2` and `pub L: []str = [...]` in package `dom`: `both: i64 = dom.X | dom.Y`, `l: []str = dom.L` (CF-196's own workaround) and `s: str = dom.L[1]` all fail the HIR verifier (`IrBinary`, `IrOwnCopy`, `IrIndex` "has TypeKind::Unknown"); untyped, `x := dom.L[0]` is `cfire/UNKNOWN-TYPE`. `a: i64 = dom.X`, `a | dom.Y`, `3 > dom.X`, `dom.L.length()` and `for s in dom.L` work.
+- **Repro:** `tools/cfire-repros/cf-249/` (two packages). Fixed when the three lines compile and give `3`, `b` and 2.
+- **Workaround in Flint:** an accessor in the owning package (`domain.paste_home_dirs()`, `domain.rdp_lock_flags_valid()`), or one side in a typed local (`application/rdp_test.cf`); tagged `CF-249`.
+- **Ideal:** a global's type is resolved the same from any package (CF-196's ideal).
+
+### CF-250 · bug · `confirmed`: a negation inside an interpolation produces C++ that does not compile
+- **Seen (milestone 112, 2026-12-11) [ran, `v0.14.1`, macOS]:** `"cannot start {exe} (error {-pid})"` (`pid: i64`) passes Sema; clang stops on "call to consteval function `std::basic_format_string<…>` is not a constant expression". It built on `v0.13.3`.
+- **Repro:** `tools/cfire-repros/cf-250/`: `n: i64 = 5` and `s := "{-n}"`. Fixed when it compiles and `s` is `-5`.
+- **Workaround in Flint:** a local (`code := -pid`) in `adapters/process/update.cf`; tagged `CF-250`.
+- **Ideal:** any expression the interpolation accepts formats.
+
+### CF-251 · bug · `confirmed`: Sema refuses methods the runtime has (`App.is_window_hidden`, `Response.header`, `Response.to_http_wire`, `Router.all`)
+- **Seen (milestone 112, 2026-12-11) [ran, `v0.14.1`, macOS]:** `v0.14` checks every stdlib method against its catalog (`src/docgen/stdlib_catalog_entries.hpp`); four Flint uses are not in it, though `runtime/core/webui.hpp` and `runtime/core/net/http.hpp` still define them: "unknown webui.App method 'is_window_hidden'", "unknown http.Response method 'header'" and "'to_http_wire'", "unknown http.Router method 'all'; use '.use()' instead". Reading a header through the field instead, `r.headers.get(k)` or `r.headers[k]`, passes Sema and fails in the C++ backend (`cfire/INTERNAL-BACKEND-ERROR`).
+- **Repro:** `tools/cfire-repros/cf-251/`: a test calling `r.header("etag")` on a `Response` with that header set. Fixed when it compiles and reads it.
+- **Workaround in Flint:** `uievents.window_hidden(app)`, a `cpp` block calling the runtime's method (`adapters/uievents/window_hidden.cf`); the vault server's catch-all route is its `use()` middleware, which answers every request but the relay's upgrade (`drivers/vault-server/listen.cf`); the server's test reads a header by looping over `headers` (`listen_test.cf`'s `header_of`) and checks the status instead of the wire. Tagged `CF-251`.
+- **Ideal:** the catalog lists every public method the runtime defines, or Sema reads them from the headers.

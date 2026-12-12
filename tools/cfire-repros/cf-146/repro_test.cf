@@ -8,21 +8,31 @@ import "core:net"
 import "core:net/http"
 import "core:time"
 
+// Since cfire 0.14 a Response has no checked `header` (CF-251): read the map.
+fn header_of(r: http.Response, key: str) -> str {
+    for k, v in r.headers {
+        if k.to_lower() == key {
+            return v
+        }
+    }
+    return ""
+}
+
 test "a response's headers reach the caller" {
     mut srv := try make(http.Server, 0, host: "127.0.0.1")
     srv.set_limits(http.ServerLimits{ keepalive_timeout_ms: 0 })
     mut r := make(http.Router)
     r.get("/v", |req: http.Request| -> http.Response {
         mut resp := http.Response.text(200, "blob")
-        resp.headers["ETag"] = "\"7\""
-        resp.headers["X-Flint-Vault-Id"] = "00112233445566778899aabbccddeeff"
+        resp.set_header("ETag", "\"7\"")
+        resp.set_header("X-Flint-Vault-Id", "00112233445566778899aabbccddeeff")
         return resp
     })
     srv.serve_in_background(r)
     resp := try http.get("http://127.0.0.1:{srv.port()}/v", timeout_ms: 3000)
     assert_eq(resp.status, i32(200))
-    assert_eq(resp.header("etag"), "\"7\"")
-    assert_eq(resp.header("x-flint-vault-id"), "00112233445566778899aabbccddeeff")
+    assert_eq(header_of(resp, "etag"), "\"7\"")
+    assert_eq(header_of(resp, "x-flint-vault-id"), "00112233445566778899aabbccddeeff")
     srv.stop()
 }
 

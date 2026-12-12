@@ -11,7 +11,7 @@ test "a []str! variable takes a fallible call" {
     mut picked: []str! = []
     picked = pick(1)
     match picked {
-        Ok(v) => assert_eq(v.len(), 1),
+        Ok(v) => assert_eq(v.length(), 1),
         Err(_e) => assert(false),
     }
 }

@@ -74,7 +74,7 @@ fn (self: Sodium) derive_subkey(master: []byte, id: u64, kdf_context: str) -> []
     if master.length() != KEY_LEN {
         return error("internal: master key must be {KEY_LEN} bytes")
     }
-    if kdf_context.length() != 8 {
+    if kdf_context.bytes().length() != 8 {
         return error("internal: kdf context must be 8 bytes")
     }
     mut sub := make([]byte, KEY_LEN)

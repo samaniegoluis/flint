@@ -150,7 +150,7 @@ fn paste_write[T: ports.SftpTransport, L: ports.LocalFiles](mut sftp: T, mut loc
                     failed = "{err.message()}"
                     break
                 }
-                written += i64(chunk.length())
+                written += chunk.bytes().length()
             }
             local.local_file_close() or {}
         }
@@ -225,7 +225,7 @@ pub fn field_paste_text[C: ports.Clipboard](mut clip: C) -> FieldPaste! {
 // cleared), like a copy in any other app. The page never offers them in a password
 // field.
 pub fn field_copy_text[C: ports.Clipboard](mut clip: C, text: str) -> void! {
-    if i64(text.length()) > FIELD_COPY_MAX_BYTES {
+    if text.bytes().length() > FIELD_COPY_MAX_BYTES {
         return error(domain.coded(domain.ERR_INVALID, "the selection is too long to copy"))
     }
     try clip.clipboard_copy_text(text)

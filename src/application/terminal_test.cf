@@ -46,3 +46,10 @@ test "osc 52: bad input is refused with a stable code" {
     assert_eq(got_code, "invalid")
     assert_eq(clip.copies, 0)
 }
+
+test "osc 52 reports the bytes it copied, not the characters (milestone 112)" {
+    mut clip := FakeClipboard{ text: "", clear_after_ms: 0, copies: 0, held: domain.ClipboardContent{ text: "", mime: "", image: "" } }
+    // "héllo ✓" in base64: 7 characters, 10 bytes
+    r := try osc52_copy(mut clip, ";aMOpbGxvIOKckw==")
+    assert_eq(r.bytes, i64(10))
+}

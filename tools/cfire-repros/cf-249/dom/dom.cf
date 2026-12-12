@@ -1,0 +1,5 @@
+package dom
+
+pub X: i64 = 1
+pub Y: i64 = 2
+pub L: []str = ["a", "b"]

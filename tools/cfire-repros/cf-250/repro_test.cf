@@ -1,0 +1,7 @@
+package main
+
+test "a negation inside an interpolation" {
+    n: i64 = 5
+    s := "{-n}"
+    assert_eq(s, "-5")
+}

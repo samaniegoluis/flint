@@ -11,5 +11,5 @@ test "one poll waits on two connections" {
     mut wa := move a0
     _ = try wa.write_text("x")
     ready := try net.poll([a1, b1], 100)
-    assert_eq(ready.len(), usize(1))
+    assert_eq(ready.length(), 1)
 }

@@ -1,0 +1,15 @@
+package main
+
+import "./dom"
+
+test "two globals of another package in one expression" {
+    both: i64 = dom.X | dom.Y
+    assert_eq(both, 3)
+}
+
+test "another package's global slice, indexed and copied" {
+    s: str = dom.L[1]
+    assert_eq(s, "b")
+    l: []str = dom.L
+    assert_eq(l.length(), 2)
+}

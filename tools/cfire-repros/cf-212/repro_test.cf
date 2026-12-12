@@ -22,7 +22,7 @@ fn burn(n: i64) -> i64 {
     for i in 0..n {
         parts.push("overwrite the stack {i}")
     }
-    return i64(parts.len())
+    return i64(parts.length())
 }
 
 test "a handler's captures outlive the function that started the server" {
@@ -36,7 +36,7 @@ test "a handler's captures outlive the function that started the server" {
         chunk := c.read_text(65536) or err {
             break
         }
-        if chunk.len() == 0 {
+        if chunk.length() == 0 {
             break
         }
         got += chunk

@@ -43,3 +43,9 @@ returning `ports.Reply!` for an interface in `ports` that says `Reply!`).
 
 The mobile branch's milestone 17 (approvals from the phone) added 243 (a `check.sh`: a
 closure local named like a function of the program's `package main`).
+
+Milestone 112 (cfire `v0.14.1`) renamed `.len()` to `.length()` in every repro (CF-173's
+literal and CF-137's and CF-138's bodies count bytes, `.bytes().length()`), gave CF-142's
+and CF-146's repros `v0.14`'s spelling (`collections.Map`, a loop over `headers`), and
+added 248 (an empty `collections.Map` literal), 249 (another package's globals, two
+packages), 250 (a negation in an interpolation) and 251 (`Response.header`).

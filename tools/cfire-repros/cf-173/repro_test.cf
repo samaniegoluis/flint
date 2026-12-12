@@ -1,6 +1,6 @@
 package main
 
 test "len of a literal" {
-    n := " — ".len()
+    n := " — ".bytes().length()
     assert_eq(n, 5)
 }

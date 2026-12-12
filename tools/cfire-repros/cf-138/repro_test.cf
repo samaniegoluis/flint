@@ -22,7 +22,7 @@ fn get(port: u16, path: str) -> str {
         chunk := c.read_text(65536) or err {
             break
         }
-        if chunk.len() == 0 {
+        if chunk.length() == 0 {
             break
         }
         got += chunk
@@ -42,7 +42,7 @@ fn start() -> http.HttpServer! {
         return http.Response.text(200, "fast")
     })
     r.put("/u", |req: http.Request| -> http.Response {
-        return http.Response.text(200, "len={req.body.len()}")
+        return http.Response.text(200, "len={req.body.bytes().length()}")
     })
     srv.serve_in_background(r)
     return srv

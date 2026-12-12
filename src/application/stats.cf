@@ -31,13 +31,13 @@ fn read_stats_block[C: ports.ServerStats, K: ports.Clock](mut ch: C, mut clock: 
         if buf.starts_with(domain.STATS_UNSUPPORTED) || buf.contains("\n" + domain.STATS_UNSUPPORTED) {
             return error(domain.coded(domain.ERR_UNSUPPORTED, "not a Linux server"))
         }
-        if at := buf.index_of(end_line) {
-            cut := at + end_line.length()
-            block := "{buf[0..cut]}"
-            buf = "{buf[cut..]}"
+        if at := domain.byte_index_of(buf, end_line) {
+            cut := at + end_line.bytes().length()
+            block := domain.byte_slice(buf, 0, cut)
+            buf = domain.byte_tail(buf, cut)
             return block
         }
-        if buf.length() > domain.STATS_SAMPLE_MAX_BYTES {
+        if buf.bytes().length() > domain.STATS_SAMPLE_MAX_BYTES {
             return error(domain.coded(domain.ERR_INVALID, "a sample too large to read"))
         }
         if ch.stats_stopped() {

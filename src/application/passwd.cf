@@ -70,7 +70,7 @@ fn change_master_password[C: ports.Crypto, S: ports.VaultStore, K: ports.Keychai
     if !(try verify_master_password(crypto, store, session, current)) {
         return error(domain.coded(domain.ERR_WRONG_PASSWORD, "the current master password is wrong"))
     }
-    if new_password.length() < MIN_MASTER_PASSWORD_LEN {
+    if new_password.bytes().length() < MIN_MASTER_PASSWORD_LEN {
         return error(domain.coded(domain.ERR_INVALID, "the new master password must be at least {MIN_MASTER_PASSWORD_LEN} characters"))
     }
     if new_password == current {

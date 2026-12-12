@@ -559,3 +559,25 @@ test "the command names a device by its id or a unique prefix" {
     }
     assert(false)
 }
+
+test "a mailbox counts its bytes, not its characters (milestone 112)" {
+    mut r := new_relay()
+    got := r.pair(9, PAIRING)
+    desk := r.hub.relay_open(RELAY_END_DESKTOP, MACHINE, "", WALL)
+    // 20 messages of 30,000 characters, 60 KB each: as many kept as of 60,000 ASCII ones
+    mut big := try json.parse[RelayEnvelope](envelope(got.device, "m2p", 1, "queue"))
+    big.box = "é".repeat(30000)
+    for seq in 1000..1020 {
+        big.seq = i64(seq)
+        _ = r.hub.relay_frame(desk, json.stringify(big), WALL)
+    }
+    i := r.hub.mailbox_index(MACHINE, got.device, "m2p")
+    mb := r.hub.mailboxes[i64(i)]
+    assert(mb.bytes <= RELAY_MAILBOX_BYTES)
+    mut sum: i64 = 0
+    for q in mb.queue {
+        sum += q.text.bytes().length()
+    }
+    assert_eq(mb.bytes, sum)
+    assert(mb.queue.length() < 20)
+}

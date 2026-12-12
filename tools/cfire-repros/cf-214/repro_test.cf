@@ -6,5 +6,5 @@ package main
 test "a double-quoted string spans two lines" {
     s := "a
 b"
-    assert_eq(s.len(), usize(3))
+    assert_eq(s.length(), 3)
 }

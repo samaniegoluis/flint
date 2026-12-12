@@ -21,5 +21,5 @@ test "fields through a shared[T] field" {
     c := Clock{state: make(shared[St], St{now: 5, items: []})}
     c.add()
     assert_eq(c.now_ms(), i64(5))
-    assert_eq(c.state.items.len(), 1)
+    assert_eq(c.state.items.length(), 1)
 }

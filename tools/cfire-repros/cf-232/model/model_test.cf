@@ -1,5 +1,5 @@
 package model
 
 test "a host encodes" {
-    assert(encode(Host{ name: "a", port: 22 }).len() > 0)
+    assert(encode(Host{ name: "a", port: 22 }).length() > 0)
 }

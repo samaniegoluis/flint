@@ -281,8 +281,8 @@ fn copy_one[T: ports.SftpTransport, L: ports.LocalFiles, K: ports.TransferSink](
             failure = "{err.message()}"
             break
         }
-        prog.file_bytes += i64(data.length())
-        prog.bytes_done += i64(data.length())
+        prog.file_bytes += data.bytes().length()
+        prog.bytes_done += data.bytes().length()
         sink.transfer_progress(prog)
     }
     _ = side_close(src_remote, mut sftp, mut local)

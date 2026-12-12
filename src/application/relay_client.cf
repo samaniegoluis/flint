@@ -143,7 +143,7 @@ pub fn relay_turn[S: ports.RelaySocket](mut cl: RelayClient, mut s: S, now: i64,
 // Sends one text frame now if the socket is up, else keeps it for when it is. A send
 // that fails drops the socket (the next turn opens it again) and keeps the frame.
 pub fn relay_send[S: ports.RelaySocket](mut cl: RelayClient, mut s: S, text: str) -> void! {
-    if text.length() > domain.MOBILE_FRAME_MAX {
+    if text.bytes().length() > domain.MOBILE_FRAME_MAX {
         return error("invalid: a relay frame over {domain.MOBILE_FRAME_MAX} bytes")
     }
     if cl.stopped.length() > 0 {

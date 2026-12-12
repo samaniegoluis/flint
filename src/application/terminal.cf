@@ -42,5 +42,5 @@ pub fn osc52_copy[B: ports.Clipboard](mut clip: B, payload: str) -> Osc52Result!
         return error(domain.coded(domain.ERR_INVALID, "an OSC 52 request is not valid base64"))
     }
     try clip.clipboard_copy_text(text)
-    return Osc52Result{ outcome: "copied", bytes: i64(text.length()) }
+    return Osc52Result{ outcome: "copied", bytes: text.bytes().length() }
 }

@@ -370,6 +370,8 @@ test "an upload without a precondition, a vault id or a body is refused" {
         big += "x"
     }
     assert_eq(serve_vault_request(crypto, mut store, mut gate, cfg, first_upload(big), 1, 1).status, i32(413))
+    // The cap is in bytes: 501 characters of two bytes each are over it (milestone 112).
+    assert_eq(serve_vault_request(crypto, mut store, mut gate, cfg, first_upload("é".repeat(501)), 1, 1).status, i32(413))
     assert_eq(store.versions.length(), i64(0))
 }
 

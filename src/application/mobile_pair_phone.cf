@@ -362,7 +362,7 @@ pub fn phone_take_hello[C: ports.PhonePairCrypto](c: C, mut p: domain.PhonePairi
     if h.key_id != phone_pair_key_id(c, p) {
         return error(domain.coded(domain.ERR_INVALID, "the hello names another key"))
     }
-    if h.name.length() == 0 || h.name.length() > 128 {
+    if h.name.length() == 0 || h.name.bytes().length() > 128 {
         return error(domain.coded(domain.ERR_INVALID, "a hello without a name"))
     }
     p.hello = h

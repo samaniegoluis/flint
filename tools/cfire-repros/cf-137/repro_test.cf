@@ -21,7 +21,7 @@ fn raw(port: u16, text: str) -> str {
         chunk := c.read_text(65536) or err {
             break
         }
-        if chunk.len() == 0 {
+        if chunk.length() == 0 {
             break
         }
         got += chunk
@@ -35,7 +35,7 @@ fn read_all(mut c: net.TcpConn) -> str {
         chunk := c.read_text(65536) or err {
             break
         }
-        if chunk.len() == 0 {
+        if chunk.length() == 0 {
             break
         }
         got += chunk
@@ -49,7 +49,7 @@ fn start(calls: sync.Atomic[i64]) -> http.HttpServer! {
     mut r := make(http.Router)
     r.put("/u", |req: http.Request| -> http.Response {
         _ = calls.add(1)
-        return http.Response.text(200, "len={req.body.len()}")
+        return http.Response.text(200, "len={req.body.bytes().length()}")
     })
     srv.serve_in_background(r)
     return srv

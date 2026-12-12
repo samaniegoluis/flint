@@ -1,0 +1,10 @@
+package main
+
+import "core:collections"
+
+test "an empty map literal with a declared type" {
+    mut m: collections.Map[str, i64] = {}
+    assert_eq(m.length(), 0)
+    m["a"] = 1
+    assert_eq(m.length(), 1)
+}

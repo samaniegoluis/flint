@@ -9,7 +9,7 @@ type Zero struct {
 }
 
 fn (self: Zero) wipe(mut buf: []byte) {
-    for i in 0..buf.len() {
+    for i in 0..buf.length() {
         buf[i] = 0
     }
 }

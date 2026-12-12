@@ -193,11 +193,11 @@ pub fn desk_state_message(s: domain.MobileState) -> str {
 // reaches the phone.
 pub fn desk_state_fit(s: domain.MobileState) -> domain.MobileState {
     mut out := s
-    for desk_state_message(out).length() > domain.MOBILE_MESSAGE_MAX && out.pending.length() > 1 {
+    for desk_state_message(out).bytes().length() > domain.MOBILE_MESSAGE_MAX && out.pending.length() > 1 {
         out.pending.pop()
         out.desk_waits += 1
     }
-    for desk_state_message(out).length() > domain.MOBILE_MESSAGE_MAX && out.recent.length() > 0 {
+    for desk_state_message(out).bytes().length() > domain.MOBILE_MESSAGE_MAX && out.recent.length() > 0 {
         out.recent.pop()
     }
     return out
