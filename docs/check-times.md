@@ -1217,6 +1217,31 @@ MINGW64_NT-10.0-22621 x86_64, 6 cores. Total 1407.4 s.
 | e2e | `gui-e2e selfupdate` | 66.9 | pass |  |  |  |
 | suites | **all 20** | 184.4 | | 835 | 1194 | 0 |
 
+## cfire `v0.14.1` (milestone 112, 2026-12-12)
+
+The move to cfire `v0.14.1` (D-211), on the Mac only, cold: `scripts/check-times.sh --cold
+--no-gui --only suites,build`. Milestone 87's numbers are no fair base any more (20 suites
+and 835 own tests then, 22 and 1451 now), so the base is `main` before the move
+(`6892add3`) on cfire `v0.13.3` from mise, in a worktree of its own, timed the same night.
+
+| Mac, cold | `v0.13.3` (`6892add3`) | `v0.14.1` (`87965801`) | Change |
+|---|--:|--:|--:|
+| 22 suites | 875.1 | 953.4 | +9 % |
+| `cfire build` (every binary) | 275.8 | **103.6** | −62 % |
+| `scripts/build-gui.sh` | 16.0 | 12.5 | −22 % |
+| Together | 1166.9 | **1069.5** | −8 % |
+
+How to read it:
+
+- **The build is where `v0.14.1` gains**: 275.8 → 103.6 s for every binary, cold.
+- **The suites cost a little more cold**, most of it one suite: `src/adapters/relay` 15.0 →
+  46.1 s (the others within ±10 %, `src/domain` 80.3 → 70.8 s). Not chased: a time, not a
+  failure; warm it is 2.3 s.
+- **Warm, the branch** (`build/check-times/m112-mac-warm.md`): 22 suites 98.2 s, `cfire
+  build` 12.7 s, total 516.3 s with the e2e runs (cli 141.4, serve 117.2, sync 114.9,
+  server 16.7 s), which cfire does not reach. No warm base was timed on `v0.13.3`.
+- **Zorin and the VM** ran the whole set on the branch (the build log's line), not timed.
+
 ## cli-e2e and sync-e2e by section (milestone 89)
 
 Each section's seconds as the run prints them (`-- <name>: <s> s`, and the last line with
