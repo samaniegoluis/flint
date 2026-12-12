@@ -17,6 +17,7 @@ import { Icon } from '../ui/Icon';
 import { CommandModal, sudoArgv } from './CommandModal';
 import { fmtDate, fmtNumber, t } from '../i18n';
 import { tr } from '../i18n/react';
+import { rowTip } from '../ui/rowTip';
 
 type Scoped = { all: boolean; groups: string[]; hosts: string[]; read: boolean; exec: boolean; write: boolean };
 
@@ -157,7 +158,7 @@ function TokensSection({ onConfirm }: { onConfirm: (c: Confirm) => void }) {
           <tbody>
             {shown.map((tok) => (
               <tr key={tok.id} data-token={tok.name} data-token-status={tok.status} style={{ opacity: tok.status === 'active' ? 1 : 0.6 }}>
-                <td className="primary mono" title={tok.id}>{tok.name}</td>
+                <td className="primary mono" {...rowTip(tok.id)}>{tok.name}</td>
                 <td><ScopeChips s={tok} /></td>
                 <td><ActionBadges s={tok} /></td>
                 <td title={t('access_settings.until_when', { when: whenText(tok.expires_at) })}>{tokenUntil(tok, nowSecs)}</td>
@@ -317,7 +318,7 @@ function ActivitySection({ onConfirm }: { onConfirm: (c: Confirm) => void }) {
               className={e.action === 'sudo' ? 'act-row sudo' : 'act-row'} data-activity-entry={e.outcome} data-activity-via={e.via} data-activity-event={e.event || undefined}
               onClick={() => setOpen(e)} onKeyDown={(k) => { if (k.key === 'Enter') { k.preventDefault(); setOpen(e); } }}>
               <span className="when" title={`${exactWhen(e.at).time} ${exactWhen(e.at).offset}`}>{shortWhen(e.at)}</span>
-              <span className="caller row" style={{ gap: 6, alignItems: 'flex-start' }} title={e.caller}>
+              <span className="caller row" style={{ gap: 6, alignItems: 'flex-start' }} {...rowTip(e.caller)}>
                 <Icon name="agent" size="xs" />
                 <span className="col" style={{ minWidth: 0 }}>
                   <span className="trunc">{callerName(e.caller)}</span>
@@ -423,7 +424,7 @@ export function AccessSettings({ onConfirm }: { onConfirm: (c: Confirm) => void 
           <tbody>
             {grants.map((g) => (
               <tr key={g.id} data-grant={g.id} data-grant-root={g.root ? 'yes' : undefined}>
-                <td className="primary" title={g.label}><div className="row" style={{ gap: 'var(--sp-2)' }}><Icon name={g.root ? 'shield' : 'agent'} />{callerName(g.label)}</div></td>
+                <td className="primary" {...rowTip(g.label)}><div className="row" style={{ gap: 'var(--sp-2)' }}><Icon name={g.root ? 'shield' : 'agent'} />{callerName(g.label)}</div></td>
                 <td><ScopeChips s={g} /></td>
                 <td>{g.root ? <span className="badge danger">{t('access_settings.root')}</span> : <ActionBadges s={g} />}</td>
                 <td className={g.root ? 'mono' : undefined}>{expiresText(g, now, skew)}</td>

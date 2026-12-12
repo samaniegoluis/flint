@@ -43,6 +43,11 @@ export function Modal({ label, onClose, children, width = 560, top = 72, classNa
 // The open dialogs, innermost last: only the top one handles keys and holds the focus.
 const stack: HTMLElement[] = [];
 
+/** The innermost open dialog or drawer, or null (milestone 109: app chords ask it first). */
+export function topLayer(): HTMLElement | null {
+  return stack[stack.length - 1] ?? null;
+}
+
 // Moves focus into `ref` on mount, keeps it inside (Tab wraps, and focus that lands
 // behind the dialog, such as a terminal refocusing itself, is pulled back), and calls
 // onClose on Esc wherever the focus is.

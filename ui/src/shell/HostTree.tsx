@@ -16,6 +16,7 @@ import { TunnelMark } from '../tunnels/TunnelsMenu';
 import { plainText } from '../ui/plainText';
 import { t } from '../i18n';
 import { tr } from '../i18n/react';
+import { rowTip } from '../ui/rowTip';
 
 export interface TreeHandlers {
   connect: (alias: string, newTab: boolean) => void;
@@ -194,7 +195,7 @@ export function HostTree({ selected, filterRef, collapsed, setCollapsed, resizer
             return (
               <button key={r.key} data-key={r.key} className={'ti' + (r.alias === selected ? ' sel' : '')} role="treeitem" aria-selected={r.alias === selected}
                 aria-level={r.depth + 1} tabIndex={tab} style={pad(r.depth)}
-                title={[r.host.label, r.host.hostname].filter(Boolean).join(' · ')}
+                {...rowTip([r.host.label, r.host.hostname].filter(Boolean).join(' · '))} aria-description={[r.host.label, r.host.hostname].filter(Boolean).join(' · ') || undefined}
                 onClick={() => { setFocusKey(r.key); h.select(r.alias); }}
                 onDoubleClick={() => h.connect(r.alias, false)}
                 onContextMenu={(e) => hostMenu(r.alias, e)}>

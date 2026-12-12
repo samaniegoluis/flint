@@ -144,6 +144,10 @@ body { margin: 0; background: var(--surface-desk); }
 .tab.on { background: var(--surface-sunken); color: var(--text-primary); box-shadow: inset 0 2px 0 var(--accent); }
 .tab .tx { width: 18px; height: 18px; border-radius: var(--radius-xs); display: flex; align-items: center; justify-content: center; color: var(--text-tertiary); }
 .tab .tx:hover { background: var(--surface-active); color: var(--text-primary); }
+/* Milestone 109: the ✕ and the chord share one cell, so a hovered tab keeps its width. */
+.tab-end { display: inline-grid; align-items: center; }
+.tab-end > * { grid-area: 1 / 1; justify-self: end; }
+.tab-end .kbd.is-under { visibility: hidden; }
 .tab-meta { font-family: var(--font-ui); font-size: var(--fs-xs); }
 .tab-add { display: flex; align-items: center; gap: var(--sp-2); padding: 0 var(--sp-3); color: var(--text-tertiary); }
 .tab-add:hover { color: var(--text-primary); }
@@ -423,6 +427,11 @@ svg.t-mark { width: 14px; height: 14px; border-radius: 0; background: none; colo
 /* App chrome is not text: a double click or drag on it selects nothing. Inputs, the
    terminal and data (tables, fingerprints, paths) stay selectable. */
 .titlebar, .rail, .statusbar, .tab, .tree, .btn, .icon-btn, .flabel, .seg, .palette-btn { -webkit-user-select: none; user-select: none; }
+/* Milestone 109: side panels' heads, item counts and the transfer queue's header too (a
+   drag over them painted half the window). Breadcrumb paths stay selectable, as do the
+   transfer rows and error messages below them: someone copies those. */
+.side-title, .side-head, .fpane-h, .files-bar, .queue-h, .tun-gh { -webkit-user-select: none; user-select: none; }
+.crumbs, .crumbs button, .crumbs .cur-c { -webkit-user-select: text; user-select: text; }
 
 /* Caller approval (v3) */
 .chain { display: inline-flex; align-items: center; gap: 2px; font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--text-tertiary); flex-wrap: wrap; }
@@ -993,3 +1002,6 @@ label.is-dim > .col > span:first-child { color: var(--text-disabled); }
 @media (max-width: 1240px) {
   .toolbar .tbtn.tb-save .tb-l { display: none; }
 }
+
+/* Milestone 109: the row tooltip (ui/rowTip.ts), drawn by the page so it leaves with its row. */
+.row-tip { position: fixed; max-width: min(480px, calc(100vw - 16px)); white-space: normal; overflow-wrap: anywhere; pointer-events: none; font-family: var(--font-mono); font-weight: var(--fw-regular); }

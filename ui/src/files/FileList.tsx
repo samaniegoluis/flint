@@ -9,6 +9,7 @@ import { humanSize, humanTime } from './paths';
 import { files, type FolderState } from './store';
 import { editPath } from './PathField';
 import { fmtDate, t } from '../i18n';
+import { rowTip } from '../ui/rowTip';
 
 /** The row being dragged between panes: set on dragstart, cleared on dragend. */
 export interface PaneDrag {
@@ -120,7 +121,7 @@ export function FileList({ fkey, folder, os, listRef, dropPath, onOpenFile, onMe
                 onClick={() => files.select(fkey, e.path)}
                 onDoubleClick={() => (e.kind === 'dir' || e.kind === 'link' ? open(e) : onOpenFile(e))}
                 onContextMenu={(ev) => { ev.preventDefault(); ev.stopPropagation(); files.select(fkey, e.path); onMenu(ev.clientX, ev.clientY, e); }}
-                title={e.kind === 'link' ? t('file_list.name_a_link', { name: e.name }) : e.name}>
+                {...rowTip(e.kind === 'link' ? t('file_list.name_a_link', { name: e.name }) : e.name, { cut: '.fname .trunc' })}>
                 <span className="fname"><Icon name={e.kind === 'dir' ? 'folder' : e.kind === 'link' ? 'link' : 'file'} size="sm" className={e.kind === 'dir' ? 'dir' : ''} /><span className="trunc">{e.name}</span></span>
                 <span className="num">{e.kind === 'dir' ? '—' : humanSize(e.size)}</span>
                 <span className="num" title={fmtDate(e.mtime * 1000, { dateStyle: 'medium', timeStyle: 'short' })}>{humanTime(e.mtime)}</span>

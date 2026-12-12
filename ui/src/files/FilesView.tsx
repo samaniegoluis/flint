@@ -29,6 +29,7 @@ import { OtherPane, ServerPicker } from './OtherPane';
 import { PathField } from './PathField';
 import { fmtNumber, t } from '../i18n';
 import { tr } from '../i18n/react';
+import { rowTip } from '../ui/rowTip';
 
 interface Props {
   tab: Pane | undefined;
@@ -277,7 +278,7 @@ export function FilesView({ tab, resizer, onReconnect, onGoToHost, onConfirm, on
             <Icon name="target" size="sm" className={synced ? 'accent-t' : tab.cwd ? '' : 'faint'} />
           </button>
         </div>
-        <div className="row" style={{ flex: 'none', padding: 'var(--sp-2) var(--sp-3)', gap: 'var(--sp-2)' }}>
+        <div className="row files-bar" style={{ flex: 'none', padding: 'var(--sp-2) var(--sp-3)', gap: 'var(--sp-2)' }}>
           <button className="btn btn-secondary btn-sm" data-files-upload onClick={upload}><Icon name="upload" size="sm" />{t('files_view.upload_2')}</button>
           <button className="btn btn-ghost btn-sm" data-files-mkdir onClick={newFolder}><Icon name="folder" size="sm" />{t('files_view.new_folder')}</button>
           <span className="grow" />
@@ -322,7 +323,7 @@ function Crumbs({ path, onGo }: { path: string; onGo: (p: string) => void }) {
         return (
           <span key={c.path + c.name} className={last ? 'crumb crumb-last' : 'crumb'}>
             {i > 1 && <span>/</span>}
-            {last && i > 0 ? <span className="cur-c" title={path}>{c.name}</span> : <button onClick={() => onGo(c.path)} title={c.path}>{c.name}</button>}
+            {last && i > 0 ? <span className="cur-c" {...rowTip(path)}>{c.name}</span> : <button onClick={() => onGo(c.path)} data-path={c.path} {...rowTip(c.path)}>{c.name}</button>}
           </span>
         );
       })}
@@ -345,7 +346,7 @@ function TransferQueue({ transfers, tabId }: { transfers: Transfer[]; tabId: str
   const relay = transfers.some((t) => t.direction === 'relay');
   return (
     <div className="col" data-files-queue style={{ flex: 'none', borderTop: '1px solid var(--border-default)', background: 'var(--surface-raised)', maxHeight: '40%', minHeight: 0 }}>
-      <div className="row" style={{ height: 32, padding: '0 var(--sp-2) 0 var(--sp-3)', flex: 'none' }}>
+      <div className="row queue-h" style={{ height: 32, padding: '0 var(--sp-2) 0 var(--sp-3)', flex: 'none' }}>
         <span className="label grow">{tr('files_view.transfers_length', { length: transfers.length })}</span>
         {relay && <span className="hint" style={{ marginRight: 'var(--sp-2)' }}>{t('files_view.bytes_pass_through_flint')}</span>}
         <button className="btn btn-ghost btn-sm" data-files-clear disabled={doneCount === 0} onClick={() => files.clearDone(tabId)}>{t('files_view.clear_done')}</button>
@@ -420,7 +421,7 @@ function TransferRow({ t: transferItem, others }: { t: Transfer; others: number 
   return (
     <div className="xfer" data-transfer={transferItem.name} data-state={transferItem.state} data-direction={transferItem.direction}>
       <div className="row" style={{ fontSize: 'var(--fs-sm)', gap: 'var(--sp-2)' }}>
-        {icon}<span className="mono grow trunc" title={where}>{transferItem.name}</span>{status}{action}
+        {icon}<span className="mono grow trunc" {...rowTip(where)}>{transferItem.name}</span>{status}{action}
       </div>
       {transferItem.direction === 'relay' && (
         <span className="chain" style={{ paddingLeft: 22 }} data-transfer-route title={where}><span className="node">{transferItem.alias}</span><Icon name="chain" size="xs" /><span className="node caller">{transferItem.toAlias}</span></span>

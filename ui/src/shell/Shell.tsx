@@ -9,6 +9,8 @@ import { api, on } from '../api/backend';
 import { toasts, useApp } from '../state/app';
 import { actionFor, chordLabel, type Action } from '../lib/keymap';
 import { cancelledByGuard } from '../lib/browserKeys';
+import { chordTakes, currentLayer } from '../ui/layers';
+import { RowTipHost } from '../ui/RowTipHost';
 import { ACTION_DURATION_MS } from '../lib/toasts';
 import { tunnelsLeftText } from '../lib/toastText';
 import { Icon, Logo } from '../ui/Icon';
@@ -480,9 +482,9 @@ export function Shell() {
       if ((e.defaultPrevented && !cancelledByGuard(e)) || phase !== 'main' || windowLock) return;
       const a = actionFor(e, os);
       if (!a) return;
-      // While a dialog is open only its own keys apply, plus the palette toggle.
-      const modal = document.querySelector('.modal, .drawer');
-      if (modal && a !== 'palette') return;
+      // While a dialog or drawer is open only its own keys apply; over the palette, its
+      // own chord still does (milestone 109: never a palette under a drawer).
+      if (!chordTakes(a, currentLayer())) return;
       e.preventDefault();
       run(a);
     };
@@ -638,6 +640,7 @@ export function Shell() {
       {ask && <TextDialog ask={ask} onClose={() => setAsk(null)} />}
       {wsDialog?.kind === 'save' && <SaveWorkspaceDialog tabId={wsDialog.tab} onClose={() => setWsDialog(null)} />}
       {wsDialog?.kind === 'new' && <NewWorkspaceDialog onClose={() => setWsDialog(null)} />}
+      <RowTipHost />
       {!anyOverlay && catalog.hosts.length === 0 && view === 'hosts' && tabs.length === 0 && (
         <EmptyVault onNewHost={() => setEditor({ alias: null, group: '' })} onAddKey={() => { setView('keys'); setAddingKey(true); }} onCreds={() => setView('credentials')} />
       )}

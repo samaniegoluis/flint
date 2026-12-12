@@ -23,6 +23,7 @@ import { plainText } from '../ui/plainText';
 import { t } from '../i18n';
 import { tr } from '../i18n/react';
 import { coreText } from '../i18n/core';
+import { rowTip } from '../ui/rowTip';
 
 // ---- 14d1: the server picker -----------------------------------------------------------
 
@@ -253,7 +254,7 @@ function PaneCrumbs({ path, onGo }: { path: string; onGo: (p: string) => void })
   const base = parts.length - shown.length;
   return (
     <>
-      {base > 0 && <><button onClick={() => onGo('/' + parts.slice(0, base).join('/'))} title={'/' + parts.slice(0, base).join('/')}>…</button><span>/</span></>}
+      {base > 0 && <><button onClick={() => onGo('/' + parts.slice(0, base).join('/'))} data-path={'/' + parts.slice(0, base).join('/')} {...rowTip('/' + parts.slice(0, base).join('/'))}>…</button><span>/</span></>}
       {parts.length === 0 && <span className="cur-c">/</span>}
       {shown.map((name, i) => {
         const p = '/' + parts.slice(0, base + i + 1).join('/');
@@ -261,7 +262,7 @@ function PaneCrumbs({ path, onGo }: { path: string; onGo: (p: string) => void })
         return (
           <span key={p} className={last ? 'crumb crumb-last' : 'crumb'}>
             {i > 0 && <span>/</span>}
-            {last ? <span className="cur-c" title={path}>{name}</span> : <button onClick={() => onGo(p)} title={p}>{name}</button>}
+            {last ? <span className="cur-c" {...rowTip(path)}>{name}</span> : <button onClick={() => onGo(p)} data-path={p} {...rowTip(p)}>{name}</button>}
           </span>
         );
       })}

@@ -29,6 +29,7 @@ import { tr } from '../i18n/react';
 import { on } from '../api/backend';
 import type { SessionSavedEvent } from '../api/types';
 import { savedNotice } from './saved';
+import { tabEnd } from './tabEnd';
 
 // Stays mounted while another view (Keys, Credentials, Settings) is shown, with
 // `shown` false: unmounting it disposed every xterm.js terminal and its scrollback.
@@ -72,6 +73,8 @@ export function SessionArea({ shown, fontSize, onPalette, onEditHost, onManageTu
   const [stats, setStats] = useState(false);
   // The tab's context menu (design 22b4a): the tab and where it was opened.
   const [tabMenu, setTabMenu] = useState<{ tab: string; x: number; y: number } | null>(null);
+  // Milestone 109: the inactive tab under the pointer shows a ✕ in place of its chord.
+  const [hoverTab, setHoverTab] = useState<string | null>(null);
   const fs = useFullScreen();
   const paneArea = useRef<HTMLDivElement>(null);
   const activeTab = tabs.find((t) => t.id === active);
@@ -117,11 +120,13 @@ export function SessionArea({ shown, fontSize, onPalette, onEditHost, onManageTu
           const on = tabItem.id === active;
           const n = tabItem.panes.length;
           const ws = wsName(tabItem.workspace);
+          const end = tabEnd({ on, hovered: hoverTab === tabItem.id, index: i, panes: n, os });
           return (
             <button key={tabItem.id} className={'tab' + (on ? ' on' : '')} role="tab" aria-selected={on} tabIndex={on ? 0 : -1}
               aria-label={n > 1 ? t('session_area.alias_n_panes', { alias: ws || fp.alias, n }) : undefined} data-tab-workspace-name={ws || undefined}
               onClick={() => sessions.activate(tabItem.id)}
               onContextMenu={(e) => { e.preventDefault(); sessions.activate(tabItem.id); setTabMenu({ tab: tabItem.id, x: e.clientX, y: e.clientY }); }}
+              onMouseEnter={() => setHoverTab(tabItem.id)} onMouseLeave={() => setHoverTab((h) => (h === tabItem.id ? null : h))}
               onMouseDown={(e) => { if (e.button === 1) { e.preventDefault(); sessions.closeTab(tabItem.id); } }}>
               <span className={'st ' + st.dot} role="img" aria-label={t(`sessions.status_aria.${fp.status}`)} data-status={fp.status} />
               <HostTypeIcon type={fp.kind} />
@@ -131,9 +136,12 @@ export function SessionArea({ shown, fontSize, onPalette, onEditHost, onManageTu
               {ws ? <span className="tab-split" title={t('workspaces.tab_title', { name: ws })}><Icon name="workspace" size="xs" />{n}</span>
                 : n > 1 && <span className="tab-split" title={`${n} panes`}><LayoutIcon layout={tabItem.layout} small />{n}</span>}
               {st.meta && <span className={'tab-meta ' + st.metaClass}>{st.meta}</span>}
-              {on ? (
-                <span className="tx" role="button" aria-label={n > 1 ? t('session_area.close_tab_and_its_panes') : t('session_area.close_tab_chordlabel', { chordLabel: chordLabel('closeTab', os) })} onClick={(e) => { e.stopPropagation(); sessions.closeTab(tabItem.id); }}><Icon name="x" size="xs" /></span>
-              ) : (i < 9 && <span className="kbd">{chordLabel(('tab' + (i + 1)) as 'tab1', os)}</span>)}
+              {(end.chord || end.close) && (
+                <span className="tab-end">
+                  {end.chord && <span className={'kbd' + (end.close ? ' is-under' : '')} aria-hidden={end.close ? true : undefined}>{end.chord}</span>}
+                  {end.close && <span className="tx" role="button" aria-label={end.close} data-tab-close onClick={(e) => { e.stopPropagation(); sessions.closeTab(tabItem.id); }}><Icon name="x" size="xs" /></span>}
+                </span>
+              )}
             </button>
           );
         })}
