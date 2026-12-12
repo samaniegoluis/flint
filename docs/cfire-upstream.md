@@ -39,7 +39,7 @@ CF-146's repros took `v0.14`'s spelling (`collections.Map`, a loop over `headers
 **Resolved:** 227 (no workaround to remove). **Fixed upstream, Flint unchanged:** 142 and
 146's repro (Flint's libcurl shim stays for TLS and the connect deadline, ROADMAP).
 **Still open:** 112, 113, 134, 196 (worse: CF-249), 197, 203, 208-212, 214, 216, 229,
-231, 233-238, 240, 243; 220 and 228 are Linux's and Windows'; 230 waits for the VM.
+231, 233-238, 240, 243; 220 is Linux's. **On the Windows VM** (2026-12-12): 230 still open; 228 passes (the shim's removal is a ROADMAP item); 203 and 231 pass there while macOS's backend still rejects them, and 215 is the other way round.
 **New:** CF-248 (an empty `collections.Map` literal), CF-249 (another package's globals in
 the typed HIR), CF-250 (a negation in an interpolation), CF-251 (methods the runtime has and
 Sema's catalog does not). What the move took in Flint: `.len()` to `.length()` (2,243
@@ -4370,6 +4370,7 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
   both), so the macro is the same string in both and the PCH is used for GUI units.
 
 ### CF-228 · bug · `confirmed`: on Windows, a sharded unit includes `<shlobj.h>` after cfire's macro cleanup undefined `NEAR`
+- **At `v0.14.1` (milestone 112):** [ran, Windows VM] the repro passes; Flint still builds through the shim until a build without it has run the battery (ROADMAP §5).
 - **Seen (milestone 87) [ran, `v0.13.3`, Windows VM, MSYS2 CLANG64]:** with CF-207's link
   fixed, `cfire.exe build flint` with no `--no-shard` compiles until `drivers/cli`'s
   `.cfire/gen/shards/main/unit_flint_5fkeychain__reflect.cpp`, then fails in
@@ -4408,7 +4409,7 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
   `= none` resets it, as for any other optional.
 
 ### CF-230 · bug · `confirmed`: `fs.remove` stops at a read-only file on Windows
-- **At `v0.14.1` (milestone 112):** [ran, macOS] the repro passes on macOS, where it always did; the Windows VM's run at the whole set decides it.
+- **At `v0.14.1` (milestone 112):** [ran, macOS, Windows VM] **still open**: the repro passes on macOS, where it always did, and fails on the VM as at `v0.13.3` (`repro_test.cf:22`, the tree is still there). The native removal stays.
 - **Seen (milestone 88) [ran, `v0.13.3`, the Windows VM]:** `fs.remove(dir)` of a tree
   holding a file made with `fs.create_new(path, 0o400)` (`FILE_ATTRIBUTE_READONLY`) fails;
   it passes on macOS and Linux. `std::filesystem::remove_all` does not clear the attribute
