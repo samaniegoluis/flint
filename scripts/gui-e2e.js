@@ -670,11 +670,27 @@
       return;
     }
 
+    // Milestone 109: a layer the person cannot see takes no key. ⌘K (Ctrl+Shift+K) over a
+    // drawer or the host editor opens no palette under it, and the keys typed after it
+    // (`light`, ↵ would pick Theme: Light) stay in the drawer: the theme is unchanged.
+    const macKeys = (await window.backend.app_info({})).os === 'mac';
+    const noPaletteUnder = async (what) => {
+      const theme = document.documentElement.dataset.theme;
+      const at = document.activeElement;
+      at.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyK', key: macKeys ? 'k' : 'K', metaKey: macKeys, ctrlKey: !macKeys, shiftKey: !macKeys, bubbles: true, cancelable: true }));
+      for (const ch of 'light') at.dispatchEvent(new KeyboardEvent('keydown', { key: ch, code: 'Key' + ch.toUpperCase(), bubbles: true, cancelable: true }));
+      await sleep(250);
+      await check(!q('[aria-label="Command palette"]') && document.documentElement.dataset.theme === theme && document.activeElement === at,
+        `⌘K over ${what} opens no palette, the theme stays ${theme}, the focus stays where it was`);
+    };
+
     await setStep('add key');
     await click('.rail-btn', 'Keys');
     await click('.page-h .btn-primary', 'Add key');
     await fill('#pk', KEY);
     await fill('#kn', 'e2e-key');
+    q('.drawer #kn').focus();
+    await noPaletteUnder('the Add SSH key drawer');
     await click('.drawer button[type="submit"]', 'Add key');
     await waitFor(() => byText('.table td', 'e2e-key'), 'the key row');
     await check(byText('.table td', 'SHA256:'), 'a pasted key shows its fingerprint');
@@ -686,6 +702,8 @@
     await click('.rail-btn', 'Credentials');
     await click('.page-h .btn-primary', 'New credential');
     await waitFor(() => q('.drawer #cn'), 'the new-credential drawer');
+    q('.drawer #cn').focus();
+    await noPaletteUnder('the new-credential drawer');
     await check(q('.drawer #cn').classList.contains('mono') && q('#cn-hint')?.textContent.includes('1-64'), `the name is mono with its rule under it (${q('#cn-hint')?.textContent})`);
     await check(q('#cu-hint')?.textContent.includes('DOMAIN\\user') && q('.drawer #cu').placeholder === 'admin', `the user's hint names DOMAIN\\user (${q('#cu-hint')?.textContent})`);
     await fill('#cn', 'e2e spaced');
@@ -760,6 +778,8 @@
     await setStep('a new credential from the host editor');
     await newSshHost('.side-head .icon-btn[aria-label^="New host"]');
     await fill('#ha', 'credhost');
+    q('.modal #ha').focus();
+    await noPaletteUnder('the host editor');
     await fill('#hh', '127.0.0.1');
     await fill('#hp', PORT);
     await click('.modal .seg button', 'Credential');
@@ -775,6 +795,8 @@
     await click('[role="listbox"] .mi', 'New credential');
     await waitFor(stacked, 'the credential drawer again');
     await fill('[data-stacked-credential] #cn', 'e2e-from-editor');
+    q('[data-stacked-credential] #cn').focus();
+    await noPaletteUnder('the credential drawer stacked on the host editor');
     await fill('[data-stacked-credential] #cu', USER);
     await click('[data-stacked-credential] .seg button', 'Key');
     await pick('SSH key', 'e2e-key');
@@ -788,8 +810,22 @@
     byText('.tree .ti', 'credhost').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
     await waitFor(() => q('.tab.on')?.textContent.includes('credhost') && toolbarIs('ready'), 'credhost connected', 30000);
     await check(true, 'a host with a credential made from its own editor connects');
-    await click('.tab.on .tx');
-    await waitFor(() => !qa('.tab').some((tb) => tb.textContent.includes('credhost')), 'credhost closed');
+    // Milestone 109: an inactive tab shows a ✕ in place of its chord while hovered, the
+    // same as the active tab's; it closes that tab, not the active one.
+    await setStep('the ✕ on an inactive tab');
+    await click('.tab', 'local');
+    await waitFor(() => toolbarIs('ready') && q('.tab.on')?.textContent.includes('local'), 'local in front');
+    {
+      const credTab = () => qa('.tab').find((tb) => tb.textContent.includes('credhost'));
+      await check(!credTab().querySelector('[data-tab-close]') && !!credTab().querySelector('.kbd:not(.is-under)'), 'an inactive tab shows its chord and no ✕');
+      credTab().dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+      await waitFor(() => credTab().querySelector('[data-tab-close]'), 'the ✕ on the hovered tab');
+      await check(credTab().querySelector('[data-tab-close]').getAttribute('aria-label') === q('.tab.on [data-tab-close]').getAttribute('aria-label')
+        && getComputedStyle(credTab().querySelector('.kbd')).visibility === 'hidden', "the hovered tab's ✕ reads as the active one's, over its chord");
+      credTab().querySelector('[data-tab-close]').click();
+      await waitFor(() => !credTab(), 'credhost closed from its ✕');
+      await check(q('.tab.on')?.textContent.includes('local') && toolbarIs('ready'), "the hovered tab's ✕ closed it; the active tab stays");
+    }
     // Gone again, so the later runs' counts and recent hosts are as they were.
     await window.backend.host_rm({ name: 'credhost' });
     await window.backend.cred_rm({ name: 'e2e-from-editor' });
@@ -2064,7 +2100,23 @@
           enter('Escape');
           await waitFor(() => !field() && q('[data-files-crumbs]'), 'the breadcrumb back');
           await check(aside()?.dataset.filesPath === dir + '/made', 'Esc leaves the field and the folder as they were');
-          q('[data-files-crumbs] button[title="' + dir + '"]').click();
+          // Milestone 109: the panel's head, its bar and its item count take no drag
+          // selection; the breadcrumb's path does. A crumb's tooltip is the app's own,
+          // and it leaves with its pane even with no mouseleave (a native one stayed).
+          {
+            const sel = (el) => getComputedStyle(el).webkitUserSelect || getComputedStyle(el).userSelect;
+            await check(sel(q('.sidebar[data-for="files"] .side-title')) === 'none' && sel(q('[data-files-count]').closest('.files-bar')) === 'none' && sel(q('[data-files-crumbs] .cur-c')) === 'text',
+              `the files panel's head and item count take no selection, its path does (${sel(q('[data-files-count]').closest('.files-bar'))}, ${sel(q('[data-files-crumbs] .cur-c'))})`);
+            const crumb = q('[data-files-crumbs] button[data-path="' + dir + '"]');
+            await check(!crumb.hasAttribute('title'), 'a crumb has no native title');
+            crumb.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, clientX: 200, clientY: 120 }));
+            await waitFor(() => q('[data-row-tip]')?.textContent === dir, "the crumb's own tooltip", 3000);
+            aside().style.display = 'none';
+            await waitFor(() => !q('[data-row-tip]'), 'the tooltip gone with its pane', 1000);
+            aside().style.display = '';
+            await check(true, "the app's own tooltip leaves with its pane, with no mouseleave");
+          }
+          q('[data-files-crumbs] button[data-path="' + dir + '"]').click();
           await waitFor(() => aside()?.dataset.filesPath === dir, 'back in the scratch folder');
         }
         // A drop from the OS: the page stages the bytes, then uploads them (CF-004).

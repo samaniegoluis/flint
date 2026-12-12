@@ -82,3 +82,7 @@ as on an SSH tab. See [Remote desktop](/guides/remote-desktop/#keyboard-and-mous
 | Divider between panes | ← → or ↑ ↓ resize · double-click to even out |
 | Prompts over a session | ↵ the primary action · esc cancel. A changed host key has no ↵ action |
 | Editors | ⌘↵ save · esc cancel |
+
+While a drawer or a dialog is open (a key, a credential, the host editor, a confirmation),
+the app's shortcuts wait until it closes: <kbd>⌘K</kbd> opens no palette under it, and the
+keys stay in the drawer.

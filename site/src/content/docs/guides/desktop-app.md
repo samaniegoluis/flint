@@ -234,6 +234,10 @@ A session opens in its own tab. While it connects, the tab shows a card over the
 terminal; other tabs keep working. When a background tab needs you, a toast names it and
 its shortcut.
 
+The active tab shows a ✕; any other tab shows its shortcut (<kbd>⌘1</kbd>…<kbd>⌘9</kbd>),
+which turns into a ✕ while the pointer is over it, so a tab closes without opening it
+first. A middle click closes a tab too.
+
 ### Recent hosts
 
 With no tab open, the window shows **No open sessions**: the palette's search, then the
