@@ -1,0 +1,8 @@
+package build
+
+import "core:build"
+
+// CF-257: str() of a slice of a local, no longer a copy
+X := build.Executable("x", {
+    Entry: "repro_test.cf",
+})

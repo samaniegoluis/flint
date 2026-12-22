@@ -1,7 +1,11 @@
 package uievents
 
 // Whether the window is hidden: `ext:webui` has `App.is_window_hidden`, but cfire 0.14
-// checks its methods against a list that leaves it out (CF-251), so it is reached here.
+// and 0.15 check its methods against a list that leaves it out (CF-251), so it is reached
+// through flint_gui.hpp.
+
+// CFIRE-UPSTREAM: CF-251
+import cpp "flint_gui.hpp"
 
 import "ext:webui"
 
@@ -9,8 +13,6 @@ import "ext:webui"
 pub fn window_hidden(app: webui.App) -> bool {
     mut hidden := false
     // CFIRE-UPSTREAM: CF-251
-    cpp {
-        hidden = app.is_window_hidden();
-    }
+    hidden = cpp.flint_gui::app_window_hidden(app)
     return hidden
 }

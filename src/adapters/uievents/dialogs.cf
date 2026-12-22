@@ -18,9 +18,7 @@ pub fn native_file_dialogs() -> bool {
 pub fn choose_file_to_open(title: str) -> str {
     mut path := ""
     // CFIRE-UPSTREAM: CF-077
-    cpp {
-        path = flint_dialog::choose(false, title, "");
-    }
+    path = cpp.flint_dialog::choose(false, title, "")
     return path
 }
 

@@ -75,4 +75,18 @@ inline void tell(const std::string& title, const std::string& text) {
 #endif
 }
 
+// For .cf (milestone 113): check's state and the version it found, as one value.
+struct Found {
+    std::string state;
+    std::string version;
+};
+
+inline Found runtime_found() {
+    Found r;
+    std::string v;
+    r.state = check(v);
+    r.version = v;
+    return r;
+}
+
 }  // namespace flint_webview_runtime

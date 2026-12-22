@@ -4721,3 +4721,9 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
 - **Repro:** `tools/cfire-repros/cf-256/`: a struct with `std::vector<std::int64_t> widths` and `std::vector<std::vector<std::int64_t>> rows`, summed in `.cf`. Fixed when it compiles and gives 9.
 - **Workaround in Flint:** the rows come back flat with typed accessors (`flint_sqlcipher::row_count`, `width`, `cell`); tagged `CF-256`.
 - **Ideal:** an element's C++ type maps to its `.cf` type as a returned value's does.
+
+### CF-257 · bug · `confirmed`, **silent**: `str()` of a slice of a local `str` is no longer a copy, and outlives its source
+- **Seen (milestone 113, 2026-12-22) [ran, `v0.15.2` and `v0.15.1`, macOS; `v0.14.1` correct]:** the relay suite, which runs `domain`'s doc-tests, crashed on `rdp_save.cf`'s `rdp_same_folder("/Users/me/", "/Users/me")`: false there, true in `domain`'s own suite. `rdp_folder_key` trims with `s = str(s[..s.length() - 1])`, and `s` came back as whatever the freed buffer held next (`"diag: end"` in one run). Narrowed: with `s := mk(3)` (a local built at run time) `t := str(s[..2]); return t`, `return str(s[..2])`, `s = str(s[..2])`, `l.push(str(s[..2]))` and `(str(s[..2]), …)` all give garbage; `t: str = s[..2]`, `t: str = str(s[..2])`, `s = s[..2]`, `return s[..2]`, a slice of a parameter, and `str()` of a `[]byte` are right. Flint spells "an owned copy" `str(x[a..b])` (0.12's rule), at about 45 sites.
+- **Repro:** `tools/cfire-repros/cf-257/`: the four forms over `mk(3)`. Fixed when each gives `x0`.
+- **Workaround in Flint:** none yet: see milestone 113's report.
+- **Ideal:** `str(view)` is an owned `str`, as before `v0.15`.

@@ -20,11 +20,9 @@ pub fn webview_runtime() -> WebviewRuntime {
     mut state := ""
     mut version := ""
     // CFIRE-UPSTREAM: CF-179
-    cpp {
-        std::string v;
-        state = flint_webview_runtime::check(v);
-        version = v;
-    }
+    f := cpp.flint_webview_runtime::runtime_found()
+    state = f.state
+    version = f.version
     return WebviewRuntime{ state: state, version: version }
 }
 
@@ -41,11 +39,9 @@ pub fn tell_webview_missing(state: str) {
     text := webview_missing_text(state)
     url := WEBVIEW2_DOWNLOAD_URL
     // CFIRE-UPSTREAM: CF-179
-    cpp {
-        if (state == "runtime") {
-            flint_webview_runtime::ask_and_open("Flint", text, url);
-        } else {
-            flint_webview_runtime::tell("Flint", text);
-        }
+    if state == "runtime" {
+        cpp.flint_webview_runtime::ask_and_open("Flint", text, url)
+    } else {
+        cpp.flint_webview_runtime::tell("Flint", text)
     }
 }

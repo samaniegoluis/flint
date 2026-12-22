@@ -101,11 +101,9 @@ fn (self: OsPresence) presence_confirm(reason: domain.PresenceReason) -> bool! {
     mut rc: i32 = -1
     mut why := ""
     // CFIRE-UPSTREAM: CF-093
-    cpp {
-        std::string err;
-        rc = flint_presence::confirm(text, err);
-        why = err;
-    }
+    c := cpp.flint_presence::confirmed(text)
+    rc = c.rc
+    why = c.why
     if rc < 0 {
         return error(domain.coded(domain.ERR_UNSUPPORTED, "the presence check could not be shown: {why}"))
     }

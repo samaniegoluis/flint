@@ -131,7 +131,7 @@ test "files copied here are pasted on the remote: each file's size and contents,
         // An index past the list and a folder's contents are refused.
         "bad=ok,ok",
     ]
-    assert_eq(got, want.join(";"))
+    assert_eq(got, str.join(want, ";"))
 }
 
 test "a refused paste of files serves nothing, and text paste is unchanged beside a file list" {

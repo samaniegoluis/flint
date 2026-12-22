@@ -184,6 +184,7 @@ typedef struct _FILEDESCRIPTORW FILEDESCRIPTORW;
 #include <memory>
 #include <mutex>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <unordered_map>
 #include <vector>
@@ -3606,6 +3607,108 @@ inline void close_all() {
         for (auto& [id, t] : registry()) ids.push_back(id);
     }
     for (auto& id : ids) close(id);
+}
+
+// CFIRE-UPSTREAM: CF-119
+inline std::string freerdp_version() { return freerdp_get_version_string(); }
+
+// For .cf (milestone 113): what these calls write into strings, as one value, since a
+// `mut str` cannot bind to a `std::string&` (CF-255). The functions above are unchanged.
+struct OpenResult {
+    int rc = 0;
+    int32_t w = 0, h = 0, port = 0;
+    std::string token;
+    std::string detail;
+};
+
+// The password goes in as a view of the caller's target and is copied only where
+// open's own `const std::string&` needs it.
+inline OpenResult desk_opened(std::string_view id, std::string_view host, int32_t port, std::string_view user,
+                     std::string_view domain, std::string_view password, int32_t width, int32_t height,
+                     std::string_view trusted, std::string_view graphics, std::string_view layout_s,
+                     bool audio_playback, bool audio_remote, bool audio_capture, std::string_view share, int64_t timeout_ms) {
+    OpenResult r;
+    std::string pass(password);
+    r.rc = open(std::string(id), std::string(host), port, std::string(user), std::string(domain), pass, width, height,
+                std::string(trusted), std::string(graphics), std::string(layout_s), audio_playback, audio_remote,
+                audio_capture, std::string(share), timeout_ms, r.w, r.h, r.port, r.token, r.detail);
+    std::fill(pass.begin(), pass.end(), '\0');
+    return r;
+}
+
+struct CertResult {
+    std::string subject, issuer, fp, from, to;
+};
+
+inline CertResult cert_presented(std::string_view id) {
+    CertResult r;
+    presented_cert(std::string(id), r.subject, r.issuer, r.fp, r.from, r.to);
+    return r;
+}
+
+struct WaitResult {
+    int kind = 0;
+    int32_t code = 0;
+    std::string detail;
+    int32_t w = 0, h = 0;
+    std::string layout;
+};
+
+// CFIRE-UPSTREAM: CF-252 (not `wait`: cfire has a function of that name)
+inline WaitResult event_waited(std::string_view id, int64_t wait_ms) {
+    WaitResult r;
+    r.kind = wait(std::string(id), wait_ms, r.code, r.detail, r.w, r.h, r.layout);
+    return r;
+}
+
+struct TextResult {
+    int rc = 0;
+    std::string text;
+};
+
+inline TextResult files_listed(std::string_view id, int64_t timeout_ms) {
+    TextResult r;
+    r.rc = remote_files_list(std::string(id), timeout_ms, r.text);
+    return r;
+}
+
+inline TextResult view_frame_taken(std::string_view id, int32_t view, int64_t wait_ms) {
+    TextResult r;
+    r.rc = next_frame_view(std::string(id), view, wait_ms, r.text);
+    return r;
+}
+
+inline TextResult frame_taken(std::string_view id, int64_t wait_ms) {
+    TextResult r;
+    r.rc = next_frame(std::string(id), wait_ms, r.text);
+    return r;
+}
+
+struct AddressResult {
+    std::string host;
+    int64_t port = 0;
+};
+
+inline AddressResult address_now(std::string_view id) {
+    AddressResult r;
+    address_of(std::string(id), r.host, r.port);
+    return r;
+}
+
+struct StatsResult {
+    int rc = 0;
+    int64_t updates = 0, bytes_in = 0, commands = 0, decode_us = 0, frames_read = 0;
+    std::string pipeline, codec;
+    bool h264 = false;
+    int64_t rereads = 0, stale_px = 0, link_kbps = 0, link_rtt_ms = 0;
+    std::string mode;
+};
+
+inline StatsResult stats_of(std::string_view id) {
+    StatsResult r;
+    r.rc = stats(std::string(id), r.updates, r.bytes_in, r.commands, r.decode_us, r.frames_read, r.pipeline, r.codec,
+                 r.h264, r.rereads, r.stale_px, r.link_kbps, r.link_rtt_ms, r.mode);
+    return r;
 }
 
 }  // namespace flint_rdp

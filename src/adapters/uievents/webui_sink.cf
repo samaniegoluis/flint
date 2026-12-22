@@ -33,10 +33,9 @@ fn new_webui_event_sink(app: webui.App) -> WebuiEventSink {
 // Named apart from that function: cfire calls a namesake with its types (CF-193).
 pub fn install_menu_bar(app_name: str, labels: []str) {
     // CFIRE-UPSTREAM: CF-073
-    cpp {
-        std::vector<std::string> texts(labels.begin(), labels.end());
-        flint_gui::install_app_menu(app_name, texts);
-    }
+    // An owned copy: a `str` parameter reaches a C++ template only through one (CF-253).
+    name: str = app_name
+    cpp.flint_gui::menu_bar_installed(name, labels)
 }
 
 fn (mut self: WebuiEventSink) terminal_output(session_id: str, data: str) {

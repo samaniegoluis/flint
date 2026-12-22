@@ -194,12 +194,9 @@ fn (self: GuiTerminal) term_size() -> domain.TerminalSize {
     mut rows: i32 = 0
     sid := self.session
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        int c = 0, r = 0;
-        flint_gui::get_size(sid, c, r);
-        cols = c;
-        rows = r;
-    }
+    sz := cpp.flint_gui::size_of(sid)
+    cols = sz.cols
+    rows = sz.rows
     return domain.TerminalSize{ cols: cols, rows: rows }
 }
 
@@ -218,7 +215,9 @@ fn (mut self: GuiTerminal) term_input(timeout_ms: i32) -> str! {
     mut got := ""
     sid := self.session
     // CFIRE-UPSTREAM: CF-026
-    rc = cpp.flint_gui::take_input(sid, timeout_ms, got)
+    t := cpp.flint_gui::input_taken(sid, timeout_ms)
+    rc = t.rc
+    got = t.got
     if rc != 0 {
         return error(domain.coded(domain.ERR_IO, "the session was closed"))
     }
@@ -303,7 +302,10 @@ fn (self: GuiPrompter) ask_with(question: SessionPrompt) -> PromptAnswer! {
     mut save := false
     wait := self.timeout_ms
     // CFIRE-UPSTREAM: CF-026
-    rc = cpp.flint_gui::await_answer(sid, wait, got, save)
+    a := cpp.flint_gui::answer_awaited(sid, wait)
+    rc = a.rc
+    got = a.got
+    save = a.save
     if rc == 2 {
         return error(domain.coded(domain.ERR_IO, "the session was closed"))
     }

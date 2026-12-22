@@ -85,10 +85,8 @@ pub fn window_frame_install(plan: domain.WindowPlan) {
     w := plan.frame.w
     h := plan.frame.h
     // CFIRE-UPSTREAM: CF-239
-    cpp {
-        flint_window_frame::place(apply, fill, x, y, w, h);
-        flint_window_frame::install();
-    }
+    cpp.flint_window_frame::place(apply, fill, x, y, w, h)
+    cpp.flint_window_frame::install()
 }
 
 // As a person would, for the gui-e2e run: fill the screen, or set a frame.

@@ -19,6 +19,7 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
 
@@ -343,6 +344,54 @@ inline void install_app_menu(const std::string& app_name, const std::vector<std:
     (void)app_name;
     (void)labels;
 #endif
+}
+
+// For .cf (milestone 113): a session's size as one value (CF-255's form).
+struct Size {
+    int cols = 0;
+    int rows = 0;
+};
+
+inline Size size_of(std::string_view id) {
+    Size r;
+    int c = 0, rw = 0;
+    get_size(std::string(id), c, rw);
+    r.cols = c;
+    r.rows = rw;
+    return r;
+}
+
+// CFIRE-UPSTREAM: CF-251
+// `ext:webui`'s App has is_window_hidden, but cfire's method list leaves it out.
+template <class App>
+inline bool app_window_hidden(App&& app) { return app.is_window_hidden(); }
+
+// CFIRE-UPSTREAM: CF-073
+// `labels`: any range of strings (a .cf `[]str`).
+template <class Labels>
+inline void menu_bar_installed(const std::string& app_name, const Labels& labels) {
+    std::vector<std::string> texts;
+    for (const auto& l : labels) texts.emplace_back(l);
+    install_app_menu(app_name, texts);
+}
+
+// For .cf (milestone 113): what take_input and await_answer write, as one value (CF-255).
+struct Input {
+    int rc = 0;
+    std::string got;
+    bool save = false;
+};
+
+inline Input input_taken(std::string_view id, int timeout_ms) {
+    Input r;
+    r.rc = take_input(std::string(id), timeout_ms, r.got);
+    return r;
+}
+
+inline Input answer_awaited(std::string_view id, int timeout_ms) {
+    Input r;
+    r.rc = await_answer(std::string(id), timeout_ms, r.got, r.save);
+    return r;
 }
 
 } // namespace flint_gui

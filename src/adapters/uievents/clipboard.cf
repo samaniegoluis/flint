@@ -55,7 +55,11 @@ fn (mut self: OsClipboard) clipboard_read() -> domain.ClipboardContent! {
     mut image := ""
     name := self.board
     // CFIRE-UPSTREAM: CF-053
-    rc = cpp.flint_clip::read_paste(name, text, mime, image)
+    p := cpp.flint_clip::paste_read(name)
+    rc = p.rc
+    text = p.text
+    mime = p.mime
+    image = p.image
     if rc == 2 {
         return error(domain.coded(domain.ERR_IO, "no clipboard is available"))
     }

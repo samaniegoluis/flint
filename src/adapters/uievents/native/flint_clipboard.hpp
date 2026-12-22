@@ -21,6 +21,7 @@
 #include <cstdint>
 #include <cstring>
 #include <string>
+#include <string_view>
 
 #if defined(__APPLE__)
 #include <dispatch/dispatch.h>
@@ -870,6 +871,18 @@ inline bool holds_own_secret(const std::string& name) {
 }
 inline int copy_text(const std::string& name, const std::string& text) {
     return copy_to(name, text, 0, false);
+}
+
+// For .cf (milestone 113): what read_paste writes, as one value (CF-255).
+struct Paste {
+    int rc = 0;
+    std::string text, mime, image;
+};
+
+inline Paste paste_read(std::string_view name) {
+    Paste r;
+    r.rc = read_paste(std::string(name), r.text, r.mime, r.image);
+    return r;
 }
 
 }  // namespace flint_clip

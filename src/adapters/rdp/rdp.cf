@@ -98,7 +98,13 @@ fn (self: FreeRdpDesktop) rd_open(tab: str, t: domain.RdpTarget, timeout_ms: i64
     // The password goes to the shim straight from the target, never through a local
     // copy here (milestone 36): the caller wipes the target's once this returns.
     // CFIRE-UPSTREAM: CF-119
-    rc = cpp.flint_rdp::open(tab, host, rport, user, dom, t.password, rw, rh, trusted, graphics, layout, playback, remote_audio, capture, share, timeout_ms, w, h, port, token, detail)
+    o := cpp.flint_rdp::desk_opened(tab, host, rport, user, dom, t.password, rw, rh, trusted, graphics, layout, playback, remote_audio, capture, share, timeout_ms)
+    rc = o.rc
+    w = o.w
+    h = o.h
+    port = o.port
+    token = o.token
+    detail = o.detail
     // From open, "closed" only ever means the tab's own close cancelled it.
     if rc == 7 {
         return error(domain.coded(domain.ERR_NETWORK, domain.RDP_CLOSED_BY_TAB))
@@ -116,7 +122,12 @@ fn (self: FreeRdpDesktop) rd_presented_cert(tab: str) -> domain.RdpCert {
     mut from := ""
     mut to := ""
     // CFIRE-UPSTREAM: CF-119
-    cpp.flint_rdp::presented_cert(tab, subject, issuer, fp, from, to)
+    c := cpp.flint_rdp::cert_presented(tab)
+    subject = c.subject
+    issuer = c.issuer
+    fp = c.fp
+    from = c.from
+    to = c.to
     return domain.RdpCert{ subject: subject, issuer: issuer, fingerprint: fp, valid_from: from, valid_to: to }
 }
 
@@ -187,7 +198,13 @@ fn (self: FreeRdpDesktop) rd_wait(tab: str, wait_ms: i64) -> domain.RdpEvent {
     mut h: i32 = 0
     mut layout := ""
     // CFIRE-UPSTREAM: CF-119
-    kind = cpp.flint_rdp::wait(tab, wait_ms, code, detail, w, h, layout)
+    e := cpp.flint_rdp::event_waited(tab, wait_ms)
+    kind = e.kind
+    code = e.code
+    detail = e.detail
+    w = e.w
+    h = e.h
+    layout = e.layout
     if kind == 1 {
         mut msg := ""
         if code != 0 {
@@ -309,7 +326,9 @@ fn (self: FreeRdpDesktop) rd_remote_files(tab: str, timeout_ms: i64) -> []domain
     mut rc: i32 = 0
     mut text := ""
     // CFIRE-UPSTREAM: CF-119
-    rc = cpp.flint_rdp::remote_files_list(tab, timeout_ms, text)
+    l := cpp.flint_rdp::files_listed(tab, timeout_ms)
+    rc = l.rc
+    text = l.text
     if rc != 0 {
         return error(rdp_error(i64(rc), "clipboard"))
     }
@@ -448,7 +467,9 @@ fn (self: FreeRdpDesktop) rd_address(tab: str) -> str {
     mut host := ""
     mut port: i64 = 0
     // CFIRE-UPSTREAM: CF-119
-    cpp.flint_rdp::address_of(tab, host, port)
+    a := cpp.flint_rdp::address_now(tab)
+    host = a.host
+    port = a.port
     if host.length() == 0 {
         return ""
     }
@@ -501,7 +522,21 @@ fn (self: FreeRdpDesktop) rd_stats(tab: str) -> domain.RdpStats! {
     mut link_rtt_ms: i64 = 0
     mut mode := ""
     // CFIRE-UPSTREAM: CF-119
-    rc = cpp.flint_rdp::stats(tab, updates, bytes_in, commands, decode_us, frames_read, pipeline, codec, h264, rereads, stale_px, link_kbps, link_rtt_ms, mode)
+    st := cpp.flint_rdp::stats_of(tab)
+    rc = st.rc
+    updates = st.updates
+    bytes_in = st.bytes_in
+    commands = st.commands
+    decode_us = st.decode_us
+    frames_read = st.frames_read
+    pipeline = st.pipeline
+    codec = st.codec
+    h264 = st.h264
+    rereads = st.rereads
+    stale_px = st.stale_px
+    link_kbps = st.link_kbps
+    link_rtt_ms = st.link_rtt_ms
+    mode = st.mode
     if rc != 0 {
         return error(rdp_error(i64(rc), "stats"))
     }
@@ -553,7 +588,9 @@ fn next_frame(tab: str, wait_ms: i64) -> str! {
     mut rc: i32 = 0
     mut frame := ""
     // CFIRE-UPSTREAM: CF-119
-    rc = cpp.flint_rdp::next_frame(tab, wait_ms, frame)
+    nf := cpp.flint_rdp::frame_taken(tab, wait_ms)
+    rc = nf.rc
+    frame = nf.text
     if rc != 0 {
         return error(rdp_error(i64(rc), ""))
     }
@@ -566,7 +603,9 @@ fn next_frame_view(tab: str, view: i64, wait_ms: i64) -> str! {
     mut frame := ""
     v := i32(view)
     // CFIRE-UPSTREAM: CF-119
-    rc = cpp.flint_rdp::next_frame_view(tab, v, wait_ms, frame)
+    nf := cpp.flint_rdp::view_frame_taken(tab, v, wait_ms)
+    rc = nf.rc
+    frame = nf.text
     if rc != 0 {
         return error(rdp_error(i64(rc), "view"))
     }
@@ -591,9 +630,7 @@ pub fn close_all_desktops() {
 pub fn freerdp_version() -> str {
     mut v := ""
     // CFIRE-UPSTREAM: CF-119
-    cpp {
-        v = freerdp_get_version_string();
-    }
+    v = cpp.flint_rdp::freerdp_version()
     return v
 }
 

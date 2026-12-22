@@ -19,6 +19,7 @@
 // IUserConsentVerifierInterop for a desktop window) is the candidate.
 #pragma once
 #include <string>
+#include <string_view>
 
 #if defined(__APPLE__)
 #if defined(__OBJC__)
@@ -175,5 +176,19 @@ inline int confirm(const std::string& reason, std::string& err) {
 }
 
 #endif
+
+// For .cf (milestone 113): confirm's answer and why, as one value (CF-255).
+struct Confirmed {
+    int rc = 0;
+    std::string why;
+};
+
+inline Confirmed confirmed(std::string_view text) {
+    Confirmed r;
+    std::string err;
+    r.rc = confirm(std::string(text), err);
+    r.why = err;
+    return r;
+}
 
 }  // namespace flint_presence

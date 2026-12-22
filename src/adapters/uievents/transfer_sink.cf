@@ -53,6 +53,6 @@ fn (self: GuiTransferSink) transfer_cancelled() -> bool {
     mut c := false
     id := self.id
     // CFIRE-UPSTREAM: CF-026
-    c = cpp.flint_files::is_cancelled(id)
+    c = cpp.flint_files_ops::cancelled_now(id)
     return c
 }

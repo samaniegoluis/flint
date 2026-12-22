@@ -1,0 +1,40 @@
+package main
+
+fn mk(n: i64) -> str {
+    mut out := ""
+    for i in 0..n {
+        out = out + "x{i}"
+    }
+    return out + "/"
+}
+
+fn bound() -> str {
+    s := mk(3)
+    t := str(s[..2])
+    return t
+}
+
+fn returned() -> str {
+    s := mk(3)
+    return str(s[..2])
+}
+
+fn reassigned() -> str {
+    mut s := mk(3)
+    s = str(s[..2])
+    return s
+}
+
+fn pushed() -> []str {
+    s := mk(3)
+    mut l: []str = []
+    l.push(str(s[..2]))
+    return l
+}
+
+test "str() of a slice of a local is an owned copy" {
+    assert_eq(bound(), "x0")
+    assert_eq(returned(), "x0")
+    assert_eq(reassigned(), "x0")
+    assert_eq(pushed()[0], "x0")
+}
