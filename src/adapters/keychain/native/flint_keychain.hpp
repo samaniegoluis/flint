@@ -16,6 +16,7 @@
 #include <cstdint>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #if defined(__APPLE__)
@@ -663,3 +664,85 @@ inline int load_many(const std::string&, const std::vector<std::string>& account
 #endif
 
 }  // namespace flint_kc_presence
+
+// CFIRE-UPSTREAM: CF-008, CF-093
+// keychain.cf's save, load, forget and move (milestone 113: the inline `cpp { }` blocks
+// cfire v0.15 removed, moved here line for line; `service` is keychain_service()'s,
+// passed in). A key read is written straight into the caller's buffer.
+namespace flint_kc_ops {
+
+inline int save(std::string_view service_v, std::string_view account_v, std::span<const std::uint8_t> secret,
+                bool shared, bool behind) {
+    const std::string service(service_v), account(account_v);
+    int rc = 0;
+    if (behind) {
+        rc = flint_kc_presence::save(service, account, secret);
+        if (rc == 0) flint_kc::forget(service, account);
+    } else {
+        rc = flint_kc::save(service, account, secret, shared);
+        // One copy only: a key behind presence would be read first.
+        if (rc == 0 && !shared) flint_kc_presence::forget(service, account);
+    }
+    return rc;
+}
+
+inline int load(std::string_view service_v, std::string_view account_v, std::vector<std::uint8_t>& found,
+                bool shared, std::string_view reason) {
+    const std::string service(service_v), account(account_v);
+    int rc = 0;
+    // A key behind presence is read first, and only after the person answers.
+    rc = shared ? 1 : flint_kc_presence::exists(service, account);
+    if (rc == 0) {
+        rc = flint_kc_presence::load(service, account, found, std::string(reason));
+    } else {
+        rc = flint_kc::load(service, account, found, shared);
+    }
+    return rc;
+}
+
+inline int forget(std::string_view service_v, std::string_view account_v) {
+    const std::string service(service_v), account(account_v);
+    int rc = flint_kc::forget(service, account);
+    int behind = flint_kc_presence::forget(service, account);
+    if (rc == 1 || rc == 2) rc = behind == 0 ? 0 : rc;
+    return rc;
+}
+
+// `accounts`: any range of strings (a .cf `[]str`).
+template <class Accounts>
+inline int move(std::string_view service, const Accounts& accounts, bool on, std::string_view reason_v,
+                std::int64_t& moved) {
+    int rc = 0;
+    const std::string reason(reason_v);
+    std::string svc(service);
+    std::vector<std::string> names;
+    for (const auto& a : accounts) names.emplace_back(a);
+    if (on) {
+        for (const auto& a : names) {
+            std::vector<std::uint8_t> key;
+            int r = flint_kc::load(svc, a, key, false);
+            if (r == 1) continue;
+            if (r != 0) { rc = r; break; }
+            r = flint_kc_presence::save(svc, a, key);
+            std::fill(key.begin(), key.end(), 0);
+            if (r != 0) { rc = r; break; }
+            flint_kc::forget(svc, a);
+            moved++;
+        }
+    } else {
+        std::vector<std::vector<std::uint8_t>> keys;
+        rc = flint_kc_presence::load_many(svc, names, keys, reason);
+        for (size_t i = 0; rc == 0 && i < names.size(); i++) {
+            if (keys[i].empty()) continue;
+            int r = flint_kc::save(svc, names[i], keys[i], false);
+            std::fill(keys[i].begin(), keys[i].end(), 0);
+            if (r != 0) { rc = r; break; }
+            flint_kc_presence::forget(svc, names[i]);
+            moved++;
+        }
+        for (auto& k : keys) std::fill(k.begin(), k.end(), 0);
+    }
+    return rc;
+}
+
+}  // namespace flint_kc_ops
