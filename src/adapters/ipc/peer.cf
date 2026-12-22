@@ -21,15 +21,13 @@ fn peer_proc(pid: i64) -> (domain.CallerProc, bool) {
     mut argv0 := ""
     mut ok := false
     // CFIRE-UPSTREAM: CF-092
-    cpp {
-        flint_peer::Info info;
-        ok = flint_peer::info(pid, info);
-        if (ok) {
-            ppid = info.ppid;
-            started = info.started;
-            exe = info.exe;
-            argv0 = info.argv0;
-        }
+    r := cpp.flint_peer::found(pid)
+    ok = r.ok
+    if ok {
+        ppid = r.info.ppid
+        started = r.info.started
+        exe = r.info.exe
+        argv0 = r.info.argv0
     }
     return (domain.CallerProc{ pid: pid, ppid: ppid, started: started, exe: exe, argv0: argv0 }, ok)
 }

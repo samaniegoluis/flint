@@ -16,6 +16,8 @@
 #include <cstdint>
 #include <cstring>
 #include <string>
+#include <string_view>
+#include <memory>
 #include "flint_sock.hpp"  // windows-port: sockets on POSIX and Windows
 
 #if defined(_WIN32)
@@ -460,4 +462,72 @@ inline void served_shutdown_all() {
     }
 }
 
+// For .cf (milestone 113: ipc.cf's inline `cpp { }` blocks, moved here line for line):
+// what a call gives back with its text as one value, since a `str` cannot come back
+// through a reference parameter.
+struct Opened {
+    int fd = -1;
+    std::string err;
+};
+
+inline Opened listened(std::string_view path) {
+    Opened r;
+    r.fd = listen_unix(std::string(path), r.err);
+    return r;
+}
+
+inline Opened connected(std::string_view path, int timeout_ms) {
+    Opened r;
+    r.fd = connect_unix(std::string(path), timeout_ms, r.err);
+    return r;
+}
+
+inline std::shared_ptr<StopFlag> new_stop_flag() { return std::make_shared<StopFlag>(); }
+inline bool stop_asked(const std::shared_ptr<StopFlag>& flag) { return flag->stop.load(); }
+inline void ask_stop(const std::shared_ptr<StopFlag>& flag) { flag->stop.store(true); }
+
+struct Accepted {
+    int fd = -1;
+    bool known = false;
+    int64_t uid = -1;
+    int64_t pid = 0;
+};
+
+inline Accepted accepted(int lfd, int timeout_ms) {
+    Accepted r;
+    r.fd = accept_conn(lfd, timeout_ms);
+    if (r.fd >= 0) {
+        int64_t u = -1, p = 0;
+        r.known = peer_creds(r.fd, u, p);
+        r.uid = u;
+        r.pid = p;
+    }
+    return r;
+}
+
+struct Frame {
+    int rc = 0;
+    std::string buf;
+};
+
+inline Frame frame_read(int fd, int timeout_ms, int64_t max) {
+    Frame r;
+    r.rc = read_frame(fd, r.buf, timeout_ms, static_cast<size_t>(max));
+    return r;
+}
+
+inline void closed_and_unlinked(int fd, std::string_view path) {
+    close_fd(fd);
+    unlink_socket(std::string(path));
+}
+
+// CFIRE-UPSTREAM: CF-252 (ipc.cf's `readable` method cannot call one of the same name)
+inline bool has_input(int fd, int timeout_ms) { return readable(fd, timeout_ms); }
+
+inline void served_closed(int fd) {
+    served_remove(fd);
+    close_fd(fd);
+}
+
 } // namespace flint_ipc
+

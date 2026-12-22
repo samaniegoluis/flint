@@ -70,11 +70,9 @@ fn ipc_listen_for(path: str, uid: i64) -> IpcListener! {
     mut fd: i32 = -1
     mut msg := ""
     // CFIRE-UPSTREAM: CF-081
-    cpp {
-        std::string err;
-        fd = flint_ipc::listen_unix(path, err);
-        msg = err;
-    }
+    r := cpp.flint_ipc::listened(path)
+    fd = r.fd
+    msg = r.err
     if fd == -2 {
         return error(domain.coded(domain.ERR_CONFLICT, msg))
     }
@@ -83,27 +81,21 @@ fn ipc_listen_for(path: str, uid: i64) -> IpcListener! {
     }
     mut l := IpcListener{ fd: fd, open: true, path: path, allowed_uid: uid }
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        l.flag = std::make_shared<flint_ipc::StopFlag>();
-    }
+    l.flag = cpp.flint_ipc::new_stop_flag()
     return l
 }
 
 fn (self: IpcListener) stopped() -> bool {
     mut s := false
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        s = self.flag->stop.load();
-    }
+    s = cpp.flint_ipc::stop_asked(self.flag)
     return s
 }
 
 // Asks the accept loop to end; it does within one wait.
 fn (self: IpcListener) stop() {
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        self.flag->stop.store(true);
-    }
+    cpp.flint_ipc::ask_stop(self.flag)
 }
 
 // Waits up to `timeout_ms` for a peer of the allowed uid. Returns a connection with
@@ -115,15 +107,11 @@ fn (self: IpcListener) accept_wait(timeout_ms: i32) -> IpcConn! {
     mut pid: i64 = 0
     mut known := false
     // CFIRE-UPSTREAM: CF-081
-    cpp {
-        fd = flint_ipc::accept_conn(self.fd, timeout_ms);
-        if (fd >= 0) {
-            int64_t u = -1, p = 0;
-            known = flint_ipc::peer_creds(fd, u, p);
-            uid = u;
-            pid = p;
-        }
-    }
+    r := cpp.flint_ipc::accepted(self.fd, timeout_ms)
+    fd = r.fd
+    known = r.known
+    uid = r.uid
+    pid = r.pid
     if fd == -1 {
         return error(domain.coded(domain.ERR_IO, "accept failed on {self.path}"))
     }
@@ -183,10 +171,7 @@ fn (mut self: IpcListener) ipc_close() {
     fd := self.fd
     path := self.path
     // CFIRE-UPSTREAM: CF-081
-    cpp {
-        flint_ipc::close_fd(fd);
-        flint_ipc::unlink_socket(path);
-    }
+    cpp.flint_ipc::closed_and_unlinked(fd, path)
     self.open = false
 }
 
@@ -196,11 +181,9 @@ pub fn ipc_connect(path: str, timeout_ms: i32) -> IpcConn! {
     mut fd: i32 = -1
     mut msg := ""
     // CFIRE-UPSTREAM: CF-081
-    cpp {
-        std::string err;
-        fd = flint_ipc::connect_unix(path, timeout_ms, err);
-        msg = err;
-    }
+    r := cpp.flint_ipc::connected(path, timeout_ms)
+    fd = r.fd
+    msg = r.err
     if fd == -2 {
         return error(domain.coded(domain.ERR_NOT_FOUND, "Flint is not running"))
     }
@@ -231,11 +214,9 @@ fn (self: IpcConn) recv(timeout_ms: i32) -> str! {
     mut got := ""
     max := IPC_MAX_FRAME
     // CFIRE-UPSTREAM: CF-081
-    cpp {
-        std::string buf;
-        rc = flint_ipc::read_frame(self.fd, buf, timeout_ms, max);
-        got = std::move(buf);
-    }
+    r := cpp.flint_ipc::frame_read(self.fd, timeout_ms, max)
+    rc = r.rc
+    got = r.buf
     if rc == -2 {
         return error(domain.coded(domain.ERR_TIMEOUT, "no answer on the socket within {timeout_ms} ms"))
     }
@@ -259,7 +240,7 @@ fn (self: IpcConn) readable(timeout_ms: i32) -> bool {
     }
     mut r := false
     // CFIRE-UPSTREAM: CF-081
-    r = cpp.flint_ipc::readable(self.fd, timeout_ms)
+    r = cpp.flint_ipc::has_input(self.fd, timeout_ms)
     return r
 }
 
@@ -270,9 +251,6 @@ fn (mut self: IpcConn) ipc_close() {
     }
     fd := self.fd
     // CFIRE-UPSTREAM: CF-081
-    cpp {
-        flint_ipc::served_remove(fd);
-        flint_ipc::close_fd(fd);
-    }
+    cpp.flint_ipc::served_closed(fd)
     self.open = false
 }

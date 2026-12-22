@@ -154,4 +154,16 @@ inline bool info(int64_t pid, Info& out) {
 
 #endif
 
+// For .cf (milestone 113): info's answer and the process it read, as one value.
+struct Found {
+    bool ok = false;
+    Info info;
+};
+
+inline Found found(int64_t pid) {
+    Found r;
+    r.ok = info(pid, r.info);
+    return r;
+}
+
 }  // namespace flint_peer
