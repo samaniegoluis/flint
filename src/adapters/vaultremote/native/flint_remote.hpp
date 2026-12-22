@@ -23,6 +23,7 @@
 #include <mutex>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace flint_remote {
@@ -379,5 +380,64 @@ inline int download_to_file(const std::string& url, std::int64_t connect_ms, std
             return 6;
     }
 }
+
+// For .cf (milestone 113): request's texts as one value (CF-255); the body still goes
+// straight into the caller's buffer.
+struct Reply {
+    int rc = 0;
+    std::int64_t status = 0;
+    std::string etag;
+    std::string vault_id;
+    std::string err;
+};
+
+inline Reply requested(std::string_view method, std::string_view url, std::string_view headers,
+                       std::span<const std::uint8_t> body, std::int64_t connect_ms, std::int64_t total_ms,
+                       std::int64_t max_bytes, std::vector<std::uint8_t>& out) {
+    Reply r;
+    r.rc = request(std::string(method), std::string(url), std::string(headers), body, connect_ms, total_ms, max_bytes,
+                   r.status, r.etag, r.vault_id, out, r.err);
+    return r;
+}
+
+struct FullReply {
+    int rc = 0;
+    std::int64_t status = 0;
+    std::string etag;
+    std::string vault_id;
+    std::string retry_after;
+    std::string err;
+};
+
+inline FullReply requested_full(std::string_view method, std::string_view url, std::string_view headers,
+                                std::span<const std::uint8_t> body, std::int64_t connect_ms, std::int64_t total_ms,
+                                std::int64_t max_bytes, std::vector<std::uint8_t>& out) {
+    FullReply r;
+    r.rc = request_full(std::string(method), std::string(url), std::string(headers), body, connect_ms, total_ms,
+                        max_bytes, r.status, r.etag, r.vault_id, r.retry_after, out, r.err);
+    return r;
+}
+
+struct Fetched {
+    int rc = 0;
+    std::int64_t status = 0;
+    std::string err;
+};
+
+inline Fetched fetched_following(std::string_view url, std::int64_t connect_ms, std::int64_t total_ms,
+                                 std::int64_t max_bytes, std::vector<std::uint8_t>& out) {
+    Fetched r;
+    r.rc = get_following(std::string(url), connect_ms, total_ms, max_bytes, r.status, out, r.err);
+    return r;
+}
+
+inline Fetched downloaded(std::string_view url, std::int64_t connect_ms, std::int64_t stall_ms, std::int64_t max_bytes,
+                          std::string_view path) {
+    Fetched r;
+    r.rc = download_to_file(std::string(url), connect_ms, stall_ms, max_bytes, std::string(path), r.status, r.err);
+    return r;
+}
+
+inline std::int64_t download_count() { return download_received().load(); }
 
 }  // namespace flint_remote

@@ -42,7 +42,10 @@ fn (self: HttpUpdateFeed) update_get(url: str, max_bytes: i64) -> []byte! {
     connect_ms := self.connect_ms
     request_ms := self.request_ms
     // CFIRE-UPSTREAM: CF-146
-    rc = cpp.flint_remote::get_following(url, connect_ms, request_ms, max_bytes, status, got, reason)
+    f := cpp.flint_remote::fetched_following(url, connect_ms, request_ms, max_bytes, mut got)
+    rc = f.rc
+    status = f.status
+    reason = f.err
     if rc == 2 || rc == 4 {
         return error(domain.coded(domain.ERR_NETWORK, "cannot reach {host}: {reason}"))
     }
@@ -82,7 +85,7 @@ pub fn new_http_update_downloader() -> HttpUpdateDownloader {
 pub fn update_download_received() -> i64 {
     mut n: i64 = 0
     // CFIRE-UPSTREAM: CF-146
-    n = cpp.flint_remote::download_received().load()
+    n = cpp.flint_remote::download_count()
     return n
 }
 
@@ -97,7 +100,10 @@ fn (mut self: HttpUpdateDownloader) update_download(url: str, path: str, max_byt
     connect_ms := self.connect_ms
     stall_ms := self.stall_ms
     // CFIRE-UPSTREAM: CF-146
-    rc = cpp.flint_remote::download_to_file(url, connect_ms, stall_ms, max_bytes, path, status, reason)
+    d := cpp.flint_remote::downloaded(url, connect_ms, stall_ms, max_bytes, path)
+    rc = d.rc
+    status = d.status
+    reason = d.err
     if rc == 2 || rc == 4 {
         return error(domain.coded(domain.ERR_NETWORK, "the download from {host} failed: {reason}"))
     }

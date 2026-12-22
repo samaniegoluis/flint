@@ -67,7 +67,13 @@ fn (self: HttpVaultRemote) send(method: str, url: str, headers: str, body: []byt
     request_ms := self.request_ms
     max := REMOTE_MAX_BYTES
     // CFIRE-UPSTREAM: CF-146
-    rc = cpp.flint_remote::request_full(method, url, headers, body, connect_ms, request_ms, max, status, etag, vault_id, retry_after, got, reason)
+    rp := cpp.flint_remote::requested_full(method, url, headers, body, connect_ms, request_ms, max, mut got)
+    rc = rp.rc
+    status = rp.status
+    etag = rp.etag
+    vault_id = rp.vault_id
+    retry_after = rp.retry_after
+    reason = rp.err
     host := url_host(url)
     if rc == 2 {
         return error(domain.coded(domain.ERR_NETWORK, "cannot reach the vault's server at {host}: {reason}"))
