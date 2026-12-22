@@ -32,6 +32,7 @@
 #include <cstdint>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace flint_signer {
@@ -234,6 +235,48 @@ inline int sign(const std::string& pairing, std::span<const std::uint8_t> messag
     CFRelease(sig);
     status = 0;
     return 0;
+}
+
+// For .cf (milestone 113: signer_ios.cf's inline `cpp { }` blocks, moved line for line):
+// each call's code and Security status as one value; the public key or signature goes
+// straight into the caller's buffer. The private key never leaves the Secure Enclave
+// (Principle 24): nothing here reads it.
+struct Status {
+    int rc = 0;
+    std::int64_t status = 0;
+};
+
+inline Status created(std::string_view pairing, std::vector<std::uint8_t>& pub) {
+    Status r;
+    long st = 0;
+    r.rc = create(std::string(pairing), pub, st);
+    r.status = st;
+    return r;
+}
+
+inline Status public_key_of(std::string_view pairing, std::vector<std::uint8_t>& pub) {
+    Status r;
+    long st = 0;
+    r.rc = public_key(std::string(pairing), pub, st);
+    r.status = st;
+    return r;
+}
+
+inline Status signed_with(std::string_view pairing, std::span<const std::uint8_t> message, std::string_view reason,
+                          std::vector<std::uint8_t>& der) {
+    Status r;
+    long st = 0;
+    r.rc = sign(std::string(pairing), message, std::string(reason), der, st);
+    r.status = st;
+    return r;
+}
+
+inline Status removed(std::string_view pairing) {
+    Status r;
+    long st = 0;
+    r.rc = remove(std::string(pairing), st);
+    r.status = st;
+    return r;
 }
 
 }  // namespace flint_signer

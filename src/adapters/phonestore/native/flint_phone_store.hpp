@@ -13,6 +13,7 @@
 #pragma once
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #if defined(__APPLE__)
@@ -117,5 +118,41 @@ inline int list(std::vector<std::string>& out, long& status) { out.clear(); stat
 inline int drop(const std::string&, long& status) { status = 0; return 2; }
 
 #endif
+
+// For .cf (milestone 113: keychain_ios.cf's inline `cpp { }` blocks, moved line for line).
+struct Status {
+    int rc = 0;
+    std::int64_t status = 0;
+};
+
+struct Rows {
+    int rc = 0;
+    std::int64_t status = 0;
+    std::vector<std::string> rows;
+};
+
+inline Rows listed() {
+    Rows r;
+    long st = 0;
+    r.rc = list(r.rows, st);
+    r.status = st;
+    return r;
+}
+
+inline Status stored(std::string_view pairing, std::string_view data) {
+    Status r;
+    long st = 0;
+    r.rc = put(std::string(pairing), std::string(data), st);
+    r.status = st;
+    return r;
+}
+
+inline Status dropped(std::string_view pairing) {
+    Status r;
+    long st = 0;
+    r.rc = drop(std::string(pairing), st);
+    r.status = st;
+    return r;
+}
 
 }  // namespace flint_phone_store

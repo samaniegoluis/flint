@@ -17,3 +17,11 @@ namespace flint_relay_ws = flint_curl_ws;
 #include "flint_apple_ws.hpp"
 namespace flint_relay_ws = flint_apple_ws;
 #endif
+
+#include <memory>
+
+// CFIRE-UPSTREAM: CF-026
+// system_socket.cf's new socket (milestone 113: its inline `cpp { }` block, moved here).
+namespace flint_relay_ops {
+inline std::shared_ptr<flint_relay_ws::Socket> new_socket() { return std::make_shared<flint_relay_ws::Socket>(); }
+}  // namespace flint_relay_ops

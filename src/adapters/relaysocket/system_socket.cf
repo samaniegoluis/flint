@@ -21,9 +21,7 @@ pub type SystemRelaySocket struct {
 pub fn new_system_relay_socket() -> SystemRelaySocket {
     mut s := SystemRelaySocket{}
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        s.native = std::make_shared<flint_relay_ws::Socket>();
-    }
+    s.native = cpp.flint_relay_ops::new_socket()
     return s
 }
 

@@ -24,13 +24,10 @@ fn (self: KeychainPairStore) phone_pairings() -> []domain.PhonePairing! {
     mut rc: i32 = 0
     mut status: i64 = 0
     // CFIRE-UPSTREAM: CFI-009
-    cpp {
-        long st = 0;
-        std::vector<std::string> raw;
-        rc = flint_phone_store::list(raw, st);
-        status = st;
-        for (auto& r : raw) rows.push_back(r);
-    }
+    r := cpp.flint_phone_store::listed()
+    rc = r.rc
+    status = r.status
+    rows = r.rows
     if rc != 0 {
         return error(domain.coded(domain.ERR_IO, "the Keychain did not list the pairings ({status})"))
     }
@@ -49,11 +46,9 @@ fn (mut self: KeychainPairStore) phone_pairing_put(p: domain.PhonePairing) -> vo
     mut rc: i32 = 0
     mut status: i64 = 0
     // CFIRE-UPSTREAM: CFI-009
-    cpp {
-        long st = 0;
-        rc = flint_phone_store::put(std::string(p.pairing), std::string(data), st);
-        status = st;
-    }
+    r := cpp.flint_phone_store::stored(p.pairing, data)
+    rc = r.rc
+    status = r.status
     if rc != 0 {
         return error(domain.coded(domain.ERR_IO, "the Keychain did not keep the pairing ({status})"))
     }
@@ -63,11 +58,9 @@ fn (mut self: KeychainPairStore) phone_pairing_drop(pairing: str) -> void! {
     mut rc: i32 = 0
     mut status: i64 = 0
     // CFIRE-UPSTREAM: CFI-009
-    cpp {
-        long st = 0;
-        rc = flint_phone_store::drop(std::string(pairing), st);
-        status = st;
-    }
+    r := cpp.flint_phone_store::dropped(pairing)
+    rc = r.rc
+    status = r.status
     if rc == 2 {
         return error(domain.coded(domain.ERR_IO, "the Keychain did not drop the pairing ({status})"))
     }

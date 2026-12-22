@@ -44,11 +44,9 @@ fn (self: AppleSigner) signer_create(pairing: str) -> []byte! {
     mut status: i64 = 0
     mut pub_key: []byte = []
     // CFIRE-UPSTREAM: CFI-001
-    cpp {
-        long st = 0;
-        rc = flint_signer::create(std::string(pairing), pub_key, st);
-        status = st;
-    }
+    r := cpp.flint_signer::created(pairing, mut pub_key)
+    rc = r.rc
+    status = r.status
     if rc != 0 {
         return error(signer_error(rc, status))
     }
@@ -60,11 +58,9 @@ fn (self: AppleSigner) signer_public_key(pairing: str) -> []byte! {
     mut status: i64 = 0
     mut pub_key: []byte = []
     // CFIRE-UPSTREAM: CFI-001
-    cpp {
-        long st = 0;
-        rc = flint_signer::public_key(std::string(pairing), pub_key, st);
-        status = st;
-    }
+    r := cpp.flint_signer::public_key_of(pairing, mut pub_key)
+    rc = r.rc
+    status = r.status
     if rc == 1 {
         return []
     }
@@ -91,11 +87,9 @@ fn (self: AppleSigner) signer_sign(pairing: str, message: []byte, reason: str) -
     mut status: i64 = 0
     mut der: []byte = []
     // CFIRE-UPSTREAM: CFI-001
-    cpp {
-        long st = 0;
-        rc = flint_signer::sign(std::string(pairing), message, std::string(reason), der, st);
-        status = st;
-    }
+    r := cpp.flint_signer::signed_with(pairing, message, reason, mut der)
+    rc = r.rc
+    status = r.status
     if rc != 0 {
         return error(signer_error(rc, status))
     }
@@ -106,11 +100,9 @@ fn (self: AppleSigner) signer_delete(pairing: str) -> void! {
     mut rc: i32 = 0
     mut status: i64 = 0
     // CFIRE-UPSTREAM: CFI-001
-    cpp {
-        long st = 0;
-        rc = flint_signer::remove(std::string(pairing), st);
-        status = st;
-    }
+    r := cpp.flint_signer::removed(pairing)
+    rc = r.rc
+    status = r.status
     if rc != 0 {
         return error(signer_error(rc, status))
     }
