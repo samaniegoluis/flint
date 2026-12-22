@@ -4727,3 +4727,8 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
 - **Repro:** `tools/cfire-repros/cf-257/`: the four forms over `mk(3)`. Fixed when each gives `x0`.
 - **Workaround in Flint:** none yet: see milestone 113's report.
 - **Ideal:** `str(view)` is an owned `str`, as before `v0.15`.
+
+### CF-258 · bug · `seen`: the GUI's `reflect` unit includes every package's native headers at once
+- **Seen (milestone 113, 2026-12-22) [ran, `v0.15.2`, macOS]:** the desktop app's build stopped in `shards/main/unit_main__reflect.cf`, which includes `pkg_main.hpp`, which includes each package's header: `pkg_rdp.hpp` (FreeRDP's winpr, `typedef signed char BOOL` on Apple) and `pkg_uievents.hpp` (`flint_clipboard.hpp`'s `<objc/message.h>`, `typedef bool BOOL` on arm64): "typedef redefinition with different types ('bool' vs 'signed char')". On `v0.14.1` the same headers built, each package in its own unit. A two-package test with clashing typedefs fails on both versions (a test is one unit), so it is no repro of the change; the repro is Flint's own GUI build before the workaround.
+- **Workaround in Flint:** `flint_clipboard.hpp` renames objc's BOOL while it includes the objc headers (`#define BOOL flint_objc_BOOL` … `#undef BOOL`); Flint uses neither BOOL there. Tagged `CF-258`.
+- **Ideal:** a unit includes only the packages it reads, or reflection does not pull in native headers.
