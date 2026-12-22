@@ -12,8 +12,8 @@ import "core:net/websocket"
 import "core:sync"
 import "core:time"
 import "../../domain"
-import "../../ports"
 import "../../application/vaultserver"
+import "../../adapters/crypto" as flint_crypto
 import "../../adapters/serverfs"
 
 // The header and body deadlines add up to the whole request's 60 s of milestone 42
@@ -30,7 +30,7 @@ REQUESTS_PER_CONNECTION: i64 = 100
 // The server's limits, explicit: `workers` 0 is cfire's pool (twice the cores, at least
 // 4); a few WebSockets, the relay's (mobile milestone 11, DM-031).
 fn server_limits(max_body: i64) -> http.ServerLimits {
-    return http.ServerLimits{ header_timeout_ms: HEADER_TIMEOUT_MS, body_timeout_ms: BODY_TIMEOUT_MS, max_body_bytes: usize(max_body), workers: 0, max_pending: usize(MAX_PENDING), keepalive_timeout_ms: KEEPALIVE_MS, max_requests_per_conn: usize(REQUESTS_PER_CONNECTION), max_websockets: vaultserver.RELAY_WEBSOCKETS_MAX, max_connections: usize(MAX_CONNECTIONS) }
+    return http.ServerLimits{ header_timeout_ms: HEADER_TIMEOUT_MS, body_timeout_ms: BODY_TIMEOUT_MS, max_body_bytes: usize(max_body), workers: 0, max_pending: usize(MAX_PENDING), keepalive_timeout_ms: KEEPALIVE_MS, max_requests_per_conn: usize(REQUESTS_PER_CONNECTION), max_websockets: usize(vaultserver.RELAY_WEBSOCKETS_MAX), max_connections: usize(MAX_CONNECTIONS) }
 }
 
 // The client the gate and the log know: the socket's peer, or, behind a reverse proxy
@@ -146,7 +146,8 @@ type ServerState struct {
 // One request, on a worker: the use case under the lock, then one line on stderr: never
 // a header's value, a token or a body (Principle 13). The loop answers what it refuses
 // itself (400, 408, 413, 431, 503) with no line here (CF-211).
-fn handle_request[C: ports.Crypto](crypto: C, cfg: vaultserver.ServerConfig, trust_proxy: bool, state: sync.Mutex[ServerState], req: http.Request) -> http.Response {
+// CFIRE-UPSTREAM: CF-254 (concrete Sodium: a generic C captured by a closure fails the MIR verifier)
+fn handle_request(crypto: flint_crypto.Sodium, cfg: vaultserver.ServerConfig, trust_proxy: bool, state: sync.Mutex[ServerState], req: http.Request) -> http.Response {
     started := time.now_ms()
     client := client_of(req.remote_addr, req, trust_proxy)
     mut reply := early_reply(411, "length_required")
@@ -168,7 +169,7 @@ fn handle_request[C: ports.Crypto](crypto: C, cfg: vaultserver.ServerConfig, tru
 // Binds the server and serves while `body(port)` runs, then stops it. The handler's
 // captures live in this frame: cfire captures them by reference even in a closure the
 // server's threads keep (CF-212), so the server never outlives this call.
-fn serve_while[C: ports.Crypto](crypto: C, cfg: vaultserver.ServerConfig, opts: ServeOptions, body: fn(u16) -> void!) -> void! {
+fn serve_while(crypto: flint_crypto.Sodium, cfg: vaultserver.ServerConfig, opts: ServeOptions, body: fn(u16) -> void!) -> void! {
     store := try serverfs.new_file_blob_store(opts.data_dir)
     if opts.port > 0 {
         refused := serverfs.listen_refusal(opts.host, opts.port)
@@ -230,6 +231,6 @@ fn forever(_port: u16) -> void! {
 }
 
 // Serves until the process ends (a signal: main's on_stop).
-fn serve_forever[C: ports.Crypto](crypto: C, cfg: vaultserver.ServerConfig, opts: ServeOptions) -> void! {
+fn serve_forever(crypto: flint_crypto.Sodium, cfg: vaultserver.ServerConfig, opts: ServeOptions) -> void! {
     try serve_while(crypto, cfg, opts, forever)
 }

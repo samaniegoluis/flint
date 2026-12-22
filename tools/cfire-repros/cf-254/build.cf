@@ -1,0 +1,8 @@
+package build
+
+import "core:build"
+
+// CF-254: a closure capturing a type parameter's value
+X := build.Executable("x", {
+    Entry: "repro_test.cf",
+})

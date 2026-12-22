@@ -1,0 +1,25 @@
+package main
+
+type Adder interface {
+    add(a: i64) -> i64
+}
+
+type Two struct {
+    k: i64
+}
+
+fn (self: Two) add(a: i64) -> i64 {
+    return a + self.k
+}
+
+// A closure in a generic function that captures a value of the type parameter.
+fn run[C: Adder](c: C) -> i64 {
+    f := |v: i64| -> i64 {
+        return c.add(v)
+    }
+    return f(5)
+}
+
+test "a closure in a generic function captures a value of its type parameter" {
+    assert_eq(run(Two{ k: 2 }), 7)
+}

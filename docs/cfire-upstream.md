@@ -4703,3 +4703,9 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
 - **Repro:** `tools/cfire-repros/cf-253/`: `fn through(s: str)` calling the template `ns::len_plus(i64(1), s)`. Fixed when it compiles and gives 4.
 - **Workaround in Flint:** an owned copy before the call (`why: str = reason`), tagged `CF-253`.
 - **Ideal:** a `str` argument to a C++ template is passed as `std::string_view` (or the holder converts to it).
+
+### CF-254 · bug · `confirmed`: a closure in a generic function that captures a value of the type parameter fails the MIR verifier
+- **Seen (milestone 113, 2026-12-22) [ran, `v0.15.2` and `v0.15.1`, macOS]:** `flint-vault-server`'s handlers, `fn handle_request[C: ports.Crypto](crypto: C, …)` and three more, pass `crypto` into a `Mutex.with_lock` closure; the build stops with `cfire/IR-VERIFIER-ERROR`: "MIR invariant violation (3B): unresolved TypeParam in local 'crypto' of concrete MIR function 'handle_request$closure_0'". It built on `v0.14.1`. Any closure does it, not only `with_lock`'s.
+- **Repro:** `tools/cfire-repros/cf-254/`: `fn run[C: Adder](c: C)` with `f := |v: i64| -> i64 { return c.add(v) }`. Fixed when it compiles and gives 7.
+- **Workaround in Flint:** the vault server's six handlers take the concrete `flint_crypto.Sodium`, the only type its `main` and tests pass (`drivers/vault-server/listen.cf`, `relay_ws.cf`); tagged `CF-254`. Goes back to `[C: ports.Crypto]` when fixed.
+- **Ideal:** a closure's captures are substituted with the instantiation's types, as before `v0.15`.

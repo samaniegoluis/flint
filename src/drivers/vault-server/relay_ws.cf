@@ -22,8 +22,8 @@ import "core:os"
 import "core:sync"
 import "core:time"
 import "../../domain"
-import "../../ports"
 import "../../application/vaultserver"
+import "../../adapters/crypto" as flint_crypto
 import "../../adapters/serverfs"
 
 // A session's turn: how long it waits for a frame before it looks at what it owes.
@@ -60,7 +60,8 @@ fn wall_now() -> i64 {
 // The middleware: for an upgrade to the relay, the gate and the token under the locks;
 // `none` lets the router go on (the 101, or the plain handler for anything else). A
 // refusal is logged as `handle_request` logs a reply, never a header's value.
-fn relay_upgrade_refusal[C: ports.Crypto](crypto: C, cfg: vaultserver.ServerConfig, trust_proxy: bool, state: sync.Mutex[ServerState], relay: sync.Mutex[RelayState], req: http.Request) -> http.Response? {
+// CFIRE-UPSTREAM: CF-254 (concrete Sodium, as every handler here: a generic C captured by a closure fails the MIR verifier)
+fn relay_upgrade_refusal(crypto: flint_crypto.Sodium, cfg: vaultserver.ServerConfig, trust_proxy: bool, state: sync.Mutex[ServerState], relay: sync.Mutex[RelayState], req: http.Request) -> http.Response? {
     if !vaultserver.is_relay_upgrade(req.path, req.header("upgrade")) {
         return none
     }
@@ -86,7 +87,7 @@ fn relay_upgrade_refusal[C: ports.Crypto](crypto: C, cfg: vaultserver.ServerConf
 // A request under `/v1/relay/` but the upgrade: the relay's use case under both locks,
 // then one line on stderr as `handle_request` writes it: never a token, an offer or
 // a body (Principle 13).
-fn handle_relay_request[C: ports.Crypto](crypto: C, cfg: vaultserver.ServerConfig, trust_proxy: bool, state: sync.Mutex[ServerState], relay: sync.Mutex[RelayState], req: http.Request) -> http.Response {
+fn handle_relay_request(crypto: flint_crypto.Sodium, cfg: vaultserver.ServerConfig, trust_proxy: bool, state: sync.Mutex[ServerState], relay: sync.Mutex[RelayState], req: http.Request) -> http.Response {
     started := time.now_ms()
     client := client_of(req.remote_addr, req, trust_proxy)
     sreq := to_server_request(req, client)
@@ -132,7 +133,7 @@ fn relay_deliver(relay: sync.Mutex[RelayState], id: i64, mut ws: websocket.Conn,
 // One admitted socket, on its own thread, until it closes, is replaced or unpaired,
 // sends what the relay refuses, or misses two pings. Two lines on stderr, at the 101 and
 // at the end, with counts only: never a frame (Principle 13).
-fn relay_session[C: ports.Crypto](crypto: C, cfg: vaultserver.ServerConfig, trust_proxy: bool, relay: sync.Mutex[RelayState], ping_ms: i64, req: http.Request, mut ws: websocket.Conn) {
+fn relay_session(crypto: flint_crypto.Sodium, cfg: vaultserver.ServerConfig, trust_proxy: bool, relay: sync.Mutex[RelayState], ping_ms: i64, req: http.Request, mut ws: websocket.Conn) {
     client := client_of(req.remote_addr, req, trust_proxy)
     auth := req.header("authorization")
     who := relay.with_lock(|rs: RelayState| -> vaultserver.RelayCaller {
