@@ -40,6 +40,7 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <vector>
 #if !defined(_WIN32)
@@ -1023,3 +1024,63 @@ inline bool port_owner(int port, std::string& name, int& pid) {
 }
 
 }  // namespace flint_tunnel
+
+// CFIRE-UPSTREAM: CF-026, CF-112, CF-114
+// tunnels.cf's calls (milestone 113: the inline `cpp { }` blocks cfire v0.15 removed,
+// moved here line for line), with the texts they write as one value (CF-255).
+namespace flint_tunnel_ops {
+
+struct Adopted {
+    bool ok = false;
+    std::string err;
+};
+
+inline Adopted adopted(std::string_view key, const std::shared_ptr<flint_ssh::Tunnels>& tunnels, std::int64_t timeout,
+                       std::int64_t keepalive) {
+    Adopted r;
+    std::string err;
+    r.ok = flint_tunnel::adopt_finish(std::string(key), tunnels, timeout, static_cast<int>(keepalive), err);
+    r.err = err;
+    return r;
+}
+
+struct Listening {
+    int rc = 0;
+    std::int64_t bound = 0;
+    std::string err;
+};
+
+inline Listening listening(std::string_view host_id, std::string_view tunnel_id, std::int64_t local_port,
+                           std::string_view dest_host, std::int64_t dest_port) {
+    Listening r;
+    int b = 0;
+    std::string err;
+    r.rc = flint_tunnel::listen(std::string(host_id), std::string(tunnel_id), static_cast<int>(local_port),
+                                std::string(dest_host), static_cast<int>(dest_port), b, err);
+    r.bound = b;
+    r.err = err;
+    return r;
+}
+
+struct Owner {
+    std::string name;
+    std::int64_t pid = 0;
+};
+
+inline Owner owner_of(std::int64_t port) {
+    Owner r;
+    std::string n;
+    int p = 0;
+    flint_tunnel::port_owner(static_cast<int>(port), n, p);
+    r.name = n;
+    r.pid = p;
+    return r;
+}
+
+// Tests: a port the checker treats as gone, and how often it checks.
+inline void pretend_port_gone(std::int64_t port, std::int64_t check_ms) {
+    flint_tunnel::test_gone_port().store(static_cast<int>(port));
+    flint_tunnel::check_ms().store(static_cast<int>(check_ms));
+}
+
+}  // namespace flint_tunnel_ops

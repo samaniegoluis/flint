@@ -29,9 +29,7 @@ pub type SshLink struct {
 pub fn new_ssh_link() -> SshLink {
     mut link := SshLink{ hops: [], timeout_secs: 0, label: "" }
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        link.tunnels = std::make_shared<flint_ssh::Tunnels>();
-    }
+    link.tunnels = cpp.flint_ssh_ops::new_tunnels()
     return link
 }
 
@@ -55,17 +53,9 @@ fn (mut self: SshLink) link_dial(hostname: str, port: i64, user: str, timeout_se
     mut fd: i32 = -1
     mut msg := ""
     // CFIRE-UPSTREAM: CF-043
-    cpp {
-        int inner = -1;
-        std::string err;
-        auto t = flint_ssh::open_tunnel(outer.session, outer.lock, hostname, static_cast<int>(port), inner, err);
-        if (t) {
-            self.tunnels->list.push_back(t);
-            fd = inner;
-        } else {
-            msg = err;
-        }
-    }
+    t := cpp.flint_ssh_ops::tunnel_opened(self.tunnels, outer.session, outer.lock, hostname, port)
+    fd = t.fd
+    msg = t.err
     if fd < 0 {
         return error(domain.core_msg(domain.MSG_SSH_JUMP_DIAL_FAILED, [hostname, "{port}", msg]))
     }
@@ -77,16 +67,9 @@ fn (self: SshLink) link_server_key() -> domain.ServerKey! {
     mut key_type := ""
     mut rc: i32 = 0
     // CFIRE-UPSTREAM: CF-005
-    cpp {
-        std::lock_guard<std::mutex> guard(*conn.lock);
-        ssh_key key = nullptr;
-        rc = ssh_get_server_publickey(conn.session, &key);
-        if (rc == SSH_OK) {
-            const char* t = ssh_key_type_to_char(ssh_key_type(key));
-            if (t) key_type = t;
-            ssh_key_free(key);
-        }
-    }
+    k := cpp.flint_ssh_ops::server_key_type(conn.lock, conn.session)
+    rc = k.rc
+    key_type = k.key_type
     if rc != 0 || key_type.length() == 0 {
         return error(domain.core_msg(domain.MSG_SSH_HOST_KEY_UNREADABLE, []))
     }
@@ -114,10 +97,9 @@ fn (mut self: SshLink) link_auth_key(private_key: str, passphrase: str) -> void!
     mut rc: i32 = 0
     mut unreadable := false
     // CFIRE-UPSTREAM: CF-005
-    cpp {
-        std::lock_guard<std::mutex> guard(*conn.lock);
-        rc = flint_ssh::auth_key(conn.session, private_key, passphrase, unreadable);
-    }
+    a := cpp.flint_ssh_ops::key_auth_on(conn.lock, conn.session, private_key, passphrase)
+    rc = a.rc
+    unreadable = a.unreadable
     if unreadable {
         return error(domain.core_msg(domain.MSG_SSH_KEY_UNREADABLE, []))
     }
@@ -128,10 +110,7 @@ fn (mut self: SshLink) link_auth_password(password: str) -> void! {
     conn := try self.last_hop()
     mut rc: i32 = 0
     // CFIRE-UPSTREAM: CF-005
-    cpp {
-        std::lock_guard<std::mutex> guard(*conn.lock);
-        rc = flint_ssh::auth_password(conn.session, password);
-    }
+    rc = cpp.flint_ssh_ops::password_auth_on(conn.lock, conn.session, password)
     try auth_result(rc, "password", conn)
 }
 
@@ -139,10 +118,7 @@ fn (mut self: SshLink) link_auth_agent() -> void! {
     conn := try self.last_hop()
     mut rc: i32 = 0
     // CFIRE-UPSTREAM: CF-005
-    cpp {
-        std::lock_guard<std::mutex> guard(*conn.lock);
-        rc = flint_ssh::auth_agent(conn.session);
-    }
+    rc = cpp.flint_ssh_ops::agent_auth_on(conn.lock, conn.session)
     try auth_result(rc, "agent", conn)
 }
 
@@ -174,18 +150,11 @@ fn (mut self: SshLink) exec_open(command: str, close_stdin: bool) -> void! {
         return error(domain.coded(domain.ERR_INTERNAL, "ssh: no hop is connected"))
     }
     mut conn := self.hops[self.hops.length() - 1]
-    mut channel: cpp.flint_ssh::SshChannel
     mut rc: i32 = 0
     // CFIRE-UPSTREAM: CF-005
-    cpp {
-        std::lock_guard<std::mutex> guard(*conn.lock);
-        ssh_channel ch = ssh_channel_new(conn.session);
-        channel = ch;
-        rc = ch ? ssh_channel_open_session(ch) : -1;
-        if (rc == SSH_OK) rc = ssh_channel_request_exec(ch, flint_ssh::CText(command).c_str());
-        if (rc == SSH_OK && close_stdin) rc = ssh_channel_send_eof(ch);
-        if (rc != SSH_OK && ch) { ssh_channel_free(ch); channel = nullptr; }
-    }
+    c := cpp.flint_ssh_ops::exec_channel(conn.lock, conn.session, command, close_stdin)
+    channel := c.channel
+    rc = c.rc
     if rc != 0 {
         return error(domain.coded(domain.ERR_NETWORK, "cannot start the command: {conn.last_error()}"))
     }
@@ -198,10 +167,7 @@ fn (mut self: SshLink) link_channel_eof() -> void! {
     conn := try self.last_hop()
     mut rc: i32 = 0
     // CFIRE-UPSTREAM: CF-005
-    cpp {
-        std::lock_guard<std::mutex> guard(*conn.lock);
-        rc = conn.channel ? ssh_channel_send_eof(conn.channel) : -1;
-    }
+    rc = cpp.flint_ssh_ops::channel_eof(conn.lock, conn.channel)
     if rc != 0 {
         return error(domain.core_msg(domain.MSG_SSH_CONNECTION_LOST, []))
     }
@@ -209,8 +175,6 @@ fn (mut self: SshLink) link_channel_eof() -> void! {
 
 fn (mut self: SshLink) link_channel_read(timeout_ms: i32) -> domain.ExecChunk! {
     conn := try self.last_hop()
-    // The C++ block fills locals: cfire renames a `stdout` field in the generated C++,
-    // so `chunk.stdout` cannot be named inside `cpp {}` (CF-065).
     mut out_text := ""
     mut err_text := ""
     mut done := false
@@ -218,14 +182,13 @@ fn (mut self: SshLink) link_channel_read(timeout_ms: i32) -> domain.ExecChunk! {
     mut signal := ""
     mut ok := true
     // CFIRE-UPSTREAM: CF-005
-    cpp {
-        std::lock_guard<std::mutex> guard(*conn.lock);
-        if (!conn.channel) {
-            ok = false;
-        } else {
-            ok = flint_ssh::read_chunk(conn.channel, timeout_ms, out_text, err_text, done, exit_code, signal);
-        }
-    }
+    c := cpp.flint_ssh_ops::chunk_read(conn.lock, conn.channel, timeout_ms)
+    ok = c.ok
+    out_text = c.out_text
+    err_text = c.err_text
+    done = c.done
+    exit_code = c.exit_code
+    signal = c.signal
     if !ok {
         return error(domain.core_msg(domain.MSG_SSH_CONNECTION_LOST_REASON, [conn.last_error()]))
     }
@@ -253,10 +216,7 @@ fn (mut self: SshLink) link_keepalive() -> void! {
     conn := try self.last_hop()
     mut rc: i32 = 0
     // CFIRE-UPSTREAM: CF-005
-    cpp {
-        std::lock_guard<std::mutex> guard(*conn.lock);
-        rc = conn.session ? flint_ssh::send_keepalive(conn.session) : -1;
-    }
+    rc = cpp.flint_ssh_ops::keepalive_sent(conn.lock, conn.session)
     if rc != 0 {
         return error(domain.core_msg(domain.MSG_SSH_CONNECTION_LOST_REASON, [conn.last_error()]))
     }
@@ -277,15 +237,11 @@ fn (mut self: SshLink) link_hangup() {
         i -= 1
         idx := i
         // CFIRE-UPSTREAM: CF-043
-        cpp {
-            if (idx < self.tunnels->list.size()) flint_ssh::close_tunnel(self.tunnels->list[idx]);
-        }
+        cpp.flint_ssh_ops::tunnel_closed(self.tunnels, idx)
         mut conn := self.hops[i]
         conn.disconnect()
     }
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        self.tunnels->list.clear();
-    }
+    cpp.flint_ssh_ops::tunnels_cleared(self.tunnels)
     self.hops = []
 }

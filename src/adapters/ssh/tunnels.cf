@@ -36,20 +36,16 @@ fn (mut self: SshLink) link_hand_over(key: str) -> void! {
     mut ok := false
     mut msg := ""
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        std::string err;
-        ok = flint_tunnel::adopt_finish(key, self.tunnels, timeout, static_cast<int>(keepalive), err);
-        msg = err;
-    }
+    a := cpp.flint_tunnel_ops::adopted(key, self.tunnels, timeout, keepalive)
+    ok = a.ok
+    msg = a.err
     if !ok {
         self.link_hangup()
         return error(domain.coded(domain.ERR_INTERNAL, "the tunnel session could not start: {msg}"))
     }
     // The registry owns the sessions and the jump tunnels now.
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        self.tunnels = std::make_shared<flint_ssh::Tunnels>();
-    }
+    self.tunnels = cpp.flint_ssh_ops::new_tunnels()
     self.hops = []
 }
 
@@ -74,13 +70,10 @@ fn (mut self: NativeTunnels) tunnel_listen(host_id: str, tunnel_id: str, local_p
     mut bound: i64 = 0
     mut msg := ""
     // CFIRE-UPSTREAM: CF-112
-    cpp {
-        int b = 0;
-        std::string err;
-        rc = flint_tunnel::listen(host_id, tunnel_id, static_cast<int>(local_port), dest_host, static_cast<int>(dest_port), b, err);
-        bound = b;
-        msg = err;
-    }
+    l := cpp.flint_tunnel_ops::listening(host_id, tunnel_id, local_port, dest_host, dest_port)
+    rc = l.rc
+    bound = l.bound
+    msg = l.err
     if rc == 1 {
         return error(domain.coded(domain.ERR_PORT_IN_USE, "port {local_port} on 127.0.0.1 is already in use"))
     }
@@ -148,13 +141,9 @@ fn (self: NativeTunnels) tunnel_port_owner(port: i64) -> domain.PortOwner {
     mut name := ""
     mut pid: i64 = 0
     // CFIRE-UPSTREAM: CF-114
-    cpp {
-        std::string n;
-        int p = 0;
-        flint_tunnel::port_owner(static_cast<int>(port), n, p);
-        name = n;
-        pid = p;
-    }
+    o := cpp.flint_tunnel_ops::owner_of(port)
+    name = o.name
+    pid = o.pid
     return domain.PortOwner{ name: name, pid: pid }
 }
 

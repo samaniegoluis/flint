@@ -110,9 +110,7 @@ fn files_detach(session_id: str) {
     idle = cpp.flint_files::detach(session_id)
     if !idle {
         // CFIRE-UPSTREAM: CF-026
-        cpp {
-            std::fprintf(stderr, "flint-gui: a Files request outlived the wait while session %s closed\n", flint_ssh::CText(session_id).c_str());
-        }
+        cpp.flint_files_ops::report_outlived(session_id)
     }
 }
 
@@ -138,11 +136,9 @@ fn borrowed_link(session: cpp.flint_ssh::SshSession, lock: shared[cpp.std::mutex
     mut link := new_ssh_link()
     mut conn := SshConn{ sock: -1 }
     // CFIRE-UPSTREAM: CF-005
-    cpp {
-        conn.session = session;
-        conn.channel = nullptr;
-        conn.lock = lock;
-    }
+    conn.session = session
+    conn.channel = cpp.flint_ssh_ops::no_channel()
+    conn.lock = lock
     link.hops.push(conn)
     link.timeout_secs = timeout_secs
     link.sftp = channel
@@ -153,16 +149,14 @@ fn borrowed_link(session: cpp.flint_ssh::SshSession, lock: shared[cpp.std::mutex
 // a time per session; give it back with `give_back_browse`, whatever happened.
 pub fn borrow_browse(session_id: str) -> SshLink! {
     mut rc: i32 = 0
-    mut session: cpp.flint_ssh::SshSession
-    mut lock: shared[cpp.std::mutex]
     mut timeout: i64 = 0
-    mut channel: cpp.flint_ssh::SftpSession
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        long long t = 0;
-        rc = flint_files::borrow(session_id, true, "", session, lock, t, channel);
-        timeout = t;
-    }
+    b := cpp.flint_files_ops::borrowed(session_id, true, "")
+    rc = b.rc
+    session := b.session
+    lock := b.lock
+    timeout = b.timeout
+    channel := b.channel
     if rc != 0 {
         return error(borrow_failure(rc, session_id))
     }
@@ -181,9 +175,7 @@ pub fn borrow_browse(session_id: str) -> SshLink! {
 pub fn give_back_browse(session_id: str, link: SshLink) {
     channel := link.sftp
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        flint_files::give_back(session_id, true, "", channel);
-    }
+    cpp.flint_files_ops::given_back(session_id, true, "", channel)
 }
 
 // Like `give_back_browse` after a failure that may have broken the channel.
@@ -196,16 +188,14 @@ pub fn drop_browse(session_id: str, mut link: SshLink) {
 // its own and `give_back_transfer` closes it.
 pub fn borrow_transfer(session_id: str, transfer_id: str) -> SshLink! {
     mut rc: i32 = 0
-    mut session: cpp.flint_ssh::SshSession
-    mut lock: shared[cpp.std::mutex]
     mut timeout: i64 = 0
-    mut channel: cpp.flint_ssh::SftpSession
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        long long t = 0;
-        rc = flint_files::borrow(session_id, false, transfer_id, session, lock, t, channel);
-        timeout = t;
-    }
+    b := cpp.flint_files_ops::borrowed(session_id, false, transfer_id)
+    rc = b.rc
+    session := b.session
+    lock := b.lock
+    timeout = b.timeout
+    channel := b.channel
     if rc != 0 {
         return error(borrow_failure(rc, session_id))
     }
@@ -216,7 +206,7 @@ pub fn borrow_transfer(session_id: str, transfer_id: str) -> SshLink! {
 pub fn give_back_transfer(session_id: str, transfer_id: str, mut link: SshLink) {
     link.sftp_close()
     // CFIRE-UPSTREAM: CF-026
-    cpp.flint_files::give_back(session_id, false, transfer_id, nullptr)
+    cpp.flint_files_ops::transfer_given_back(session_id, transfer_id)
 }
 
 // Asks a running transfer to stop; it removes its partial file on the way out.
@@ -228,6 +218,6 @@ pub fn files_cancel(transfer_id: str) {
 fn files_cancelled(transfer_id: str) -> bool {
     mut c := false
     // CFIRE-UPSTREAM: CF-026
-    c = cpp.flint_files::is_cancelled(transfer_id)
+    c = cpp.flint_files_ops::cancelled_now(transfer_id)
     return c
 }

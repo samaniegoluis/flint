@@ -241,20 +241,15 @@ test "OpenSSH's known_hosts files are not read" {
     mut user_file := ""
     mut global_file := ""
     // CFIRE-UPSTREAM: CF-005
-    cpp {
-        char* v = nullptr;
-        if (ssh_options_get(session, SSH_OPTIONS_KNOWNHOSTS, &v) == SSH_OK && v) { user_file = v; ssh_string_free_char(v); }
-        v = nullptr;
-        if (ssh_options_get(session, SSH_OPTIONS_GLOBAL_KNOWNHOSTS, &v) == SSH_OK && v) { global_file = v; ssh_string_free_char(v); }
-    }
+    k := cpp.flint_ssh_ops::known_hosts_of(session)
+    user_file = k.user_file
+    global_file = k.global_file
     link.link_hangup()
     // The null device, as libssh.cf names it: NUL on Windows.
     mut no_file := "/dev/null"
     // CFIRE-UPSTREAM: CF-031
-    cpp {
-#if defined(_WIN32)
-        no_file = "NUL";
-#endif
+    if os.name() == "windows" {
+        no_file = "NUL"
     }
     assert_eq(user_file, no_file)
     assert_eq(global_file, no_file)

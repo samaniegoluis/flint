@@ -15,6 +15,7 @@
 // top-level cpp block in a .cf file (CF-031), hence this header.
 #pragma once
 #include <libssh/libssh.h>
+#include <string_view>
 #include <libssh/sftp.h>
 #include <chrono>
 #include <cstdio>
@@ -152,3 +153,42 @@ inline bool has(const std::string& id) {
 }
 
 }  // namespace flint_files
+
+// CFIRE-UPSTREAM: CF-026
+// shared.cf's calls (milestone 113, moved line for line): what borrow hands out, as one
+// value, and the line a request that outlived its session leaves on stderr.
+namespace flint_files_ops {
+
+struct Borrowed {
+    int rc = 0;
+    ssh_session session = nullptr;
+    std::shared_ptr<std::mutex> lock;
+    std::int64_t timeout = 0;
+    sftp_session channel = nullptr;
+};
+
+inline Borrowed borrowed(std::string_view session_id, bool browse, std::string_view transfer_id) {
+    Borrowed r;
+    long long t = 0;
+    r.rc = flint_files::borrow(std::string(session_id), browse, std::string(transfer_id), r.session, r.lock, t, r.channel);
+    r.timeout = t;
+    return r;
+}
+
+inline void given_back(std::string_view session_id, bool browse, std::string_view transfer_id, sftp_session channel) {
+    flint_files::give_back(std::string(session_id), browse, std::string(transfer_id), channel);
+}
+
+// CFIRE-UPSTREAM: CF-252 (shared.cf's `is_cancelled` method cannot call one of its name)
+inline bool cancelled_now(std::string_view id) { return flint_files::is_cancelled(std::string(id)); }
+
+// A transfer's session given back: its channel was its own, already closed.
+inline void transfer_given_back(std::string_view session_id, std::string_view transfer_id) {
+    flint_files::give_back(std::string(session_id), false, std::string(transfer_id), nullptr);
+}
+
+inline void report_outlived(std::string_view session_id) {
+    std::fprintf(stderr, "flint-gui: a Files request outlived the wait while session %s closed\n", std::string(session_id).c_str());
+}
+
+}  // namespace flint_files_ops

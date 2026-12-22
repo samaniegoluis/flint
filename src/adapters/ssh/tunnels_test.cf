@@ -212,10 +212,7 @@ fn listening_here(port: i64) -> i64 {
 
 fn pretend_gone(port: i64, check_ms: i64) {
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        flint_tunnel::test_gone_port().store(static_cast<int>(port));
-        flint_tunnel::check_ms().store(static_cast<int>(check_ms));
-    }
+    cpp.flint_tunnel_ops::pretend_port_gone(port, check_ms)
 }
 
 fn live_of(runner: NativeTunnels, host: str, id: str) -> domain.TunnelLive {

@@ -71,20 +71,11 @@ fn (mut self: StatsLink) stats_close() {
     self.open = false
     conn := self.link.last_hop() or { return }
     // CFIRE-UPSTREAM: CF-005
-    cpp {
-        std::lock_guard<std::mutex> guard(*conn.lock);
-        if (conn.channel) {
-            ssh_channel_send_eof(conn.channel);
-            ssh_channel_close(conn.channel);
-            ssh_channel_free(conn.channel);
-        }
-    }
+    cpp.flint_ssh_ops::exec_channel_ended(conn.lock, conn.channel)
     // The borrowed hop's copy forgets the freed channel.
     mut hop := conn
     // CFIRE-UPSTREAM: CF-005
-    cpp {
-        hop.channel = nullptr;
-    }
+    hop.channel = cpp.flint_ssh_ops::no_channel()
     self.link.hops[self.link.hops.length() - 1] = hop
 }
 

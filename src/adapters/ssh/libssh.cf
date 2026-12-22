@@ -31,10 +31,7 @@ type SshConn struct {
 fn (self: SshConn) last_error() -> str {
     mut msg := ""
     // CFIRE-UPSTREAM: CF-005
-    cpp {
-        std::lock_guard<std::mutex> guard(*self.lock);
-        msg = self.session ? ssh_get_error(self.session) : "out of memory";
-    }
+    msg = cpp.flint_ssh_ops::session_error(self.lock, self.session)
     return msg
 }
 
@@ -52,7 +49,6 @@ fn ssh_dial_over(host: str, port: i32, user: str, timeout_secs: i64, fd: i32, ho
     if timeout_secs <= 0 {
         return error(domain.coded(domain.ERR_INVALID, "ssh: a positive timeout is required"))
     }
-    mut session: cpp.flint_ssh::SshSession
     mut rc: i32 = 0
     mut sock: i32 = -1
     mut dial_err := ""
@@ -60,7 +56,9 @@ fn ssh_dial_over(host: str, port: i32, user: str, timeout_secs: i64, fd: i32, ho
     // (native/flint_ssh.hpp), then hand libssh the connected socket.
     if fd < 0 {
         // CFIRE-UPSTREAM: CF-005
-        sock = cpp.flint_ssh::dial_tcp(host, i32(port), i64(timeout_secs), dial_err)
+        d := cpp.flint_ssh_ops::tcp_dialled(host, i32(port), i64(timeout_secs))
+        sock = d.fd
+        dial_err = d.err
         if sock < 0 {
             return error(domain.core_msg(domain.MSG_SSH_DIAL_FAILED, [host, "{port}", dial_err]))
         }
@@ -71,64 +69,12 @@ fn ssh_dial_over(host: str, port: i32, user: str, timeout_secs: i64, fd: i32, ho
         use_fd = fd
     }
     // CFIRE-UPSTREAM: CF-005
-    cpp {
-        ssh_session s = ssh_new();
-        session = s;
-        if (!s) {
-            rc = -1;
-        } else {
-            unsigned int p = static_cast<unsigned int>(port);
-            long t = static_cast<long>(timeout_secs);
-            int no_config = 0;
-            ssh_options_set(s, SSH_OPTIONS_HOST, flint_ssh::CText(host).c_str());
-            ssh_options_set(s, SSH_OPTIONS_PORT, &p);
-            ssh_options_set(s, SSH_OPTIONS_USER, flint_ssh::CText(user).c_str());
-            ssh_options_set(s, SSH_OPTIONS_TIMEOUT, &t);
-            // Flint resolves hosts from its vault, never from ~/.ssh/config.
-            ssh_options_set(s, SSH_OPTIONS_PROCESS_CONFIG, &no_config);
-            // Nor from OpenSSH's known_hosts: the vault holds the trusted keys. libssh
-            // reorders the host key algorithms by what those files list for the host,
-            // which overrides `host_key_algos` and negotiates a key type the vault
-            // does not hold (a false "host key changed").
-#if defined(_WIN32)
-            const char* no_file = "NUL";  // windows-port
-#else
-            const char* no_file = "/dev/null";
-#endif
-            ssh_options_set(s, SSH_OPTIONS_KNOWNHOSTS, no_file);
-            ssh_options_set(s, SSH_OPTIONS_GLOBAL_KNOWNHOSTS, no_file);
-            if (!host_key_algos.empty()) {
-                std::string algos = host_key_algos;
-#if LIBSSH_VERSION_INT < SSH_VERSION_INT(0, 11, 0)
-                // libssh 0.10 (Ubuntu 24.04, Zorin OS 18) has no "^" prepend form and
-                // would keep its defaults, negotiating ed25519 for a host the vault
-                // trusts by another key type: a false "host key changed". Spell the
-                // whole list instead, the preferred types first, then 0.10's defaults.
-                if (algos[0] == '^') {
-                    std::string preferred = algos.substr(1);
-                    std::string list = preferred;
-                    const char* defaults[] = {"ssh-ed25519", "ecdsa-sha2-nistp521", "ecdsa-sha2-nistp384",
-                                              "ecdsa-sha2-nistp256", "rsa-sha2-512", "rsa-sha2-256"};
-                    for (const char* d : defaults) {
-                        if (("," + preferred + ",").find(std::string(",") + d + ",") == std::string::npos) {
-                            list += std::string(",") + d;
-                        }
-                    }
-                    algos = list;
-                }
-#endif
-                ssh_options_set(s, SSH_OPTIONS_HOSTKEYS, algos.c_str());
-            }
-            socket_t given = use_fd;
-            ssh_options_set(s, SSH_OPTIONS_FD, &given);
-            rc = ssh_connect(s);
-        }
-    }
+    c := cpp.flint_ssh_ops::connected(host, port, user, timeout_secs, host_key_algos, use_fd)
+    session := c.session
+    rc = c.rc
     mut conn := SshConn{ session: session, sock: sock }
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        conn.lock = std::make_shared<std::mutex>();
-    }
+    conn.lock = cpp.flint_ssh_ops::new_lock()
     if rc != 0 {
         msg := conn.last_error()
         conn.disconnect()
@@ -144,11 +90,9 @@ fn tcp_dial_first(addresses: []str, port: i32, timeout_secs: i64) -> void! {
     mut fd: i32 = -1
     mut err := ""
     // CFIRE-UPSTREAM: CF-005
-    cpp {
-        std::vector<std::string> list(addresses.begin(), addresses.end());
-        fd = flint_ssh::dial_candidates(list, static_cast<int>(port), static_cast<long>(timeout_secs), err);
-        flint_sock::close(fd);
-    }
+    d := cpp.flint_ssh_ops::first_dialled(addresses, i32(port), timeout_secs)
+    fd = d.fd
+    err = d.err
     if fd < 0 {
         return error(domain.coded(domain.ERR_NETWORK, "connect to port {port} failed: {err}"))
     }
@@ -159,22 +103,9 @@ fn (self: SshConn) host_key_sha256() -> str! {
     mut fp := ""
     mut rc: i32 = 0
     // CFIRE-UPSTREAM: CF-005
-    cpp {
-        std::lock_guard<std::mutex> guard(*self.lock);
-        ssh_key key = nullptr;
-        rc = ssh_get_server_publickey(self.session, &key);
-        if (rc == SSH_OK) {
-            unsigned char* hash = nullptr;
-            size_t hlen = 0;
-            rc = ssh_get_publickey_hash(key, SSH_PUBLICKEY_HASH_SHA256, &hash, &hlen);
-            if (rc == SSH_OK) {
-                char* txt = ssh_get_fingerprint_hash(SSH_PUBLICKEY_HASH_SHA256, hash, hlen);
-                if (txt) { fp = txt; ssh_string_free_char(txt); }
-                ssh_clean_pubkey_hash(&hash);
-            }
-            ssh_key_free(key);
-        }
-    }
+    h := cpp.flint_ssh_ops::host_key_fp(self.lock, self.session)
+    rc = h.rc
+    fp = h.fp
     if rc != 0 || fp.length() == 0 {
         return error("ssh: cannot read the server host key")
     }
@@ -186,20 +117,7 @@ fn (self: SshConn) host_key_sha256() -> str! {
 fn (self: SshConn) auth_key_content(private_key: str, passphrase: str) -> void! {
     mut rc: i32 = 0
     // CFIRE-UPSTREAM: CF-005
-    cpp {
-        std::lock_guard<std::mutex> guard(*self.lock);
-        ssh_key key = nullptr;
-        flint_ssh::CText key_text(private_key);
-        flint_ssh::CText pass_text(passphrase);
-        const char* pass = pass_text.empty() ? nullptr : pass_text.c_str();
-        rc = ssh_pki_import_privkey_base64(key_text.c_str(), pass, flint_ssh::refuse_passphrase, nullptr, &key);
-        if (rc == SSH_OK) {
-            rc = ssh_userauth_publickey(self.session, nullptr, key);
-            ssh_key_free(key);
-        } else {
-            rc = -2;
-        }
-    }
+    rc = cpp.flint_ssh_ops::key_auth(self.lock, self.session, private_key, passphrase)
     if rc == -2 {
         return error("ssh: the private key could not be read (wrong passphrase or format)")
     }
@@ -211,18 +129,11 @@ fn (self: SshConn) auth_key_content(private_key: str, passphrase: str) -> void! 
 // Requests a PTY of the given size and starts the login shell on it, or `command`
 // when it is not "".
 fn (mut self: SshConn) open_pty_shell(term: str, cols: i32, rows: i32, command: str) -> void! {
-    mut channel: cpp.flint_ssh::SshChannel
     mut rc: i32 = 0
     // CFIRE-UPSTREAM: CF-005
-    cpp {
-        std::lock_guard<std::mutex> guard(*self.lock);
-        ssh_channel ch = ssh_channel_new(self.session);
-        channel = ch;
-        rc = ch ? ssh_channel_open_session(ch) : -1;
-        if (rc == SSH_OK) rc = ssh_channel_request_pty_size(ch, flint_ssh::CText(term).c_str(), cols, rows);
-        if (rc == SSH_OK) rc = command.empty() ? ssh_channel_request_shell(ch) : ssh_channel_request_exec(ch, flint_ssh::CText(command).c_str());
-        if (rc != SSH_OK && ch) { ssh_channel_free(ch); channel = nullptr; }
-    }
+    p := cpp.flint_ssh_ops::pty_shell(self.lock, self.session, term, cols, rows, command)
+    channel := p.channel
+    rc = p.rc
     if rc != 0 {
         return error("ssh: cannot open a PTY shell: " + self.last_error())
     }
@@ -232,11 +143,7 @@ fn (mut self: SshConn) open_pty_shell(term: str, cols: i32, rows: i32, command: 
 fn (self: SshConn) write(data: str) -> void! {
     mut rc: i32 = 0
     // CFIRE-UPSTREAM: CF-005
-    cpp {
-        std::lock_guard<std::mutex> guard(*self.lock);
-        auto ch = self.channel;
-        rc = ch ? ssh_channel_write(ch, data.data(), static_cast<uint32_t>(data.size())) : -1;
-    }
+    rc = cpp.flint_ssh_ops::channel_write(self.lock, self.channel, data)
     if rc < 0 {
         return error("ssh: write failed")
     }
@@ -249,19 +156,10 @@ fn (self: SshConn) read(timeout_ms: i32) -> str! {
     mut n: i32 = 0
     mut eof := false
     // CFIRE-UPSTREAM: CF-005
-    cpp {
-        std::lock_guard<std::mutex> guard(*self.lock);
-        auto ch = self.channel;
-        if (!ch) {
-            n = -1;
-        } else {
-            char buf[16384];
-            n = ssh_channel_read_timeout(ch, buf, sizeof buf, 0, timeout_ms);
-            if (n == SSH_AGAIN) n = 0;  // timed out with nothing to read
-            if (n > 0) chunk.assign(buf, static_cast<size_t>(n));
-            eof = (n == 0 && ssh_channel_is_eof(ch));
-        }
-    }
+    r := cpp.flint_ssh_ops::channel_read(self.lock, self.channel, timeout_ms)
+    n = r.n
+    eof = r.eof
+    chunk = r.chunk
     if n < 0 {
         return error("ssh: read failed ({n}): " + self.last_error())
     }
@@ -274,11 +172,7 @@ fn (self: SshConn) read(timeout_ms: i32) -> str! {
 fn (self: SshConn) resize(cols: i32, rows: i32) -> void! {
     mut rc: i32 = 0
     // CFIRE-UPSTREAM: CF-005
-    cpp {
-        std::lock_guard<std::mutex> guard(*self.lock);
-        auto ch = self.channel;
-        rc = ch ? ssh_channel_change_pty_size(ch, cols, rows) : -1;
-    }
+    rc = cpp.flint_ssh_ops::pty_resize(self.lock, self.channel, cols, rows)
     if rc != 0 {
         return error("ssh: resize failed")
     }
@@ -286,34 +180,15 @@ fn (self: SshConn) resize(cols: i32, rows: i32) -> void! {
 
 fn (mut self: SshConn) disconnect() {
     // CFIRE-UPSTREAM: CF-005
-    cpp {
-        std::lock_guard<std::mutex> guard(*self.lock);
-        if (self.channel) {
-            ssh_channel_close(self.channel);
-            ssh_channel_free(self.channel);
-        }
-        self.channel = nullptr;
-    }
+    self.channel = cpp.flint_ssh_ops::channel_closed(self.lock, self.channel)
     // CFIRE-UPSTREAM: CF-005
-    cpp {
-        std::lock_guard<std::mutex> guard(*self.lock);
-        if (self.session) {
-            ssh_disconnect(self.session);
-            ssh_free(self.session);
-        }
-        self.session = nullptr;
-        if (self.sock >= 0) {
-            flint_sock::close(self.sock);
-        }
-        self.sock = -1;
-    }
+    self.session = cpp.flint_ssh_ops::session_closed(self.lock, self.session, self.sock)
+    self.sock = -1
 }
 
 pub fn libssh_version() -> str {
     mut v := ""
     // CFIRE-UPSTREAM: CF-005
-    cpp {
-        v = ssh_version(0);
-    }
+    v = cpp.flint_ssh_ops::version_text()
     return v
 }

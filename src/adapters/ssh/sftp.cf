@@ -72,15 +72,11 @@ fn (mut self: SshLink) sftp_open() -> void! {
     if self.sftp != none {
         return
     }
-    mut sftp: cpp.flint_ssh::SftpSession
     mut msg := ""
     // CFIRE-UPSTREAM: CF-005
-    cpp {
-        std::lock_guard<std::mutex> guard(*conn.lock);
-        std::string err;
-        sftp = flint_sftp::open(conn.session, err);
-        msg = err;
-    }
+    o := cpp.flint_sftp_ops::opened(conn.lock, conn.session)
+    sftp := o.sftp
+    msg = o.err
     if sftp == none {
         return error(domain.coded(domain.ERR_NETWORK, "cannot start SFTP on {sftp_on(self.label)}: {msg}"))
     }
@@ -97,12 +93,13 @@ fn (self: SshLink) sftp_stat(path: str) -> domain.FileEntry! {
     mut uid: i64 = 0
     mut rc: i32 = 0
     // CFIRE-UPSTREAM: CF-005
-    cpp {
-        std::lock_guard<std::mutex> guard(*conn.lock);
-        flint_sftp::Entry e;
-        rc = flint_sftp::native_stat_path(self.sftp, path, true, e);
-        kind = e.kind; size = e.size; mtime = e.mtime; mode = e.mode; uid = e.uid;
-    }
+    st := cpp.flint_sftp_ops::stat_entry(conn.lock, self.sftp, path)
+    rc = st.rc
+    kind = st.e.kind
+    size = st.e.size
+    mtime = st.e.mtime
+    mode = st.e.mode
+    uid = st.e.uid
     if rc != 0 {
         return error(sftp_failure(rc, "read", path, conn, self.label))
     }
@@ -120,15 +117,14 @@ fn (self: SshLink) sftp_list(path: str) -> []domain.FileEntry! {
     mut uids: []i64 = []
     mut rc: i32 = 0
     // CFIRE-UPSTREAM: CF-005
-    cpp {
-        std::lock_guard<std::mutex> guard(*conn.lock);
-        std::vector<flint_sftp::Entry> list;
-        rc = flint_sftp::list(self.sftp, path, list);
-        for (auto& e : list) {
-            names.push_back(e.name); kinds.push_back(e.kind);
-            sizes.push_back(e.size); mtimes.push_back(e.mtime); modes.push_back(e.mode); uids.push_back(e.uid);
-        }
-    }
+    l := cpp.flint_sftp_ops::listed(conn.lock, self.sftp, path)
+    rc = l.rc
+    names = l.names
+    kinds = l.kinds
+    sizes = l.sizes
+    mtimes = l.mtimes
+    modes = l.modes
+    uids = l.uids
     if rc != 0 {
         return error(sftp_failure(rc, "list", path, conn, self.label))
     }
@@ -146,15 +142,11 @@ fn (mut self: SshLink) sftp_file_open(path: str, write: bool, exclusive: bool) -
     if self.sftp_file != none {
         return error(domain.coded(domain.ERR_INTERNAL, "sftp: a file is already open"))
     }
-    mut f: cpp.flint_ssh::SftpFile
     mut rc: i32 = 0
     // CFIRE-UPSTREAM: CF-005
-    cpp {
-        std::lock_guard<std::mutex> guard(*conn.lock);
-        sftp_file opened = nullptr;
-        rc = flint_sftp::open_file(self.sftp, path, write, exclusive, opened);
-        f = opened;
-    }
+    o := cpp.flint_sftp_ops::file_opened(conn.lock, self.sftp, path, write, exclusive)
+    rc = o.rc
+    f := o.f
     if rc != 0 {
         mut what := "read"
         if write {
@@ -174,10 +166,9 @@ fn (mut self: SshLink) sftp_file_read() -> str! {
     mut data := ""
     mut rc: i32 = 0
     // CFIRE-UPSTREAM: CF-005
-    cpp {
-        std::lock_guard<std::mutex> guard(*conn.lock);
-        rc = flint_sftp::read_file(self.sftp, self.sftp_file, SFTP_READ_CHUNK, data);
-    }
+    d := cpp.flint_sftp_ops::file_read(conn.lock, self.sftp, self.sftp_file, SFTP_READ_CHUNK)
+    rc = d.rc
+    data = d.data
     if rc != 0 {
         return error(sftp_failure(rc, "read", "the file", conn, self.label))
     }
@@ -191,10 +182,7 @@ fn (mut self: SshLink) sftp_file_write(data: str) -> void! {
     }
     mut rc: i32 = 0
     // CFIRE-UPSTREAM: CF-005
-    cpp {
-        std::lock_guard<std::mutex> guard(*conn.lock);
-        rc = flint_sftp::write_file(self.sftp, self.sftp_file, data);
-    }
+    rc = cpp.flint_sftp_ops::file_written(conn.lock, self.sftp, self.sftp_file, data)
     if rc != 0 {
         return error(sftp_failure(rc, "write", "the file", conn, self.label))
     }
@@ -209,10 +197,7 @@ fn (mut self: SshLink) sftp_file_close() -> void! {
     conn := try self.sftp_hop()
     mut rc: i32 = 0
     // CFIRE-UPSTREAM: CF-005
-    cpp {
-        std::lock_guard<std::mutex> guard(*conn.lock);
-        rc = sftp_close(self.sftp_file) == 0 ? 0 : flint_sftp::map_error(self.sftp);
-    }
+    rc = cpp.flint_sftp_ops::file_closed(conn.lock, self.sftp, self.sftp_file)
     self.sftp_file = none
     if rc != 0 {
         return error(sftp_failure(rc, "close", "the file", conn, self.label))
@@ -224,10 +209,7 @@ fn (mut self: SshLink) sftp_rename(from: str, to: str) -> void! {
     conn := try self.sftp_hop()
     mut rc: i32 = 0
     // CFIRE-UPSTREAM: CF-005
-    cpp {
-        std::lock_guard<std::mutex> guard(*conn.lock);
-        rc = flint_sftp::native_rename_path(self.sftp, from, to);
-    }
+    rc = cpp.flint_sftp_ops::path_renamed(conn.lock, self.sftp, from, to)
     if rc != 0 {
         return error(sftp_failure(rc, "rename", from, conn, self.label))
     }
@@ -238,10 +220,7 @@ fn (mut self: SshLink) sftp_remove(path: str, folder: bool) -> void! {
     conn := try self.sftp_hop()
     mut rc: i32 = 0
     // CFIRE-UPSTREAM: CF-005
-    cpp {
-        std::lock_guard<std::mutex> guard(*conn.lock);
-        rc = folder ? flint_sftp::remove_dir(self.sftp, path) : flint_sftp::remove_file(self.sftp, path);
-    }
+    rc = cpp.flint_sftp_ops::path_removed(conn.lock, self.sftp, path, folder)
     if rc != 0 {
         return error(sftp_failure(rc, "remove", path, conn, self.label))
     }
@@ -251,10 +230,7 @@ fn (mut self: SshLink) sftp_mkdir(path: str) -> void! {
     conn := try self.sftp_hop()
     mut rc: i32 = 0
     // CFIRE-UPSTREAM: CF-005
-    cpp {
-        std::lock_guard<std::mutex> guard(*conn.lock);
-        rc = flint_sftp::native_make_dir(self.sftp, path);
-    }
+    rc = cpp.flint_sftp_ops::dir_made(conn.lock, self.sftp, path)
     if rc != 0 {
         return error(sftp_failure(rc, "create", path, conn, self.label))
     }
@@ -265,10 +241,7 @@ fn (mut self: SshLink) sftp_chmod(path: str, mode: i64) -> void! {
     conn := try self.sftp_hop()
     mut rc: i32 = 0
     // CFIRE-UPSTREAM: CF-005
-    cpp {
-        std::lock_guard<std::mutex> guard(*conn.lock);
-        rc = flint_sftp::change_mode(self.sftp, path, mode);
-    }
+    rc = cpp.flint_sftp_ops::mode_changed(conn.lock, self.sftp, path, mode)
     if rc != 0 {
         return error(sftp_failure(rc, "set the permissions of", path, conn, self.label))
     }
@@ -280,10 +253,9 @@ fn (self: SshLink) sftp_realpath(path: str) -> str! {
     mut real := ""
     mut rc: i32 = 0
     // CFIRE-UPSTREAM: CF-005
-    cpp {
-        std::lock_guard<std::mutex> guard(*conn.lock);
-        rc = flint_sftp::native_real_path(self.sftp, path, real);
-    }
+    r := cpp.flint_sftp_ops::real_path(conn.lock, self.sftp, path)
+    rc = r.rc
+    real = r.real
     if rc != 0 {
         return error(sftp_failure(rc, "find", path, conn, self.label))
     }
@@ -299,11 +271,7 @@ fn (mut self: SshLink) sftp_close() {
     }
     conn := self.hops[self.hops.length() - 1]
     // CFIRE-UPSTREAM: CF-005
-    cpp {
-        std::lock_guard<std::mutex> guard(*conn.lock);
-        if (self.sftp_file) sftp_close(self.sftp_file);
-        sftp_free(self.sftp);
-    }
+    cpp.flint_sftp_ops::channel_freed(conn.lock, self.sftp, self.sftp_file)
     self.sftp = none
     self.sftp_file = none
 }

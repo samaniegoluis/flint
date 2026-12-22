@@ -488,3 +488,440 @@ struct Tunnels {
 };
 
 }  // namespace flint_ssh
+
+// CFIRE-UPSTREAM: CF-005, CF-026
+// libssh.cf's calls (milestone 113: the inline `cpp { }` blocks cfire v0.15 removed, moved
+// here line for line). Each takes the connection's mutex, as the blocks did: libssh
+// serves one thread at a time per session.
+namespace flint_ssh_ops {
+
+using Lock = std::shared_ptr<std::mutex>;
+
+// CFIRE-UPSTREAM: CF-252 (not `last_error`: libssh.cf's method of that name calls it)
+inline std::string session_error(const Lock& lock, flint_ssh::SshSession session) {
+    std::lock_guard<std::mutex> guard(*lock);
+    return session ? ssh_get_error(session) : "out of memory";
+}
+
+// What a call writes into a string, as one value: a `mut str` cannot bind to a
+// `std::string&` (CF-255).
+struct Dialled {
+    int fd = -1;
+    std::string err;
+};
+
+inline Dialled tcp_dialled(std::string_view host, int port, std::int64_t timeout_secs) {
+    Dialled r;
+    r.fd = flint_ssh::dial_tcp(std::string(host), port, static_cast<long>(timeout_secs), r.err);
+    return r;
+}
+
+// `addresses`: any range of strings (a .cf `[]str`); the socket closed again.
+template <class Addresses>
+inline Dialled first_dialled(const Addresses& addresses, int port, std::int64_t timeout_secs) {
+    Dialled r;
+    std::vector<std::string> list;
+    for (const auto& a : addresses) list.emplace_back(a);
+    r.fd = flint_ssh::dial_candidates(list, port, static_cast<long>(timeout_secs), r.err);
+    flint_sock::close(r.fd);
+    return r;
+}
+
+struct Session {
+    flint_ssh::SshSession session = nullptr;
+    int rc = 0;
+};
+
+// A new session over `use_fd`, connected (the handshake done): see ssh_dial_over.
+inline Session connected(std::string_view host, int port, std::string_view user, std::int64_t timeout_secs,
+                         std::string_view host_key_algos, int use_fd) {
+    Session r;
+    ssh_session s = ssh_new();
+    r.session = s;
+    if (!s) {
+        r.rc = -1;
+    } else {
+        unsigned int p = static_cast<unsigned int>(port);
+        long t = static_cast<long>(timeout_secs);
+        int no_config = 0;
+        ssh_options_set(s, SSH_OPTIONS_HOST, flint_ssh::CText(host).c_str());
+        ssh_options_set(s, SSH_OPTIONS_PORT, &p);
+        ssh_options_set(s, SSH_OPTIONS_USER, flint_ssh::CText(user).c_str());
+        ssh_options_set(s, SSH_OPTIONS_TIMEOUT, &t);
+        // Flint resolves hosts from its vault, never from ~/.ssh/config.
+        ssh_options_set(s, SSH_OPTIONS_PROCESS_CONFIG, &no_config);
+        // Nor from OpenSSH's known_hosts: the vault holds the trusted keys. libssh
+        // reorders the host key algorithms by what those files list for the host,
+        // which overrides `host_key_algos` and negotiates a key type the vault
+        // does not hold (a false "host key changed").
+#if defined(_WIN32)
+        const char* no_file = "NUL";  // windows-port
+#else
+        const char* no_file = "/dev/null";
+#endif
+        ssh_options_set(s, SSH_OPTIONS_KNOWNHOSTS, no_file);
+        ssh_options_set(s, SSH_OPTIONS_GLOBAL_KNOWNHOSTS, no_file);
+        if (!host_key_algos.empty()) {
+            std::string algos(host_key_algos);
+#if LIBSSH_VERSION_INT < SSH_VERSION_INT(0, 11, 0)
+            // libssh 0.10 (Ubuntu 24.04, Zorin OS 18) has no "^" prepend form and
+            // would keep its defaults, negotiating ed25519 for a host the vault
+            // trusts by another key type: a false "host key changed". Spell the
+            // whole list instead, the preferred types first, then 0.10's defaults.
+            if (algos[0] == '^') {
+                std::string preferred = algos.substr(1);
+                std::string list = preferred;
+                const char* defaults[] = {"ssh-ed25519", "ecdsa-sha2-nistp521", "ecdsa-sha2-nistp384",
+                                          "ecdsa-sha2-nistp256", "rsa-sha2-512", "rsa-sha2-256"};
+                for (const char* d : defaults) {
+                    if (("," + preferred + ",").find(std::string(",") + d + ",") == std::string::npos) {
+                        list += std::string(",") + d;
+                    }
+                }
+                algos = list;
+            }
+#endif
+            ssh_options_set(s, SSH_OPTIONS_HOSTKEYS, algos.c_str());
+        }
+        socket_t given = use_fd;
+        ssh_options_set(s, SSH_OPTIONS_FD, &given);
+        r.rc = ssh_connect(s);
+    }
+    return r;
+}
+
+inline Lock new_lock() { return std::make_shared<std::mutex>(); }
+
+struct Fingerprint {
+    int rc = 0;
+    std::string fp;
+};
+
+inline Fingerprint host_key_fp(const Lock& lock, flint_ssh::SshSession session) {
+    Fingerprint r;
+    std::lock_guard<std::mutex> guard(*lock);
+    ssh_key key = nullptr;
+    r.rc = ssh_get_server_publickey(session, &key);
+    if (r.rc == SSH_OK) {
+        unsigned char* hash = nullptr;
+        size_t hlen = 0;
+        r.rc = ssh_get_publickey_hash(key, SSH_PUBLICKEY_HASH_SHA256, &hash, &hlen);
+        if (r.rc == SSH_OK) {
+            char* txt = ssh_get_fingerprint_hash(SSH_PUBLICKEY_HASH_SHA256, hash, hlen);
+            if (txt) { r.fp = txt; ssh_string_free_char(txt); }
+            ssh_clean_pubkey_hash(&hash);
+        }
+        ssh_key_free(key);
+    }
+    return r;
+}
+
+// -2: the key could not be read; otherwise ssh_userauth_publickey's answer.
+inline int key_auth(const Lock& lock, flint_ssh::SshSession session, std::string_view private_key,
+                    std::string_view passphrase) {
+    int rc = 0;
+    std::lock_guard<std::mutex> guard(*lock);
+    ssh_key key = nullptr;
+    flint_ssh::CText key_text(private_key);
+    flint_ssh::CText pass_text(passphrase);
+    const char* pass = pass_text.empty() ? nullptr : pass_text.c_str();
+    rc = ssh_pki_import_privkey_base64(key_text.c_str(), pass, flint_ssh::refuse_passphrase, nullptr, &key);
+    if (rc == SSH_OK) {
+        rc = ssh_userauth_publickey(session, nullptr, key);
+        ssh_key_free(key);
+    } else {
+        rc = -2;
+    }
+    return rc;
+}
+
+struct Channel {
+    flint_ssh::SshChannel channel = nullptr;
+    int rc = 0;
+};
+
+inline Channel pty_shell(const Lock& lock, flint_ssh::SshSession session, std::string_view term, int cols, int rows,
+                         std::string_view command) {
+    Channel r;
+    std::lock_guard<std::mutex> guard(*lock);
+    ssh_channel ch = ssh_channel_new(session);
+    r.channel = ch;
+    r.rc = ch ? ssh_channel_open_session(ch) : -1;
+    if (r.rc == SSH_OK) r.rc = ssh_channel_request_pty_size(ch, flint_ssh::CText(term).c_str(), cols, rows);
+    if (r.rc == SSH_OK) r.rc = command.empty() ? ssh_channel_request_shell(ch) : ssh_channel_request_exec(ch, flint_ssh::CText(command).c_str());
+    if (r.rc != SSH_OK && ch) { ssh_channel_free(ch); r.channel = nullptr; }
+    return r;
+}
+
+inline int channel_write(const Lock& lock, flint_ssh::SshChannel channel, std::string_view data) {
+    std::lock_guard<std::mutex> guard(*lock);
+    auto ch = channel;
+    return ch ? ssh_channel_write(ch, data.data(), static_cast<uint32_t>(data.size())) : -1;
+}
+
+struct Read {
+    int n = 0;
+    bool eof = false;
+    std::string chunk;
+};
+
+inline Read channel_read(const Lock& lock, flint_ssh::SshChannel channel, int timeout_ms) {
+    Read r;
+    std::lock_guard<std::mutex> guard(*lock);
+    auto ch = channel;
+    if (!ch) {
+        r.n = -1;
+    } else {
+        char buf[16384];
+        r.n = ssh_channel_read_timeout(ch, buf, sizeof buf, 0, timeout_ms);
+        if (r.n == SSH_AGAIN) r.n = 0;  // timed out with nothing to read
+        if (r.n > 0) r.chunk.assign(buf, static_cast<size_t>(r.n));
+        r.eof = (r.n == 0 && ssh_channel_is_eof(ch));
+    }
+    return r;
+}
+
+inline int pty_resize(const Lock& lock, flint_ssh::SshChannel channel, int cols, int rows) {
+    std::lock_guard<std::mutex> guard(*lock);
+    auto ch = channel;
+    return ch ? ssh_channel_change_pty_size(ch, cols, rows) : -1;
+}
+
+// The channel closed and freed; what the caller's field holds after (nullptr).
+inline flint_ssh::SshChannel channel_closed(const Lock& lock, flint_ssh::SshChannel channel) {
+    std::lock_guard<std::mutex> guard(*lock);
+    if (channel) {
+        ssh_channel_close(channel);
+        ssh_channel_free(channel);
+    }
+    return nullptr;
+}
+
+// The session ended and the dialled socket closed; the caller's fields then hold
+// nullptr and -1.
+inline flint_ssh::SshSession session_closed(const Lock& lock, flint_ssh::SshSession session, int sock) {
+    std::lock_guard<std::mutex> guard(*lock);
+    if (session) {
+        ssh_disconnect(session);
+        ssh_free(session);
+    }
+    if (sock >= 0) {
+        flint_sock::close(sock);
+    }
+    return nullptr;
+}
+
+inline std::string version_text() { return ssh_version(0); }
+
+// The value a channel field holds once its channel is gone (a `.cf` `none` lowers to
+// std::nullopt, CF-102).
+inline flint_ssh::SshChannel no_channel() { return nullptr; }
+
+// stats.cf's close: the channel ended and freed under the hop's mutex.
+inline void exec_channel_ended(const Lock& lock, flint_ssh::SshChannel channel) {
+    std::lock_guard<std::mutex> guard(*lock);
+    if (channel) {
+        ssh_channel_send_eof(channel);
+        ssh_channel_close(channel);
+        ssh_channel_free(channel);
+    }
+}
+
+}  // namespace flint_ssh_ops
+
+// CFIRE-UPSTREAM: CF-005, CF-026, CF-043
+// link.cf's calls (milestone 113, moved line for line), each under the hop's mutex.
+namespace flint_ssh_ops {
+
+using TunnelList = std::shared_ptr<flint_ssh::Tunnels>;
+
+inline TunnelList new_tunnels() { return std::make_shared<flint_ssh::Tunnels>(); }
+
+// A tunnel to host:port over `outer`, kept in `tunnels`; `fd` its inner socket, or -1
+// with `err`.
+inline Dialled tunnel_opened(const TunnelList& tunnels, flint_ssh::SshSession outer, const Lock& lock,
+                             std::string_view hostname, std::int64_t port) {
+    Dialled r;
+    int inner = -1;
+    std::string err;
+    auto t = flint_ssh::open_tunnel(outer, lock, std::string(hostname), static_cast<int>(port), inner, err);
+    if (t) {
+        tunnels->list.push_back(t);
+        r.fd = inner;
+    } else {
+        r.err = err;
+    }
+    return r;
+}
+
+struct KeyType {
+    int rc = 0;
+    std::string key_type;
+};
+
+inline KeyType server_key_type(const Lock& lock, flint_ssh::SshSession session) {
+    KeyType r;
+    std::lock_guard<std::mutex> guard(*lock);
+    ssh_key key = nullptr;
+    r.rc = ssh_get_server_publickey(session, &key);
+    if (r.rc == SSH_OK) {
+        const char* t = ssh_key_type_to_char(ssh_key_type(key));
+        if (t) r.key_type = t;
+        ssh_key_free(key);
+    }
+    return r;
+}
+
+struct Auth {
+    int rc = 0;
+    bool unreadable = false;
+};
+
+inline Auth key_auth_on(const Lock& lock, flint_ssh::SshSession session, std::string_view private_key,
+                        std::string_view passphrase) {
+    Auth r;
+    std::lock_guard<std::mutex> guard(*lock);
+    r.rc = flint_ssh::auth_key(session, std::string(private_key), std::string(passphrase), r.unreadable);
+    return r;
+}
+
+inline int password_auth_on(const Lock& lock, flint_ssh::SshSession session, std::string_view password) {
+    std::lock_guard<std::mutex> guard(*lock);
+    return flint_ssh::auth_password(session, std::string(password));
+}
+
+inline int agent_auth_on(const Lock& lock, flint_ssh::SshSession session) {
+    std::lock_guard<std::mutex> guard(*lock);
+    return flint_ssh::auth_agent(session);
+}
+
+inline Channel exec_channel(const Lock& lock, flint_ssh::SshSession session, std::string_view command, bool close_stdin) {
+    Channel r;
+    std::lock_guard<std::mutex> guard(*lock);
+    ssh_channel ch = ssh_channel_new(session);
+    r.channel = ch;
+    r.rc = ch ? ssh_channel_open_session(ch) : -1;
+    if (r.rc == SSH_OK) r.rc = ssh_channel_request_exec(ch, flint_ssh::CText(command).c_str());
+    if (r.rc == SSH_OK && close_stdin) r.rc = ssh_channel_send_eof(ch);
+    if (r.rc != SSH_OK && ch) { ssh_channel_free(ch); r.channel = nullptr; }
+    return r;
+}
+
+inline int channel_eof(const Lock& lock, flint_ssh::SshChannel channel) {
+    std::lock_guard<std::mutex> guard(*lock);
+    return channel ? ssh_channel_send_eof(channel) : -1;
+}
+
+struct Chunk {
+    bool ok = true;
+    std::string out_text;
+    std::string err_text;
+    bool done = false;
+    std::int64_t exit_code = 0;
+    std::string signal;
+};
+
+inline Chunk chunk_read(const Lock& lock, flint_ssh::SshChannel channel, int timeout_ms) {
+    Chunk r;
+    std::lock_guard<std::mutex> guard(*lock);
+    if (!channel) {
+        r.ok = false;
+    } else {
+        r.ok = flint_ssh::read_chunk(channel, timeout_ms, r.out_text, r.err_text, r.done, r.exit_code, r.signal);
+    }
+    return r;
+}
+
+inline int keepalive_sent(const Lock& lock, flint_ssh::SshSession session) {
+    std::lock_guard<std::mutex> guard(*lock);
+    return session ? flint_ssh::send_keepalive(session) : -1;
+}
+
+inline void tunnel_closed(const TunnelList& tunnels, std::int64_t idx) {
+    if (idx >= 0 && static_cast<size_t>(idx) < tunnels->list.size()) flint_ssh::close_tunnel(tunnels->list[static_cast<size_t>(idx)]);
+}
+
+inline void tunnels_cleared(const TunnelList& tunnels) { tunnels->list.clear(); }
+
+}  // namespace flint_ssh_ops
+
+// CFIRE-UPSTREAM: CF-005
+// keys.cf's inspection of a private key (milestone 113, moved line for line): its type,
+// public half and fingerprint; the key's text copies are wiped.
+namespace flint_ssh_ops {
+
+struct KeyInfo {
+    int rc = 0;
+    std::string key_type;
+    std::string public_key;
+    std::string fingerprint;
+    bool encrypted = false;
+};
+
+inline KeyInfo key_inspected(std::string_view private_key, std::string_view passphrase) {
+    KeyInfo r;
+    int rc = 0;
+    ssh_key key = nullptr;
+    ssh_key pub = nullptr;
+    flint_ssh::CText key_text(private_key);
+    flint_ssh::CText pass_text(passphrase);
+    const char* pass = pass_text.empty() ? nullptr : pass_text.c_str();
+    rc = ssh_pki_import_privkey_base64(key_text.c_str(), pass, flint_ssh::refuse_passphrase, nullptr, &key);
+    if (rc == SSH_OK && !ssh_key_is_private(key)) rc = -3;
+    if (rc == SSH_OK) {
+        const char* t = ssh_key_type_to_char(ssh_key_type(key));
+        if (t) r.key_type = t;
+        rc = ssh_pki_export_privkey_to_pubkey(key, &pub);
+    } else if (rc != -3 && pass_text.empty()) {
+        std::string cipher, type_name, blob_b64;
+        std::string text(key_text.c_str());
+        if (flint_ssh::openssh_public_half(text, cipher, type_name, blob_b64) && cipher != "none") {
+            rc = ssh_pki_import_pubkey_base64(blob_b64.c_str(), ssh_key_type_from_name(type_name.c_str()), &pub);
+            if (rc == SSH_OK) {
+                const char* t = ssh_key_type_to_char(ssh_key_type(pub));
+                if (t) r.key_type = t;
+                r.encrypted = true;
+            }
+        }
+        for (auto& ch : text) ch = 0;
+    }
+    if (rc == SSH_OK) {
+        char* b64 = nullptr;
+        rc = ssh_pki_export_pubkey_base64(pub, &b64);
+        if (rc == SSH_OK && b64) {
+            r.public_key = r.key_type + " " + b64;
+            ssh_string_free_char(b64);
+        }
+    }
+    if (rc == SSH_OK) {
+        unsigned char* hash = nullptr;
+        size_t hlen = 0;
+        rc = ssh_get_publickey_hash(pub, SSH_PUBLICKEY_HASH_SHA256, &hash, &hlen);
+        if (rc == SSH_OK) {
+            char* txt = ssh_get_fingerprint_hash(SSH_PUBLICKEY_HASH_SHA256, hash, hlen);
+            if (txt) { r.fingerprint = txt; ssh_string_free_char(txt); }
+            ssh_clean_pubkey_hash(&hash);
+        }
+    }
+    if (pub) ssh_key_free(pub);
+    if (key) ssh_key_free(key);
+    r.rc = rc;
+    return r;
+}
+
+// Tests: the known_hosts files a session was given.
+struct KnownHosts {
+    std::string user_file;
+    std::string global_file;
+};
+
+inline KnownHosts known_hosts_of(flint_ssh::SshSession session) {
+    KnownHosts r;
+    char* v = nullptr;
+    if (ssh_options_get(session, SSH_OPTIONS_KNOWNHOSTS, &v) == SSH_OK && v) { r.user_file = v; ssh_string_free_char(v); }
+    v = nullptr;
+    if (ssh_options_get(session, SSH_OPTIONS_GLOBAL_KNOWNHOSTS, &v) == SSH_OK && v) { r.global_file = v; ssh_string_free_char(v); }
+    return r;
+}
+
+}  // namespace flint_ssh_ops

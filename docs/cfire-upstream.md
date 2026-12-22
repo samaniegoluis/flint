@@ -4693,9 +4693,9 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
 - **Ideal:** the catalog lists every public method the runtime defines, or Sema reads them from the headers.
 
 ### CF-252 · bug · `confirmed`: a `cpp.ns::f(...)` call inside a `.cf` function or method named `f` is bound to the `.cf` one
-- **Seen (milestone 113, 2026-12-22) [ran, `v0.15.2`, macOS]:** lifting `sodium.cf`'s blocks into `flint_sodium.hpp`, `fn (self: Sodium) seal(...)` calling `cpp.flint_sodium::seal(sealed, plaintext, aad, key)` fails with "call to 'seal' expects at most 3 argument(s), got 4" (`cfire/ARITY-MISMATCH`), and `fn wipe(mut buf)` calling `cpp.flint_sodium::wipe(buf)` with `cfire/MUT-CALLSITE`: the qualified name resolves to the enclosing `.cf` function. The same call from a function of another name reaches C++.
+- **Seen (milestone 113, 2026-12-22) [ran, `v0.15.2`, macOS]:** lifting `sodium.cf`'s blocks into `flint_sodium.hpp`, `fn (self: Sodium) seal(...)` calling `cpp.flint_sodium::seal(sealed, plaintext, aad, key)` fails with "call to 'seal' expects at most 3 argument(s), got 4" (`cfire/ARITY-MISMATCH`), and `fn wipe(mut buf)` calling `cpp.flint_sodium::wipe(buf)` with `cfire/MUT-CALLSITE`: the qualified name resolves to the enclosing `.cf` function. It is not only the enclosing one: `cpp.flint_files::is_cancelled(id)` in `ssh/shared.cf` was bound to a zero-argument `is_cancelled` that no Flint package declares ("expects at most 0 argument(s), got 1"), so a name of cfire's own reaches it too; `last_error` and `readable` did the same.
 - **Repro:** `tools/cfire-repros/cf-252/`: a method `add` calling `cpp.ns::add(a, self.k)`. Fixed when it compiles and gives 7.
-- **Workaround in Flint:** each header's functions are named apart from the `.cf` function that calls them (`flint_sodium::aead_seal` for `seal`); no shim.
+- **Workaround in Flint:** each header's functions are named apart from any `.cf` one (`flint_sodium::aead_seal` for `seal`, `flint_files_ops::cancelled_now` for `is_cancelled`); tagged `CF-252` where a wrapper exists only for the name.
 - **Ideal:** a `cpp.`-qualified name is looked up in C++ only.
 
 ### CF-253 · bug · `confirmed`: a `str` parameter passed to a C++ function template's `std::string_view` parameter does not compile

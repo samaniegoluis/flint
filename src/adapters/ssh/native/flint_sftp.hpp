@@ -12,6 +12,9 @@
 #include <sys/stat.h>
 #include <cstdint>
 #include <string>
+#include <string_view>
+#include <mutex>
+#include <memory>
 #include <vector>
 
 // native_*: never the same name as the application's rename_path, make_dir and
@@ -208,3 +211,131 @@ inline int native_real_path(sftp_session sftp, const std::string& path, std::str
 }
 
 }  // namespace flint_sftp
+
+// CFIRE-UPSTREAM: CF-005
+// sftp.cf's calls (milestone 113: the inline `cpp { }` blocks cfire v0.15 removed, moved
+// here line for line), each under the last hop's mutex.
+namespace flint_sftp_ops {
+
+using Lock = std::shared_ptr<std::mutex>;
+
+struct Opened {
+    sftp_session sftp = nullptr;
+    std::string err;
+};
+
+inline Opened opened(const Lock& lock, ssh_session session) {
+    Opened r;
+    std::lock_guard<std::mutex> guard(*lock);
+    std::string err;
+    r.sftp = flint_sftp::open(session, err);
+    r.err = err;
+    return r;
+}
+
+struct Stat {
+    int rc = 0;
+    flint_sftp::Entry e;
+};
+
+inline Stat stat_entry(const Lock& lock, sftp_session sftp, std::string_view path) {
+    Stat r;
+    std::lock_guard<std::mutex> guard(*lock);
+    r.rc = flint_sftp::native_stat_path(sftp, std::string(path), true, r.e);
+    return r;
+}
+
+// A folder's entries as parallel lists, for .cf.
+struct Listing {
+    int rc = 0;
+    std::vector<std::string> names, kinds;
+    std::vector<std::int64_t> sizes, mtimes, modes, uids;
+};
+
+inline Listing listed(const Lock& lock, sftp_session sftp, std::string_view path) {
+    Listing r;
+    std::lock_guard<std::mutex> guard(*lock);
+    std::vector<flint_sftp::Entry> list;
+    r.rc = flint_sftp::list(sftp, std::string(path), list);
+    for (auto& e : list) {
+        r.names.push_back(e.name); r.kinds.push_back(e.kind);
+        r.sizes.push_back(e.size); r.mtimes.push_back(e.mtime); r.modes.push_back(e.mode); r.uids.push_back(e.uid);
+    }
+    return r;
+}
+
+struct File {
+    int rc = 0;
+    sftp_file f = nullptr;
+};
+
+inline File file_opened(const Lock& lock, sftp_session sftp, std::string_view path, bool write, bool exclusive) {
+    File r;
+    std::lock_guard<std::mutex> guard(*lock);
+    sftp_file opened = nullptr;
+    r.rc = flint_sftp::open_file(sftp, std::string(path), write, exclusive, opened);
+    r.f = opened;
+    return r;
+}
+
+struct Data {
+    int rc = 0;
+    std::string data;
+};
+
+inline Data file_read(const Lock& lock, sftp_session sftp, sftp_file f, std::int64_t max) {
+    Data r;
+    std::lock_guard<std::mutex> guard(*lock);
+    r.rc = flint_sftp::read_file(sftp, f, static_cast<size_t>(max), r.data);
+    return r;
+}
+
+inline int file_written(const Lock& lock, sftp_session sftp, sftp_file f, std::string_view data) {
+    std::lock_guard<std::mutex> guard(*lock);
+    return flint_sftp::write_file(sftp, f, std::string(data));
+}
+
+inline int file_closed(const Lock& lock, sftp_session sftp, sftp_file f) {
+    std::lock_guard<std::mutex> guard(*lock);
+    return sftp_close(f) == 0 ? 0 : flint_sftp::map_error(sftp);
+}
+
+inline int path_renamed(const Lock& lock, sftp_session sftp, std::string_view from, std::string_view to) {
+    std::lock_guard<std::mutex> guard(*lock);
+    return flint_sftp::native_rename_path(sftp, std::string(from), std::string(to));
+}
+
+inline int path_removed(const Lock& lock, sftp_session sftp, std::string_view path, bool folder) {
+    std::lock_guard<std::mutex> guard(*lock);
+    return folder ? flint_sftp::remove_dir(sftp, std::string(path)) : flint_sftp::remove_file(sftp, std::string(path));
+}
+
+inline int dir_made(const Lock& lock, sftp_session sftp, std::string_view path) {
+    std::lock_guard<std::mutex> guard(*lock);
+    return flint_sftp::native_make_dir(sftp, std::string(path));
+}
+
+inline int mode_changed(const Lock& lock, sftp_session sftp, std::string_view path, std::int64_t mode) {
+    std::lock_guard<std::mutex> guard(*lock);
+    return flint_sftp::change_mode(sftp, std::string(path), mode);
+}
+
+struct Real {
+    int rc = 0;
+    std::string real;
+};
+
+inline Real real_path(const Lock& lock, sftp_session sftp, std::string_view path) {
+    Real r;
+    std::lock_guard<std::mutex> guard(*lock);
+    r.rc = flint_sftp::native_real_path(sftp, std::string(path), r.real);
+    return r;
+}
+
+inline void channel_freed(const Lock& lock, sftp_session sftp, sftp_file f) {
+    std::lock_guard<std::mutex> guard(*lock);
+    if (f) sftp_close(f);
+    sftp_free(sftp);
+}
+
+}  // namespace flint_sftp_ops
