@@ -19,11 +19,9 @@ pub fn machine_facts() -> MachineFacts {
     mut label := ""
     mut battery := false
     // CFIRE-UPSTREAM: CF-031
-    cpp {
-        name = flint_machine::computer_name();
-        label = flint_machine::os_label();
-        battery = flint_machine::has_battery();
-    }
+    name = cpp.flint_machine::computer_name()
+    label = cpp.flint_machine::os_label()
+    battery = cpp.flint_machine::has_battery()
     mut family := "linux"
     if os_name() == "mac" {
         family = "macos"

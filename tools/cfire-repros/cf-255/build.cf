@@ -1,0 +1,8 @@
+package build
+
+import "core:build"
+
+// CF-255: a mut str to a C++ std::string&
+X := build.Executable("x", {
+    Entry: "repro_test.cf",
+})

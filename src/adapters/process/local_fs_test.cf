@@ -73,10 +73,8 @@ test "two spellings of one file through a symbolic link are the same path" {
     mut rc: i32 = 0
     windows := os.name() == "windows"
     // CFIRE-UPSTREAM: CF-136 (no symlink in core:fs either)
-    cpp {
-        std::string err;
-        rc = flint_fs::make_symlink(dir + "/real", link, true, err);
-    }
+    r := cpp.flint_fs::symlink_made(dir + "/real", link, true)
+    rc = r.rc
     if rc != 0 && windows {
         // Windows makes symbolic links only with Developer Mode or as an administrator.
         println("SKIP: no symbolic link without Developer Mode")

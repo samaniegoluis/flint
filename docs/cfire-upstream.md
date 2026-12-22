@@ -4709,3 +4709,9 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
 - **Repro:** `tools/cfire-repros/cf-254/`: `fn run[C: Adder](c: C)` with `f := |v: i64| -> i64 { return c.add(v) }`. Fixed when it compiles and gives 7.
 - **Workaround in Flint:** the vault server's six handlers take the concrete `flint_crypto.Sodium`, the only type its `main` and tests pass (`drivers/vault-server/listen.cf`, `relay_ws.cf`); tagged `CF-254`. Goes back to `[C: ports.Crypto]` when fixed.
 - **Ideal:** a closure's captures are substituted with the instantiation's types, as before `v0.15`.
+
+### CF-255 · bug · `confirmed`: a `mut str` passed to a C++ `std::string&` does not compile
+- **Seen (milestone 113, 2026-12-22) [ran, `v0.15.2`, macOS]:** with the inline blocks gone, every native call that writes a text back through a `std::string&` (an error message, a line read, a frame) fails: `rc = cpp.flint_proc::read_secret_tty(prompt, mut line)` gives clang's "non-const lvalue reference to type 'basic_string<...>' cannot bind to a temporary". A `mut` scalar binds (`int64_t&`), and so does a `mut []byte` to a `std::vector<uint8_t>&`; a `str` goes through a converted temporary. 26 of Flint's native functions write a string this way.
+- **Repro:** `tools/cfire-repros/cf-255/`: `mut s := ""` and `cpp.ns::fill(mut s)` with `inline int fill(std::string& out)`. Fixed when it compiles and `s` is `filled`.
+- **Workaround in Flint:** a small wrapper per function returns a struct with the text as a field (`flint_proc::secret_line`, `flint_fs::dirs_made`, `flint_ipc::frame_read`, …), read field by field in `.cf`; tagged `CF-255`. A secret read this way is copied once more than before.
+- **Ideal:** a `mut str` argument binds to `std::string&` as a `mut` scalar binds to its reference.

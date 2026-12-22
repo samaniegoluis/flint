@@ -47,7 +47,9 @@ fn (mut self: OsUpdateFiles) upd_remove(path: str) -> void! {
     // Native: core:fs's remove stops at a read-only file on Windows (CF-230), and a
     // package's files can be read-only there.
     // CFIRE-UPSTREAM: CF-230
-    ok = cpp.flint_update::upd_remove_tree(path, why)
+    r := cpp.flint_update::upd_removed(path)
+    ok = r.ok
+    why = r.why
     if !ok {
         return error(domain.coded(domain.ERR_IO, "cannot remove {path}: {why}"))
     }
@@ -183,12 +185,7 @@ fn (self: OsUpdateProcesses) proc_running_under(dir: str) -> []i64 {
     mut joined := ""
     // The real path native too: Windows compares the full path with backslashes.
     // CFIRE-UPSTREAM: CF-175
-    cpp {
-        for (auto p : flint_update::upd_running_under(flint_update::upd_real_path(dir))) {
-            joined += std::to_string(p);
-            joined += ",";
-        }
-    }
+    joined = cpp.flint_update::upd_running_joined(dir)
     mut out: []i64 = []
     for part in joined.split(",") {
         if n := i64.parse(part) {
@@ -223,14 +220,7 @@ fn (mut self: OsUpdateProcesses) proc_spawn(exe: str, args: []str, log: str) -> 
     }
     mut pid: i64 = 0
     // CFIRE-UPSTREAM: CF-175
-    cpp {
-        std::vector<std::string> argv;
-        std::string cur;
-        for (char ch : packed) {
-            if (ch == '\x1f') { argv.push_back(cur); cur.clear(); } else { cur += ch; }
-        }
-        pid = flint_update::upd_spawn_detached(exe, argv, log);
-    }
+    pid = cpp.flint_update::upd_spawn_packed(exe, packed, log)
     if pid <= 0 {
         // CFIRE-UPSTREAM: CF-250 (a negation inside an interpolation does not compile)
         code := -pid
@@ -256,13 +246,7 @@ fn (self: OsUpdateProcesses) proc_now_ms() -> i64 {
 pub fn current_pid() -> i64 {
     mut pid: i64 = 0
     // CFIRE-UPSTREAM: CF-175
-    cpp {
-        #if defined(_WIN32)
-        pid = static_cast<std::int64_t>(::GetCurrentProcessId());
-        #else
-        pid = static_cast<std::int64_t>(::getpid());
-        #endif
-    }
+    pid = os.getpid()
     return pid
 }
 

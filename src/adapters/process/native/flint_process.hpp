@@ -21,6 +21,7 @@
 #include <iostream>
 #include <iterator>
 #include <string>
+#include <string_view>
 #include <vector>
 #include <atomic>
 #include <cerrno>
@@ -559,5 +560,95 @@ inline const char* os_name() {
 }
 
 #endif
+
+// For .cf (milestone 113: process.cf's inline `cpp { }` blocks, moved here line for line).
+
+// detach_stdin on POSIX; Windows has nothing to do (0).
+inline int stdin_detached() {
+#if !defined(_WIN32)
+    return detach_stdin();
+#else
+    return 0;
+#endif
+}
+
+// spawn_detached on Windows; false elsewhere.
+inline bool started_detached(std::string_view path) {
+#if defined(_WIN32)
+    return spawn_detached(std::string(path));
+#else
+    (void)path;
+    return false;
+#endif
+}
+
+struct CaptureDir {
+    bool captured = false;
+    std::string dir;
+};
+
+inline CaptureDir capture_dir() {
+    CaptureDir r;
+    if (auto* c = capture_slot()) {
+        r.dir = c->cwd;
+        r.captured = true;
+    }
+    return r;
+}
+
+struct Size {
+    int cols = 0;
+    int rows = 0;
+};
+
+inline Size terminal_size() {
+    Size r;
+    int c = 0, rw = 0;
+    window_size(c, rw);
+    r.cols = c;
+    r.rows = rw;
+    return r;
+}
+
+// What a call writes into a string, as one value: a `mut str` cannot bind to a
+// `std::string&` (CF-255).
+struct Line {
+    int rc = 0;
+    std::string text;
+};
+
+inline Line secret_line(std::string_view prompt) {
+    Line r;
+    r.rc = read_secret_tty(std::string(prompt), r.text);
+    return r;
+}
+
+inline Line tty_line(std::string_view prompt) {
+    Line r;
+    r.rc = read_line_tty(std::string(prompt), r.text);
+    return r;
+}
+
+struct Input {
+    bool open = true;
+    std::string data;
+};
+
+inline Input input_read(int timeout_ms) {
+    Input r;
+    r.open = read_input(timeout_ms, r.data);
+    return r;
+}
+
+struct Captured {
+    std::string out;
+    std::string err;
+};
+
+inline Captured captured_output() {
+    Captured r;
+    capture_end(r.out, r.err);
+    return r;
+}
 
 }  // namespace flint_proc

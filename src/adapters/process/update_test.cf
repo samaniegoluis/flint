@@ -121,24 +121,14 @@ test "Windows: a folder with a file held open, or a program running from it, can
     held := dir + "/Flint/ui.txt"
     mut handle: i64 = 0
     // CFIRE-UPSTREAM: CF-175
-    cpp {
-        #if defined(_WIN32)
-        HANDLE h = ::CreateFileW(flint_update::upd_widen(held).c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr,
-                                 OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
-        handle = h == INVALID_HANDLE_VALUE ? 0 : reinterpret_cast<std::int64_t>(h);
-        #endif
-    }
+    handle = cpp.flint_update::upd_test_hold(held)
     assert(handle != 0)
     mut why := ""
     files.upd_rename(dir + "/Flint", dir + "/Flint-old") or err { why = "{err.message()}" }
     assert(why.starts_with("io:"))
     assert(files.upd_exists(dir + "/Flint/ui.txt"))
     // CFIRE-UPSTREAM: CF-175
-    cpp {
-        #if defined(_WIN32)
-        ::CloseHandle(reinterpret_cast<HANDLE>(handle));
-        #endif
-    }
+    cpp.flint_update::upd_test_release(handle)
     try files.upd_rename(dir + "/Flint", dir + "/Flint-old")
     try files.upd_rename(dir + "/Flint-old", dir + "/Flint")
     // A program started from the folder holds it while it runs: Windows 11 would let the
@@ -238,21 +228,11 @@ test "the programs that hold a file in the folder are named on Windows, nobody e
     held := dir + "/Flint/ui.txt"
     mut handle: i64 = 0
     // CFIRE-UPSTREAM: CF-175
-    cpp {
-        #if defined(_WIN32)
-        HANDLE h = ::CreateFileW(flint_update::upd_widen(held).c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr,
-                                 OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
-        handle = h == INVALID_HANDLE_VALUE ? 0 : reinterpret_cast<std::int64_t>(h);
-        #endif
-    }
+    handle = cpp.flint_update::upd_test_hold(held)
     assert(handle != 0)
     seen := procs.proc_holders(dir + "/Flint")
     // CFIRE-UPSTREAM: CF-175
-    cpp {
-        #if defined(_WIN32)
-        ::CloseHandle(reinterpret_cast<HANDLE>(handle));
-        #endif
-    }
+    cpp.flint_update::upd_test_release(handle)
     if seen.length() == 0 {
         write_stderr("diag: holders: nobody; {holders_diag()}\n")
     }

@@ -1,0 +1,10 @@
+package main
+
+import cpp "h.hpp"
+
+test "a mut str reaches a C++ std::string& and comes back written" {
+    mut s := ""
+    rc: i32 = cpp.ns::fill(mut s)
+    assert_eq(rc, 0)
+    assert_eq(s, "filled")
+}

@@ -20,6 +20,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <string>
+#include <string_view>
 #include <vector>
 #if !defined(_WIN32)
 #include <cerrno>
@@ -426,5 +427,63 @@ inline std::string upd_holders(const std::string& dir) {
 inline std::string upd_holders(const std::string&) { return ""; }
 inline std::string& upd_holders_diag() { static thread_local std::string d; return d; }
 #endif
+
+// For .cf (milestone 113: update.cf's and update_test.cf's inline `cpp { }` blocks,
+// moved here line for line).
+
+// upd_running_under's pids as "1,2,", the real path native too.
+inline std::string upd_running_joined(std::string_view dir) {
+    std::string joined;
+    for (auto p : upd_running_under(upd_real_path(std::string(dir)))) {
+        joined += std::to_string(p);
+        joined += ",";
+    }
+    return joined;
+}
+
+// The arguments arrive packed, each one ended by 0x1f: they go one by one, never
+// through a shell.
+inline std::int64_t upd_spawn_packed(std::string_view exe, std::string_view packed, std::string_view log) {
+    std::vector<std::string> argv;
+    std::string cur;
+    for (char ch : packed) {
+        if (ch == '\x1f') { argv.push_back(cur); cur.clear(); } else { cur += ch; }
+    }
+    return upd_spawn_detached(std::string(exe), argv, std::string(log));
+}
+
+// Tests on Windows: `held` opened for reading and shared for reading only, as a
+// program that holds a file; 0 elsewhere or when it fails. upd_test_release closes it.
+inline std::int64_t upd_test_hold(std::string_view held) {
+    std::int64_t handle = 0;
+#if defined(_WIN32)
+    HANDLE h = ::CreateFileW(upd_widen(std::string(held)).c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr,
+                             OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    handle = h == INVALID_HANDLE_VALUE ? 0 : reinterpret_cast<std::int64_t>(h);
+#else
+    (void)held;
+#endif
+    return handle;
+}
+
+inline void upd_test_release(std::int64_t handle) {
+#if defined(_WIN32)
+    ::CloseHandle(reinterpret_cast<HANDLE>(handle));
+#else
+    (void)handle;
+#endif
+}
+
+// upd_remove_tree's answer and why, as one value (CF-255).
+struct Removed {
+    bool ok = false;
+    std::string why;
+};
+
+inline Removed upd_removed(std::string_view path) {
+    Removed r;
+    r.ok = upd_remove_tree(std::string(path), r.why);
+    return r;
+}
 
 }  // namespace flint_update

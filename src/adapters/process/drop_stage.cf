@@ -29,26 +29,31 @@ fn (mut self: FsDropStage) stage_append(drop_id: str, rel: str, data: str) -> vo
     mut reason := ""
     // The folders 0700: core:fs's mkdir_all takes no mode (CF-099).
     // CFIRE-UPSTREAM: CF-099
-    cpp {
-        std::string err;
-        rc = flint_fs::make_dirs(folder, 0700, err);
-        reason = err;
-    }
+    r := cpp.flint_fs::dirs_made(folder, 0o700)
+    rc = r.rc
+    reason = r.err
     if rc != 0 {
         return error(local_failure(rc, folder, reason))
     }
-    // The file 0600 from its first part on; the later parts appended.
-    mut f: fs.File = fs.File{}
+    // The file 0600 from its first part on; the later parts appended. Each branch opens
+    // its own: a `fs.File{}` to start from no longer builds (its fields are private).
     if fs.exists(path) {
-        f = fs.open(path, fs.OpenMode::Append) or err {
+        mut f := fs.open(path, fs.OpenMode::Append) or err {
             return error(fs_failure(err.code(), path, err.message()))
         }
-    } else {
-        f = fs.create_new(path, 0o600) or err {
-            return error(fs_failure(err.code(), path, err.message()))
-        }
+        try stage_write(mut f, path, data)
+        return
     }
+    mut f := fs.create_new(path, 0o600) or err {
+        return error(fs_failure(err.code(), path, err.message()))
+    }
+    try stage_write(mut f, path, data)
+    return
+}
+
+fn stage_write(mut f: fs.File, path: str, data: str) -> void! {
     f.write_text(data) or err {
+        f.close()
         return error(fs_failure(err.code(), path, err.message()))
     }
     f.close()
