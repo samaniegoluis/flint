@@ -43,9 +43,10 @@ fn (mut self: OsRootStage) stage_copy(uid: i64, name: str, max_bytes: i64) -> st
         mut made := ""
         mut ok := false
         // CFIRE-UPSTREAM: CF-180
-        cpp {
-            ok = flint_root::make_root_dir(std::string(self.base), made, why);
-        }
+        r := cpp.flint_root::root_dir_made(self.base)
+        ok = r.ok
+        made = r.value
+        why = r.err
         if !ok {
             return error(domain.coded(domain.ERR_IO, "cannot make a folder for the update: {why}"))
         }
@@ -55,9 +56,10 @@ fn (mut self: OsRootStage) stage_copy(uid: i64, name: str, max_bytes: i64) -> st
     if home.length() == 0 {
         mut ok := false
         // CFIRE-UPSTREAM: CF-180
-        cpp {
-            ok = flint_root::home_of(uid, home, why);
-        }
+        r := cpp.flint_root::home_by_uid(uid)
+        ok = r.ok
+        home = r.value
+        why = r.err
         if !ok {
             return error(domain.coded(domain.ERR_INVALID, why))
         }
@@ -65,9 +67,9 @@ fn (mut self: OsRootStage) stage_copy(uid: i64, name: str, max_bytes: i64) -> st
     dest := self.dir + "/" + name
     mut rc: i32 = 0
     // CFIRE-UPSTREAM: CF-180
-    cpp {
-        rc = flint_root::copy_staged(uid, std::string(home), std::string(name), max_bytes, std::string(dest), why);
-    }
+    r := cpp.flint_root::staged_copy(uid, home, name, max_bytes, dest)
+    rc = r.code
+    why = r.err
     if rc == 1 {
         return error(domain.coded(domain.ERR_NOT_FOUND, why))
     }
@@ -94,9 +96,9 @@ fn (self: OsRootStage) stage_size(path: str) -> i64! {
     mut why := ""
     mut n: i64 = 0
     // CFIRE-UPSTREAM: CF-180
-    cpp {
-        n = flint_root::file_size(std::string(path), why);
-    }
+    r := cpp.flint_root::size_of_file(path)
+    n = r.n
+    why = r.err
     if n < 0 {
         return error(domain.coded(domain.ERR_IO, why))
     }
@@ -107,9 +109,7 @@ fn (mut self: OsRootStage) stage_done() {
     if self.dir.length() > 0 {
         d := self.dir
         // CFIRE-UPSTREAM: CF-180
-        cpp {
-            flint_root::remove_tree(std::string(d));
-        }
+        cpp.flint_root::remove_folder(d)
         self.dir = ""
     }
 }
@@ -118,27 +118,21 @@ fn (mut self: OsRootStage) stage_done() {
 pub fn pkexec_caller() -> i64 {
     mut uid: i64 = -1
     // CFIRE-UPSTREAM: CF-180
-    cpp {
-        uid = flint_root::pkexec_uid();
-    }
+    uid = cpp.flint_root::pkexec_uid()
     return uid
 }
 
 pub fn running_as_root() -> bool {
     mut on := false
     // CFIRE-UPSTREAM: CF-180
-    cpp {
-        on = flint_root::is_root();
-    }
+    on = cpp.flint_root::is_root()
     return on
 }
 
 fn current_uid() -> i64 {
     mut uid: i64 = -1
     // CFIRE-UPSTREAM: CF-180
-    cpp {
-        uid = flint_root::current_uid();
-    }
+    uid = cpp.flint_root::uid_now()
     return uid
 }
 

@@ -17,6 +17,7 @@
 #pragma once
 #include <cstdint>
 #include <string>
+#include <string_view>
 #if !defined(_WIN32)
 #include <cerrno>
 #include <cstdio>
@@ -262,5 +263,48 @@ inline bool is_root() { return false; }
 inline std::int64_t current_uid() { return -1; }
 
 #endif
+
+// For .cf (milestone 113): each answer with its text as one value, since a `str` cannot
+// come back through a reference parameter. The functions above are unchanged.
+struct Text {
+    bool ok = false;
+    std::string value;
+    std::string err;
+};
+
+struct Code {
+    int code = 0;
+    std::int64_t n = 0;
+    std::string err;
+};
+
+inline Text root_dir_made(std::string_view base) {
+    Text r;
+    r.ok = make_root_dir(std::string(base), r.value, r.err);
+    return r;
+}
+
+inline Text home_by_uid(std::int64_t uid) {
+    Text r;
+    r.ok = home_of(uid, r.value, r.err);
+    return r;
+}
+
+inline Code staged_copy(std::int64_t uid, std::string_view home, std::string_view name, std::int64_t max_bytes,
+                        std::string_view dest) {
+    Code r;
+    r.code = copy_staged(uid, std::string(home), std::string(name), max_bytes, std::string(dest), r.err);
+    return r;
+}
+
+inline Code size_of_file(std::string_view path) {
+    Code r;
+    r.n = file_size(std::string(path), r.err);
+    return r;
+}
+
+inline void remove_folder(std::string_view path) { remove_tree(std::string(path)); }
+
+inline std::int64_t uid_now() { return current_uid(); }
 
 }  // namespace flint_root
