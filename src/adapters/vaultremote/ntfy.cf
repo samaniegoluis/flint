@@ -55,9 +55,7 @@ fn (self: NtfyNotifier) alert_publish(server: str, topic: str, kind: str) -> voi
     request_ms := self.request_ms
     max := NTFY_REPLY_MAX
     // CFIRE-UPSTREAM: CF-146
-    cpp {
-        rc = flint_remote::request(method, url, headers, body, connect_ms, request_ms, max, status, etag, vault_id, got, reason);
-    }
+    rc = cpp.flint_remote::request(method, url, headers, body, connect_ms, request_ms, max, status, etag, vault_id, got, reason)
     // Settings shows these on one line (27a4): no libcurl wording.
     if rc == 2 {
         return error(domain.coded(domain.ERR_NETWORK, "couldn't reach {host}"))

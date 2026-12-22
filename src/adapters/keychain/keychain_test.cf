@@ -22,11 +22,7 @@ fn random_key_bytes() -> []byte {
 fn warm_up_keychain() -> bool {
     mut apple := false
     // CFIRE-UPSTREAM: CF-018, CF-031
-    cpp {
-        #if defined(__APPLE__)
-        apple = true;
-        #endif
-    }
+    apple = os.name() == "macos" || os.name() == "ios"
     if apple || (os.getenv("FLINT_TEST_KEYCHAIN") or "") == "off" {
         return false
     }

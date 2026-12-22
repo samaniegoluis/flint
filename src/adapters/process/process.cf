@@ -28,9 +28,7 @@ pub fn process_args() -> []str {
 pub fn executable_dir() -> str {
     mut dir := ""
     // CFIRE-UPSTREAM: CF-024
-    cpp {
-        dir = flint_proc::executable_dir();
-    }
+    dir = cpp.flint_proc::executable_dir()
     return dir
 }
 
@@ -77,25 +75,19 @@ pub fn local_slashes(path: str) -> str {
 pub fn os_name() -> str {
     mut name := ""
     // CFIRE-UPSTREAM: CF-031
-    cpp {
-        name = flint_proc::os_name();
-    }
+    name = cpp.flint_proc::os_name()
     return name
 }
 
 pub fn write_stderr(s: str) {
     // CFIRE-UPSTREAM: CF-024
-    cpp {
-        flint_proc::write_err(s);
-    }
+    cpp.flint_proc::write_err(s)
 }
 
 // Writes `s` to stdout as is (no newline added).
 pub fn write_stdout(s: str) {
     // CFIRE-UPSTREAM: CF-024
-    cpp {
-        flint_proc::write_out(s);
-    }
+    cpp.flint_proc::write_out(s)
 }
 
 // From here until capture_end, this thread's stdout and stderr writes are kept, it
@@ -103,9 +95,7 @@ pub fn write_stdout(s: str) {
 // CLI command for a client on its socket this way (D-038).
 pub fn capture_begin(cwd: str) {
     // CFIRE-UPSTREAM: CF-024
-    cpp {
-        flint_proc::capture_begin(cwd);
-    }
+    cpp.flint_proc::capture_begin(cwd)
 }
 
 // Ends this thread's capture and returns (stdout, stderr).
@@ -113,9 +103,7 @@ pub fn capture_end() -> (str, str) {
     mut o := ""
     mut e := ""
     // CFIRE-UPSTREAM: CF-024
-    cpp {
-        flint_proc::capture_end(o, e);
-    }
+    cpp.flint_proc::capture_end(o, e)
     return (o, e)
 }
 
@@ -150,9 +138,7 @@ pub fn exit_process(code: i32) {
 fn capturing() -> bool {
     mut captured := false
     // CFIRE-UPSTREAM: CF-024
-    cpp {
-        captured = flint_proc::capturing();
-    }
+    captured = cpp.flint_proc::capturing()
     return captured
 }
 
@@ -164,9 +150,7 @@ pub fn stdin_is_terminal() -> bool {
 pub fn has_terminal() -> bool {
     mut tty := false
     // CFIRE-UPSTREAM: CF-024
-    cpp {
-        tty = flint_proc::has_tty();
-    }
+    tty = cpp.flint_proc::has_tty()
     return tty
 }
 
@@ -184,9 +168,7 @@ pub fn read_secret_line(prompt: str) -> str! {
     mut line := ""
     mut rc: i32 = 0
     // CFIRE-UPSTREAM: CF-024
-    cpp {
-        rc = flint_proc::read_secret_tty(prompt, line);
-    }
+    rc = cpp.flint_proc::read_secret_tty(prompt, line)
     if rc != 0 {
         return error("usage: no terminal to prompt on; pass the secret on stdin")
     }
@@ -198,9 +180,7 @@ fn read_tty_line(prompt: str) -> str! {
     mut line := ""
     mut rc: i32 = 0
     // CFIRE-UPSTREAM: CF-024
-    cpp {
-        rc = flint_proc::read_line_tty(prompt, line);
-    }
+    rc = cpp.flint_proc::read_line_tty(prompt, line)
     if rc != 0 {
         return error("usage: no terminal to prompt on")
     }
@@ -284,9 +264,7 @@ fn (self: StdioTerminal) term_size() -> domain.TerminalSize {
 fn (mut self: StdioTerminal) term_raw_enter() -> void! {
     mut rc: i32 = 0
     // CFIRE-UPSTREAM: CF-042
-    cpp {
-        rc = flint_proc::raw_enter();
-    }
+    rc = cpp.flint_proc::raw_enter()
     if rc != 0 {
         return error(domain.coded(domain.ERR_IO, "cannot put the terminal in raw mode"))
     }
@@ -294,18 +272,14 @@ fn (mut self: StdioTerminal) term_raw_enter() -> void! {
 
 fn (mut self: StdioTerminal) term_raw_leave() {
     // CFIRE-UPSTREAM: CF-042
-    cpp {
-        flint_proc::raw_restore();
-    }
+    cpp.flint_proc::raw_restore()
 }
 
 fn (mut self: StdioTerminal) term_input(timeout_ms: i32) -> str! {
     mut data := ""
     mut open_input := true
     // CFIRE-UPSTREAM: CF-042
-    cpp {
-        open_input = flint_proc::read_input(timeout_ms, data);
-    }
+    open_input = cpp.flint_proc::read_input(timeout_ms, data)
     if !open_input {
         return error(domain.coded(domain.ERR_IO, "end of input"))
     }
@@ -314,17 +288,13 @@ fn (mut self: StdioTerminal) term_input(timeout_ms: i32) -> str! {
 
 fn (mut self: StdioTerminal) term_output(data: str) {
     // CFIRE-UPSTREAM: CF-042
-    cpp {
-        flint_proc::write_fd(STDOUT_FILENO, data);
-    }
+    cpp.flint_proc::write_fd(STDOUT_FILENO, data)
 }
 
 fn (mut self: StdioTerminal) term_take_resize() -> bool {
     mut changed := false
     // CFIRE-UPSTREAM: CF-042
-    cpp {
-        changed = flint_proc::take_winch();
-    }
+    changed = cpp.flint_proc::take_winch()
     return changed
 }
 
@@ -339,9 +309,7 @@ pub fn new_stdio_exec_sink() -> StdioExecSink {
 
 fn (mut self: StdioExecSink) exec_stdout(data: str) {
     // CFIRE-UPSTREAM: CF-042
-    cpp {
-        flint_proc::write_fd(STDOUT_FILENO, data);
-    }
+    cpp.flint_proc::write_fd(STDOUT_FILENO, data)
 }
 
 fn (self: StdioExecSink) exec_cancelled() -> bool {
@@ -350,9 +318,7 @@ fn (self: StdioExecSink) exec_cancelled() -> bool {
 
 fn (mut self: StdioExecSink) exec_stderr(data: str) {
     // CFIRE-UPSTREAM: CF-042
-    cpp {
-        flint_proc::write_fd(STDERR_FILENO, data);
-    }
+    cpp.flint_proc::write_fd(STDERR_FILENO, data)
 }
 
 // The `Clock` port.

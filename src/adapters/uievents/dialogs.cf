@@ -10,9 +10,7 @@ import cpp "flint_dialog.hpp"
 pub fn native_file_dialogs() -> bool {
     mut yes := false
     // CFIRE-UPSTREAM: CF-077
-    cpp {
-        yes = flint_dialog::native();
-    }
+    yes = cpp.flint_dialog::native()
     return yes
 }
 
@@ -30,9 +28,7 @@ pub fn choose_file_to_open(title: str) -> str {
 pub fn choose_file_to_save(title: str, default_name: str) -> str {
     mut path := ""
     // CFIRE-UPSTREAM: CF-077
-    cpp {
-        path = flint_dialog::choose(true, title, default_name);
-    }
+    path = cpp.flint_dialog::choose(true, title, default_name)
     return path
 }
 
@@ -49,18 +45,14 @@ pub fn new_os_file_dialogs() -> OsFileDialogs {
 fn (self: OsFileDialogs) choose_files_to_open(title: str) -> []str {
     mut text := ""
     // CFIRE-UPSTREAM: CF-241
-    cpp {
-        text = flint_dialog::choose_many_text(title);
-    }
+    text = cpp.flint_dialog::choose_many_text(title)
     return dialog_paths(text)
 }
 
 fn (self: OsFileDialogs) choose_folder(title: str) -> str {
     mut path := ""
     // CFIRE-UPSTREAM: CF-241
-    cpp {
-        path = flint_dialog::choose_folder(title);
-    }
+    path = cpp.flint_dialog::choose_folder(title)
     return path
 }
 

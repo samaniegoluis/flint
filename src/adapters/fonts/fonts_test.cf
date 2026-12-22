@@ -1,5 +1,6 @@
 package fonts
 
+import "core:os"
 import "../../ports"
 
 fn fonts_port_check[F: ports.FontCatalog](f: F) -> []str {
@@ -10,16 +11,8 @@ test "the OS font catalog lists monospaced families" {
     names := fonts_port_check(new_os_font_catalog())
     // Every macOS has Menlo, every Windows Consolas; a Linux box without fontconfig
     // lists none.
-    mut apple := false
-    mut windows := false
-    // CFIRE-UPSTREAM: CF-031
-    cpp {
-        #if defined(__APPLE__)
-        apple = true;
-        #elif defined(_WIN32)
-        windows = true;
-        #endif
-    }
+    apple := os.name() == "macos" || os.name() == "ios"
+    windows := os.name() == "windows"
     if windows {
         mut consolas := false
         for n in names {

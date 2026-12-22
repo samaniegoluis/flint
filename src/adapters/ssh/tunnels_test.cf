@@ -206,9 +206,7 @@ test "a taken port is seen before any listen, and the gate takes turns" {
 fn listening_here(port: i64) -> i64 {
     mut r: i64 = 0
     // CFIRE-UPSTREAM: CF-112
-    cpp {
-        r = flint_tunnel::listening_here(static_cast<int>(port));
-    }
+    r = cpp.flint_tunnel::listening_here(i32(port))
     return r
 }
 

@@ -55,9 +55,7 @@ fn call(method: str, url: str, token: str, body: str) -> HttpReply! {
     mut reply := ""
     mut detail := ""
     // CFIRE-UPSTREAM: CFI-008
-    cpp {
-        rc = flint_apple_http::request(std::string(method), std::string(url), std::string(token), std::string(body), RELAY_HTTP_TIMEOUT_MS, status, reply, detail);
-    }
+    rc = cpp.flint_apple_http::request(method, url, token, body, RELAY_HTTP_TIMEOUT_MS, status, reply, detail)
     if rc != 0 {
         return error(domain.coded(domain.ERR_NETWORK, "cannot reach the relay: {detail}"))
     }

@@ -35,9 +35,7 @@ fn signer_error(rc: i32, status: i64) -> str {
 fn (self: AppleSigner) signer_kind() -> str {
     mut k: str = ""
     // CFIRE-UPSTREAM: CFI-001
-    cpp {
-        k = flint_signer::kind();
-    }
+    k = cpp.flint_signer::kind()
     return k
 }
 

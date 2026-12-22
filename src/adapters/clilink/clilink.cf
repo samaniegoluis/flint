@@ -20,32 +20,26 @@ fn (self: OsCliLinks) cli_link_probe(path: str) -> domain.LinkProbe {
     mut target_exists := false
     mut writable := false
     // CFIRE-UPSTREAM: CF-171
-    cpp {
-        auto p = flint_clilink::probe(std::string(path));
-        exists = p.exists;
-        is_link = p.is_link;
-        target = p.target;
-        target_exists = p.target_exists;
-        writable = p.dir_writable;
-    }
+    p := cpp.flint_clilink::probe(path)
+    exists = p.exists
+    is_link = p.is_link
+    target = p.target
+    target_exists = p.target_exists
+    writable = p.dir_writable
     return domain.LinkProbe{ exists: exists, is_link: is_link, target: target, target_exists: target_exists, dir_writable: writable }
 }
 
 fn (self: OsCliLinks) cli_link_exists(path: str) -> bool {
     mut ok := false
     // CFIRE-UPSTREAM: CF-171
-    cpp {
-        ok = flint_clilink::exists(std::string(path));
-    }
+    ok = cpp.flint_clilink::exists(path)
     return ok
 }
 
 fn (mut self: OsCliLinks) cli_link_make(target: str, path: str, admin: bool) -> void! {
     mut why := ""
     // CFIRE-UPSTREAM: CF-171
-    cpp {
-        why = flint_clilink::make(std::string(target), std::string(path), admin);
-    }
+    why = cpp.flint_clilink::make(target, path, admin)
     try link_result(why, path)
     return
 }
@@ -53,9 +47,7 @@ fn (mut self: OsCliLinks) cli_link_make(target: str, path: str, admin: bool) -> 
 fn (mut self: OsCliLinks) cli_link_remove(path: str, admin: bool) -> void! {
     mut why := ""
     // CFIRE-UPSTREAM: CF-171
-    cpp {
-        why = flint_clilink::remove(std::string(path), admin);
-    }
+    why = cpp.flint_clilink::remove(path, admin)
     try link_result(why, path)
     return
 }
@@ -91,12 +83,10 @@ fn (self: OsCliPath) cli_path_read() -> str! {
     mut why := ""
     mut ok := false
     // CFIRE-UPSTREAM: CF-178
-    cpp {
-        std::string v, e;
-        ok = flint_clilink::path_read(std::string(self.key), v, e);
-        value = v;
-        why = e;
-    }
+    r := cpp.flint_clilink::path_value(self.key)
+    ok = r.ok
+    value = r.value
+    why = r.err
     if !ok {
         return error(domain.coded(domain.ERR_IO, why))
     }
@@ -106,9 +96,7 @@ fn (self: OsCliPath) cli_path_read() -> str! {
 fn (mut self: OsCliPath) cli_path_write(value: str) -> void! {
     mut why := ""
     // CFIRE-UPSTREAM: CF-178
-    cpp {
-        why = flint_clilink::path_write(std::string(self.key), std::string(value));
-    }
+    why = cpp.flint_clilink::path_write(self.key, value)
     if why == "unsupported" {
         return error(domain.coded(domain.ERR_UNSUPPORTED, "the PATH is offered on Windows"))
     }
@@ -121,17 +109,13 @@ fn (self: OsCliPath) cli_path_probe(entry: str) -> domain.PathEntryProbe {
     mut has_cli := false
     mut has_app := false
     // CFIRE-UPSTREAM: CF-178
-    cpp {
-        flint_clilink::entry_probe(std::string(entry), has_cli, has_app);
-    }
+    cpp.flint_clilink::entry_probe(entry, has_cli, has_app)
     return domain.PathEntryProbe{ entry: entry, has_cli: has_cli, has_app: has_app }
 }
 
 fn (self: OsCliPath) cli_path_file_exists(path: str) -> bool {
     mut ok := false
     // CFIRE-UPSTREAM: CF-178
-    cpp {
-        ok = flint_clilink::file_exists(std::string(path));
-    }
+    ok = cpp.flint_clilink::file_exists(path)
     return ok
 }

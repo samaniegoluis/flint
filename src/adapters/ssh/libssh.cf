@@ -60,9 +60,7 @@ fn ssh_dial_over(host: str, port: i32, user: str, timeout_secs: i64, fd: i32, ho
     // (native/flint_ssh.hpp), then hand libssh the connected socket.
     if fd < 0 {
         // CFIRE-UPSTREAM: CF-005
-        cpp {
-            sock = flint_ssh::dial_tcp(host, static_cast<int>(port), static_cast<long>(timeout_secs), dial_err);
-        }
+        sock = cpp.flint_ssh::dial_tcp(host, i32(port), i64(timeout_secs), dial_err)
         if sock < 0 {
             return error(domain.core_msg(domain.MSG_SSH_DIAL_FAILED, [host, "{port}", dial_err]))
         }

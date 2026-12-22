@@ -15,8 +15,6 @@ pub fn new_os_font_catalog() -> OsFontCatalog {
 fn (self: OsFontCatalog) mono_font_families() -> []str! {
     mut names: []str = []
     // CFIRE-UPSTREAM: CF-045
-    cpp {
-        for (auto& n : flint_fonts::mono_families()) names.push_back(n);
-    }
+    names = cpp.flint_fonts::mono_families()
     return names
 }

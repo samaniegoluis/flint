@@ -22,9 +22,7 @@ fn (mut self: OsClipboard) clipboard_copy_secret(text: str, clear_after_ms: i64)
     mut rc: i32 = 0
     name := self.board
     // CFIRE-UPSTREAM: CF-053
-    cpp {
-        rc = flint_clip::copy_secret(name, text, clear_after_ms);
-    }
+    rc = cpp.flint_clip::copy_secret(name, text, clear_after_ms)
     if rc == 2 {
         return error(domain.coded(domain.ERR_IO, "no clipboard is available"))
     }
@@ -39,9 +37,7 @@ fn (mut self: OsClipboard) clipboard_copy_text(text: str) -> void! {
     mut rc: i32 = 0
     name := self.board
     // CFIRE-UPSTREAM: CF-053
-    cpp {
-        rc = flint_clip::copy_text(name, text);
-    }
+    rc = cpp.flint_clip::copy_text(name, text)
     if rc == 2 {
         return error(domain.coded(domain.ERR_IO, "no clipboard is available"))
     }
@@ -59,9 +55,7 @@ fn (mut self: OsClipboard) clipboard_read() -> domain.ClipboardContent! {
     mut image := ""
     name := self.board
     // CFIRE-UPSTREAM: CF-053
-    cpp {
-        rc = flint_clip::read_paste(name, text, mime, image);
-    }
+    rc = cpp.flint_clip::read_paste(name, text, mime, image)
     if rc == 2 {
         return error(domain.coded(domain.ERR_IO, "no clipboard is available"))
     }
@@ -78,9 +72,7 @@ fn (self: OsClipboard) clipboard_holds_secret() -> bool {
     mut held := false
     name := self.board
     // CFIRE-UPSTREAM: CF-053
-    cpp {
-        held = flint_clip::holds_own_secret(name);
-    }
+    held = cpp.flint_clip::holds_own_secret(name)
     return held
 }
 
@@ -90,9 +82,7 @@ fn (mut self: OsClipboard) clipboard_files() -> []str! {
     mut joined := ""
     name := self.board
     // CFIRE-UPSTREAM: CF-053
-    cpp {
-        joined = flint_clip::read_files(name);
-    }
+    joined = cpp.flint_clip::read_files(name)
     mut out: []str = []
     if joined.length() == 0 {
         return out
@@ -110,9 +100,7 @@ fn (mut self: OsClipboard) clipboard_files() -> []str! {
 pub fn clipboard_copy_png(board: str, png: str) -> i32 {
     mut rc: i32 = 0
     // CFIRE-UPSTREAM: CF-053
-    cpp {
-        rc = flint_clip::copy_png(board, png);
-    }
+    rc = cpp.flint_clip::copy_png(board, png)
     return rc
 }
 
@@ -121,51 +109,39 @@ pub fn clipboard_copy_files(board: str, paths: []str) -> i32 {
     joined := paths.join("\n")
     mut rc: i32 = 0
     // CFIRE-UPSTREAM: CF-053
-    cpp {
-        rc = flint_clip::copy_files(board, joined);
-    }
+    rc = cpp.flint_clip::copy_files(board, joined)
     return rc
 }
 
 pub fn clipboard_read_text(board: str) -> str {
     mut s := ""
     // CFIRE-UPSTREAM: CF-053
-    cpp {
-        s = flint_clip::read_text(board);
-    }
+    s = cpp.flint_clip::read_text(board)
     return s
 }
 
 fn clipboard_is_concealed(board: str) -> bool {
     mut b := false
     // CFIRE-UPSTREAM: CF-053
-    cpp {
-        b = flint_clip::is_concealed(board);
-    }
+    b = cpp.flint_clip::is_concealed(board)
     return b
 }
 
 fn clipboard_change_count(board: str) -> i64 {
     mut n: i64 = 0
     // CFIRE-UPSTREAM: CF-053
-    cpp {
-        n = flint_clip::change_count(board);
-    }
+    n = cpp.flint_clip::change_count(board)
     return n
 }
 
 fn clipboard_clear_if_unchanged(board: str, count: i64) -> bool {
     mut b := false
     // CFIRE-UPSTREAM: CF-053
-    cpp {
-        b = flint_clip::clear_if_unchanged(board, count);
-    }
+    b = cpp.flint_clip::clear_if_unchanged(board, count)
     return b
 }
 
 fn clipboard_release(board: str) {
     // CFIRE-UPSTREAM: CF-053
-    cpp {
-        flint_clip::release_board(board);
-    }
+    cpp.flint_clip::release_board(board)
 }

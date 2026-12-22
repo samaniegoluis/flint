@@ -83,9 +83,7 @@ fn (self: OsPresence) presence_method() -> str {
     }
     mut m := ""
     // CFIRE-UPSTREAM: CF-093
-    cpp {
-        m = flint_presence::method();
-    }
+    m = cpp.flint_presence::method()
     if m.length() == 0 {
         return PRESENCE_PASSWORD
     }

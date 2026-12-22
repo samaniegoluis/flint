@@ -4,6 +4,7 @@ package rdp
 // it, and the contents it asks for, served against Flint's own test server
 // (native/testserver: `pastefiles`, `files`).
 
+import "core:os"
 import "core:fs"
 import "core:time"
 
@@ -13,9 +14,7 @@ fn clip_files_encoded(key: str, files: []domain.RdpClipFile, huge: bool) -> str 
     stage_clip_files(key, files)
     mut out := ""
     // CFIRE-UPSTREAM: CF-119
-    cpp {
-        out = flint_rdp::clip_files_encoded(key, huge);
-    }
+    out = cpp.flint_rdp::clip_files_encoded(key, huge)
     return out
 }
 
@@ -23,9 +22,7 @@ fn clip_files_encoded(key: str, files: []domain.RdpClipFile, huge: bool) -> str 
 fn clip_server_takes_files(tab: str) -> i32 {
     mut n: i32 = 0
     // CFIRE-UPSTREAM: CF-119
-    cpp {
-        n = flint_rdp::clip_server_takes_files(tab);
-    }
+    n = cpp.flint_rdp::clip_server_takes_files(tab)
     return n
 }
 
@@ -46,11 +43,7 @@ fn fnv_hex(s: str) -> str {
 fn on_windows() -> bool {
     mut windows := false
     // CFIRE-UPSTREAM: CF-119
-    cpp {
-        #if defined(_WIN32)
-        windows = true;
-        #endif
-    }
+    windows = os.name() == "windows"
     return windows
 }
 

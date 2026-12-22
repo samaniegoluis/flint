@@ -46,9 +46,7 @@ pub fn ipc_socket_path(config_dir: str) -> str {
 fn ipc_own_uid() -> i64 {
     mut uid: i64 = 0
     // CFIRE-UPSTREAM: CF-081
-    cpp {
-        uid = flint_ipc::own_uid();
-    }
+    uid = cpp.flint_ipc::own_uid()
     return uid
 }
 
@@ -56,9 +54,7 @@ fn ipc_own_uid() -> i64 {
 fn ipc_file_mode(path: str) -> i64 {
     mut mode: i64 = -1
     // CFIRE-UPSTREAM: CF-081
-    cpp {
-        mode = flint_ipc::file_mode(path);
-    }
+    mode = cpp.flint_ipc::file_mode(path)
     return mode
 }
 
@@ -136,15 +132,11 @@ fn (self: IpcListener) accept_wait(timeout_ms: i32) -> IpcConn! {
     }
     if !peer_allowed(known, uid, self.allowed_uid) {
         // CFIRE-UPSTREAM: CF-081
-        cpp {
-            flint_ipc::close_fd(fd);
-        }
+        cpp.flint_ipc::close_fd(fd)
         return IpcConn{ fd: 0, open: false, peer: IpcPeer{ uid: uid, pid: pid } }
     }
     // CFIRE-UPSTREAM: CF-081
-    cpp {
-        flint_ipc::served_add(fd);
-    }
+    cpp.flint_ipc::served_add(fd)
     return IpcConn{ fd: fd, open: true, peer: IpcPeer{ uid: uid, pid: pid } }
 }
 
@@ -153,9 +145,7 @@ fn (self: IpcListener) accept_wait(timeout_ms: i32) -> IpcConn! {
 pub fn ipc_served_count() -> i64 {
     mut n: i64 = 0
     // CFIRE-UPSTREAM: CF-081
-    cpp {
-        n = flint_ipc::served_count();
-    }
+    n = cpp.flint_ipc::served_count()
     return n
 }
 
@@ -163,9 +153,7 @@ pub fn ipc_served_count() -> i64 {
 // and ends. For quitting, after a grace (drivers/gui/main.cf).
 pub fn ipc_served_shutdown_all() {
     // CFIRE-UPSTREAM: CF-081
-    cpp {
-        flint_ipc::served_shutdown_all();
-    }
+    cpp.flint_ipc::served_shutdown_all()
 }
 
 // Whether quitting cut this connection (ipc_served_shutdown_all).
@@ -176,9 +164,7 @@ fn (self: IpcConn) cut() -> bool {
     mut c := false
     fd := self.fd
     // CFIRE-UPSTREAM: CF-081
-    cpp {
-        c = flint_ipc::served_was_cut(fd);
-    }
+    c = cpp.flint_ipc::served_was_cut(fd)
     return c
 }
 
@@ -230,9 +216,7 @@ fn (self: IpcConn) send(payload: str, timeout_ms: i32) -> void! {
     }
     mut ok := false
     // CFIRE-UPSTREAM: CF-081
-    cpp {
-        ok = flint_ipc::write_frame(self.fd, payload, timeout_ms);
-    }
+    ok = cpp.flint_ipc::write_frame(self.fd, payload, timeout_ms)
     if !ok {
         return error(domain.coded(domain.ERR_IO, "the other side of the socket went away"))
     }
@@ -275,9 +259,7 @@ fn (self: IpcConn) readable(timeout_ms: i32) -> bool {
     }
     mut r := false
     // CFIRE-UPSTREAM: CF-081
-    cpp {
-        r = flint_ipc::readable(self.fd, timeout_ms);
-    }
+    r = cpp.flint_ipc::readable(self.fd, timeout_ms)
     return r
 }
 

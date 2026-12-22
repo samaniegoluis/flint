@@ -476,13 +476,7 @@ test "sftp_chmod sets permission bits, and stat reports the owner's uid" {
     }
     // On Windows the test sshd is MSYS2's, which mounts C: noacl and ignores chmod
     // (owner, 2026-11-18: skipped there; a real host's SFTP server applies it).
-    mut windows := false
-    // CFIRE-UPSTREAM: CF-031
-    cpp {
-#if defined(_WIN32)
-        windows = true;
-#endif
-    }
+    windows := os.name() == "windows"
     if windows {
         println("SKIP: the Windows test sshd ignores chmod (MSYS2, noacl)")
         return

@@ -36,17 +36,9 @@ pub fn flint_config_dir() -> str {
         return override
     }
     home: str = (os.getenv("HOME") or "")
-    mut apple := false
-    mut windows := false
-    // cfire has no build-target query (CF-031).
-    // CFIRE-UPSTREAM: CF-031
-    cpp {
-        #if defined(__APPLE__)
-        apple = true;
-        #elif defined(_WIN32)
-        windows = true;
-        #endif
-    }
+    // The build's system, from core:os (CF-031 asked for it at compile time).
+    apple := os.name() == "macos" || os.name() == "ios"
+    windows := os.name() == "windows"
     if windows {
         return (os.getenv("APPDATA") or "") + "/Flint"
     }

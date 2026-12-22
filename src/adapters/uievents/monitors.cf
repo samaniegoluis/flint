@@ -22,27 +22,21 @@ pub fn new_os_screens() -> OsScreens {
 fn (self: OsScreens) screens_unsupported() -> str {
     mut why := ""
     // CFIRE-UPSTREAM: CF-126
-    cpp {
-        why = flint_monitors::unsupported();
-    }
+    why = cpp.flint_monitors::unsupported()
     return why
 }
 
 fn (self: OsScreens) screens_list() -> []domain.LocalMonitor {
     mut text := ""
     // CFIRE-UPSTREAM: CF-126
-    cpp {
-        text = flint_monitors::list_text();
-    }
+    text = cpp.flint_monitors::list_text()
     return parse_monitor_lines(text)
 }
 
 fn (self: OsScreens) screens_main() -> str {
     mut id := ""
     // CFIRE-UPSTREAM: CF-126
-    cpp {
-        id = flint_monitors::main_id();
-    }
+    id = cpp.flint_monitors::main_id()
     return id
 }
 
@@ -72,9 +66,7 @@ fn parse_monitor_lines(text: str) -> []domain.LocalMonitor {
 // window runs.
 pub fn monitors_install(app: webui.App, dir: str) {
     // CFIRE-UPSTREAM: CF-126, CF-127
-    cpp {
-        flint_monitors::install(app, dir);
-    }
+    cpp.flint_monitors::install(app, dir)
 }
 
 // A full-screen window on each monitor of `ids` that has none; windows on monitors
@@ -88,22 +80,16 @@ pub fn monitor_windows_open(ids: []str) {
         text = text + id
     }
     // CFIRE-UPSTREAM: CF-126
-    cpp {
-        flint_monitors::open_text(text);
-    }
+    cpp.flint_monitors::open_text(text)
 }
 
 pub fn monitor_windows_close() {
     // CFIRE-UPSTREAM: CF-126
-    cpp {
-        flint_monitors::close_all();
-    }
+    cpp.flint_monitors::close_all()
 }
 
 // Hands `json` to the window on monitor `id` ("" every window).
 pub fn monitor_window_send(id: str, json: str) {
     // CFIRE-UPSTREAM: CF-126
-    cpp {
-        flint_monitors::send(id, json);
-    }
+    cpp.flint_monitors::send(id, json)
 }

@@ -25,15 +25,11 @@ fn (mut self: SshLink) link_hand_over(key: str) -> void! {
     }
     self.sftp_close()
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        flint_tunnel::adopt_begin(key);
-    }
+    cpp.flint_tunnel::adopt_begin(key)
     for conn in self.hops {
         c := conn
         // CFIRE-UPSTREAM: CF-005
-        cpp {
-            flint_tunnel::adopt_hop(key, c.session, c.sock, c.lock);
-        }
+        cpp.flint_tunnel::adopt_hop(key, c.session, c.sock, c.lock)
     }
     timeout := self.timeout_secs
     keepalive := TUNNEL_KEEPALIVE_SECS
@@ -69,9 +65,7 @@ pub fn new_native_tunnels() -> NativeTunnels {
 fn (self: NativeTunnels) tunnel_host_state(host_id: str) -> i64 {
     mut st: i64 = 0
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        st = flint_tunnel::host_state(host_id);
-    }
+    st = cpp.flint_tunnel::host_state(host_id)
     return st
 }
 
@@ -105,25 +99,19 @@ fn (mut self: NativeTunnels) tunnel_listen(host_id: str, tunnel_id: str, local_p
 fn (mut self: NativeTunnels) tunnel_unlisten(host_id: str, tunnel_id: str) -> bool {
     mut was := false
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        was = flint_tunnel::unlisten(host_id, tunnel_id);
-    }
+    was = cpp.flint_tunnel::unlisten(host_id, tunnel_id)
     return was
 }
 
 fn (mut self: NativeTunnels) tunnel_release(host_id: str) {
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        flint_tunnel::release(host_id);
-    }
+    cpp.flint_tunnel::release(host_id)
 }
 
 fn (self: NativeTunnels) tunnel_live() -> []domain.TunnelLive {
     mut text := ""
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        text = flint_tunnel::states();
-    }
+    text = cpp.flint_tunnel::states()
     mut list: []domain.TunnelLive = []
     for line in text.split("\n") {
         f := line.split("\t")
@@ -141,24 +129,18 @@ fn (self: NativeTunnels) tunnel_live() -> []domain.TunnelLive {
 
 fn (mut self: NativeTunnels) tunnel_gate_enter(host_id: str) {
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        flint_tunnel::gate_enter(host_id);
-    }
+    cpp.flint_tunnel::gate_enter(host_id)
 }
 
 fn (mut self: NativeTunnels) tunnel_gate_leave(host_id: str) {
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        flint_tunnel::gate_leave(host_id);
-    }
+    cpp.flint_tunnel::gate_leave(host_id)
 }
 
 fn (self: NativeTunnels) tunnel_port_taken(port: i64) -> bool {
     mut taken := false
     // CFIRE-UPSTREAM: CF-112
-    cpp {
-        taken = flint_tunnel::port_taken(static_cast<int>(port));
-    }
+    taken = cpp.flint_tunnel::port_taken(i32(port))
     return taken
 }
 
@@ -179,7 +161,5 @@ fn (self: NativeTunnels) tunnel_port_owner(port: i64) -> domain.PortOwner {
 // Closes every tunnel and hangs up every tunnel session (the app quitting).
 pub fn release_all_tunnels() {
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        flint_tunnel::release_all();
-    }
+    cpp.flint_tunnel::release_all()
 }

@@ -9,6 +9,7 @@
 // exists, with an entry's %VARIABLES% expanded only to look.
 #pragma once
 #include <string>
+#include <string_view>
 #include <vector>
 #if !defined(_WIN32)
 #include <cerrno>
@@ -237,5 +238,18 @@ inline std::string path_write(const std::string&, const std::string&) { return "
 inline bool file_exists(const std::string&) { return false; }
 inline void entry_probe(const std::string&, bool& has_cli, bool& has_app) { has_cli = false; has_app = false; }
 #endif
+
+// For .cf (milestone 113): path_read's answer as one value.
+struct PathRead {
+    bool ok = false;
+    std::string value;
+    std::string err;
+};
+
+inline PathRead path_value(std::string_view key) {
+    PathRead r;
+    r.ok = path_read(std::string(key), r.value, r.err);
+    return r;
+}
 
 }  // namespace flint_clilink

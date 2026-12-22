@@ -26,8 +26,6 @@ fn (self: OpensslVerifier) approval_verify(public_key: []byte, message: []byte, 
     }
     mut ok := false
     // CFIRE-UPSTREAM: CF-242
-    cpp {
-        ok = flint_p256::verify(public_key, message, der);
-    }
+    ok = cpp.flint_p256::verify(public_key, message, der)
     return ok
 }

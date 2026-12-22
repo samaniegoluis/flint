@@ -32,9 +32,7 @@ fn (mut self: SystemRelaySocket) socket_open(url: str, token: str, timeout_ms: i
     mut status: i64 = 0
     mut detail := ""
     // CFIRE-UPSTREAM: CFI-008
-    cpp {
-        rc = flint_relay_ws::open(self.native, url, token, timeout_ms, status, detail);
-    }
+    rc = cpp.flint_relay_ws::open(self.native, url, token, timeout_ms, status, detail)
     if rc == 0 {
         return domain.relay_opened()
     }
@@ -54,9 +52,7 @@ fn (mut self: SystemRelaySocket) socket_open(url: str, token: str, timeout_ms: i
 fn (mut self: SystemRelaySocket) socket_send(text: str) -> void! {
     mut rc: i32 = 0
     // CFIRE-UPSTREAM: CFI-008
-    cpp {
-        rc = flint_relay_ws::send(self.native, text);
-    }
+    rc = cpp.flint_relay_ws::send(self.native, text)
     if rc != 0 {
         return error("relay: the socket is not open")
     }
@@ -68,9 +64,7 @@ fn (mut self: SystemRelaySocket) socket_recv(timeout_ms: i64) -> domain.RelayRec
     mut text := ""
     mut code: i64 = 0
     // CFIRE-UPSTREAM: CFI-008
-    cpp {
-        rc = flint_relay_ws::recv(self.native, timeout_ms, text, code);
-    }
+    rc = cpp.flint_relay_ws::recv(self.native, timeout_ms, text, code)
     if rc == 0 {
         return domain.relay_recv_text(text)
     }
@@ -94,15 +88,11 @@ pub fn relay_ws_supported() -> bool {
     }
     mut ok := false
     // CFIRE-UPSTREAM: CFI-008
-    cpp {
-        ok = flint_relay_ws::supported();
-    }
+    ok = cpp.flint_relay_ws::supported()
     return ok
 }
 
 fn (mut self: SystemRelaySocket) socket_shut(code: i64) {
     // CFIRE-UPSTREAM: CFI-008
-    cpp {
-        flint_relay_ws::shut(self.native, code);
-    }
+    cpp.flint_relay_ws::shut(self.native, code)
 }

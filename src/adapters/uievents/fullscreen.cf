@@ -13,34 +13,26 @@ import "ext:webui"
 // the window runs.
 pub fn window_fullscreen_install(app: webui.App) {
     // CFIRE-UPSTREAM: CF-125
-    cpp {
-        flint_window::install(app);
-    }
+    cpp.flint_window::install(app)
 }
 
 // Enters or leaves full screen; nothing happens when the window already is so.
 pub fn window_fullscreen_set(on: bool) {
     // CFIRE-UPSTREAM: CF-125
-    cpp {
-        flint_window::set(on);
-    }
+    cpp.flint_window::set(on)
 }
 
 // Stands in for the OS in the headless end-to-end run: the page hears that the window
 // entered or left full screen, and no window moves.
 pub fn window_fullscreen_inject(on: bool) {
     // CFIRE-UPSTREAM: CF-125
-    cpp {
-        flint_window::inject(on);
-    }
+    cpp.flint_window::inject(on)
 }
 
 // Whether the window is full screen, as last heard from the OS.
 pub fn window_fullscreen_on() -> bool {
     mut on := false
     // CFIRE-UPSTREAM: CF-125
-    cpp {
-        on = flint_window::is_on();
-    }
+    on = cpp.flint_window::is_on()
     return on
 }

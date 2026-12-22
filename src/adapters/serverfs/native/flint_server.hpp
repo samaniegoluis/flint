@@ -25,16 +25,6 @@
 
 namespace flint_server {
 
-// CFIRE-UPSTREAM: CF-031
-// Whether this build is for Windows (store_test.cf skips the POSIX-mode check there).
-inline bool on_windows() {
-#if defined(_WIN32)
-    return true;
-#else
-    return false;
-#endif
-}
-
 // Whether a folder can be flushed by opening it with core:fs (`fs.open` + `sync()`).
 // Windows' CRT opens no folder ("Permission denied"), and core:fs has no other way
 // (CF-168). The server ships for Linux; on the Windows test VM a rename into a folder is

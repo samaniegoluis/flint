@@ -60,9 +60,7 @@ fn (mut self: SharedLink) link_lend() -> void! {
     id := self.session_id
     timeout := self.inner.timeout_secs
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        flint_files::publish(id, conn.session, conn.lock, timeout);
-    }
+    cpp.flint_files::publish(id, conn.session, conn.lock, timeout)
 }
 
 // A GUI tab's link keeps its session for its terminal and Files view.
@@ -109,9 +107,7 @@ fn (mut self: SharedLink) link_hangup() {
 fn files_detach(session_id: str) {
     mut idle := true
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        idle = flint_files::detach(session_id);
-    }
+    idle = cpp.flint_files::detach(session_id)
     if !idle {
         // CFIRE-UPSTREAM: CF-026
         cpp {
@@ -124,9 +120,7 @@ fn files_detach(session_id: str) {
 fn files_available(session_id: str) -> bool {
     mut ok := false
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        ok = flint_files::has(session_id);
-    }
+    ok = cpp.flint_files::has(session_id)
     return ok
 }
 
@@ -222,24 +216,18 @@ pub fn borrow_transfer(session_id: str, transfer_id: str) -> SshLink! {
 pub fn give_back_transfer(session_id: str, transfer_id: str, mut link: SshLink) {
     link.sftp_close()
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        flint_files::give_back(session_id, false, transfer_id, nullptr);
-    }
+    cpp.flint_files::give_back(session_id, false, transfer_id, nullptr)
 }
 
 // Asks a running transfer to stop; it removes its partial file on the way out.
 pub fn files_cancel(transfer_id: str) {
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        flint_files::cancel(transfer_id);
-    }
+    cpp.flint_files::cancel(transfer_id)
 }
 
 fn files_cancelled(transfer_id: str) -> bool {
     mut c := false
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        c = flint_files::is_cancelled(transfer_id);
-    }
+    c = cpp.flint_files::is_cancelled(transfer_id)
     return c
 }

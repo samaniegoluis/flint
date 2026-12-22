@@ -9,6 +9,7 @@
 #include <cstring>
 #include <fcntl.h>
 #include <string>
+#include <string_view>
 #include <sys/stat.h>
 #if defined(_WIN32)
 #include <windows.h>
@@ -184,5 +185,36 @@ inline int make_symlink(const std::string& target, const std::string& link, bool
 }
 
 #endif
+
+// For .cf (milestone 113): each call's code with its error text as one value, since a
+// `str` cannot come back through a reference parameter. The functions above are unchanged.
+struct Done {
+    int rc = OK;
+    std::string err;
+};
+
+inline Done dirs_made(std::string_view path, int mode) {
+    Done r;
+    r.rc = make_dirs(std::string(path), static_cast<mode_t>(mode), r.err);
+    return r;
+}
+
+inline Done mode_set(std::string_view path, int mode) {
+    Done r;
+    r.rc = chmod_path(std::string(path), static_cast<mode_t>(mode), r.err);
+    return r;
+}
+
+inline Done dir_synced(std::string_view path) {
+    Done r;
+    r.rc = sync_dir(std::string(path), r.err);
+    return r;
+}
+
+inline Done symlink_made(std::string_view target, std::string_view link, bool dir) {
+    Done r;
+    r.rc = make_symlink(std::string(target), std::string(link), dir, r.err);
+    return r;
+}
 
 }  // namespace flint_fs

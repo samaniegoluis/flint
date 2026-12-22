@@ -85,9 +85,7 @@ test "no Flint listening is not_found, a stale socket is replaced, a live one is
     mut stale := try ipc_listen(path)
     stale.open = false
     // CFIRE-UPSTREAM: CF-081
-    cpp {
-        flint_ipc::close_fd(stale.fd);
-    }
+    cpp.flint_ipc::close_fd(stale.fd)
     mut stale_conn := ""
     ipc_connect(path, 500) or err { stale_conn = "{err.message()}" }
     assert(stale_conn.length() > 0)

@@ -24,9 +24,7 @@ PROMPT_TIMEOUT_MS: i32 = 300000
 pub fn gui_session_open(session_id: str, cols: i32, rows: i32) -> bool {
     mut ok := false
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        ok = flint_gui::open_box(session_id, cols, rows);
-    }
+    ok = cpp.flint_gui::open_box(session_id, cols, rows)
     return ok
 }
 
@@ -34,34 +32,26 @@ pub fn gui_session_open(session_id: str, cols: i32, rows: i32) -> bool {
 pub fn gui_session_close(session_id: str) -> bool {
     mut ok := false
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        ok = flint_gui::close_box(session_id);
-    }
+    ok = cpp.flint_gui::close_box(session_id)
     return ok
 }
 
 // Closes every open session.
 pub fn gui_session_close_all() {
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        flint_gui::close_all();
-    }
+    cpp.flint_gui::close_all()
 }
 
 // Removes a session's mailbox; called by the worker when the session has ended.
 pub fn gui_session_drop(session_id: str) {
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        flint_gui::drop_box(session_id);
-    }
+    cpp.flint_gui::drop_box(session_id)
 }
 
 pub fn gui_session_count() -> i64 {
     mut n: i64 = 0
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        n = flint_gui::open_count();
-    }
+    n = cpp.flint_gui::open_count()
     return n
 }
 
@@ -78,9 +68,7 @@ fn mailbox_error(rc: i32, session_id: str) -> str {
 pub fn gui_session_input(session_id: str, data: str) -> void! {
     mut rc: i32 = 0
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        rc = flint_gui::push_input(session_id, data);
-    }
+    rc = cpp.flint_gui::push_input(session_id, data)
     if rc != 0 {
         return error(mailbox_error(rc, session_id))
     }
@@ -93,9 +81,7 @@ pub fn gui_session_resize(session_id: str, cols: i32, rows: i32) -> void! {
     }
     mut rc: i32 = 0
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        rc = flint_gui::set_size(session_id, cols, rows);
-    }
+    rc = cpp.flint_gui::set_size(session_id, cols, rows)
     if rc != 0 {
         return error(mailbox_error(rc, session_id))
     }
@@ -105,9 +91,7 @@ pub fn gui_session_resize(session_id: str, cols: i32, rows: i32) -> void! {
 pub fn gui_session_answer(session_id: str, prompt_id: str, ok: bool, value: str, save: bool) -> void! {
     mut rc: i32 = 0
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        rc = flint_gui::answer_prompt(session_id, prompt_id, ok, value, save);
-    }
+    rc = cpp.flint_gui::answer_prompt(session_id, prompt_id, ok, value, save)
     if rc != 0 {
         return error(mailbox_error(rc, session_id))
     }
@@ -234,9 +218,7 @@ fn (mut self: GuiTerminal) term_input(timeout_ms: i32) -> str! {
     mut got := ""
     sid := self.session
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        rc = flint_gui::take_input(sid, timeout_ms, got);
-    }
+    rc = cpp.flint_gui::take_input(sid, timeout_ms, got)
     if rc != 0 {
         return error(domain.coded(domain.ERR_IO, "the session was closed"))
     }
@@ -252,9 +234,7 @@ fn (mut self: GuiTerminal) term_take_resize() -> bool {
     mut r := false
     sid := self.session
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        r = flint_gui::take_resize(sid);
-    }
+    r = cpp.flint_gui::take_resize(sid)
     return r
 }
 
@@ -305,16 +285,12 @@ fn (self: GuiPrompter) ask_with(question: SessionPrompt) -> PromptAnswer! {
     }
     mut seq: i64 = 0
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        seq = flint_gui::next_seq();
-    }
+    seq = cpp.flint_gui::next_seq()
     prompt_id := "{kind}-{seq}"
     sid := self.session
     mut rc: i32 = 0
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        rc = flint_gui::arm_prompt(sid, prompt_id);
-    }
+    rc = cpp.flint_gui::arm_prompt(sid, prompt_id)
     if rc != 0 {
         return error(domain.coded(domain.ERR_IO, "the session was closed"))
     }
@@ -327,9 +303,7 @@ fn (self: GuiPrompter) ask_with(question: SessionPrompt) -> PromptAnswer! {
     mut save := false
     wait := self.timeout_ms
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        rc = flint_gui::await_answer(sid, wait, got, save);
-    }
+    rc = cpp.flint_gui::await_answer(sid, wait, got, save)
     if rc == 2 {
         return error(domain.coded(domain.ERR_IO, "the session was closed"))
     }

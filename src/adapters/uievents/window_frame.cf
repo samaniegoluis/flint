@@ -20,9 +20,7 @@ pub fn new_os_window_frames() -> OsWindowFrames {
 fn (self: OsWindowFrames) window_work_areas() -> []domain.WindowRect {
     mut text := ""
     // CFIRE-UPSTREAM: CF-239
-    cpp {
-        text = flint_window_frame::work_areas_text();
-    }
+    text = cpp.flint_window_frame::work_areas_text()
     mut res: []domain.WindowRect = []
     for line in text.split("\n") {
         f := line.split("\t")
@@ -40,18 +38,14 @@ fn (self: OsWindowFrames) window_work_areas() -> []domain.WindowRect {
 fn (self: OsWindowFrames) window_landing() -> i64 {
     mut at: i64 = -1
     // CFIRE-UPSTREAM: CF-239
-    cpp {
-        at = flint_window_frame::landing();
-    }
+    at = cpp.flint_window_frame::landing()
     return at
 }
 
 fn (self: OsWindowFrames) window_snapshot() -> domain.WindowSnapshot {
     mut text := ""
     // CFIRE-UPSTREAM: CF-239
-    cpp {
-        text = flint_window_frame::snapshot_text();
-    }
+    text = cpp.flint_window_frame::snapshot_text()
     return parse_window_snapshot(text)
 }
 
@@ -100,9 +94,7 @@ pub fn window_frame_install(plan: domain.WindowPlan) {
 // As a person would, for the gui-e2e run: fill the screen, or set a frame.
 pub fn window_frame_fill() {
     // CFIRE-UPSTREAM: CF-239
-    cpp {
-        flint_window_frame::act_fill();
-    }
+    cpp.flint_window_frame::act_fill()
 }
 
 pub fn window_frame_set(r: domain.WindowRect) {
@@ -111,7 +103,5 @@ pub fn window_frame_set(r: domain.WindowRect) {
     w := r.w
     h := r.h
     // CFIRE-UPSTREAM: CF-239
-    cpp {
-        flint_window_frame::act_frame(x, y, w, h);
-    }
+    cpp.flint_window_frame::act_frame(x, y, w, h)
 }

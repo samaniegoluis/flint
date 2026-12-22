@@ -140,9 +140,7 @@ fn (self: OsKeychain) keychain_presence_ready() -> bool {
     }
     mut ok := false
     // CFIRE-UPSTREAM: CF-008, CF-093
-    cpp {
-        ok = flint_kc_presence::ready();
-    }
+    ok = cpp.flint_kc_presence::ready()
     return ok
 }
 
@@ -152,9 +150,7 @@ fn (self: OsKeychain) keychain_behind_presence(account: str) -> bool {
     }
     mut rc: i32 = 1
     // CFIRE-UPSTREAM: CF-008, CF-093
-    cpp {
-        rc = flint_kc_presence::exists(keychain_service(), account);
-    }
+    rc = cpp.flint_kc_presence::exists(keychain_service(), account)
     return rc == 0
 }
 

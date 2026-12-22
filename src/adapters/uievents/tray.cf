@@ -11,8 +11,6 @@ import cpp "flint_tray.hpp"
 pub fn has_system_tray() -> bool {
     mut on := true
     // CFIRE-UPSTREAM: CF-189
-    cpp {
-        on = flint_tray::has_tray();
-    }
+    on = cpp.flint_tray::has_tray()
     return on
 }

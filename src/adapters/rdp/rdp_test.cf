@@ -381,12 +381,7 @@ fn ctl(cmd: str) -> str {
     // Windows (windows-port): `bash` there is WSL's, which cannot reach Windows'
     // 127.0.0.1; the same command goes over the control port's HTTP form with the
     // curl.exe Windows ships: GET /<cmd>[/<arg>].
-    mut windows := false
-    cpp {
-        #if defined(_WIN32)
-        windows = true;
-        #endif
-    }
+    windows := os.name() == "windows"
     if windows {
         mut path := ""
         for b in cmd.bytes() {
@@ -878,12 +873,7 @@ test "the dial's round trip on loopback reads as a local network, a closed port 
     rd := new_freerdp_desktop()
     l := try net.listen(0, "127.0.0.1")
     rtt := rd.rd_probe_rtt("127.0.0.1", i64(l.port()), 1500)
-    mut windows := false
-    cpp {
-        #if defined(_WIN32)
-        windows = true;
-        #endif
-    }
+    windows := os.name() == "windows"
     assert(rtt >= 0, "no loopback round trip")
     if !windows {
         assert(rtt <= 5, "loopback round trip {rtt} ms")

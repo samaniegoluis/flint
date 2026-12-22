@@ -47,9 +47,7 @@ fn (mut self: OsUpdateFiles) upd_remove(path: str) -> void! {
     // Native: core:fs's remove stops at a read-only file on Windows (CF-230), and a
     // package's files can be read-only there.
     // CFIRE-UPSTREAM: CF-230
-    cpp {
-        ok = flint_update::upd_remove_tree(path, why);
-    }
+    ok = cpp.flint_update::upd_remove_tree(path, why)
     if !ok {
         return error(domain.coded(domain.ERR_IO, "cannot remove {path}: {why}"))
     }
@@ -113,9 +111,7 @@ fn (mut self: OsUpdateFiles) upd_copy_exe(from: str, to: str) -> void! {
     }
     mut ok := false
     // CFIRE-UPSTREAM: CF-175
-    cpp {
-        ok = flint_update::upd_make_executable(to);
-    }
+    ok = cpp.flint_update::upd_make_executable(to)
     if !ok {
         return error(domain.coded(domain.ERR_IO, "cannot make {to} executable"))
     }
@@ -178,9 +174,7 @@ pub fn new_os_update_processes() -> OsUpdateProcesses {
 fn (self: OsUpdateProcesses) proc_alive(pid: i64) -> bool {
     mut on := false
     // CFIRE-UPSTREAM: CF-175
-    cpp {
-        on = flint_update::upd_alive(pid);
-    }
+    on = cpp.flint_update::upd_alive(pid)
     return on
 }
 
@@ -209,9 +203,7 @@ fn (self: OsUpdateProcesses) proc_running_under(dir: str) -> []i64 {
 fn (self: OsUpdateProcesses) proc_holders(dir: str) -> []domain.FolderHolder {
     mut lines := ""
     // CFIRE-UPSTREAM: CF-190
-    cpp {
-        lines = flint_update::upd_holders(dir);
-    }
+    lines = cpp.flint_update::upd_holders(dir)
     return domain.parse_folder_holders(lines)
 }
 
@@ -219,9 +211,7 @@ fn (self: OsUpdateProcesses) proc_holders(dir: str) -> []domain.FolderHolder {
 fn holders_diag() -> str {
     mut d := ""
     // CFIRE-UPSTREAM: CF-190
-    cpp {
-        d = flint_update::upd_holders_diag();
-    }
+    d = cpp.flint_update::upd_holders_diag()
     return d
 }
 
@@ -251,9 +241,7 @@ fn (mut self: OsUpdateProcesses) proc_spawn(exe: str, args: []str, log: str) -> 
 
 fn (mut self: OsUpdateProcesses) proc_stop(pid: i64) {
     // CFIRE-UPSTREAM: CF-175
-    cpp {
-        flint_update::upd_stop(pid);
-    }
+    cpp.flint_update::upd_stop(pid)
 }
 
 fn (mut self: OsUpdateProcesses) proc_sleep(ms: i64) {

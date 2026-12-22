@@ -24,8 +24,6 @@ fn (self: AppleVerifier) approval_verify(public_key: []byte, message: []byte, si
     }
     mut ok := false
     // CFIRE-UPSTREAM: CFI-006
-    cpp {
-        ok = flint_verifier::verify(public_key, message, der);
-    }
+    ok = cpp.flint_verifier::verify(public_key, message, der)
     return ok
 }
