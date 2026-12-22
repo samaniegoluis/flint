@@ -126,11 +126,9 @@ fn (mut self: SqlVaultStore) activity_attach(vault_id: str, key: []byte, new_sal
     mut reason := ""
     // The folder 0700: core:fs's mkdir_all takes no mode (CF-099).
     // CFIRE-UPSTREAM: CF-099
-    cpp {
-        std::string err;
-        rc = flint_fs::make_dirs(dir, 0700, err);
-        reason = err;
-    }
+    r := cpp.flint_fs::dirs_made(dir, 0o700)
+    rc = r.rc
+    reason = r.err
     if rc != 0 {
         return error(domain.coded(domain.ERR_IO, "cannot create {dir}: {reason}"))
     }

@@ -24,7 +24,7 @@ import "core:os"
 import "core:time"
 import "core:encoding/hex"
 import cpp "flint_fs.hpp"
-import cpp "sqlite3.h"
+import cpp "flint_sqlcipher.hpp"
 import "../../domain"
 
 REKEY_SUFFIX: str = ".rekey"
@@ -34,9 +34,7 @@ ACTIVITY_REKEY_SUFFIX: str = ".new"
 fn (self: CipherDb) total_changes() -> i64 {
     mut n: i64 = 0
     // CFIRE-UPSTREAM: CF-007
-    cpp {
-        n = self.handle ? static_cast<int64_t>(sqlite3_total_changes64(self.handle)) : 0;
-    }
+    n = cpp.flint_sqlcipher::changes_total(self.handle)
     return n
 }
 
@@ -52,11 +50,13 @@ fn set_mode_and_sync(path: str, mode: i64, sync_dir: str) -> void! {
     mut rc: i32 = 0
     mut reason := ""
     // CFIRE-UPSTREAM: CF-099
-    cpp {
-        std::string err;
-        rc = flint_fs::chmod_path(path, static_cast<mode_t>(mode), err);
-        if (rc == flint_fs::OK && !sync_dir.empty()) rc = flint_fs::sync_dir(sync_dir, err);
-        reason = err;
+    r := cpp.flint_fs::mode_set(path, i32(mode))
+    rc = r.rc
+    reason = r.err
+    if rc == 0 && sync_dir.length() > 0 {
+        r2 := cpp.flint_fs::dir_synced(sync_dir)
+        rc = r2.rc
+        reason = r2.err
     }
     if rc != 0 {
         return error(domain.coded(domain.ERR_IO, "cannot finish {path}: {reason}"))
@@ -67,11 +67,9 @@ fn sync_folder(dir: str) -> void! {
     mut rc: i32 = 0
     mut reason := ""
     // CFIRE-UPSTREAM: CF-099
-    cpp {
-        std::string err;
-        rc = flint_fs::sync_dir(dir, err);
-        reason = err;
-    }
+    r := cpp.flint_fs::dir_synced(dir)
+    rc = r.rc
+    reason = r.err
     if rc != 0 {
         return error(domain.coded(domain.ERR_IO, "cannot flush {dir}: {reason}"))
     }
@@ -123,27 +121,10 @@ fn export_rekeyed(src: CipherDb, dest: str, key: []byte, salt: []byte) -> void! 
     mut rc: i32 = 0
     mut reason := ""
     // CFIRE-UPSTREAM: CF-007
-    cpp {
-        sqlite3_stmt* st = nullptr;
-        rc = sqlite3_prepare_v2(src.handle, "ATTACH DATABASE ?1 AS rekey KEY ?2;", -1, &st, nullptr);
-        if (rc == SQLITE_OK) {
-            sqlite3_bind_text(st, 1, std::string(dest).c_str(), -1, SQLITE_TRANSIENT);
-            sqlite3_bind_text(st, 2, key_text.c_str(), -1, SQLITE_TRANSIENT);
-            rc = sqlite3_step(st);
-            if (rc == SQLITE_DONE) rc = SQLITE_OK;
-        }
-        if (st) sqlite3_finalize(st);
-        std::fill(key_text.begin(), key_text.end(), '\0');
-        if (rc == SQLITE_OK) {
-            std::string pinned = "PRAGMA rekey.cipher_page_size = " + CIPHER_PAGE_SIZE + "; PRAGMA rekey.cipher_hmac_algorithm = " + CIPHER_HMAC_ALGORITHM + "; PRAGMA rekey.cipher_kdf_algorithm = " + CIPHER_KDF_ALGORITHM + "; PRAGMA rekey.kdf_iter = " + CIPHER_KDF_ITER + ";";
-            rc = sqlite3_exec(src.handle, pinned.c_str(), nullptr, nullptr, nullptr);
-            if (rc == SQLITE_OK) rc = sqlite3_exec(src.handle, "SELECT sqlcipher_export('rekey');", nullptr, nullptr, nullptr);
-            if (rc != SQLITE_OK) reason = sqlite3_errmsg(src.handle);
-            sqlite3_exec(src.handle, "DETACH DATABASE rekey;", nullptr, nullptr, nullptr);
-        } else {
-            reason = sqlite3_errmsg(src.handle);
-        }
-    }
+    pinned := "PRAGMA rekey.cipher_page_size = " + CIPHER_PAGE_SIZE + "; PRAGMA rekey.cipher_hmac_algorithm = " + CIPHER_HMAC_ALGORITHM + "; PRAGMA rekey.cipher_kdf_algorithm = " + CIPHER_KDF_ALGORITHM + "; PRAGMA rekey.kdf_iter = " + CIPHER_KDF_ITER + ";"
+    e := cpp.flint_sqlcipher::export_rekeyed(src.handle, dest, key_text, pinned)
+    rc = e.rc
+    reason = e.reason
     if rc != 0 {
         _ = fs.remove(dest)
         return error(domain.coded(domain.ERR_IO, "cannot write the re-keyed copy: {reason}"))
@@ -199,9 +180,7 @@ fn write_secret_rows(db: CipherDb, secrets: domain.VaultSecrets) -> void! {
 fn (self: CipherDb) require_one_change(id: str) -> void! {
     mut n: i64 = 0
     // CFIRE-UPSTREAM: CF-007
-    cpp {
-        n = static_cast<int64_t>(sqlite3_changes64(self.handle));
-    }
+    n = cpp.flint_sqlcipher::last_changes(self.handle)
     if n != 1 {
         return error(domain.coded(domain.ERR_CONFLICT, "the vault changed while its password was being changed; try again"))
     }

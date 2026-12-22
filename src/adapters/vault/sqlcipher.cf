@@ -5,7 +5,7 @@ package vault
 // the core with libsodium; SQLCipher's own PBKDF2 is bypassed (D-014, D-017).
 
 // CFIRE-UPSTREAM: CF-007
-import cpp "sqlite3.h"
+import cpp "flint_sqlcipher.hpp"
 // CFIRE-UPSTREAM: CF-160
 import cpp "flint_db.hpp"
 import "core:encoding/hex"
@@ -69,9 +69,7 @@ type CipherDb struct {
 fn (self: CipherDb) last_error() -> str {
     mut msg := ""
     // CFIRE-UPSTREAM: CF-007
-    cpp {
-        msg = self.handle ? sqlite3_errmsg(self.handle) : "out of memory";
-    }
+    msg = cpp.flint_sqlcipher::error_text(self.handle)
     return msg
 }
 
@@ -95,32 +93,11 @@ fn open_cipher_db(path: str, key: []byte, salt: []byte, create: bool) -> CipherD
     "PRAGMA cipher_hmac_algorithm = " + CIPHER_HMAC_ALGORITHM + "; " +
     "PRAGMA cipher_kdf_algorithm = " + CIPHER_KDF_ALGORITHM + "; " +
     "PRAGMA kdf_iter = " + CIPHER_KDF_ITER + ";"
-    mut handle: cpp.flint_db::Db
     mut rc: i32 = 0
     // CFIRE-UPSTREAM: CF-007
-    cpp {
-        int flags = SQLITE_OPEN_READWRITE | SQLITE_OPEN_FULLMUTEX;
-        if (create) flags |= SQLITE_OPEN_CREATE;
-        rc = sqlite3_open_v2(std::string(path).c_str(), &handle, flags, nullptr);
-        if (rc == SQLITE_OK) {
-            // SQLCipher logs decryption failures to stderr; keep vault errors in our
-            // own messages only.
-            sqlite3_exec(handle, "PRAGMA cipher_log_level = NONE;", nullptr, nullptr, nullptr);
-            rc = sqlite3_exec(handle, key_sql.c_str(), nullptr, nullptr, nullptr);
-        }
-        // Overwrite the hex key text before the string is freed.
-        std::fill(key_sql.begin(), key_sql.end(), '\0');
-        if (rc == SQLITE_OK) rc = sqlite3_exec(handle, pinned.c_str(), nullptr, nullptr, nullptr);
-        if (rc == SQLITE_OK) {
-            // Touch the schema: this is the first read that needs the key, so a wrong
-            // key surfaces here as SQLITE_NOTADB.
-            rc = sqlite3_exec(handle, "SELECT count(*) FROM sqlite_master;", nullptr, nullptr, nullptr);
-        }
-        if (rc == SQLITE_OK) {
-            // No plaintext temp files, foreign keys enforced, freed pages zeroed.
-            rc = sqlite3_exec(handle, "PRAGMA temp_store = MEMORY; PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON;", nullptr, nullptr, nullptr);
-        }
-    }
+    o := cpp.flint_sqlcipher::open_keyed(path, key_sql, pinned, create)
+    handle := o.handle
+    rc = o.rc
     mut db := CipherDb{ handle: handle }
     if rc != 0 {
         msg := db.last_error()
@@ -135,19 +112,14 @@ fn open_cipher_db(path: str, key: []byte, salt: []byte, create: bool) -> CipherD
 
 fn (mut self: CipherDb) close_db() {
     // CFIRE-UPSTREAM: CF-007
-    cpp {
-        if (self.handle) sqlite3_close_v2(self.handle);
-    }
-    self.handle = none
+    self.handle = cpp.flint_sqlcipher::closed(self.handle)
 }
 
 // Runs one or more statements that take no parameters and return no rows.
 fn (self: CipherDb) exec(sql: str) -> void! {
     mut rc: i32 = 0
     // CFIRE-UPSTREAM: CF-007
-    cpp {
-        rc = sqlite3_exec(self.handle, std::string(sql).c_str(), nullptr, nullptr, nullptr);
-    }
+    rc = cpp.flint_sqlcipher::exec_sql(self.handle, sql)
     if rc != 0 {
         return error(self.statement_error(rc))
     }
@@ -166,55 +138,20 @@ fn (self: CipherDb) query_cells(sql: str, args: []SqlCell) -> [][]SqlCell! {
     mut rc: i32 = 0
     mut result: [][]SqlCell = []
     // CFIRE-UPSTREAM: CF-007
-    cpp {
-        sqlite3_stmt* st = nullptr;
-        rc = sqlite3_prepare_v2(self.handle, std::string(sql).c_str(), -1, &st, nullptr);
-        for (size_t i = 0; rc == SQLITE_OK && i < args.size(); i++) {
-            const auto& a = args[i];
-            int idx = static_cast<int>(i) + 1;
-            switch (a.kind) {
-                case 1: rc = sqlite3_bind_int64(st, idx, a.int_val); break;
-                case 2: rc = sqlite3_bind_text(st, idx, a.text_val.data(), static_cast<int>(a.text_val.size()), SQLITE_TRANSIENT); break;
-                case 3: rc = sqlite3_bind_blob(st, idx, a.blob_val.data(), static_cast<int>(a.blob_val.size()), SQLITE_TRANSIENT); break;
-                default: rc = sqlite3_bind_null(st, idx); break;
-            }
+    // An owned copy: a `str` parameter reaches a C++ template only through one (CF-253).
+    statement: str = sql
+    rows := cpp.flint_sqlcipher::query(self.handle, statement, args)
+    rc = rows.rc
+    mut at: i64 = 0
+    for i in 0..cpp.flint_sqlcipher::row_count(rows) {
+        w: i64 = cpp.flint_sqlcipher::width(rows, i)
+        mut row: []SqlCell = []
+        for k in 0..w {
+            c := cpp.flint_sqlcipher::cell(rows, at + k)
+            row.push(SqlCell{ kind: c.kind, int_val: c.int_val, text_val: c.text_val, blob_val: c.blob_val })
         }
-        while (rc == SQLITE_OK) {
-            int step = sqlite3_step(st);
-            if (step == SQLITE_DONE) break;
-            if (step != SQLITE_ROW) { rc = step; break; }
-            int n = sqlite3_column_count(st);
-            std::vector<SqlCell> row;
-            row.reserve(n);
-            for (int c = 0; c < n; c++) {
-                SqlCell cell{};
-                switch (sqlite3_column_type(st, c)) {
-                    case SQLITE_INTEGER:
-                    cell.kind = 1;
-                    cell.int_val = sqlite3_column_int64(st, c);
-                    break;
-                    case SQLITE_TEXT: {
-                        cell.kind = 2;
-                        const unsigned char* t = sqlite3_column_text(st, c);
-                        cell.text_val.assign(reinterpret_cast<const char*>(t), static_cast<size_t>(sqlite3_column_bytes(st, c)));
-                        break;
-                    }
-                    case SQLITE_BLOB: {
-                        cell.kind = 3;
-                        const auto* b = static_cast<const std::uint8_t*>(sqlite3_column_blob(st, c));
-                        int len = sqlite3_column_bytes(st, c);
-                        cell.blob_val.assign(b, b + len);
-                        break;
-                    }
-                    default:
-                    cell.kind = 0;
-                    break;
-                }
-                row.push_back(std::move(cell));
-            }
-            result.push_back(std::move(row));
-        }
-        sqlite3_finalize(st);
+        at += w
+        result.push(row)
     }
     if rc != 0 {
         return error(self.statement_error(rc))
@@ -269,20 +206,6 @@ fn (self: CipherDb) cipher_version() -> str! {
 pub fn sqlcipher_version() -> str {
     mut v := ""
     // CFIRE-UPSTREAM: CF-007
-    cpp {
-        sqlite3* db = nullptr;
-        std::string cipher = "unknown";
-        if (sqlite3_open(":memory:", &db) == SQLITE_OK) {
-            sqlite3_stmt* st = nullptr;
-            if (sqlite3_prepare_v2(db, "PRAGMA cipher_version;", -1, &st, nullptr) == SQLITE_OK &&
-                sqlite3_step(st) == SQLITE_ROW) {
-                const unsigned char* t = sqlite3_column_text(st, 0);
-                if (t) cipher = reinterpret_cast<const char*>(t);
-            }
-            sqlite3_finalize(st);
-        }
-        sqlite3_close(db);
-        v = std::string(sqlite3_libversion()) + " (SQLCipher " + cipher + ")";
-    }
+    v = cpp.flint_sqlcipher::version_text()
     return v
 }

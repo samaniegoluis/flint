@@ -1,0 +1,8 @@
+package build
+
+import "core:build"
+
+// CF-256: a C++ vector's elements in .cf
+X := build.Executable("x", {
+    Entry: "repro_test.cf",
+})

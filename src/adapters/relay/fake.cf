@@ -350,7 +350,7 @@ fn (self: FakeRelay) relay_stop(machine: str, grant: str) -> void! {
         if g := stopped {
             d.machines[i64(mi)].grants = kept
             d.seq += 1
-            mut l := fake_line(6000 + d.seq, now, "", g.hosts.join(", "), "stopped", 0, "")
+            mut l := fake_line(6000 + d.seq, now, "", str.join(g.hosts, ", "), "stopped", 0, "")
             l.caller = g.caller
             l.grant = g.id
             l.grant_duration = g.duration

@@ -19,10 +19,7 @@ pub type LockedVaultStore struct {
 pub fn new_locked_vault_store(act_dir: str) -> LockedVaultStore {
     mut s := LockedVaultStore{}
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        s.cell = std::make_shared<flint_vault::VaultCell>();
-        s.cell->act_dir = act_dir;
-    }
+    s.cell = cpp.flint_vault_cell::vc_new(act_dir)
     return s
 }
 
@@ -30,41 +27,25 @@ pub fn new_locked_vault_store(act_dir: str) -> LockedVaultStore {
 fn (self: LockedVaultStore) enter() -> SqlVaultStore {
     mut inner := new_sql_vault_store()
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        self.cell->mtx.lock();
-        inner.handle = self.cell->handle;
-        inner.act_handle = self.cell->act_handle;
-        inner.act_path = self.cell->act_path;
-        inner.act_dir = self.cell->act_dir;
-        inner.rekey_mark = self.cell->rekey_mark;
-        inner.act_rekey_mark = self.cell->act_rekey_mark;
-        inner.open_key = self.cell->open_key;
-        inner.open_salt = self.cell->open_salt;
-    }
+    c := cpp.flint_vault_cell::vc_enter(self.cell, mut inner.open_key, mut inner.open_salt)
+    inner.handle = c.handle
+    inner.act_handle = c.act_handle
+    inner.act_path = c.act_path
+    inner.act_dir = c.act_dir
+    inner.rekey_mark = c.rekey_mark
+    inner.act_rekey_mark = c.act_rekey_mark
     return inner
 }
 
 fn (self: LockedVaultStore) leave() {
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        self.cell->mtx.unlock();
-    }
+    cpp.flint_vault_cell::vc_leave(self.cell)
 }
 
 // Publishes `inner`'s connection to every copy, then releases the mutex.
 fn (self: LockedVaultStore) leave_with(inner: SqlVaultStore) {
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        self.cell->handle = inner.handle;
-        self.cell->act_handle = inner.act_handle;
-        self.cell->act_path = inner.act_path;
-        self.cell->rekey_mark = inner.rekey_mark;
-        self.cell->act_rekey_mark = inner.act_rekey_mark;
-        std::fill(self.cell->open_key.begin(), self.cell->open_key.end(), std::uint8_t{0});
-        self.cell->open_key = inner.open_key;
-        self.cell->open_salt = inner.open_salt;
-        self.cell->mtx.unlock();
-    }
+    cpp.flint_vault_cell::vc_leave_with(self.cell, inner.handle, inner.act_handle, inner.act_path, inner.rekey_mark, inner.act_rekey_mark, inner.open_key, inner.open_salt)
 }
 
 fn (mut self: LockedVaultStore) vault_create(path: str, page_key: []byte, salt: []byte) -> void! {

@@ -4715,3 +4715,9 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
 - **Repro:** `tools/cfire-repros/cf-255/`: `mut s := ""` and `cpp.ns::fill(mut s)` with `inline int fill(std::string& out)`. Fixed when it compiles and `s` is `filled`.
 - **Workaround in Flint:** a small wrapper per function returns a struct with the text as a field (`flint_proc::secret_line`, `flint_fs::dirs_made`, `flint_ipc::frame_read`, …), read field by field in `.cf`; tagged `CF-255`. A secret read this way is copied once more than before.
 - **Ideal:** a `mut str` argument binds to `std::string&` as a `mut` scalar binds to its reference.
+
+### CF-256 · bug · `confirmed`: the elements of a C++ container that `import cpp` returns are untyped (`auto`) in `.cf`
+- **Seen (milestone 113, 2026-12-22) [ran, `v0.15.2`, macOS]:** `sqlcipher.cf`'s query returns its rows from C++. A field `std::vector<std::int64_t>` can be looped over, but each element is `auto`: `n: i64 = w` fails with "variable 'n' of type 'i64' expects 'i64', got 'auto'", `0..w` with "range end bound must be an integer type, got 'auto'", and a `std::vector<std::vector<T>>` field's inner vector "cannot iterate over non-iterable type 'auto'". A `std::vector<std::string>` returned whole reaches `[]str`, and a field of a returned struct is typed.
+- **Repro:** `tools/cfire-repros/cf-256/`: a struct with `std::vector<std::int64_t> widths` and `std::vector<std::vector<std::int64_t>> rows`, summed in `.cf`. Fixed when it compiles and gives 9.
+- **Workaround in Flint:** the rows come back flat with typed accessors (`flint_sqlcipher::row_count`, `width`, `cell`); tagged `CF-256`.
+- **Ideal:** an element's C++ type maps to its `.cf` type as a returned value's does.

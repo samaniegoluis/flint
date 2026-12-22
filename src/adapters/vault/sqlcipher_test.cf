@@ -402,12 +402,7 @@ test "control: an unkeyed sqlite file does expose the hostname" {
     path := temp_vault_path("plain.db")
     mut rc: i32 = 0
     // CFIRE-UPSTREAM: CF-007
-    cpp {
-        sqlite3* db = nullptr;
-        rc = sqlite3_open(path.c_str(), &db);
-        if (rc == SQLITE_OK) rc = sqlite3_exec(db, "CREATE TABLE hosts (hostname TEXT); INSERT INTO hosts VALUES ('db01.internal.example.org');", nullptr, nullptr, nullptr);
-        sqlite3_close(db);
-    }
+    rc = cpp.flint_sqlcipher::plain_file_with_host(path)
     assert_eq(rc, 0)
     raw := try fs.read_text(path)
     assert(raw.contains("SQLite format 3"))

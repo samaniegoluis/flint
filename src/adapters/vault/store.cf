@@ -448,7 +448,7 @@ fn (self: SqlVaultStore) workspace_put(w: domain.Workspace) -> void! {
 fn (self: SqlVaultStore) workspace_write(w: domain.Workspace, stamp: i64) -> void! {
     try self.conn().run_sql("INSERT INTO workspaces (id, name, layout, cols, rows, places, place_names, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8) ON CONFLICT(id) DO UPDATE SET name = excluded.name, layout = excluded.layout, cols = excluded.cols, rows = excluded.rows, places = excluded.places, place_names = excluded.place_names, updated_at = excluded.updated_at;", [
             sql_text(w.id), sql_text(w.name), sql_text(w.shape.layout), sql_text(domain.tracks_text(w.shape.cols)), sql_text(domain.tracks_text(w.shape.rows)),
-            sql_text(w.shape.places.join(",")), sql_text(w.place_names.join(PLACE_NAMES_SEP)), sql_int(stamp),
+            sql_text(str.join(w.shape.places, ",")), sql_text(str.join(w.place_names, PLACE_NAMES_SEP)), sql_int(stamp),
     ])
 }
 
@@ -460,7 +460,7 @@ fn (self: SqlVaultStore) workspace_drop(id: str) -> void! {
 // ---- Tokens and the activity log (migration 004) ----------------------------------
 
 fn join_ids(ids: []str) -> str {
-    return ids.join(",")
+    return str.join(ids, ",")
 }
 
 fn split_ids(s: str) -> []str {

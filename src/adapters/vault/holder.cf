@@ -25,62 +25,41 @@ pub type SessionHolder struct {
 pub fn new_session_holder() -> SessionHolder {
     mut h := SessionHolder{}
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        h.cell = std::make_shared<flint_vault::SessionCell>();
-    }
+    h.cell = cpp.flint_vault_cell::cell_new()
     return h
 }
 
 fn (self: SessionHolder) hold() {
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        self.cell->op.lock();
-    }
+    cpp.flint_vault_cell::cell_hold(self.cell)
 }
 
 fn (self: SessionHolder) release() {
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        self.cell->op.unlock();
-    }
+    cpp.flint_vault_cell::cell_release(self.cell)
 }
 
 fn (self: SessionHolder) held() -> domain.HeldSession {
     mut s := domain.HeldSession{ unlocked: false, path: "", name: "", id: "", secrets_key: [], cached: false }
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        std::lock_guard<std::mutex> g(self.cell->mtx);
-        s.unlocked = self.cell->unlocked;
-        s.path = self.cell->path;
-        s.name = self.cell->name;
-        s.id = self.cell->id;
-        s.secrets_key = self.cell->secrets_key;
-        s.cached = self.cell->cached;
-    }
+    h := cpp.flint_vault_cell::cell_held(self.cell, mut s.secrets_key)
+    s.unlocked = h.unlocked
+    s.path = h.path
+    s.name = h.name
+    s.id = h.id
+    s.cached = h.cached
     return s
 }
 
 fn (self: SessionHolder) put(s: domain.HeldSession) {
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        std::lock_guard<std::mutex> g(self.cell->mtx);
-        self.cell->wipe();
-        self.cell->unlocked = s.unlocked;
-        self.cell->path = s.path;
-        self.cell->name = s.name;
-        self.cell->id = s.id;
-        self.cell->secrets_key = s.secrets_key;
-        self.cell->cached = s.cached;
-    }
+    cpp.flint_vault_cell::cell_put(self.cell, s.unlocked, s.path, s.name, s.id, s.secrets_key, s.cached)
 }
 
 // Forgets the vault and overwrites its secrets key in the holder.
 fn (self: SessionHolder) wipe() {
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        std::lock_guard<std::mutex> g(self.cell->mtx);
-        self.cell->wipe();
-    }
+    cpp.flint_vault_cell::cell_wipe(self.cell)
 }
 
 // ---- Access state (D-042) --------------------------------------------------------
@@ -88,30 +67,20 @@ fn (self: SessionHolder) wipe() {
 // Someone used the app or its vault now: the page, a terminal tab, a CLI command.
 fn (self: SessionHolder) touch(now_ms: i64) {
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        std::lock_guard<std::mutex> g(self.cell->mtx);
-        self.cell->last_activity_ms = now_ms;
-    }
+    cpp.flint_vault_cell::cell_touch(self.cell, now_ms)
 }
 
 fn (self: SessionHolder) last_activity() -> i64 {
     mut t: i64 = 0
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        std::lock_guard<std::mutex> g(self.cell->mtx);
-        t = self.cell->last_activity_ms;
-    }
+    t = cpp.flint_vault_cell::cell_last_activity(self.cell)
     return t
 }
 
 // A CLI asked to unlock `path`; `caller` is the command, as the unlock screen names it.
 fn (self: SessionHolder) set_ask(path: str, caller: str) {
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        std::lock_guard<std::mutex> g(self.cell->mtx);
-        self.cell->ask_path = path;
-        self.cell->ask_caller = caller;
-    }
+    cpp.flint_vault_cell::cell_set_ask(self.cell, path, caller)
 }
 
 // The pending unlock request: (path, caller), ("", "") for none.
@@ -119,100 +88,68 @@ fn (self: SessionHolder) ask() -> (str, str) {
     mut path := ""
     mut caller := ""
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        std::lock_guard<std::mutex> g(self.cell->mtx);
-        path = self.cell->ask_path;
-        caller = self.cell->ask_caller;
-    }
+    a := cpp.flint_vault_cell::cell_ask(self.cell)
+    path = a.path
+    caller = a.caller
     return (path, caller)
 }
 
 // `path` was locked in this run: it opens again with the master password only.
 fn (self: SessionHolder) mark_relocked(path: str) {
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        std::lock_guard<std::mutex> g(self.cell->mtx);
-        auto& v = self.cell->relocked;
-        if (std::find(v.begin(), v.end(), path) == v.end()) v.push_back(path);
-    }
+    cpp.flint_vault_cell::cell_mark_relocked(self.cell, path)
 }
 
 fn (self: SessionHolder) relocked(path: str) -> bool {
     mut found := false
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        std::lock_guard<std::mutex> g(self.cell->mtx);
-        auto& v = self.cell->relocked;
-        found = std::find(v.begin(), v.end(), path) != v.end();
-    }
+    found = cpp.flint_vault_cell::cell_relocked(self.cell, path)
     return found
 }
 
 fn (self: SessionHolder) clear_relocked(path: str) {
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        std::lock_guard<std::mutex> g(self.cell->mtx);
-        auto& v = self.cell->relocked;
-        v.erase(std::remove(v.begin(), v.end(), path), v.end());
-    }
+    cpp.flint_vault_cell::cell_clear_relocked(self.cell, path)
 }
 
 // The auto-lock setting the lock timer follows (LOCK_AFTER), set at start and on save.
 fn (self: SessionHolder) set_lock_after(setting: str) {
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        std::lock_guard<std::mutex> g(self.cell->mtx);
-        self.cell->lock_after = setting;
-    }
+    cpp.flint_vault_cell::cell_set_lock_after(self.cell, setting)
 }
 
 // Settings' *Notify me of commands run under a grant* (milestone 56): what a grant
 // the unlock screen gives starts with. Set at start and on save.
 fn (self: SessionHolder) set_notify_grants(on: bool) {
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        std::lock_guard<std::mutex> g(self.cell->mtx);
-        self.cell->notify_grants = on;
-    }
+    cpp.flint_vault_cell::cell_set_notify_grants(self.cell, on)
 }
 
 // Settings' *Allow sudo for a while* (milestone 57): whether the root window may give
 // a period and a live one still covers. Set at start and on save.
 fn (self: SessionHolder) set_sudo_periods(on: bool) {
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        std::lock_guard<std::mutex> g(self.cell->mtx);
-        self.cell->sudo_periods = on;
-    }
+    cpp.flint_vault_cell::cell_set_sudo_periods(self.cell, on)
 }
 
 fn (self: SessionHolder) sudo_periods() -> bool {
     mut on := false
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        std::lock_guard<std::mutex> g(self.cell->mtx);
-        on = self.cell->sudo_periods;
-    }
+    on = cpp.flint_vault_cell::cell_sudo_periods(self.cell)
     return on
 }
 
 fn (self: SessionHolder) notify_grants() -> bool {
     mut on := true
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        std::lock_guard<std::mutex> g(self.cell->mtx);
-        on = self.cell->notify_grants;
-    }
+    on = cpp.flint_vault_cell::cell_notify_grants(self.cell)
     return on
 }
 
 fn (self: SessionHolder) lock_after() -> str {
     mut s := ""
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        std::lock_guard<std::mutex> g(self.cell->mtx);
-        s = self.cell->lock_after;
-    }
+    s = cpp.flint_vault_cell::cell_lock_after(self.cell)
     return s
 }
 
@@ -220,19 +157,13 @@ fn (self: SessionHolder) lock_after() -> str {
 // it. Set at start and on save.
 fn (self: SessionHolder) set_approval_wait(ms: i64) {
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        std::lock_guard<std::mutex> g(self.cell->mtx);
-        self.cell->approval_wait_ms = ms;
-    }
+    cpp.flint_vault_cell::cell_set_approval_wait(self.cell, ms)
 }
 
 fn (self: SessionHolder) approval_wait() -> i64 {
     mut ms: i64 = 0
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        std::lock_guard<std::mutex> g(self.cell->mtx);
-        ms = self.cell->approval_wait_ms;
-    }
+    ms = cpp.flint_vault_cell::cell_approval_wait(self.cell)
     return ms
 }
 
@@ -240,38 +171,26 @@ fn (self: SessionHolder) approval_wait() -> i64 {
 // next lock or a failed unlock says otherwise.
 fn (self: SessionHolder) set_lock_reason(reason: str) {
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        std::lock_guard<std::mutex> g(self.cell->mtx);
-        self.cell->lock_reason = reason;
-    }
+    cpp.flint_vault_cell::cell_set_lock_reason(self.cell, reason)
 }
 
 fn (self: SessionHolder) lock_reason() -> str {
     mut r := ""
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        std::lock_guard<std::mutex> g(self.cell->mtx);
-        r = self.cell->lock_reason;
-    }
+    r = cpp.flint_vault_cell::cell_lock_reason(self.cell)
     return r
 }
 
 // The window closed: background loops end.
 fn (self: SessionHolder) set_quitting() {
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        std::lock_guard<std::mutex> g(self.cell->mtx);
-        self.cell->quitting = true;
-    }
+    cpp.flint_vault_cell::cell_set_quitting(self.cell)
 }
 
 fn (self: SessionHolder) quitting() -> bool {
     mut q := false
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        std::lock_guard<std::mutex> g(self.cell->mtx);
-        q = self.cell->quitting;
-    }
+    q = cpp.flint_vault_cell::cell_quitting(self.cell)
     return q
 }
 
@@ -281,26 +200,19 @@ fn (self: SessionHolder) quitting() -> bool {
 // hold with a release.
 fn (self: SessionHolder) access_hold() {
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        self.cell->access_op.lock();
-    }
+    cpp.flint_vault_cell::cell_access_hold(self.cell)
 }
 
 fn (self: SessionHolder) access_release() {
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        self.cell->access_op.unlock();
-    }
+    cpp.flint_vault_cell::cell_access_release(self.cell)
 }
 
 // The grants and waiting approvals. Empty before the first write and after a clear.
 fn (self: SessionHolder) access_book() -> domain.AccessBook {
     mut text := ""
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        std::lock_guard<std::recursive_mutex> g(self.cell->access_op);
-        text = self.cell->access_json;
-    }
+    text = cpp.flint_vault_cell::cell_access_json(self.cell)
     if text.length() == 0 {
         return domain.empty_access_book()
     }
@@ -310,20 +222,14 @@ fn (self: SessionHolder) access_book() -> domain.AccessBook {
 fn (self: SessionHolder) put_access_book(book: domain.AccessBook) {
     text := json.stringify(book)
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        std::lock_guard<std::recursive_mutex> g(self.cell->access_op);
-        self.cell->access_json = text;
-    }
+    cpp.flint_vault_cell::cell_set_access_json(self.cell, text)
 }
 
 // Ends every grant and refuses every waiting approval: the vault locked or another
 // one was opened.
 fn (self: SessionHolder) access_clear() {
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        std::lock_guard<std::recursive_mutex> g(self.cell->access_op);
-        self.cell->access_json.clear();
-    }
+    cpp.flint_vault_cell::cell_access_clear(self.cell)
 }
 
 // ---- Window lock and Remember (milestone 14) ----------------------------------------
@@ -332,19 +238,13 @@ fn (self: SessionHolder) access_clear() {
 // master password or a presence check. The vault and its grants are untouched.
 fn (self: SessionHolder) set_window_locked(locked: bool) {
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        std::lock_guard<std::mutex> g(self.cell->mtx);
-        self.cell->window_locked = locked;
-    }
+    cpp.flint_vault_cell::cell_set_window_locked(self.cell, locked)
 }
 
 fn (self: SessionHolder) window_locked() -> bool {
     mut l := false
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        std::lock_guard<std::mutex> g(self.cell->mtx);
-        l = self.cell->window_locked;
-    }
+    l = cpp.flint_vault_cell::cell_window_locked(self.cell)
     return l
 }
 
@@ -353,22 +253,13 @@ fn (self: SessionHolder) window_locked() -> bool {
 // ticks the box for it, so unlocking it again after a lock keeps it remembered.
 fn (self: SessionHolder) set_remembered(path: str, on: bool) {
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        std::lock_guard<std::mutex> g(self.cell->mtx);
-        auto& v = self.cell->remembered;
-        v.erase(std::remove(v.begin(), v.end(), path), v.end());
-        if (on) v.push_back(path);
-    }
+    cpp.flint_vault_cell::cell_set_remembered(self.cell, path, on)
 }
 
 fn (self: SessionHolder) remembered(path: str) -> bool {
     mut found := false
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        std::lock_guard<std::mutex> g(self.cell->mtx);
-        auto& v = self.cell->remembered;
-        found = std::find(v.begin(), v.end(), path) != v.end();
-    }
+    found = cpp.flint_vault_cell::cell_remembered(self.cell, path)
     return found
 }
 
@@ -378,12 +269,7 @@ fn (self: SessionHolder) set_alerts(t: domain.AlertTarget) {
     server := t.server
     topic := t.topic
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        std::lock_guard<std::mutex> g(self.cell->mtx);
-        self.cell->alerts_on = on;
-        self.cell->alerts_server = std::string(server);
-        self.cell->alerts_topic = std::string(topic);
-    }
+    cpp.flint_vault_cell::cell_set_alerts(self.cell, on, server, topic)
 }
 
 fn (self: SessionHolder) alerts() -> domain.AlertTarget {
@@ -391,12 +277,10 @@ fn (self: SessionHolder) alerts() -> domain.AlertTarget {
     mut server := ""
     mut topic := ""
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        std::lock_guard<std::mutex> g(self.cell->mtx);
-        on = self.cell->alerts_on;
-        server = self.cell->alerts_server;
-        topic = self.cell->alerts_topic;
-    }
+    a := cpp.flint_vault_cell::cell_alerts(self.cell)
+    on = a.on
+    server = a.server
+    topic = a.topic
     return domain.AlertTarget{ on: on, server: server, topic: topic }
 }
 
@@ -405,18 +289,12 @@ fn (self: SessionHolder) alerts() -> domain.AlertTarget {
 // approval, and that must not make the next one look attended.
 fn (self: SessionHolder) set_window_focus(focused: bool, now_ms: i64) {
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        std::lock_guard<std::mutex> g(self.cell->mtx);
-        self.cell->window_focused = focused;
-    }
+    cpp.flint_vault_cell::cell_set_window_focus(self.cell, focused)
 }
 
 fn (self: SessionHolder) note_input(now_ms: i64) {
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        std::lock_guard<std::mutex> g(self.cell->mtx);
-        self.cell->last_input_ms = now_ms;
-    }
+    cpp.flint_vault_cell::cell_note_input(self.cell, now_ms)
 }
 
 // Whether the person is at the window now (domain window_attended).
@@ -424,30 +302,22 @@ fn (self: SessionHolder) attended(now_ms: i64) -> bool {
     mut focused := false
     mut last: i64 = 0
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        std::lock_guard<std::mutex> g(self.cell->mtx);
-        focused = self.cell->window_focused;
-        last = self.cell->last_input_ms;
-    }
+    a := cpp.flint_vault_cell::cell_attention(self.cell)
+    focused = a.focused
+    last = a.last
     return domain.window_attended(focused, last, now_ms)
 }
 
 fn (self: SessionHolder) set_alert_status(st: domain.AlertStatus) {
     text := json.stringify(st)
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        std::lock_guard<std::mutex> g(self.cell->mtx);
-        self.cell->alert_status_json = std::string(text);
-    }
+    cpp.flint_vault_cell::cell_set_alert_status(self.cell, text)
 }
 
 fn (self: SessionHolder) alert_status() -> domain.AlertStatus {
     mut text := ""
     // CFIRE-UPSTREAM: CF-026
-    cpp {
-        std::lock_guard<std::mutex> g(self.cell->mtx);
-        text = self.cell->alert_status_json;
-    }
+    text = cpp.flint_vault_cell::cell_alert_status(self.cell)
     if text.length() == 0 {
         return domain.no_alert_status()
     }

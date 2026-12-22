@@ -1,0 +1,18 @@
+package main
+
+import cpp "h.hpp"
+
+test "a C++ vector's elements are typed in .cf" {
+    r := cpp.ns::rows()
+    mut total: i64 = 0
+    for w in r.widths {
+        n: i64 = w
+        total += n
+    }
+    for row in r.rows {
+        for x in row {
+            total += x
+        }
+    }
+    assert_eq(total, 9)
+}
