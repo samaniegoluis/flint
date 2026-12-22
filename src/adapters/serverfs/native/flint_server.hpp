@@ -25,6 +25,16 @@
 
 namespace flint_server {
 
+// CFIRE-UPSTREAM: CF-031
+// Whether this build is for Windows (store_test.cf skips the POSIX-mode check there).
+inline bool on_windows() {
+#if defined(_WIN32)
+    return true;
+#else
+    return false;
+#endif
+}
+
 // Whether a folder can be flushed by opening it with core:fs (`fs.open` + `sync()`).
 // Windows' CRT opens no folder ("Permission denied"), and core:fs has no other way
 // (CF-168). The server ships for Linux; on the Windows test VM a rename into a folder is
@@ -102,6 +112,19 @@ inline bool port_free(const std::string& host, int port, std::string& err) {
     if (try_bind(AF_INET, reinterpret_cast<sockaddr*>(&a4), sizeof(a4), false) == 1) return true;
     err = "the port is in use";
     return false;
+}
+
+// port_free for .cf (milestone 113): its answer and reason as one value, since a `str`
+// cannot come back through a reference parameter.
+struct PortCheck {
+    bool ok = false;
+    std::string reason;
+};
+
+inline PortCheck port_check(std::string_view host, int port) {
+    PortCheck r;
+    r.ok = port_free(std::string(host), port, r.reason);
+    return r;
 }
 
 } // namespace flint_server

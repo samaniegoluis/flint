@@ -1,0 +1,8 @@
+package build
+
+import "core:build"
+
+// CF-253: a str parameter to a C++ template
+X := build.Executable("x", {
+    Entry: "repro_test.cf",
+})

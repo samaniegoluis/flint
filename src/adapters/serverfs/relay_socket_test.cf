@@ -77,7 +77,7 @@ test "the wait answers a ping, sees a pong, leaves data for recv_text and sees t
     time.sleep_ms(300)
     srv.stop()
     out := seen.with_lock(|l: []str| -> str {
-        return l.join(",")
+        return str.join(l, ",")
     })
     assert_eq(out, "w3,w1,m:hi,w2,w1,m:bye,w1,end")
 }
@@ -106,7 +106,7 @@ test "with nothing sent the wait comes back idle at its deadline, the socket sti
     c.close()
     srv.stop()
     out := seen.with_lock(|l: []str| -> str {
-        return l.join(",")
+        return str.join(l, ",")
     })
     assert_eq(out, "0,true,true")
 }

@@ -12,9 +12,9 @@ pub fn listen_refusal(host: str, port: u16) -> str {
     mut reason := ""
     p := i32(port)
     // CFIRE-UPSTREAM: CF-208
-    cpp {
-        ok = flint_server::port_free(host, p, reason);
-    }
+    r := cpp.flint_server::port_check(host, p)
+    ok = r.ok
+    reason = r.reason
     if ok {
         return ""
     }

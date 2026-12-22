@@ -4697,3 +4697,9 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
 - **Repro:** `tools/cfire-repros/cf-252/`: a method `add` calling `cpp.ns::add(a, self.k)`. Fixed when it compiles and gives 7.
 - **Workaround in Flint:** each header's functions are named apart from the `.cf` function that calls them (`flint_sodium::aead_seal` for `seal`); no shim.
 - **Ideal:** a `cpp.`-qualified name is looked up in C++ only.
+
+### CF-253 · bug · `confirmed`: a `str` parameter passed to a C++ function template's `std::string_view` parameter does not compile
+- **Seen (milestone 113, 2026-12-22) [ran, `v0.15.2`, macOS]:** `serverfs/relay_socket.cf` calling the template `flint_relay_socket::close_lingering(Conn&, int, std::string_view, int)` with its own `reason: str` parameter: clang says "no matching function for call to 'close_lingering'". The argument goes through `cfire::c_arg`, which makes a view into a `CStrViewHolder`; reaching `std::string_view` from it takes two user conversions. A non-template function with the same parameter compiles (cfire knows its signature), and so does an owned local (`std::string` gives a `const char*`).
+- **Repro:** `tools/cfire-repros/cf-253/`: `fn through(s: str)` calling the template `ns::len_plus(i64(1), s)`. Fixed when it compiles and gives 4.
+- **Workaround in Flint:** an owned copy before the call (`why: str = reason`), tagged `CF-253`.
+- **Ideal:** a `str` argument to a C++ template is passed as `std::string_view` (or the holder converts to it).

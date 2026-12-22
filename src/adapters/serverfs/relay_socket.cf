@@ -23,9 +23,7 @@ pub RELAY_FRAME_GONE: i32 = -1
 pub fn relay_wait_frame(mut ws: websocket.Conn, ms: i32) -> i32 {
     mut r: i32 = 0
     // CFIRE-UPSTREAM: CF-233
-    cpp {
-        r = flint_relay_socket::wait_frame(ws, ms);
-    }
+    r = cpp.flint_relay_socket::wait_frame(mut ws, ms)
     return r
 }
 
@@ -36,8 +34,8 @@ pub fn relay_wait_frame(mut ws: websocket.Conn, ms: i32) -> i32 {
 pub fn relay_close(mut ws: websocket.Conn, code: u16, reason: str, linger_ms: i32) {
     c := i32(code)
     // CFIRE-UPSTREAM: CF-233
-    cpp {
-        flint_relay_socket::close_lingering(ws, c, reason, linger_ms);
-    }
+    // An owned copy: a `str` parameter reaches a C++ template only through one (CF-253).
+    why: str = reason
+    cpp.flint_relay_socket::close_lingering(mut ws, c, why, linger_ms)
     ws.close(code, reason)
 }

@@ -153,11 +153,7 @@ test "the files are written owner-only" {
     // 2026-11-18: skipped there; the server ships for Linux).
     mut windows := false
     // CFIRE-UPSTREAM: CF-031
-    cpp {
-#if defined(_WIN32)
-        windows = true;
-#endif
-    }
+    windows = cpp.flint_server::on_windows()
     if windows {
         println("SKIP: no POSIX modes on Windows")
         return

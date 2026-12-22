@@ -135,9 +135,7 @@ fn write_synced(path: str, data: str) -> void! {
 fn sync_folder(path: str) -> void! {
     mut can := true
     // CFIRE-UPSTREAM: CF-168
-    cpp {
-        can = flint_server::folders_sync();
-    }
+    can = cpp.flint_server::folders_sync()
     if !can {
         return
     }

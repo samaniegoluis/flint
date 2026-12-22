@@ -1,0 +1,13 @@
+package main
+
+import cpp "h.hpp"
+
+// A `str` parameter (a view) reaches a template only through an owned local.
+fn through(s: str) -> i64 {
+    n: i64 = cpp.ns::len_plus(i64(1), s)
+    return n
+}
+
+test "a str parameter reaches a C++ template's string_view" {
+    assert_eq(through("abc"), 4)
+}
