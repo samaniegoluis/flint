@@ -4691,3 +4691,9 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
 - **Repro:** `tools/cfire-repros/cf-251/`: a test calling `r.header("etag")` on a `Response` with that header set. Fixed when it compiles and reads it.
 - **Workaround in Flint:** `uievents.window_hidden(app)`, a `cpp` block calling the runtime's method (`adapters/uievents/window_hidden.cf`); the vault server's catch-all route is its `use()` middleware, which answers every request but the relay's upgrade (`drivers/vault-server/listen.cf`); the server's test reads a header by looping over `headers` (`listen_test.cf`'s `header_of`) and checks the status instead of the wire. Tagged `CF-251`.
 - **Ideal:** the catalog lists every public method the runtime defines, or Sema reads them from the headers.
+
+### CF-252 · bug · `confirmed`: a `cpp.ns::f(...)` call inside a `.cf` function or method named `f` is bound to the `.cf` one
+- **Seen (milestone 113, 2026-12-22) [ran, `v0.15.2`, macOS]:** lifting `sodium.cf`'s blocks into `flint_sodium.hpp`, `fn (self: Sodium) seal(...)` calling `cpp.flint_sodium::seal(sealed, plaintext, aad, key)` fails with "call to 'seal' expects at most 3 argument(s), got 4" (`cfire/ARITY-MISMATCH`), and `fn wipe(mut buf)` calling `cpp.flint_sodium::wipe(buf)` with `cfire/MUT-CALLSITE`: the qualified name resolves to the enclosing `.cf` function. The same call from a function of another name reaches C++.
+- **Repro:** `tools/cfire-repros/cf-252/`: a method `add` calling `cpp.ns::add(a, self.k)`. Fixed when it compiles and gives 7.
+- **Workaround in Flint:** each header's functions are named apart from the `.cf` function that calls them (`flint_sodium::aead_seal` for `seal`); no shim.
+- **Ideal:** a `cpp.`-qualified name is looked up in C++ only.

@@ -5,4 +5,4 @@
 Name: flint-root-native
 Description: Native shim for flint-update-root
 Version: 1
-Cflags: -I${pcfiledir}/../../rootupdate/native
+Cflags: -I${pcfiledir}/../../crypto/native -I${pcfiledir}/../../rootupdate/native

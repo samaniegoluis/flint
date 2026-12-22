@@ -31,10 +31,7 @@ fn (self: Sodium) kx_keypair() -> KxKeyPair {
     mut pk := make([]byte, KX_PUBLIC_LEN)
     mut sk := make([]byte, KX_SECRET_LEN)
     // CFIRE-UPSTREAM: CF-006
-    cpp {
-        static_assert(crypto_kx_PUBLICKEYBYTES == 32 && crypto_kx_SECRETKEYBYTES == 32);
-        crypto_kx_keypair(cfire::c_arg(pk.data()), cfire::c_arg(sk.data()));
-    }
+    cpp.flint_sodium::kx_make_pair(pk, sk)
     return KxKeyPair{ public_key: pk, secret_key: sk }
 }
 
@@ -48,10 +45,7 @@ fn (self: Sodium) kx_seed_keypair(seed: []byte) -> KxKeyPair! {
     mut sk := make([]byte, KX_SECRET_LEN)
     mut rc: i32 = 0
     // CFIRE-UPSTREAM: CF-006
-    cpp {
-        static_assert(crypto_kx_SEEDBYTES == 32);
-        rc = crypto_kx_seed_keypair(cfire::c_arg(pk.data()), cfire::c_arg(sk.data()), cfire::c_arg(seed.data()));
-    }
+    rc = cpp.flint_sodium::kx_make_seed_pair(pk, sk, seed)
     if rc != 0 {
         return error("internal: kx seed key pair failed")
     }
@@ -66,12 +60,7 @@ fn (self: Sodium) kx_client_session_keys(client: KxKeyPair, server_public: []byt
     mut tx := make([]byte, KX_SESSION_LEN)
     mut rc: i32 = 0
     // CFIRE-UPSTREAM: CF-006
-    cpp {
-        static_assert(crypto_kx_SESSIONKEYBYTES == 32);
-        rc = crypto_kx_client_session_keys(cfire::c_arg(rx.data()), cfire::c_arg(tx.data()),
-            cfire::c_arg(client.public_key.data()), cfire::c_arg(client.secret_key.data()),
-            cfire::c_arg(server_public.data()));
-    }
+    rc = cpp.flint_sodium::kx_client_keys(rx, tx, client.public_key, client.secret_key, server_public)
     if rc != 0 {
         return error("invalid: the other end's public key is not usable")
     }
@@ -85,11 +74,7 @@ fn (self: Sodium) kx_server_session_keys(server: KxKeyPair, client_public: []byt
     mut tx := make([]byte, KX_SESSION_LEN)
     mut rc: i32 = 0
     // CFIRE-UPSTREAM: CF-006
-    cpp {
-        rc = crypto_kx_server_session_keys(cfire::c_arg(rx.data()), cfire::c_arg(tx.data()),
-            cfire::c_arg(server.public_key.data()), cfire::c_arg(server.secret_key.data()),
-            cfire::c_arg(client_public.data()));
-    }
+    rc = cpp.flint_sodium::kx_server_keys(rx, tx, server.public_key, server.secret_key, client_public)
     if rc != 0 {
         return error("invalid: the other end's public key is not usable")
     }
@@ -120,10 +105,9 @@ fn (self: Sodium) pad(data: []byte, block: i64) -> []byte! {
     mut padded_len: i64 = 0
     mut rc: i32 = 0
     // CFIRE-UPSTREAM: CF-006
-    cpp {
-        size_t out_len = 0;
-        rc = sodium_pad(&out_len, cfire::c_arg(buf.data()), data.size(), block, buf.size());
-        padded_len = out_len;
+    padded_len = cpp.flint_sodium::pad_len(buf, data.length(), block)
+    if padded_len < 0 {
+        rc = -1
     }
     if rc != 0 || padded_len != total {
         return error("internal: padding failed")
@@ -139,10 +123,9 @@ fn (self: Sodium) unpad(padded: []byte, block: i64) -> []byte! {
     mut n: i64 = 0
     mut rc: i32 = 0
     // CFIRE-UPSTREAM: CF-006
-    cpp {
-        size_t out_len = 0;
-        rc = sodium_unpad(&out_len, cfire::c_arg(padded.data()), padded.size(), block);
-        n = out_len;
+    n = cpp.flint_sodium::unpad_len(padded, block)
+    if n < 0 {
+        rc = -1
     }
     if rc != 0 {
         return error("invalid: the message's padding is wrong")
@@ -164,10 +147,7 @@ fn (self: Sodium) keyed_digest(key: []byte, data: []byte) -> []byte! {
     mut out := make([]byte, 32)
     mut rc: i32 = 0
     // CFIRE-UPSTREAM: CF-006
-    cpp {
-        rc = crypto_generichash(cfire::c_arg(out.data()), out.size(), cfire::c_arg(data.data()), data.size(),
-            cfire::c_arg(key.data()), key.size());
-    }
+    rc = cpp.flint_sodium::keyed_generichash(out, data, key)
     if rc != 0 {
         return error("internal: keyed hash failed")
     }
@@ -186,20 +166,14 @@ fn (self: Sodium) box_seal_open(keys: domain.MobileBoxKeys, sealed: []byte) -> [
     }
     mut overhead: i64 = 0
     // CFIRE-UPSTREAM: CF-006
-    cpp {
-        static_assert(crypto_box_PUBLICKEYBYTES == 32 && crypto_box_SECRETKEYBYTES == 32);
-        overhead = crypto_box_SEALBYTES;
-    }
+    overhead = cpp.flint_sodium::box_seal_overhead()
     if sealed.length() <= overhead {
         return error("invalid: a sealed box too short")
     }
     mut out := make([]byte, sealed.length() - overhead)
     mut rc: i32 = 0
     // CFIRE-UPSTREAM: CF-006
-    cpp {
-        rc = crypto_box_seal_open(cfire::c_arg(out.data()), cfire::c_arg(sealed.data()), sealed.size(),
-            cfire::c_arg(keys.public_key.data()), cfire::c_arg(keys.secret_key.data()));
-    }
+    rc = cpp.flint_sodium::open_sealed_box(out, sealed, keys.public_key, keys.secret_key)
     if rc != 0 {
         return error("invalid: the sealed box does not open with this key")
     }
@@ -214,15 +188,11 @@ fn (self: Sodium) box_seal(public_key: []byte, msg: []byte) -> []byte! {
     }
     mut overhead: i64 = 0
     // CFIRE-UPSTREAM: CF-006
-    cpp {
-        overhead = crypto_box_SEALBYTES;
-    }
+    overhead = cpp.flint_sodium::box_seal_overhead()
     mut out := make([]byte, msg.length() + overhead)
     mut rc: i32 = 0
     // CFIRE-UPSTREAM: CF-006
-    cpp {
-        rc = crypto_box_seal(cfire::c_arg(out.data()), cfire::c_arg(msg.data()), msg.size(), cfire::c_arg(public_key.data()));
-    }
+    rc = cpp.flint_sodium::seal_box(out, msg, public_key)
     if rc != 0 {
         return error("internal: sealing failed")
     }

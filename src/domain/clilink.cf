@@ -202,7 +202,7 @@ pub fn path_with_cli(bin: str, probes: []PathEntryProbe) -> str {
             out.push(p.entry)
         }
     }
-    return out.join(";")
+    return str.join(out, ";")
 }
 
 // The Path without this copy's folder (other entries, ours or not, stay).
@@ -213,5 +213,5 @@ pub fn path_without_cli(bin: str, probes: []PathEntryProbe) -> str {
             out.push(p.entry)
         }
     }
-    return out.join(";")
+    return str.join(out, ";")
 }

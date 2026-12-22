@@ -6,7 +6,7 @@ package flint_crypto
 // XChaCha20-Poly1305 AEAD. No primitive here is implemented by hand (Principle 4).
 
 // CFIRE-UPSTREAM: CF-006
-import cpp "sodium.h"
+import cpp "flint_sodium.hpp"
 
 KEY_LEN: i64 = 32
 SALT_LEN: i64 = 16
@@ -24,9 +24,7 @@ pub type Sodium struct {
 fn init_sodium() -> bool {
     mut rc: i32 = 0
     // CFIRE-UPSTREAM: CF-006
-    cpp {
-        rc = sodium_init();
-    }
+    rc = cpp.flint_sodium::init()
     return rc >= 0
 }
 
@@ -42,9 +40,7 @@ pub fn new_sodium() -> Sodium! {
 fn (self: Sodium) random_bytes(n: i64) -> []byte {
     mut buf := make([]byte, n)
     // CFIRE-UPSTREAM: CF-006
-    cpp {
-        randombytes_buf(cfire::c_arg(buf.data()), buf.size());
-    }
+    cpp.flint_sodium::random_fill(buf)
     return buf
 }
 
@@ -57,11 +53,7 @@ fn (self: Sodium) derive_key(password: str, salt: []byte, ops: u64, mem_bytes: i
     mut key := make([]byte, KEY_LEN)
     mut rc: i32 = 0
     // CFIRE-UPSTREAM: CF-006
-    cpp {
-        rc = crypto_pwhash(cfire::c_arg(key.data()), key.size(), password.data(), password.size(),
-            cfire::c_arg(salt.data()), static_cast<unsigned long long>(ops), static_cast<size_t>(mem_bytes),
-            crypto_pwhash_ALG_ARGON2ID13);
-    }
+    rc = cpp.flint_sodium::pwhash(key, password, salt, ops, mem_bytes)
     if rc != 0 {
         return error("internal: key derivation failed (out of memory)")
     }
@@ -80,11 +72,7 @@ fn (self: Sodium) derive_subkey(master: []byte, id: u64, kdf_context: str) -> []
     mut sub := make([]byte, KEY_LEN)
     mut rc: i32 = 0
     // CFIRE-UPSTREAM: CF-006
-    cpp {
-        static_assert(crypto_kdf_KEYBYTES == 32 && crypto_kdf_CONTEXTBYTES == 8);
-        rc = crypto_kdf_derive_from_key(cfire::c_arg(sub.data()), sub.size(), static_cast<uint64_t>(id),
-            kdf_context.data(), cfire::c_arg(master.data()));
-    }
+    rc = cpp.flint_sodium::kdf(sub, id, kdf_context, master)
     if rc != 0 {
         return error("internal: subkey derivation failed")
     }
@@ -100,9 +88,7 @@ fn (self: Sodium) digest(data: []byte, out_len: i64) -> []byte! {
     mut res := make([]byte, out_len)
     mut rc: i32 = 0
     // CFIRE-UPSTREAM: CF-006
-    cpp {
-        rc = crypto_generichash(cfire::c_arg(res.data()), res.size(), cfire::c_arg(data.data()), data.size(), nullptr, 0);
-    }
+    rc = cpp.flint_sodium::generichash(res, data)
     if rc != 0 {
         return error("internal: digest failed")
     }
@@ -119,9 +105,7 @@ fn (self: Sodium) equal(a: []byte, b: []byte) -> bool {
     }
     mut rc: i32 = -1
     // CFIRE-UPSTREAM: CF-006
-    cpp {
-        rc = sodium_memcmp(cfire::c_arg(a.data()), cfire::c_arg(b.data()), a.size());
-    }
+    rc = cpp.flint_sodium::compare(a, b)
     return rc == 0
 }
 
@@ -133,9 +117,7 @@ fn (self: Sodium) update_verify(message: []byte, signature: []byte, public_key: 
     }
     mut rc: i32 = -1
     // CFIRE-UPSTREAM: CF-006
-    cpp {
-        rc = crypto_sign_verify_detached(cfire::c_arg(signature.data()), cfire::c_arg(message.data()), message.size(), cfire::c_arg(public_key.data()));
-    }
+    rc = cpp.flint_sodium::sign_verify(signature, message, public_key)
     return rc == 0
 }
 
@@ -147,14 +129,7 @@ fn (self: Sodium) seal(key: []byte, plaintext: []byte, aad: []byte) -> []byte! {
     mut sealed := make([]byte, NONCE_LEN + plaintext.length() + TAG_LEN)
     mut rc: i32 = 0
     // CFIRE-UPSTREAM: CF-006
-    cpp {
-        randombytes_buf(cfire::c_arg(sealed.data()), crypto_aead_xchacha20poly1305_ietf_NPUBBYTES);
-        unsigned long long clen = 0;
-        rc = crypto_aead_xchacha20poly1305_ietf_encrypt(
-            cfire::c_arg(sealed.data()) + crypto_aead_xchacha20poly1305_ietf_NPUBBYTES, &clen,
-            cfire::c_arg(plaintext.data()), plaintext.size(), cfire::c_arg(aad.data()), aad.size(),
-            nullptr, cfire::c_arg(sealed.data()), cfire::c_arg(key.data()));
-    }
+    rc = cpp.flint_sodium::aead_seal(sealed, plaintext, aad, key)
     if rc != 0 {
         return error("internal: encryption failed")
     }
@@ -172,14 +147,7 @@ fn (self: Sodium) unseal(key: []byte, sealed: []byte, aad: []byte) -> []byte! {
     mut plain := make([]byte, sealed.length() - NONCE_LEN - TAG_LEN)
     mut rc: i32 = 0
     // CFIRE-UPSTREAM: CF-006
-    cpp {
-        unsigned long long mlen = 0;
-        rc = crypto_aead_xchacha20poly1305_ietf_decrypt(
-            cfire::c_arg(plain.data()), &mlen, nullptr,
-            cfire::c_arg(sealed.data()) + crypto_aead_xchacha20poly1305_ietf_NPUBBYTES,
-            sealed.size() - crypto_aead_xchacha20poly1305_ietf_NPUBBYTES,
-            cfire::c_arg(aad.data()), aad.size(), cfire::c_arg(sealed.data()), cfire::c_arg(key.data()));
-    }
+    rc = cpp.flint_sodium::aead_open(plain, sealed, aad, key)
     if rc != 0 {
         return error("invalid: a sealed value failed to open (wrong key or tampered data)")
     }
@@ -199,25 +167,19 @@ fn (self: Sodium) wipe(mut buf: []byte) {
 // value is never a constant.
 fn (self: Sodium) wipe_text(text: str) {
     // CFIRE-UPSTREAM: CF-124
-    cpp {
-        if (!text.empty()) sodium_memzero(const_cast<void*>(static_cast<const void*>(text.data())), text.size());
-    }
+    cpp.flint_sodium::memzero_text(text)
 }
 
 // Overwrites a buffer that held key material.
 fn wipe(mut buf: []byte) {
     // CFIRE-UPSTREAM: CF-006
-    cpp {
-        sodium_memzero(cfire::c_arg(buf.data()), buf.size());
-    }
+    cpp.flint_sodium::memzero(buf)
 }
 
 pub fn sodium_version() -> str {
     mut v := ""
     // CFIRE-UPSTREAM: CF-006
-    cpp {
-        v = sodium_version_string();
-    }
+    v = cpp.flint_sodium::version_text()
     return v
 }
 
@@ -227,31 +189,9 @@ fn (self: Sodium) update_file_sha256(path: str) -> str! {
     mut hex := ""
     mut why := ""
     // CFIRE-UPSTREAM: CF-006
-    cpp {
-        std::FILE* f = std::fopen(std::string(path).c_str(), "rb");
-        if (!f) {
-            why = "cannot open the download";
-        } else {
-            crypto_hash_sha256_state st;
-            crypto_hash_sha256_init(&st);
-            std::vector<unsigned char> buf(1 << 16);
-            size_t n = 0;
-            while ((n = std::fread(buf.data(), 1, buf.size(), f)) > 0) {
-                crypto_hash_sha256_update(&st, buf.data(), n);
-            }
-            bool bad = std::ferror(f) != 0;
-            std::fclose(f);
-            if (bad) {
-                why = "cannot read the download";
-            } else {
-                unsigned char out[crypto_hash_sha256_BYTES];
-                crypto_hash_sha256_final(&st, out);
-                char text[crypto_hash_sha256_BYTES * 2 + 1];
-                sodium_bin2hex(text, sizeof text, out, sizeof out);
-                hex = text;
-            }
-        }
-    }
+    r := cpp.flint_sodium::file_sha256(path)
+    hex = r.hex
+    why = r.why
     if why.length() > 0 {
         return error("io: " + why)
     }

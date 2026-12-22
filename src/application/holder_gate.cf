@@ -85,7 +85,7 @@ pub fn gate_refuse(msg: str) -> GateOutcome {
 pub fn gate_activity_command(words: str, ask: domain.TokenAsk, sudo: domain.SudoAsk) -> str {
     if sudo.host.length() > 0 {
         // The whole command, as approved: what ran as root (milestone 13).
-        return "flint exec {sudo.host} --sudo -- {quoted_argv(sudo.argv).join(" ")}"
+        return "flint exec {sudo.host} --sudo -- {str.join(quoted_argv(sudo.argv), " ")}"
     }
     if ask.name.length() > 0 {
         return "{words} '{ask.name}' ({ask.allows} on {ask.reaches}, {ask.ttl})"

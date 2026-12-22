@@ -407,9 +407,9 @@ test "two active pairings of one machine from an older app: the newest stays, a 
     for r in try pw.store.phone_pairings() {
         states.push("{r.pairing.length() > 0 && r.pairing == first.pairing}:{r.pairing == old.pairing}:{r.state}")
     }
-    assert(states.contains("true:false:active"), states.join(" "))
-    assert(states.contains("false:true:leaving"), states.join(" "))
-    assert(states.contains("false:false:pending"), states.join(" "))
+    assert(states.contains("true:false:active"), str.join(states, " "))
+    assert(states.contains("false:true:leaving"), str.join(states, " "))
+    assert(states.contains("false:false:pending"), str.join(states, " "))
     phone_pairs_tidy(pw.signer, mut pw.store, 11000)
     assert_eq((try pw.store.phone_pairings()).length(), i64(3), "tidy again changes nothing")
 }

@@ -39,14 +39,14 @@ test "a plain exec reaches the phone with its argv, host, jump and user on the w
         return
     }
     assert_eq(r.kind, "exec")
-    assert_eq(r.argv.join(" "), "git pull --ff-only")
+    assert_eq(str.join(r.argv, " "), "git pull --ff-only")
     assert_eq(r.host, "prod-api-01")
     assert_eq(r.jump, "bastion")
     assert_eq(r.user, "luis")
     assert(!r.root)
     assert_eq(r.asked, 6000)
     assert_eq(r.expires, 6000 + APPROVAL_WAIT_MS)
-    assert_eq(r.durations.join(" "), "once 15m 1h 4h lock")
+    assert_eq(str.join(r.durations, " "), "once 15m 1h 4h lock")
     assert(r.caller.length() > 0)
 }
 
@@ -75,13 +75,13 @@ test "a sudo request offers periods only while they are on" {
     }
     assert_eq(off.kind, "sudo")
     assert(off.root && off.has_password)
-    assert_eq(off.argv.join(" "), "systemctl restart nginx")
-    assert_eq(off.durations.join(" "), "once")
+    assert_eq(str.join(off.argv, " "), "systemctl restart nginx")
+    assert_eq(str.join(off.durations, " "), "once")
     on := desk_request(desk_sudo("s1", true), desk_cat(), true, 0) or {
         assert(false)
         return
     }
-    assert_eq(on.durations.join(" "), "once 2m 5m 15m")
+    assert_eq(str.join(on.durations, " "), "once 2m 5m 15m")
 }
 
 test "a copy, a tunnel, a token, an unknown host or a cut command waits at the desk" {
@@ -161,7 +161,7 @@ test "an exec allowed for an hour is a grant on its host, approved by the phone"
     assert(got.given)
     g := b.grants[0]
     assert_eq(g.id, "g1")
-    assert_eq(g.scope.hosts.join(","), "h-api")
+    assert_eq(str.join(g.scope.hosts, ","), "h-api")
     assert(g.exec && g.read && !g.write && !g.root)
     assert_eq(g.expires_ms, 2000 + 3600000)
     assert(g.notify)
@@ -170,7 +170,7 @@ test "an exec allowed for an hour is a grant on its host, approved by the phone"
     assert_eq(b.pending[0].state, APPROVAL_ALLOWED)
     assert(!b.pending[0].once)
     mg := desk_mobile_grant(g, desk_cat(), 100)
-    assert_eq(mg.hosts.join(","), "prod-api-01")
+    assert_eq(str.join(mg.hosts, ","), "prod-api-01")
     assert_eq(mg.expires, 2000 + 3600000 + 100)
     assert_eq(mg.approved.by, "phone")
     mut b2 := desk_book([desk_exec("a2")])
@@ -200,7 +200,7 @@ test "a sudo allowed once is the window's allow; for 5 minutes, a root period th
     g := b.grants[0]
     assert(g.root && g.notify)
     assert_eq(g.duration, "5m")
-    assert_eq(g.scope.hosts.join(","), "h-api")
+    assert_eq(str.join(g.scope.hosts, ","), "h-api")
     assert_eq(g.approved_by, "phone")
 }
 
@@ -330,17 +330,17 @@ test "a grant says what it allows and what it covers: hosts, groups or the whole
     g.scope = AccessScope{ all: true, groups: [], hosts: [] }
     mg := desk_mobile_grant(g, cat, 0)
     assert(mg.all)
-    assert_eq(mg.actions.join(","), "read")
+    assert_eq(str.join(mg.actions, ","), "read")
     assert_eq(mg.hosts.length(), 0)
     g.exec = true
     g.write = true
     g.scope = AccessScope{ all: false, groups: ["g2", "gone"], hosts: ["h-api"] }
     mg2 := desk_mobile_grant(g, cat, 0)
     assert(!mg2.all)
-    assert_eq(mg2.actions.join(","), "read,exec,write")
-    assert_eq(mg2.groups.join(","), "ops/db")
-    assert_eq(mg2.hosts.join(","), "prod-api-01")
+    assert_eq(str.join(mg2.actions, ","), "read,exec,write")
+    assert_eq(str.join(mg2.groups, ","), "ops/db")
+    assert_eq(str.join(mg2.hosts, ","), "prod-api-01")
     mut root := Grant{ id: "r" }
     root.root = true
-    assert_eq(grant_actions(root).join(","), "exec")
+    assert_eq(str.join(grant_actions(root), ","), "exec")
 }

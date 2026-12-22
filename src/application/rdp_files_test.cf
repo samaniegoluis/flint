@@ -61,7 +61,7 @@ fn names_of(l: domain.RdpClipList) -> str {
         }
         names.push("{f.name}:{kind}:{f.size}")
     }
-    return names.join(",")
+    return str.join(names, ",")
 }
 
 test "a file list names each entry from what was copied, a folder's entries after it" {
@@ -108,7 +108,7 @@ test "a paste of files gets the list read then; a locked window or no files gets
     answer_remote_files(mut rd, mut nothing, local, "t1", true)
     mut gone := FilesClipboard{ files: ["/nowhere"], text: "", copies: 0 }
     answer_remote_files(mut rd, mut gone, local, "t1", true)
-    assert_eq(rd.file_answers.join(","), "ok notes.txt,fail,fail,fail")
+    assert_eq(str.join(rd.file_answers, ","), "ok notes.txt,fail,fail,fail")
 }
 
 test "the announce offers files when the clipboard holds them" {
@@ -135,5 +135,5 @@ test "a running desktop answers the remote's paste of files" {
     mut sink := FakeDesktopSink{ ready: [], locked: false, cursors: [], graphics: [], remote_files: [], saves: [] }
     mut clip := FilesClipboard{ files: ["/home/me/Photos/2026"], text: "", copies: 0 }
     try run_remote_desktop(crypto, mut store, s, mut rd, no_prompter(), mut sink, mut clip, photos_tree(), mut ui0, rdp_req("win"))
-    assert_eq(rd.file_answers.join(","), "ok 2026,2026\\año ✓.png")
+    assert_eq(str.join(rd.file_answers, ","), "ok 2026,2026\\año ✓.png")
 }

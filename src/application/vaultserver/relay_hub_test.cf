@@ -138,7 +138,7 @@ fn frame_seqs(frames: []str) -> str {
             out_s.push("{e.dir}{e.seq}")
         }
     }
-    return out_s.join(",")
+    return str.join(out_s, ",")
 }
 
 // --- pairing ---------------------------------------------------------------------

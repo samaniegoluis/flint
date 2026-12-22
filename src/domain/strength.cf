@@ -153,7 +153,7 @@ fn strength_user_words(user_words: []str) -> StrengthWords {
             }
         }
     }
-    add_strength_words(mut w, "user_inputs", [mine.join(" ")])
+    add_strength_words(mut w, "user_inputs", [str.join(mine, " ")])
     return w
 }
 

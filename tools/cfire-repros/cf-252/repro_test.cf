@@ -1,0 +1,18 @@
+package main
+
+import cpp "h.hpp"
+
+type T struct {
+    k: i64
+}
+
+// The method's own name, called through `cpp.ns::`: Sema binds it to the method.
+fn (self: T) add(a: i64) -> i64 {
+    n: i64 = cpp.ns::add(a, self.k)
+    return n
+}
+
+test "a cpp-qualified call reaches the C++ function, not the method of the same name" {
+    t := T{ k: 2 }
+    assert_eq(t.add(5), 7)
+}

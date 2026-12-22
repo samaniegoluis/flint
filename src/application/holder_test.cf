@@ -565,7 +565,7 @@ test "a waiting request reaches a phone that may answer, once, and is only count
             at_desk += 1
         }
     }
-    assert_eq(to_answer, 1, ev.logged.join(" | "))
+    assert_eq(to_answer, 1, str.join(ev.logged, " | "))
     assert_eq(at_desk, 1)
     // Nothing changed: nothing is sent again.
     before := ev.logged.length()
@@ -612,7 +612,7 @@ test "a grant given, used or stopped sends every phone its state again, with wha
     relay_both_online(mut desk, book)
     mut ev := new_fake_front()
     phone_push_states(FakeCrypto{ derive_calls: 0 }, w.c, w.c, gw.store, gw.tokens, w.keys, w.files, h, mut ev, h, mut target, mut desk, false, mut cl, mut sock)
-    assert_eq(count_logged(ev, ", 0 grants"), 2, ev.logged.join(" | "))
+    assert_eq(count_logged(ev, ", 0 grants"), 2, str.join(ev.logged, " | "))
     mut ab := domain.empty_access_book()
     ab.grants = [relay_grant("g1", gw, h.now_ms() + 3600000)]
     h.put_access_book(ab)
@@ -769,7 +769,7 @@ test "a locked machine sends every phone lock, and again when a CLI starts waiti
     mut desk := new_phone_desk(h.wall_ms() - h.now_ms())
     mut ev := new_fake_front()
     phone_push_states(FakeCrypto{ derive_calls: 0 }, w.c, w.c, gw.store, gw.tokens, w.keys, w.files, h, mut ev, h, mut target, mut desk, true, mut cl, mut sock)
-    assert_eq(count_logged(ev, ": locked"), 2, ev.logged.join(" | "))
+    assert_eq(count_logged(ev, ": locked"), 2, str.join(ev.logged, " | "))
     phone_push_states(FakeCrypto{ derive_calls: 0 }, w.c, w.c, gw.store, gw.tokens, w.keys, w.files, h, mut ev, h, mut target, mut desk, true, mut cl, mut sock)
     assert_eq(count_logged(ev, ": locked"), 2, "nothing changed: nothing sent")
     // A CLI asks to unlock: `lock_wait_since` changes.
@@ -797,7 +797,7 @@ test "an unlocked machine reads work while a command runs and a minute after, th
     relay_both_online(mut desk, book)
     mut ev := new_fake_front()
     phone_push_states(FakeCrypto{ derive_calls: 0 }, w.c, w.c, gw.store, gw.tokens, w.keys, w.files, h, mut ev, h, mut target, mut desk, true, mut cl, mut sock)
-    assert_eq(count_logged(ev, ": idle,"), 2, ev.logged.join(" | "))
+    assert_eq(count_logged(ev, ": idle,"), 2, str.join(ev.logged, " | "))
     mut e := domain.ActivityEntry{ id: 0, at: h.unix_s(), caller: "c", via: domain.ACTIVITY_VIA_WINDOW, token: "", action: domain.ACCESS_EXEC, host: "web", command: "uptime", outcome: domain.ACTIVITY_ALLOWED, cut: 0 }
     e.state = domain.ACTIVITY_RUNNING
     id := try record_activity(mut gw.tokens, e, 5)
@@ -902,7 +902,7 @@ test "a phone's log query is answered with its page, filtered, and one that does
     mut ev := new_fake_front()
     q := domain.MobileLogQuery{ query: "q-1", from: 0, to: 0, hosts: ["WEB"], callers: ["Claude Code"], outcomes: [], grant: "", before: 0, limit: 2 }
     phone_log_take(w.c, w.c, gw.tokens, w.keys, w.files, mut ev, mut target, book.phones[0], phone_log_query_message(q), mut cl, mut sock)
-    assert_eq(count_logged(ev, "a log page for"), 1, ev.logged.join(" | "))
+    assert_eq(count_logged(ev, "a log page for"), 1, str.join(ev.logged, " | "))
     assert_eq(count_logged(ev, ": 2 of 3"), 1)
     assert_eq(cl.outbox.length(), i64(1))
     page := desk_log_answer(gw.tokens, q)
@@ -936,7 +936,7 @@ test "a live view sends its page, then each line as it starts and ends, and ends
     relay_both_online(mut desk, book)
     mut ev := new_fake_front()
     phone_live_take(w.c, w.c, gw.tokens, w.keys, w.files, h, mut ev, h, mut target, mut desk, ph, phone_live_message(domain.MobileLive{ grant: "g1", request: "" }), mut cl, mut sock)
-    assert_eq(count_logged(ev, "a live view for"), 1, ev.logged.join(" | "))
+    assert_eq(count_logged(ev, "a live view for"), 1, str.join(ev.logged, " | "))
     assert_eq(count_logged(ev, ": 1 earlier"), 1)
     assert_eq(desk.lives.length(), i64(1))
     assert_eq(cl.outbox.length(), i64(1))

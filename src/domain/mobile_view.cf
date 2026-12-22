@@ -246,7 +246,7 @@ pub fn phone_command_text(argv: []str) -> str {
         }
         parts.push(if safe { a } else { "'" + a.replace("'", "'\\''") + "'" })
     }
-    return parts.join(" ")
+    return str.join(parts, " ")
 }
 
 // The command line a request runs, as the ticket shows it (mobile milestone 17): a
@@ -258,7 +258,7 @@ pub fn phone_command_text(argv: []str) -> str {
 // window shows it.
 pub fn phone_command_line(kind: str, argv: []str) -> str {
     if kind == "exec" || kind == "read" {
-        return argv.join(" ")
+        return str.join(argv, " ")
     }
     return phone_command_text(argv)
 }

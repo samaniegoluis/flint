@@ -19,7 +19,7 @@ fn type_trace(evs: []RdpKeyEvent) -> str {
             parts.push("{d}{e.code:x}")
         }
     }
-    return parts.join(" ")
+    return str.join(parts, " ")
 }
 
 test "every layout row covers every key" {

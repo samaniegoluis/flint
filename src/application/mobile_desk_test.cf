@@ -63,7 +63,7 @@ test "a signed allow for an hour becomes the phone's grant, and its nonce is use
     r := dk_sent(mut sent, b)
     out := desk_answer(FakeCrypto{ derive_calls: 0 }, FakeVerifier{ tag: 0 }, mut b, mut sent, MACHINE, DEVICE, fake_public_key("p"), dk_policy(true), dk_cat(), dk_signed(r, "1h"), false, 2000, DK_OFFSET)
     assert(out.answered.ok && out.changed)
-    assert_eq(out.answered.grant.hosts.join(","), "prod-api-01")
+    assert_eq(str.join(out.answered.grant.hosts, ","), "prod-api-01")
     assert_eq(out.answered.grant.expires, 2000 + 3600000 + DK_OFFSET)
     assert_eq(out.answered.grant.approved.by, "phone")
     assert_eq(b.grants.length(), 1)
@@ -134,7 +134,7 @@ test "the messages carry their type and read back as the phone and the desktop p
         assert(false)
         return
     }
-    assert_eq(back.pending[0].argv.join(" "), "uptime")
+    assert_eq(str.join(back.pending[0].argv, " "), "uptime")
     assert(back.approve)
     // Approve from this phone off reaches the phone (mobile milestone 17's real check:
     // the message left it out, and the phone read the default).

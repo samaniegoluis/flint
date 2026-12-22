@@ -683,7 +683,7 @@ pub fn grant_stopped_entry(g: Grant, hosts: []str, device: str, at_s: i64, ran_m
     if device.length() > 0 {
         via = ACTIVITY_VIA_PHONE
     }
-    mut e := ActivityEntry{ id: 0, at: at_s, caller: g.label, via: via, token: "", action: action, host: hosts.join(", "), command: "", outcome: ACTIVITY_STOPPED, cut: 0 }
+    mut e := ActivityEntry{ id: 0, at: at_s, caller: g.label, via: via, token: "", action: action, host: str.join(hosts, ", "), command: "", outcome: ACTIVITY_STOPPED, cut: 0 }
     e.grant = g.id
     e.grant_duration = g.duration
     e.event = ACTIVITY_EVENT_GRANT_STOPPED

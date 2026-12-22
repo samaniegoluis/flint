@@ -1,0 +1,8 @@
+package build
+
+import "core:build"
+
+// CF-252: a cpp-qualified call bound to the .cf method of the same name
+X := build.Executable("x", {
+    Entry: "repro_test.cf",
+})

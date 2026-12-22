@@ -489,7 +489,7 @@ fn (self: E2eFileDialogs) choose_folder(_title: str) -> str {
 
 fn rpc_e2e_dialog_files(params: str) -> str! {
     req := try parse_req[E2eDialogFilesReq](params)
-    os.setenv("FLINT_E2E_OPEN_FILES", req.paths.join("\n"))
+    os.setenv("FLINT_E2E_OPEN_FILES", str.join(req.paths, "\n"))
     return ok_json()
 }
 

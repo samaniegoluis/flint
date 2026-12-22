@@ -110,7 +110,7 @@ fn run_approve_check(c: flint_crypto.Sodium, keys: signer.AppleSigner, api: rela
     match application.phone_answer(keys, c, links, r.id, true, "1h", "en", time.now().unix_millis()) {
         Ok(res) => {
             if g := res.grant {
-                approve_say("answered", "ok, grant {g.duration} on {g.hosts.join(",")} by {g.approved.by}")
+                approve_say("answered", "ok, grant {g.duration} on {str.join(g.hosts, ",")} by {g.approved.by}")
             } else {
                 approve_say("answered", "ok, no grant")
             }

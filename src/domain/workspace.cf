@@ -103,7 +103,7 @@ pub fn tracks_text(list: []i64) -> str {
     for v in list {
         parts.push("{v}")
     }
-    return parts.join(",")
+    return str.join(parts, ",")
 }
 
 // Reads `tracks_text` back; a part that is not a whole number reads as -1, which

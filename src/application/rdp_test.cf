@@ -68,7 +68,7 @@ fn (mut self: FakeDesktop) rd_clip_answer_files(_tab: str, ok: bool, files: []do
     for f in files {
         names.push(f.name)
     }
-    self.file_answers.push("ok " + names.join(","))
+    self.file_answers.push("ok " + str.join(names, ","))
 }
 
 fn (self: FakeDesktop) rd_remote_files(_tab: str, _timeout_ms: i64) -> []domain.RdpRemoteFile! {
@@ -88,7 +88,7 @@ fn (mut self: FakeDesktop) rd_save_start(_tab: str, items: []domain.RdpSaveItem)
         }
         parts.push(p)
     }
-    self.saves.push(parts.join(","))
+    self.saves.push(str.join(parts, ","))
 }
 
 fn (mut self: FakeDesktop) rd_save_cancel(_tab: str) -> void! {
@@ -945,7 +945,7 @@ fn typed_text(evs: []domain.RdpKeyEvent) -> str {
         d := if e.down { "d" } else { "u" }
         parts.push("{e.kind[..1]}{d}{e.code:x}")
     }
-    return parts.join(" ")
+    return str.join(parts, " ")
 }
 
 test "a pointer change reaches the page" {

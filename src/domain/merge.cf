@@ -96,7 +96,7 @@ fn print_join(parts: []str) -> str {
 
 // `parts.join(sep)`, the name every field printer here uses.
 fn join_with(parts: []str, sep: str) -> str {
-    return parts.join(sep)
+    return str.join(parts, sep)
 }
 
 fn print_bytes(b: []byte) -> str {
@@ -685,7 +685,7 @@ fn (mut self: MergeWork) fix_hosts() {
         }
         if gone.length() > 0 {
             self.records.hosts[i].updated_at = h.updated_at + 1
-            self.note(MERGE_KIND_HOST, h.alias, "unlinked", gone.join(", ") + " removed")
+            self.note(MERGE_KIND_HOST, h.alias, "unlinked", str.join(gone, ", ") + " removed")
         }
     }
     mut names: []str = []

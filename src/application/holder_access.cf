@@ -69,7 +69,7 @@ pub fn holder_access_answer[C: ports.Crypto, S: ports.VaultStore, P: ports.Prese
             }
             period = try domain.root_period_from_approval(ap, held_catalog(h, store), hex.encode(c.random_bytes(8)), req.period, t.now_ms())
         }
-        mut reason := domain.sudo_command_reason(ap.sudo.argv.join(" "), ap.sudo.host)
+        mut reason := domain.sudo_command_reason(str.join(ap.sudo.argv, " "), ap.sudo.host)
         if p := period {
             reason = domain.sudo_period_reason(ap.label, ap.sudo.host, "{domain.period_minutes(p.duration)}")
         }
