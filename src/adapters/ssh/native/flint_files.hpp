@@ -187,6 +187,9 @@ inline void transfer_given_back(std::string_view session_id, std::string_view tr
     flint_files::give_back(std::string(session_id), false, std::string(transfer_id), nullptr);
 }
 
+// CFIRE-UPSTREAM: CF-252 (a .cf method of the same name exists, and the call binds to it)
+inline bool session_lent(std::string_view id) { return flint_files::has(std::string(id)); }
+
 inline void report_outlived(std::string_view session_id) {
     std::fprintf(stderr, "flint-gui: a Files request outlived the wait while session %s closed\n", std::string(session_id).c_str());
 }

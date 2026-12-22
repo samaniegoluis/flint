@@ -118,7 +118,7 @@ fn files_detach(session_id: str) {
 fn files_available(session_id: str) -> bool {
     mut ok := false
     // CFIRE-UPSTREAM: CF-026
-    ok = cpp.flint_files::has(session_id)
+    ok = cpp.flint_files_ops::session_lent(session_id)
     return ok
 }
 

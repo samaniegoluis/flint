@@ -98,7 +98,7 @@ fn (mut self: NativeTunnels) tunnel_unlisten(host_id: str, tunnel_id: str) -> bo
 
 fn (mut self: NativeTunnels) tunnel_release(host_id: str) {
     // CFIRE-UPSTREAM: CF-026
-    cpp.flint_tunnel::release(host_id)
+    cpp.flint_tunnel_ops::host_released(host_id)
 }
 
 fn (self: NativeTunnels) tunnel_live() -> []domain.TunnelLive {

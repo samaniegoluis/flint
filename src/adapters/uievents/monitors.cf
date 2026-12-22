@@ -91,5 +91,5 @@ pub fn monitor_windows_close() {
 // Hands `json` to the window on monitor `id` ("" every window).
 pub fn monitor_window_send(id: str, json: str) {
     // CFIRE-UPSTREAM: CF-126
-    cpp.flint_monitors::send(id, json)
+    cpp.flint_monitors::sent_to(id, json)
 }

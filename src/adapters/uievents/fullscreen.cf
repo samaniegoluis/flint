@@ -19,7 +19,7 @@ pub fn window_fullscreen_install(app: webui.App) {
 // Enters or leaves full screen; nothing happens when the window already is so.
 pub fn window_fullscreen_set(on: bool) {
     // CFIRE-UPSTREAM: CF-125
-    cpp.flint_window::set(on)
+    cpp.flint_window::fullscreen_set(on)
 }
 
 // Stands in for the OS in the headless end-to-end run: the page hears that the window

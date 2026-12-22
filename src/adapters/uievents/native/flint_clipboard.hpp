@@ -25,8 +25,12 @@
 
 #if defined(__APPLE__)
 #include <dispatch/dispatch.h>
+// CFIRE-UPSTREAM: CF-258 (one unit holds every package's headers: FreeRDP's winpr
+// typedefs BOOL as signed char, objc.h as bool; Flint uses neither, so objc's is renamed)
+#define BOOL flint_objc_BOOL
 #include <objc/message.h>
 #include <objc/runtime.h>
+#undef BOOL
 extern "C" void* objc_autoreleasePoolPush(void);
 extern "C" void objc_autoreleasePoolPop(void*);
 #elif defined(_WIN32)

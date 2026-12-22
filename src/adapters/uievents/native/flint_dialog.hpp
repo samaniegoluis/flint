@@ -20,6 +20,7 @@
 
 #include <cstdlib>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #if defined(__linux__)
@@ -266,5 +267,8 @@ inline std::string choose_many_text(const std::string& title) {
     }
     return out;
 }
+
+// CFIRE-UPSTREAM: CF-252 (a .cf method of the same name exists, and the call binds to it)
+inline std::string folder_chosen(std::string_view title) { return choose_folder(std::string(title)); }
 
 }  // namespace flint_dialog

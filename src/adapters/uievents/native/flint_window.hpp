@@ -273,4 +273,7 @@ inline void set(bool on) {
 #endif
 }
 
+// CFIRE-UPSTREAM: CF-252 (a .cf method of the same name exists, and the call binds to it)
+inline void fullscreen_set(bool on) { set(on); }
+
 } // namespace flint_window

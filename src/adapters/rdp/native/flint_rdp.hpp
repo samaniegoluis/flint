@@ -3711,4 +3711,7 @@ inline StatsResult stats_of(std::string_view id) {
     return r;
 }
 
+// CFIRE-UPSTREAM: CF-252 (a .cf method of the same name exists, and the call binds to it)
+inline int desk_resized(std::string_view id, int32_t w, int32_t h) { return resize(std::string(id), w, h); }
+
 }  // namespace flint_rdp

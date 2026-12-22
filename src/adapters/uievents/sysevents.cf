@@ -21,7 +21,7 @@ pub fn system_events_start() -> str {
 pub fn system_events_take() -> str {
     mut kind := ""
     // CFIRE-UPSTREAM: CF-084
-    kind = cpp.flint_sysevents::take()
+    kind = cpp.flint_sysevents::event_taken()
     return kind
 }
 

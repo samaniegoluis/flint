@@ -50,7 +50,7 @@ fn (self: OsFileDialogs) choose_files_to_open(title: str) -> []str {
 fn (self: OsFileDialogs) choose_folder(title: str) -> str {
     mut path := ""
     // CFIRE-UPSTREAM: CF-241
-    path = cpp.flint_dialog::choose_folder(title)
+    path = cpp.flint_dialog::folder_chosen(title)
     return path
 }
 

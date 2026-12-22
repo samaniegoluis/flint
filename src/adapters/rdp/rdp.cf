@@ -136,7 +136,7 @@ fn (self: FreeRdpDesktop) rd_resize(tab: str, width: i64, height: i64) -> void! 
     w := i32(width)
     h := i32(height)
     // CFIRE-UPSTREAM: CF-119
-    rc = cpp.flint_rdp::resize(tab, w, h)
+    rc = cpp.flint_rdp::desk_resized(tab, w, h)
     if rc != 0 {
         return error(rdp_error(i64(rc), "resize"))
     }

@@ -1077,6 +1077,9 @@ inline Owner owner_of(std::int64_t port) {
     return r;
 }
 
+// CFIRE-UPSTREAM: CF-252 (not `release`: a .cf method of that name exists)
+inline void host_released(std::string_view key) { flint_tunnel::release(std::string(key)); }
+
 // Tests: a port the checker treats as gone, and how often it checks.
 inline void pretend_port_gone(std::int64_t port, std::int64_t check_ms) {
     flint_tunnel::test_gone_port().store(static_cast<int>(port));

@@ -671,8 +671,8 @@ inline int load_many(const std::string&, const std::vector<std::string>& account
 // passed in). A key read is written straight into the caller's buffer.
 namespace flint_kc_ops {
 
-inline int save(std::string_view service_v, std::string_view account_v, std::span<const std::uint8_t> secret,
-                bool shared, bool behind) {
+inline int kc_save(std::string_view service_v, std::string_view account_v, std::span<const std::uint8_t> secret,
+                   bool shared, bool behind) {
     const std::string service(service_v), account(account_v);
     int rc = 0;
     if (behind) {
@@ -700,7 +700,7 @@ inline int load(std::string_view service_v, std::string_view account_v, std::vec
     return rc;
 }
 
-inline int forget(std::string_view service_v, std::string_view account_v) {
+inline int kc_forget(std::string_view service_v, std::string_view account_v) {
     const std::string service(service_v), account(account_v);
     int rc = flint_kc::forget(service, account);
     int behind = flint_kc_presence::forget(service, account);

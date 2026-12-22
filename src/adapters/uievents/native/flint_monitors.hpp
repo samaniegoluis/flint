@@ -34,6 +34,7 @@
 #include <mutex>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #if defined(__APPLE__)
@@ -973,5 +974,8 @@ inline void open_text(const std::string& ids) {
     }
     open(v);
 }
+
+// CFIRE-UPSTREAM: CF-252 (a .cf method of the same name exists, and the call binds to it)
+inline void sent_to(std::string_view id, std::string_view json) { send(std::string(id), std::string(json)); }
 
 } // namespace flint_monitors

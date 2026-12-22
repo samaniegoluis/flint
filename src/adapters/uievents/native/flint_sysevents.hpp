@@ -313,4 +313,7 @@ inline void bring_to_front() {
 #endif
 }
 
+// CFIRE-UPSTREAM: CF-252 (a .cf method of the same name exists, and the call binds to it)
+inline std::string event_taken() { return take(); }
+
 } // namespace flint_sysevents
