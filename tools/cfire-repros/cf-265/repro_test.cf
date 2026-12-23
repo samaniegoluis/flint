@@ -1,0 +1,13 @@
+package main
+
+// CF-265: a define the program asks for reaches its own units. Open: a sharded build drops
+// the exact texts -DLIBSSH_STATIC=1 and -DSODIUM_STATIC=1 from a unit that does not import
+// cfire's own core:ssh or core:sodium, so only "other" is seen.
+import "core:os"
+import cpp "flags.hpp"
+
+test "every define in build.cf reaches the unit" {
+    assert(os.getpid() > 0)
+    got: str = cpp.flags::seen()
+    assert_eq(got, "ssh sodium other")
+}

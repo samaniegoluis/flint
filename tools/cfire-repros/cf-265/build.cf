@@ -1,0 +1,10 @@
+package build
+
+import "core:build"
+
+// A standalone workspace, so the repro links no Flint library: only the define matters.
+Repro := build.Executable("repro", {
+    Entry:    "repro_test.cf",
+    Includes: ["."],
+    CFlags:   ["-DLIBSSH_STATIC=1", "-DSODIUM_STATIC=1", "-DOTHER_STATIC=1"],
+})

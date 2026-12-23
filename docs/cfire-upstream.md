@@ -52,7 +52,10 @@ address (macOS and the Flat-C11 backend).
 **New:** CF-259 (a left-out struct field loses its type's defaults) and CF-262 (asking a
 file in a field whether it is open closes it), both **silent** and only in the Flat-C11
 backend; CF-260 (`--no-shard` with `core:net`), which ends the Windows shim; CF-261
-(`Atomic.add` in a closure).
+(`Atomic.add` in a closure); CF-263 (stdout's line ends, Windows, Flat-C11); CF-264 (the
+macOS app no longer built as Objective-C++, **silent**: Touch ID, the phone and the monitor
+windows gone from a build that passes every suite) and CF-265 (static defines dropped from
+sharded units), both worked around.
 
 ## Status at cfire `v0.14.1` (`0287323`, 2026-12-11): milestone 112's move
 
@@ -4768,7 +4771,7 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
 
 ### CF-258 · bug · `seen`: the GUI's `reflect` unit includes every package's native headers at once
 - **Seen (milestone 113, 2026-12-22) [ran, `v0.15.2`, macOS]:** the desktop app's build stopped in `shards/main/unit_main__reflect.cf`, which includes `pkg_main.hpp`, which includes each package's header: `pkg_rdp.hpp` (FreeRDP's winpr, `typedef signed char BOOL` on Apple) and `pkg_uievents.hpp` (`flint_clipboard.hpp`'s `<objc/message.h>`, `typedef bool BOOL` on arm64): "typedef redefinition with different types ('bool' vs 'signed char')". On `v0.14.1` the same headers built, each package in its own unit. A two-package test with clashing typedefs fails on both versions (a test is one unit), so it is no repro of the change; the repro is Flint's own GUI build before the workaround.
-- **Workaround in Flint:** `flint_clipboard.hpp` renames objc's BOOL while it includes the objc headers (`#define BOOL flint_objc_BOOL` … `#undef BOOL`); Flint uses neither BOOL there. Tagged `CF-258`.
+- **Workaround in Flint:** `flint_clipboard.hpp` renames objc's BOOL while it includes the objc headers (`#define BOOL flint_objc_BOOL` … `#undef BOOL`); Flint uses neither BOOL there. The app itself is Objective-C++ again (CF-264), where winpr takes objc's `BOOL` and the rename is off; it serves the units built as plain C++. Tagged `CF-258`.
 - **Ideal:** a unit includes only the packages it reads, or reflection does not pull in native headers.
 
 ### CF-259 · bug · `confirmed`, **silent**: a struct field left out of a literal loses its own type's field defaults (Flat-C11 backend)
@@ -4780,7 +4783,7 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
 ### CF-260 · bug · `confirmed`: `--no-shard` does not compile a program that uses `core:net` and `core:net/http`
 - **Seen (milestone 113, 2026-12-22) [ran, `v0.15.5` and `v0.15.2`, macOS, the Windows VM; `v0.14.1` correct]:** in the single unit, `std/core/net/net.cf`'s `extern "C"` declarations meet the ones of `abi/cfire_net_tcp_abi.h`, which `http`'s header includes: "conflicting types for 'cfire_net_listen_tcp_addr'", and 60 like it. `cfire check src` over all of Flint says the same, a package at a time does not.
 - **Repro:** `tools/cfire-repros/cf-260/` (`check.sh`: a listener and a server, built with `--no-shard`).
-- **Workaround in Flint:** see CF-207: the Windows shim that adds `--no-shard`.
+- **Workaround in Flint:** no build passes `--no-shard`: the Windows shim that did is gone (CF-207, CF-228).
 - **Ideal:** the ABI's functions declared once, whichever way the program is split.
 
 ### CF-261 · bug · `confirmed`: `Atomic.add` on a captured parameter is taken for `time.Duration.add`
@@ -4794,3 +4797,21 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
 - **Repro:** `tools/cfire-repros/cf-099/`, its last test, and `cf-229/` (with `REPRO_BACKEND=c`).
 - **Workaround in Flint:** none needed: what ships takes the C++ backend, and `LocalFs`, Flint's only struct holding such a type, calls only `mut` methods on it.
 - **Ideal:** a method's receiver is borrowed, never copied, for a type with a `drop`.
+
+### CF-263 · bug · `confirmed`: on Windows, a Flat-C11 program writes stdout in text mode
+- **Seen (milestone 113, 2026-12-22) [ran, `v0.15.5`, the Windows VM; `--backend=cpp` correct]:** `println("a")` writes `a\r\n`, three bytes. The C++ backend's `detail/cfire_main.hpp` sets the three standard streams to `_O_BINARY`; the C backend's `main` does not. Three of Flint's `core` probes failed on it (300 000 bytes read as 303 000).
+- **Repro:** `tools/cfire-repros/cf-263/` (`check.sh`, Windows only).
+- **Workaround in Flint:** none needed in what ships (C++ backend, D-217); `windows/run-probes.sh` builds on it too. Tagged `CF-263`.
+- **Ideal:** the same `_setmode` calls in every backend's `main`.
+
+### CF-264 · bug · `confirmed`, **silent**: a macOS program that imports `ext:webui` is no longer Objective-C++
+- **Seen (milestone 113, 2026-12-22) [ran, `v0.15.5`, macOS; `v0.14.1` correct]:** `v0.14.1` set `plan.uses_objc` when a program imports `ext:webui`; in `v0.15.5` nothing sets it any more (`src/build/manifest.hpp:185` declares it, `buildsys.hpp` only reads it) [read]. iOS is right, through `is_ios && is_gui`. So the `__OBJC__` branches of an `import cpp` header are left out with no message: Flint's app built, started and passed every suite with no Touch ID, no phone relay, no monitor windows and no Dock click. `sim.sh --check relay` found it. Only asking for the language is not enough: the build is now one unit per `.cf` file, and an `@implementation` in a header is then defined many times ("duplicate symbol '_OBJC_CLASS_$_…'"); and cfire's precompiled header is C++, so every unit is compiled twice, the second time without it (the app from nothing: 59 s to about 210 s).
+- **Repro:** `tools/cfire-repros/cf-264/` (`check.sh`, macOS only).
+- **Workaround in Flint:** `src/adapters/pkgconfig/darwin-app/flint-native-gui.pc` passes `-x objective-c++ -fobjc-arc`, `scripts/build-gui.sh` compiles the five classes once (`native/*.mm`, `FLINT_OBJC_APART`) and fails when the app lacks them. A plain `cfire build FlintGui`, and the suites, are still C++. Tagged `CF-264`.
+- **Ideal:** `uses_objc` set again for `ext:webui` on macOS, with an Objective-C++ precompiled header; and a unit of its own for native code (`.mm` in `Sources` already is one).
+
+### CF-265 · bug · `confirmed`: a sharded build drops `-DLIBSSH_STATIC=1` and `-DSODIUM_STATIC=1` from the program's own units
+- **Seen (milestone 113, 2026-12-22) [ran, `v0.15.5` and `v0.14.1`, macOS; Flint's own build on the Windows VM]:** `filter_unit_cflags` (`src/buildsys.hpp`) takes those exact texts out of a unit that does not import `core:ssh` or `core:sodium`, as if they were cfire's own. On Windows the headers then declare `dllimport` and the link stops: "undefined symbol: __declspec(dllimport) ssh_disconnect". The `--no-shard` shim hid it until `v0.15` (CF-260).
+- **Repro:** `tools/cfire-repros/cf-265/`.
+- **Workaround in Flint:** `pkgconfig/windows/flint-native.pc` says `-DLIBSSH_STATIC -DSODIUM_STATIC`, which the filter does not match. Tagged `CF-265`.
+- **Ideal:** only the flags cfire added are filtered, never the program's.

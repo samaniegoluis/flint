@@ -1,0 +1,14 @@
+package main
+
+// CF-264: on macOS, a program that imports ext:webui is compiled as Objective-C++, so an
+// `import cpp` header's __OBJC__ branch is in it, as in v0.14.1. Open: it is plain C++.
+import "ext:webui"
+import cpp "lang.hpp"
+
+fn main() {
+    if cpp.lang::objc() {
+        println("objc")
+    } else {
+        println("plain c++")
+    }
+}

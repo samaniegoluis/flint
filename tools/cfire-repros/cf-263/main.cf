@@ -1,0 +1,7 @@
+package main
+
+// CF-263: on Windows, a program built by the Flat-C11 backend writes "\n" as "\n", as one
+// built by the C++ backend does. Open: it writes "\r\n" (check.sh counts the bytes).
+fn main() {
+    println("a")
+}

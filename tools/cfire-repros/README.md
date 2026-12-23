@@ -57,4 +57,6 @@ two apart); gave 154, 156 and 233 `str.join` and 228 a header in place of its in
 and added 252 to 256 (what `import cpp` gets wrong), 257 (`str()` of a slice, with
 `shapes_test.cf`), 259 (a left-out field's defaults; Flat-C11) and 260 (a `check.sh`:
 `--no-shard` with `core:net`). CF-258 has none (only Flint's own GUI build shows it),
-CF-261 is 137's build error, and CF-262 is 099's last test and 229 on Flat-C11.
+CF-261 is 137's build error, and CF-262 is 099's last test and 229 on Flat-C11. It also
+added 263 (Windows: stdout's line ends on Flat-C11), 264 (macOS: `ext:webui` and
+Objective-C++), each a `check.sh`, and 265 (defines a sharded build drops).
