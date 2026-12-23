@@ -70,6 +70,15 @@ xcrun devicectl device info details --device "$udid" >/dev/null 2>&1 || true
 devices | grep -F -- "$udid" | grep -q $'\tconnected\t' \
   || fail "the iPhone is paired but not reachable: unlock it and keep it on the same Wi-Fi as this Mac, or connect it by USB, then run this again"
 
+# Over Wi-Fi the tunnel closes after some 10 s with nothing asked, and the build is longer
+# than that: keep asking until this script ends, or cfire finds no iPhone to install on.
+(while kill -0 $$ 2>/dev/null; do
+  xcrun devicectl device info details --device "$udid" >/dev/null 2>&1 || true
+  sleep 4
+done) &
+keep=$!
+trap 'kill "$keep" 2>/dev/null || true' EXIT
+
 "$root/scripts/version.sh" --write >/dev/null
 "$root/scripts/mobile/deps-ios.sh" | grep -v '(built)$' || true
 rm -rf "$root/build/mobile/FlintMobile.app"
@@ -109,7 +118,7 @@ trap 'echo' INT
 trap - INT
 # The phone went away between the check above and the launch: say so, not a check's
 # verdict over an empty log.
-grep -q "no connected physical iOS devices" "$log" \
+grep -qE "no connected (physical )?iOS device" "$log" \
   && fail "the iPhone was not reachable at launch: unlock it, same Wi-Fi or USB, and run this again"
 # Ended by Ctrl-C after a check: its own verdict below decides.
 [[ -n "$check" ]] && status=0
