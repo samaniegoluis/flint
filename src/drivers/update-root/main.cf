@@ -53,8 +53,7 @@ fn main() {
     // A test package (scripts/package.sh linux --test-feed) has its local feed's key
     // compiled in; a release has none and takes Flint's key alone.
     mut key := hex.decode(domain.UPDATE_PUBLIC_KEY_HEX) or []
-    // CFIRE-UPSTREAM: CF-196 (`mut x := CONST` of another package infers no type)
-    mut prefix: str = domain.UPDATE_DOWNLOAD_PREFIX
+    mut prefix := domain.UPDATE_DOWNLOAD_PREFIX
     if version.UPDATE_TEST_KEY_HEX.length() > 0 {
         key = hex.decode(version.UPDATE_TEST_KEY_HEX) or []
         prefix = domain.update_download_prefix(version.UPDATE_TEST_FEED)

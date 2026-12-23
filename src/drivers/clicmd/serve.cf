@@ -410,8 +410,7 @@ fn ask_app(p: ParsedArgs, args: []str, as_json: bool, mut sec: SecretInput) -> S
 // open, or for an `exec` that prints nothing: every hop's dial and login, the
 // command's own limit, and a margin.
 fn session_wait_ms(p: ParsedArgs) -> i64 {
-    // CFIRE-UPSTREAM: CF-196 (`mut x := CONST` of another package infers no type)
-    mut dial: i64 = domain.SSH_CONNECT_TIMEOUT_SECS
+    mut dial := domain.SSH_CONNECT_TIMEOUT_SECS
     if p.has_flag("--timeout") {
         dial = parse_seconds_flag("--timeout", p.flag_value("--timeout")) or domain.SSH_CONNECT_TIMEOUT_SECS
     }

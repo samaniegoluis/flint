@@ -970,9 +970,7 @@ test "a pointer change reaches the page" {
 
 test "lock keys are a set of the three" {
     mut rd := new_fake_desktop("ab:cd", "s3cret")
-    // CFIRE-UPSTREAM: CF-249 (two of another package's globals in one expression)
-    caps: i64 = domain.RDP_LOCK_CAPS
-    try sync_desktop_locks(mut rd, "t1", caps | domain.RDP_LOCK_NUM)
+    try sync_desktop_locks(mut rd, "t1", domain.RDP_LOCK_CAPS | domain.RDP_LOCK_NUM)
     try sync_desktop_locks(mut rd, "t1", 0)
     assert_eq(rd.syncs, [6, 0])
     mut msg := ""

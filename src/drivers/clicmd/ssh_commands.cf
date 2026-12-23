@@ -90,8 +90,7 @@ fn cmd_exec[P: ports.Prompter, O: ports.ExecSink](p: ParsedArgs, sec: SecretInpu
         return error(domain.coded(domain.ERR_LOCKED, "`flint exec --sudo` runs only through Flint: open Flint, unlock this vault there, and run it again"))
     }
     opts := try connect_options(p)
-    // CFIRE-UPSTREAM: CF-196 (`mut x := CONST` of another package infers no type)
-    mut exec_timeout: i64 = domain.SSH_EXEC_TIMEOUT_SECS
+    mut exec_timeout := domain.SSH_EXEC_TIMEOUT_SECS
     if p.has_flag("--exec-timeout") {
         exec_timeout = try parse_seconds_flag("--exec-timeout", p.flag_value("--exec-timeout"))
     }

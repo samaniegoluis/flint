@@ -56,7 +56,8 @@ fn to_server_request(req: http.Request, client: str) -> vaultserver.ServerReques
     return vaultserver.ServerRequest{ method: req.method, path: req.path, client: client, authorization: req.header("authorization"), if_match: req.header("if-match"), if_none_match: req.header("if-none-match"), vault_id: req.header("x-flint-vault-id"), body: req.body }
 }
 
-// Reason phrases core:net/http does not know (it sends "Error" for them, CF-209).
+// Reason phrases core:net/http does not know or words otherwise (411, 412 and 428 go out as "OK"
+// in cfire v0.15.5, CF-209).
 fn reason_phrase(status: i32) -> str {
     if status == 304 {
         return "Not Modified"

@@ -52,9 +52,7 @@ fn paste_dir[T: ports.SftpTransport](mut sftp: T, path: str, own: bool) -> void!
 fn paste_root[T: ports.SftpTransport](mut sftp: T) -> str! {
     home := try sftp.sftp_realpath(".")
     mut failed := ""
-    // CFIRE-UPSTREAM: CF-196, CF-249 (another package's global slice cannot be indexed or copied)
-    dirs := domain.paste_home_dirs()
-    for i, rel in dirs {
+    for i, rel in domain.PASTE_HOME_DIRS {
         // ~/.cache is shared with other programs: created if missing, left as it is.
         paste_dir(mut sftp, domain.remote_join(home, rel), i > 0) or err {
             failed = "{err.message()}"
@@ -62,7 +60,7 @@ fn paste_root[T: ports.SftpTransport](mut sftp: T) -> str! {
         }
     }
     if failed.length() == 0 {
-        return domain.remote_join(home, dirs[dirs.length() - 1])
+        return domain.remote_join(home, domain.PASTE_HOME_DIRS[domain.PASTE_HOME_DIRS.length() - 1])
     }
     code := domain.error_code_of(failed)
     if code != domain.ERR_PERMISSION && code != domain.ERR_NOT_FOUND && code != domain.ERR_NOT_DIR {

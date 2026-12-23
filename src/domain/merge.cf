@@ -821,19 +821,18 @@ fn (mut self: MergeWork) fix_workspaces() {
 // What `merged` changes in `local`, record by record, in kind order.
 fn merge_report(local: VaultRecords, merged: VaultRecords, notes: []MergeChange) -> MergeReport {
     mut r := MergeReport{ added: 0, updated: 0, removed: 0, changes: [], notes: notes }
-    report_diff(mut r, MERGE_KIND_GROUP, local.groups, merged.groups, group_names(local.groups), group_names(merged.groups))
-    report_diff(mut r, MERGE_KIND_HOST, local.hosts, merged.hosts, host_names(local.hosts), host_names(merged.hosts))
-    report_diff(mut r, MERGE_KIND_KEY, local.keys, merged.keys, key_names(local.keys), key_names(merged.keys))
-    report_diff(mut r, MERGE_KIND_CRED, local.creds, merged.creds, cred_names(local.creds), cred_names(merged.creds))
-    report_diff(mut r, MERGE_KIND_KNOWN_HOST, local.known_hosts, merged.known_hosts, known_names(local.known_hosts), known_names(merged.known_hosts))
-    report_diff(mut r, MERGE_KIND_TUNNEL, local.tunnels, merged.tunnels, tunnel_names(local.tunnels, local.hosts), tunnel_names(merged.tunnels, merged.hosts))
-    report_diff(mut r, MERGE_KIND_TOKEN, local.tokens, merged.tokens, token_names(local.tokens), token_names(merged.tokens))
-    report_diff(mut r, MERGE_KIND_WORKSPACE, local.workspaces, merged.workspaces, workspace_names(local.workspaces), workspace_names(merged.workspaces))
+    r.report_diff(MERGE_KIND_GROUP, local.groups, merged.groups, group_names(local.groups), group_names(merged.groups))
+    r.report_diff(MERGE_KIND_HOST, local.hosts, merged.hosts, host_names(local.hosts), host_names(merged.hosts))
+    r.report_diff(MERGE_KIND_KEY, local.keys, merged.keys, key_names(local.keys), key_names(merged.keys))
+    r.report_diff(MERGE_KIND_CRED, local.creds, merged.creds, cred_names(local.creds), cred_names(merged.creds))
+    r.report_diff(MERGE_KIND_KNOWN_HOST, local.known_hosts, merged.known_hosts, known_names(local.known_hosts), known_names(merged.known_hosts))
+    r.report_diff(MERGE_KIND_TUNNEL, local.tunnels, merged.tunnels, tunnel_names(local.tunnels, local.hosts), tunnel_names(merged.tunnels, merged.hosts))
+    r.report_diff(MERGE_KIND_TOKEN, local.tokens, merged.tokens, token_names(local.tokens), token_names(merged.tokens))
+    r.report_diff(MERGE_KIND_WORKSPACE, local.workspaces, merged.workspaces, workspace_names(local.workspaces), workspace_names(merged.workspaces))
     return r
 }
 
-// CFIRE-UPSTREAM: CF-134 (a free function: a generic method does not compile)
-fn report_diff[T: MergeRecord](mut self: MergeReport, kind: str, before: []T, after: []T, before_names: []str, after_names: []str) {
+fn (mut self: MergeReport) report_diff[T: MergeRecord](kind: str, before: []T, after: []T, before_names: []str, after_names: []str) {
     mut old: collections.Map[str, i64] = make(collections.Map[str, i64])
     for i, r in before {
         old[r.merge_id()] = i64(i)

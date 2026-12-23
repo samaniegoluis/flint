@@ -186,8 +186,7 @@ fn holder_serve_client[E: ports.HolderEvents](mut conn: flint_ipc.IpcConn, d: Ho
         if now.state == APP_UNLOCKED {
             locked = application.holder_lock_now(mut store, h, mut ev, "cli")
         }
-        // CFIRE-UPSTREAM: CF-196 (`mut x := CONST` of another package infers no type)
-        mut answer: str = APP_LOCKED
+        mut answer := APP_LOCKED
         if locked {
             answer = APP_UNLOCKED
         }

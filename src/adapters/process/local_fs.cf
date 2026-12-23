@@ -22,7 +22,9 @@ pub type LocalFs struct {
 }
 
 pub fn new_local_fs() -> LocalFs {
-    return LocalFs{ open: false, writing: false }
+    // Said outright: left out, the field would lose fs.File's own defaults (fd 0, not -1).
+    // CFIRE-UPSTREAM: CF-259
+    return LocalFs{ file: fs.File.from_fd(-1, false), open: false, writing: false }
 }
 
 // `path` with every symbolic link resolved, or as given when it does not exist: how
