@@ -4408,8 +4408,14 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
 - **Ideal:** the PCH command quotes its flags as the compile command does (one helper for
   both), so the macro is the same string in both and the PCH is used for GUI units.
 
-### CF-228 · bug · `resolved`: on Windows, a sharded unit includes `<shlobj.h>` after cfire's macro cleanup undefined `NEAR`
-- **At `v0.15.5` (milestone 113):** [ran, Windows VM] the repro passes and Flint builds with no shim.
+### CF-228 · bug · `partly resolved`: on Windows, a sharded unit includes `<shlobj.h>` after cfire's macro cleanup undefined `NEAR`
+- **At `v0.15.5` (milestone 113):** [ran, Windows VM] the runtime's own `<shlobj.h>` is in
+  `runtime/src/os.cpp` now, so the first repro passes and Flint's four binaries build with no
+  shim. A package's native header that includes `<shlobj.h>` still fails: the preamble reads
+  `<windows.h>`, undefines `NEAR`, and `commctrl.h:852` stops the unit. The `uievents` suite
+  did not build for it (the GUI does, its unit reads the shell headers earlier). Workaround:
+  `flint_clipboard.hpp` and `flint_dialog.hpp` define `NEAR` and `FAR` before the include.
+  The repro's native header includes `<shlobj.h>` since.
 - **At `v0.14.1` (milestone 112):** [ran, Windows VM] the repro passes; Flint still builds through the shim until a build without it has run the battery (ROADMAP §5).
 - **Seen (milestone 87) [ran, `v0.13.3`, Windows VM, MSYS2 CLANG64]:** with CF-207's link
   fixed, `cfire.exe build flint` with no `--no-shard` compiles until `drivers/cli`'s

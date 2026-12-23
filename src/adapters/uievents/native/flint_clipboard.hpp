@@ -40,6 +40,14 @@ extern "C" void* objc_autoreleasePoolPush(void);
 extern "C" void objc_autoreleasePoolPop(void*);
 #elif defined(_WIN32)
 #include <windows.h>
+// CFIRE-UPSTREAM: CF-228 (cfire's preamble reads <windows.h>, then undefines NEAR and FAR,
+// which <commctrl.h>, inside <shlobj.h>, is written with; both are empty)
+#ifndef NEAR
+#define NEAR
+#endif
+#ifndef FAR
+#define FAR
+#endif
 #include <shlobj.h>  // DROPFILES (milestone 101); a struct only, nothing linked
 #include <mutex>
 #include <unordered_map>

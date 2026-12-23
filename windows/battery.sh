@@ -50,6 +50,8 @@ build_result()  { grep -cE '✓ Built' "$1" | sed 's/$/ targets built/'; grep -m
 tests_result()  {
   echo "$(grep -cE '^PASS \(' "$1") suites passed, $(grep -cE '^FAIL \(' "$1") failed, $(grep -cE '^--- SKIP|^SKIP:' "$1") skips"
   grep -E '^--- FAIL' "$1" | cut -c1-140 | head -5
+  # A suite that does not build counts in neither number above: say so, with its first error.
+  grep -A12 -E '^compilation failed' "$1" | grep -E 'compilation failed|error:' | cut -c1-160 | head -4
 }
 cli_result()    { grep -E '^cli-e2e:' "$1"; grep -cE '^skip ' "$1" | sed 's/$/ skipped/'; grep -E '^FAIL' "$1" | head -5; }
 server_result() { grep -E '^server-e2e:' "$1"; grep -E '^FAIL' "$1" | head -5; }

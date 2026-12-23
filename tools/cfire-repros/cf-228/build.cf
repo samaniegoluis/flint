@@ -2,7 +2,8 @@ package build
 
 import "core:build"
 
-// CF-228: on Windows, a sharded unit includes core/os.hpp's <shlobj.h> after
+// CF-228: on Windows, a sharded unit includes the package's native header, and its
+// <shlobj.h>, after
 // detail/win32_clean_macros.hpp undefined NEAR, and <commctrl.h> does not compile.
 X := build.Executable("x", {
     Entry: "repro_test.cf",

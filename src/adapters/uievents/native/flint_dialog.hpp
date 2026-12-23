@@ -29,6 +29,13 @@
 #import <AppKit/AppKit.h>
 #elif defined(_WIN32)
 #include <windows.h>
+// CFIRE-UPSTREAM: CF-228 (as in flint_clipboard.hpp: <shobjidl.h> takes <commctrl.h> too)
+#ifndef NEAR
+#define NEAR
+#endif
+#ifndef FAR
+#define FAR
+#endif
 #include <shobjidl.h>
 #endif
 
