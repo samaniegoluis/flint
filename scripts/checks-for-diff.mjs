@@ -530,6 +530,7 @@ const PATHS = [
   [/^scripts\//, (p) => [m(`script:${p}`)]],
   [/^\.github\/workflows\//, () => [m('workflow')]],
   [/^tools\/cfire-repros\/run\.sh$/, () => [m('repro:all')]],
+  [/^tools\/cfire-repros\/check-list\.sh$/, (p) => [m(`script:${p}`)]],
   [/^tools\/cfire-repros\/[^/]+\.md$/, () => []],
   [/^tools\/cfire-repros\/([^/]+)\//, (p, mm) => [m(`repro:${mm[1]}`)]],
   [/^windows\/(package\.sh|licenses\/)/, () => [m('package:windows', 'windows')]],
@@ -946,6 +947,11 @@ const CASES = [
     name: 'an app script runs what it drives',
     change: { 'scripts/mobile/relay-e2e.sh': '#!/bin/sh\n# x\n' },
     want: { mac: ['mobile:relay'] }, not: { mac: ['whole'] }, none: ['linux', 'windows'],
+  },
+  {
+    name: "the cfire list's own check runs itself, not every check",
+    change: { 'tools/cfire-repros/check-list.sh': '#!/bin/sh\n# x\n' },
+    want: { mac: ['script:tools/cfire-repros/check-list.sh'] }, not: { mac: ['whole'] }, none: ['linux', 'windows'],
   },
   {
     name: 'a docs-only change runs the site build and its tests',

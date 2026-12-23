@@ -57,6 +57,7 @@ Each has a repro of its own number.
 | Entry | What |
 |---|---|
 | **CF-034** | `"eq={v == "a\"b"}"` stays as text, with no message |
+| **CF-250** | `"{-n}"` stays as text, with no message |
 | **CF-235** | An interpolation beside unescaped braces stays as text, or the backend rejects it |
 | **CF-252** | `cpp.ns::f(…)` inside a `.cf` function named `f` calls the `.cf` one |
 | **CF-243** | A closure local is taken for a function of `package main` with the same name |
@@ -64,7 +65,6 @@ Each has a repro of its own number.
 | **CF-202** | `return try g()` in a `void!` function: `INTERNAL-BACKEND-ERROR` (C++ backend) |
 | **CF-198** | `cfire fix` writes `return gtry (n)` |
 | **CF-200**, **CF-248** | No map literal: neither `{"a": 1}` nor `{}` |
-| **CF-250** | `"{-n}"` does not compile |
 | **CF-261** | `Atomic.add` on a captured parameter is taken for `time.Duration.add` (repro: `cf-137`) |
 | **CF-113** | A generic call's `[]T!` is typed `[][]T!` |
 | **CF-240** | A package's own type, unqualified in its interface, does not match the qualified one |

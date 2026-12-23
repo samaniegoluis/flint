@@ -30,7 +30,8 @@ test "a read that times out leaves the socket open for the next frame" {
         assert(false)
         return
     }
-    time.sleep_ms(400)
+    // The middle of the server's second wait (200 to 400 ms), never its edge.
+    time.sleep_ms(300)
     c.send_text("hello") or {}
     time.sleep_ms(300)
     c.close()

@@ -67,7 +67,7 @@ broken, or had to write in native C++. Every entry was checked on cfire `v0.15.5
 | CF-244 | on Windows a webui window's page has no keyboard focus when the app opens, until it is clicked |
 | CF-245 | suites built at once in one workspace delete each other's shard objects before they link |
 | CF-248 | an empty `collections.Map` literal `{}` passes Sema and fails the HIR verifier |
-| CF-250 | a negation inside an interpolation produces C++ that does not compile |
+| CF-250 | **Silent.** a negation inside an interpolation stays as text |
 | CF-251 | Sema refuses methods the runtime has (`App.is_window_hidden`, `Response.header`, `Response.to_http_wire`, `Router.all`) |
 | CF-252 | a `cpp.ns::f(...)` call inside a `.cf` function or method named `f` is bound to the `.cf` one |
 | CF-253 | a `str` parameter passed to a C++ function template's `std::string_view` parameter does not compile |
@@ -568,8 +568,8 @@ broken, or had to write in native C++. Every entry was checked on cfire `v0.15.5
 - **Workaround in Flint:** `make(collections.Map[K, V])` (`tools`' map rewrite wrote it for the 30 declarations and four struct literals: `domain/merge.cf`, `domain/strength.cf`, `domain/rdp_type.cf`, `application/clilink_test.cf`); no shim.
 - **Ideal:** `{}` with a declared map type is the empty map, as `[]` is the empty slice; failing that, a Sema error naming `make`.
 
-### CF-250 · bug · `open`: a negation inside an interpolation produces C++ that does not compile
-- **At `v0.15.5` (milestone 114):** [ran] Still does not compile. Repro: `cf-250`.
+### CF-250 · bug · `open`, **silent**: a negation inside an interpolation stays as text
+- **At `v0.15.5` (milestone 114):** [ran] Silent now: `"{-n}"` compiles and stays as the text `{-n}`, on both backends. Repro: `cf-250`.
 - **Seen (milestone 112, 2026-12-11) [ran, `v0.14.1`, macOS]:** `"cannot start {exe} (error {-pid})"` (`pid: i64`) passes Sema; clang stops on "call to consteval function `std::basic_format_string<…>` is not a constant expression". It built on `v0.13.3`.
 - **Repro:** `tools/cfire-repros/cf-250/`: `n: i64 = 5` and `s := "{-n}"`. Fixed when it compiles and `s` is `-5`.
 - **Workaround in Flint:** a local (`code := -pid`) in `adapters/process/update.cf`; tagged `CF-250`.
