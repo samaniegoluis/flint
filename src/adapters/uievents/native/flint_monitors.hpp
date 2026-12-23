@@ -46,6 +46,9 @@
 #endif
 #elif defined(_WIN32)
 #include <windows.h>
+// CFIRE-UPSTREAM: CF-267
+// cfire's WebView2 declarations, which core/webui.hpp included until v0.15.
+#include "core/webui/windows_webview2.hpp"
 #else
 #include <gtk/gtk.h>
 #include <webkit2/webkit2.h>
