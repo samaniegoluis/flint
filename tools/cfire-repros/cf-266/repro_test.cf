@@ -1,0 +1,22 @@
+package main
+
+// CF-266: an error a page's call returns reaches the page with its message, as in v0.14.1.
+// Open: only its trace does ("\n  at repro_test.cf:… in inner"), the message gone.
+import "ext:webui"
+
+fn inner() -> void! {
+    return error("invalid: bad name")
+}
+
+fn outer(params: str) -> str! {
+    try inner()
+    return params
+}
+
+test "a refused call says why" {
+    mut app: webui.App = make(webui.App, "t", 100, 100)
+    app.bind_raw("check") |params| { return outer(params) }
+    mut said := ""
+    app.call_rpc("check", "x") or err { said = "{err.message()}" }
+    assert(said.starts_with("invalid: bad name"), said)
+}

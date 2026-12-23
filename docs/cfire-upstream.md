@@ -55,7 +55,8 @@ backend; CF-260 (`--no-shard` with `core:net`), which ends the Windows shim; CF-
 (`Atomic.add` in a closure); CF-263 (stdout's line ends, Windows, Flat-C11); CF-264 (the
 macOS app no longer built as Objective-C++, **silent**: Touch ID, the phone and the monitor
 windows gone from a build that passes every suite) and CF-265 (static defines dropped from
-sharded units), both worked around.
+sharded units); CF-266 (a page's refused call loses its message). The last three are worked
+around.
 
 ## Status at cfire `v0.14.1` (`0287323`, 2026-12-11): milestone 112's move
 
@@ -4815,3 +4816,15 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
 - **Repro:** `tools/cfire-repros/cf-265/`.
 - **Workaround in Flint:** `pkgconfig/windows/flint-native.pc` says `-DLIBSSH_STATIC -DSODIUM_STATIC`, which the filter does not match. Tagged `CF-265`.
 - **Ideal:** only the flags cfire added are filtered, never the program's.
+
+### CF-266 · bug · `confirmed`: an error that crosses the C layer loses its message and keeps only its trace
+- **Seen (milestone 113, 2026-12-22) [ran, `v0.15.5`, macOS; `v0.14.1` correct]:** a page's call bound with `app.bind_raw` that returns `error("invalid: bad name")` rejects with `"\n  at main.cf:8 in inner\n  at main.cf:10 in mid"`. `take_err` (`runtime/abi/cfire_abi_cpp.hpp:150`) moves `err.message` out with `take_str`, which empties it, and then calls `cfire_error_format_trace(&err)`, which formats the empty message plus the frames and replaces the text it had taken [read]. Every refusal in Flint's window lost its text and its code; gui-e2e and serve-e2e found it. `bind_async` copies the message and is right. Any stdlib call whose C error carries frames is open to it.
+- **Repro:** `tools/cfire-repros/cf-266/`.
+- **Workaround in Flint:** `src/adapters/webuirpc`: `webuirpc.bind_raw(mut app, name)` in place of `app.bind_raw(name)`, in the desktop app and the phone's; it drops the frames before the error crosses. Tagged `CF-266`.
+- **Ideal:** `take_err` keeps `message` as the message and gives the frames back with `push_frame`.
+
+### CF-267 · gap · `confirmed`: `core/webui.hpp` no longer declares WebView2's interfaces on Windows
+- **Seen (milestone 113, 2026-12-22) [ran, `v0.15.5`, the Windows VM; `v0.14.1` had them]:** webui moved into a compiled archive, and `core/webui.hpp` includes `webui/windows_webview2.hpp` only for cfire's own tests. Flint's monitor windows (milestone 38) open their own WebView2 with cfire's declarations (`cfire::webui::detail::ICoreWebView2`, `wv2_handler`): "no member named 'ICoreWebView2' in namespace 'cfire::webui::detail'". The names are cfire's internals, so this is no broken promise.
+- **Repro:** none; the include is the whole of it.
+- **Workaround in Flint:** `flint_monitors.hpp` includes `core/webui/windows_webview2.hpp` itself on Windows. Tagged `CF-267`.
+- **Ideal:** more than one window in `ext:webui`, so Flint needs no WebView2 of its own.

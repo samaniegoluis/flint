@@ -178,6 +178,7 @@ link cannot prune another's objects before it links (CF-245, milestone 100).
 | `src/adapters/uievents` | The window's native side, clipboard, dialogs, tray | 19 | 56 | 22.9 | 15.1 | 91 | gui-e2e |
 | `src/adapters/vault` | SQLCipher store, migrations, activity, sync merge | 58 | 47 | 1.7 | 4.0 | 119 | cli-e2e's vault sections |
 | `src/adapters/vaultremote` | The sync client over HTTP | 10 | 50 | 4.4 | 4.3 | 94 | sync-e2e |
+| `src/adapters/webuirpc` | A page's refused call keeps its message (CF-266) | 1 | | | | | gui-e2e |
 | `src/drivers/clicmd` | Arguments, the command table, the agent guide, serve and tokens | 32 | 114 | 1.8 | 2.3 | 107 | cli-e2e |
 | `src/drivers/vault-server` | The server's listener: deadlines, limits, a busy port | 16 | 53 | 9.1 | 9.0 | 72 | server-e2e |
 | **19 suites** | | **834** | **1079** | **78** | **77** | **1919** | |
