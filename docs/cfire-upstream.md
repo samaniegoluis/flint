@@ -58,7 +58,8 @@ windows gone from a build that passes every suite) and CF-265 (static defines dr
 sharded units); CF-266 (a page's refused call loses its message) and CF-268 (`base64.decode_str`
 corrupts a pasted or dropped file, **silent**). CF-269 (Linux: a write to a closed
 connection ends the process, **silent**: the vault server among them). CF-264 to 269 are
-worked around, CF-267 being WebView2's declarations on Windows.
+worked around, CF-267 being WebView2's declarations on Windows. CF-270 (Windows: a refused
+upload's `413` is lost to a reset) is older than this move and has no workaround.
 
 ## Status at cfire `v0.14.1` (`0287323`, 2026-12-11): milestone 112's move
 
@@ -4850,3 +4851,17 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
 - **Repro:** `tools/cfire-repros/cf-269/` (Linux).
 - **Workaround in Flint:** `src/adapters/nosigpipe/native/flint_nosigpipe.h`, included in every unit by the Linux pkg-config files: the binary's own `send`, libc's with `MSG_NOSIGNAL` added. Sockets only, so a pipe closed early (`flint ... | head`) still ends the CLI quietly. Tagged `CF-269`.
 - **Ideal:** `MSG_NOSIGNAL` in the three places, and a test that writes to a closed peer on Linux.
+
+### CF-270 · bug · `confirmed`: `http.Server` closes on a refused body it has not read, and on Windows the client loses the answer
+- **Seen (milestone 87, understood in 113, 2026-12-23) [ran, `v0.15.5` and `v0.13.3`, the Windows VM; macOS keeps the answer]:** on a request it refuses while reading (`413`, `431`, `400`), `advance` in `runtime/src/net_http.cpp` writes the answer and closes at once. With part of the body still unread the close is a reset, and Windows' client drops what it had received: curl ends with `000`, exit 56, "Connection was reset". Measured with a 1.5 MB upload against a 1 MB cap, 12 of each:
+
+  | Upload | `v0.13.3` server lost | `v0.15.5` server lost |
+  |---|---|---|
+  | `Content-Length`, with curl's `Expect: 100-continue` | 0 | 0 |
+  | `Content-Length`, no `Expect` (what Flint sends) | 10 | 9 |
+  | chunked | 1 (none in a second round) | 12 |
+
+  With only the chunk's header sent, so nothing is left unread, the `413` arrived 20 of 20. A vault over the cap of a server hosted on Windows therefore reads as a connection error, not as "over the server's size cap"; nothing is stored either way.
+- **Repro:** `flint-vault-server` on Windows with `FLINT_VAULT_MAX_BYTES=1000000`, and `curl -X PUT -H 'Expect:' --data-binary @<1.5 MB file>` with the token and vault headers.
+- **Workaround in Flint:** none.
+- **Ideal:** after an answer sent before the body's end, shut the socket for sending and read what is left, under a short deadline and a cap, before the close (RFC 9112 §9.6).
