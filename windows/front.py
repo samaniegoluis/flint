@@ -81,6 +81,23 @@ def has_webview(hwnd):
     user32.EnumChildWindows(hwnd, EnumProc(cb), 0)
     return found[0]
 
+# A Start menu or its search left open on the desktop (after a noVNC session, milestones
+# 90 and 113) keeps the foreground from every window: Escape closes it.
+def shell_menu():
+    user32.GetForegroundWindow.restype = wintypes.HWND
+    hwnd = user32.GetForegroundWindow()
+    pid = wintypes.DWORD()
+    user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+    return os.path.basename(image(pid.value)) in ("searchhost.exe", "startmenuexperiencehost.exe")
+
+for _ in range(3):
+    if not shell_menu():
+        break
+    user32.keybd_event(0x1B, 0, 0, 0)           # VK_ESCAPE down, up
+    user32.keybd_event(0x1B, 0, 2, 0)
+    time.sleep(0.7)
+    say("the Start menu was open: Escape, " + ("still open" if shell_menu() else "closed"))
+
 say("waiting for a window of " + exe)
 while time.time() < deadline:
     hwnd = find()
