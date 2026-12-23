@@ -63,6 +63,16 @@ downloads_table() {
   ' README.md
 }
 
+# Every place that pins cfire names one version: the packages' image was left on v0.13.3
+# through two moves, and no check builds it before a release does (milestone 113).
+pins="$(grep -HE '^(ARG )?CFIRE_VERSION=' scripts/install-cfire.sh scripts/linux/Dockerfile \
+  scripts/linux/package.Dockerfile packaging/vault-server/Dockerfile windows/bin/setup.sh)"
+if [[ "$(sed -E 's/.*CFIRE_VERSION=v?//' <<<"$pins" | sort -u | wc -l)" -ne 1 || "$(wc -l <<<"$pins")" -ne 5 ]]; then
+  echo "release: cfire is not pinned to one version everywhere:" >&2
+  echo "$pins" >&2
+  exit 1
+fi
+
 command -v git-cliff >/dev/null || { echo "release: needs git-cliff (brew install git-cliff)" >&2; exit 1; }
 
 last="$(git describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null || true)"
