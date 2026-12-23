@@ -27,6 +27,7 @@ import "../../adapters/signer"
 import "../../adapters/relay"
 import "../../adapters/relayhttp"
 import "../../adapters/phonestore"
+import "../../adapters/webuirpc"
 import "../../adapters/crypto" as flint_crypto
 import "../../application"
 import "../../domain"
@@ -287,12 +288,12 @@ fn main() {
         say("flow keys made {made}, kind {keys.signer_kind()}")
     }
     async.scope(workers: 6) |scope| {
-        app.bind_raw("app_version") |params| { return version_json(mode, application.phone_language_get(settings, tag).language) }
+        webuirpc.bind_raw(mut app, "app_version") |params| { return version_json(mode, application.phone_language_get(settings, tag).language) }
         // B8.5 (milestone 108): the language kept on the phone.
-        app.bind_raw("mobile_language") |params| {
+        webuirpc.bind_raw(mut app, "mobile_language") |params| {
             return json.stringify(application.phone_language_get(settings, tag))
         }
-        app.bind_raw("mobile_language_set") |params| {
+        webuirpc.bind_raw(mut app, "mobile_language_set") |params| {
             req := try json.parse[LanguageReq](params)
             got := try application.phone_language_set(mut settings, req.language, tag)
             eprintln("flint-mobile: language {got.language} (setting {got.setting})")
@@ -300,14 +301,14 @@ fn main() {
         }
         // The touch and flow checks: what the page shows and where its targets are, for
         // scripts/mobile/touch.py to tap. Nothing secret: screen names, ids, rectangles.
-        app.bind_raw("page_note") |params| {
+        webuirpc.bind_raw(mut app, "page_note") |params| {
             if mode == "touch" || flow_check {
                 note := try json.parse[PageNote](params)
                 eprintln("flint-mobile: touch {note.text}")
             }
             return "{\}"
         }
-        app.bind_raw("page_ready") |params| {
+        webuirpc.bind_raw(mut app, "page_ready") |params| {
             // The page says which catalog it shows (milestone 10): sim.sh checks it is
             // the one the device's language stands for.
             shown := json.parse[PageReady](params) or PageReady{ language: "" }
@@ -376,7 +377,7 @@ fn main() {
             try application.phone_pair_colour(mut pairs, req.pairing, req.colour)
             return "{\}"
         }
-        app.bind_raw("mobile_pairings") |params| {
+        webuirpc.bind_raw(mut app, "mobile_pairings") |params| {
             return json.stringify(try pair_rows(pairs))
         }
 
@@ -388,15 +389,15 @@ fn main() {
         }
 
         // contract.js, on the core.
-        app.bind_raw("mobile_machines") |params| {
+        webuirpc.bind_raw(mut app, "mobile_machines") |params| {
             return json.stringify(try application.phone_machines(links, time.now().unix_millis()))
         }
-        app.bind_raw("mobile_machine") |params| {
+        webuirpc.bind_raw(mut app, "mobile_machine") |params| {
             req := try json.parse[IdReq](params)
             return json.stringify(try application.phone_detail(links, req.id, time.now().unix_millis()))
         }
         // B8.4 (milestone 108): the pairing leaves through its computer (D-205).
-        app.bind_raw("mobile_unpair") |params| {
+        webuirpc.bind_raw(mut app, "mobile_unpair") |params| {
             req := try json.parse[MachineReq](params)
             try application.phone_unpair(links, mut pairs, req.machine, time.unix_seconds() * 1000)
             eprintln("flint-mobile: unpair {domain.device_short(req.machine)}")
@@ -424,10 +425,10 @@ fn main() {
             try application.phone_live_stop(links, req.machine)
             return "null"
         }
-        app.bind_raw("mobile_pending") |params| {
+        webuirpc.bind_raw(mut app, "mobile_pending") |params| {
             return json.stringify(try application.phone_pending(links, time.now().unix_millis()))
         }
-        app.bind_raw("mobile_request") |params| {
+        webuirpc.bind_raw(mut app, "mobile_request") |params| {
             req := try json.parse[IdReq](params)
             found := try application.phone_request(links, req.id, time.now().unix_millis())
             if r := found {

@@ -1,0 +1,26 @@
+package webuirpc
+
+import "ext:webui"
+
+fn refuse() -> void! {
+    return error("invalid: a name must not start with '-'")
+}
+
+fn answer(params: str) -> str! {
+    if params == "bad" {
+        try refuse()
+    }
+    return params
+}
+
+test "a refused call gives the page its message, with no trace (CF-266)" {
+    mut app: webui.App = make(webui.App, "t", 100, 100)
+    bind_raw(mut app, "name_check") |params| {
+        got := try answer(params)
+        return got
+    }
+    mut said := ""
+    app.call_rpc("name_check", "bad") or err { said = "{err.message()}" }
+    assert_eq(said, "invalid: a name must not start with '-'")
+    assert_eq(try app.call_rpc("name_check", "fine"), "fine")
+}

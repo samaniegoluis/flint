@@ -19,6 +19,7 @@ import "../../adapters/p256"
 import "../../adapters/process"
 import "../../adapters/rdp"
 import "../../adapters/relaysocket"
+import "../../adapters/webuirpc"
 import "../../adapters/ssh" as flint_ssh
 import "../../adapters/uievents"
 import "../../adapters/vault"
@@ -155,91 +156,91 @@ fn main() {
     }
     process.write_stderr("flint-gui: touch id to open a vault: {touch.available} available, {touch.on} on, {touch.moved} remembered key(s) moved behind it\n")
 
-    app.bind_raw("app_info") |_params| { return rpc_app_info(e2e) }
+    webuirpc.bind_raw(mut app, "app_info") |_params| { return rpc_app_info(e2e) }
     // The page's answer to *Keep Flint running in the background?* was saved: ✕ again
     // (milestone 65).
-    app.bind_raw("window_close") |_params| {
+    webuirpc.bind_raw(mut app, "window_close") |_params| {
         mut a := app
         on_window_close(settings_store, st, mut a, e2e)
         return ok_json()
     }
-    app.bind_raw("rdp_key") |params| { return rpc_rdp_key(params, st) }
-    app.bind_raw("rdp_pointer") |params| { return rpc_rdp_pointer(params, st) }
-    app.bind_raw("rdp_resize") |params| { return rpc_rdp_resize(params) }
+    webuirpc.bind_raw(mut app, "rdp_key") |params| { return rpc_rdp_key(params, st) }
+    webuirpc.bind_raw(mut app, "rdp_pointer") |params| { return rpc_rdp_pointer(params, st) }
+    webuirpc.bind_raw(mut app, "rdp_resize") |params| { return rpc_rdp_resize(params) }
     // Milestone 38: a desktop across monitors (design 22f).
-    app.bind_raw("rdp_span") |params| { return rpc_rdp_span(params, mut ui_state_store, st) }
-    app.bind_raw("monitors_list") |_params| { return rpc_monitors_list(ui_state_store) }
-    app.bind_raw("monitors_open") |params| { return rpc_monitors_open(params, st) }
-    app.bind_raw("monitors_close") |_params| { return rpc_monitors_close() }
-    app.bind_raw("monitors_send") |params| { return rpc_monitors_send(params) }
-    app.bind_raw("rdp_close") |params| { return rpc_rdp_close(params, st) }
-    app.bind_raw("rdp_stats") |params| { return rpc_rdp_stats(params) }
-    app.bind_raw("rdp_graphics") |params| { return rpc_rdp_graphics(params, st) }
-    app.bind_raw("rdp_clipboard_announce") |params| { return rpc_rdp_clipboard_announce(params, mut clipboard, st) }
+    webuirpc.bind_raw(mut app, "rdp_span") |params| { return rpc_rdp_span(params, mut ui_state_store, st) }
+    webuirpc.bind_raw(mut app, "monitors_list") |_params| { return rpc_monitors_list(ui_state_store) }
+    webuirpc.bind_raw(mut app, "monitors_open") |params| { return rpc_monitors_open(params, st) }
+    webuirpc.bind_raw(mut app, "monitors_close") |_params| { return rpc_monitors_close() }
+    webuirpc.bind_raw(mut app, "monitors_send") |params| { return rpc_monitors_send(params) }
+    webuirpc.bind_raw(mut app, "rdp_close") |params| { return rpc_rdp_close(params, st) }
+    webuirpc.bind_raw(mut app, "rdp_stats") |params| { return rpc_rdp_stats(params) }
+    webuirpc.bind_raw(mut app, "rdp_graphics") |params| { return rpc_rdp_graphics(params, st) }
+    webuirpc.bind_raw(mut app, "rdp_clipboard_announce") |params| { return rpc_rdp_clipboard_announce(params, mut clipboard, st) }
     // Milestone 58: the lock keys and the Type menu (design 25c).
-    app.bind_raw("rdp_locks") |params| { return rpc_rdp_locks(params, st) }
-    app.bind_raw("rdp_text") |params| { return rpc_rdp_text(params, st) }
-    app.bind_raw("rdp_type_info") |params| { return rpc_rdp_type_info(params, store, mut clipboard, presence, st) }
+    webuirpc.bind_raw(mut app, "rdp_locks") |params| { return rpc_rdp_locks(params, st) }
+    webuirpc.bind_raw(mut app, "rdp_text") |params| { return rpc_rdp_text(params, st) }
+    webuirpc.bind_raw(mut app, "rdp_type_info") |params| { return rpc_rdp_type_info(params, store, mut clipboard, presence, st) }
     // Milestone 102: Save copied files… and the shared folder.
     dialogs := GuiOrE2eDialogs{ e2e: e2e }
-    app.bind_raw("rdp_save_files") |params| { return rpc_rdp_save_files(params, st, dialogs) }
-    app.bind_raw("rdp_save_cancel") |params| { return rpc_rdp_save_cancel(params) }
-    app.bind_raw("rdp_share_folder") |params| { return rpc_rdp_share_folder(params, mut settings_store, st, dialogs) }
-    app.bind_raw("rdp_share_host_get") |params| { return rpc_rdp_share_host_get(params, store, ui_state_store, st) }
-    app.bind_raw("rdp_share_host_set") |params| { return rpc_rdp_share_host_set(params, store, mut ui_state_store, st) }
-    app.bind_raw("rdp_show_folder") |params| { return rpc_rdp_show_folder(params, e2e) }
-    app.bind_raw("rdp_sharing_hosts") |_params| { return rpc_rdp_sharing_hosts(store, ui_state_store, st) }
-    app.bind_raw("window_theme") |params| { return rpc_window_theme(params, mut app) }
-    app.bind_raw("dialog_open") |params| { return rpc_dialog_open(params, app) }
-    app.bind_raw("dialog_open_files") |params| { return rpc_dialog_open_files(params, e2e) }
-    app.bind_raw("dialog_save") |params| { return rpc_dialog_save(params, app) }
-    app.bind_raw("settings_get") |_params| { return rpc_settings_get(settings_store) }
+    webuirpc.bind_raw(mut app, "rdp_save_files") |params| { return rpc_rdp_save_files(params, st, dialogs) }
+    webuirpc.bind_raw(mut app, "rdp_save_cancel") |params| { return rpc_rdp_save_cancel(params) }
+    webuirpc.bind_raw(mut app, "rdp_share_folder") |params| { return rpc_rdp_share_folder(params, mut settings_store, st, dialogs) }
+    webuirpc.bind_raw(mut app, "rdp_share_host_get") |params| { return rpc_rdp_share_host_get(params, store, ui_state_store, st) }
+    webuirpc.bind_raw(mut app, "rdp_share_host_set") |params| { return rpc_rdp_share_host_set(params, store, mut ui_state_store, st) }
+    webuirpc.bind_raw(mut app, "rdp_show_folder") |params| { return rpc_rdp_show_folder(params, e2e) }
+    webuirpc.bind_raw(mut app, "rdp_sharing_hosts") |_params| { return rpc_rdp_sharing_hosts(store, ui_state_store, st) }
+    webuirpc.bind_raw(mut app, "window_theme") |params| { return rpc_window_theme(params, mut app) }
+    webuirpc.bind_raw(mut app, "dialog_open") |params| { return rpc_dialog_open(params, app) }
+    webuirpc.bind_raw(mut app, "dialog_open_files") |params| { return rpc_dialog_open_files(params, e2e) }
+    webuirpc.bind_raw(mut app, "dialog_save") |params| { return rpc_dialog_save(params, app) }
+    webuirpc.bind_raw(mut app, "settings_get") |_params| { return rpc_settings_get(settings_store) }
     // Phone alerts (alerts.cf, milestone 63).
-    app.bind_raw("window_attention") |params| { return rpc_window_attention(params, st) }
+    webuirpc.bind_raw(mut app, "window_attention") |params| { return rpc_window_attention(params, st) }
     // Settings → Phone (mobile milestone 15, phone.cf).
     phone_deps := new_phone_deps(c, store, kc)
     phone := new_phone_state()
-    app.bind_raw("phone_status") |_params| { return rpc_phone_status(phone_deps, st) }
-    app.bind_raw("phone_pair_start") |_params| { return rpc_phone_pair_start(phone_deps, st, phone) }
-    app.bind_raw("phone_pair_poll") |_params| { return rpc_phone_pair_poll(phone_deps, st, phone) }
-    app.bind_raw("phone_pair_confirm") |_params| { return rpc_phone_pair_confirm(phone_deps, st, phone) }
-    app.bind_raw("phone_pair_mismatch") |_params| { return rpc_phone_pair_end(phone_deps, phone, application.PAIR_MISMATCH) }
-    app.bind_raw("phone_pair_cancel") |_params| { return rpc_phone_pair_end(phone_deps, phone, application.PAIR_CANCELLED) }
-    app.bind_raw("phone_unpair") |params| { return rpc_phone_unpair(params, phone_deps, st) }
-    app.bind_raw("phone_approve") |params| { return rpc_phone_approve(params, phone_deps, st) }
-    app.bind_raw("alerts_status") |_params| { return rpc_alerts_status(st) }
-    app.bind_raw("alerts_test") |_params| { return rpc_alerts_test(st) }
-    app.bind_raw("alerts_new_topic") |_params| { return rpc_alerts_new_topic(c, mut settings_store, st) }
-    app.bind_raw("settings_set") |params| { return rpc_settings_set(params, c, mut settings_store, mut ui_state_store, st, presence, kc, sys_lang, mut app) }
+    webuirpc.bind_raw(mut app, "phone_status") |_params| { return rpc_phone_status(phone_deps, st) }
+    webuirpc.bind_raw(mut app, "phone_pair_start") |_params| { return rpc_phone_pair_start(phone_deps, st, phone) }
+    webuirpc.bind_raw(mut app, "phone_pair_poll") |_params| { return rpc_phone_pair_poll(phone_deps, st, phone) }
+    webuirpc.bind_raw(mut app, "phone_pair_confirm") |_params| { return rpc_phone_pair_confirm(phone_deps, st, phone) }
+    webuirpc.bind_raw(mut app, "phone_pair_mismatch") |_params| { return rpc_phone_pair_end(phone_deps, phone, application.PAIR_MISMATCH) }
+    webuirpc.bind_raw(mut app, "phone_pair_cancel") |_params| { return rpc_phone_pair_end(phone_deps, phone, application.PAIR_CANCELLED) }
+    webuirpc.bind_raw(mut app, "phone_unpair") |params| { return rpc_phone_unpair(params, phone_deps, st) }
+    webuirpc.bind_raw(mut app, "phone_approve") |params| { return rpc_phone_approve(params, phone_deps, st) }
+    webuirpc.bind_raw(mut app, "alerts_status") |_params| { return rpc_alerts_status(st) }
+    webuirpc.bind_raw(mut app, "alerts_test") |_params| { return rpc_alerts_test(st) }
+    webuirpc.bind_raw(mut app, "alerts_new_topic") |_params| { return rpc_alerts_new_topic(c, mut settings_store, st) }
+    webuirpc.bind_raw(mut app, "settings_set") |params| { return rpc_settings_set(params, c, mut settings_store, mut ui_state_store, st, presence, kc, sys_lang, mut app) }
     // Milestone 81: Touch ID to open a vault. Turning it off asks for Touch ID, so on a
     // worker.
-    app.bind_raw("touch_id_state") |_params| { return rpc_touch_id_state(settings_store, kc) }
+    webuirpc.bind_raw(mut app, "touch_id_state") |_params| { return rpc_touch_id_state(settings_store, kc) }
     app.bind_async[TouchIdReq]("touch_id_set") |req| {
         mut ss := settings_store
         return rpc_touch_id_set(req, mut ss, store, kc, recents, st)
     }
     // Milestone 48: the flint command from a packaged app.
-    app.bind_raw("cli_status") |params| { return rpc_cli_status(params, mut settings_store) }
+    webuirpc.bind_raw(mut app, "cli_status") |params| { return rpc_cli_status(params, mut settings_store) }
     // The update notice (update.cf, milestone 52).
-    app.bind_raw("update_hint") |params| { return rpc_update_hint(params, st) }
+    webuirpc.bind_raw(mut app, "update_hint") |params| { return rpc_update_hint(params, st) }
     // Relaunch's 24d counts the CLI's running commands too (milestone 50).
-    app.bind_raw("cli_running") |_params| { return rpc_cli_running() }
-    app.bind_raw("whats_new") |params| { return rpc_whats_new(params, mut settings_store) }
-    app.bind_raw("open_url") |params| { return rpc_open_url(params, e2e) }
-    app.bind_raw("open_link") |params| { return rpc_open_link(params, e2e) }
-    app.bind_raw("cli_install") |params| { return rpc_cli_install(params) }
-    app.bind_raw("cli_remove") |params| { return rpc_cli_remove(params) }
-    app.bind_raw("vault_sync_hint") |params| { return rpc_vault_sync_hint(params, st) }
-    app.bind_raw("fonts_mono") |_params| { return rpc_fonts_mono(font_catalog) }
-    app.bind_raw("ui_state_get") |_params| { return rpc_ui_state_get(ui_state_store, store, st) }
-    app.bind_raw("ui_state_set") |params| { return rpc_ui_state_set(params, mut ui_state_store, store, st) }
+    webuirpc.bind_raw(mut app, "cli_running") |_params| { return rpc_cli_running() }
+    webuirpc.bind_raw(mut app, "whats_new") |params| { return rpc_whats_new(params, mut settings_store) }
+    webuirpc.bind_raw(mut app, "open_url") |params| { return rpc_open_url(params, e2e) }
+    webuirpc.bind_raw(mut app, "open_link") |params| { return rpc_open_link(params, e2e) }
+    webuirpc.bind_raw(mut app, "cli_install") |params| { return rpc_cli_install(params) }
+    webuirpc.bind_raw(mut app, "cli_remove") |params| { return rpc_cli_remove(params) }
+    webuirpc.bind_raw(mut app, "vault_sync_hint") |params| { return rpc_vault_sync_hint(params, st) }
+    webuirpc.bind_raw(mut app, "fonts_mono") |_params| { return rpc_fonts_mono(font_catalog) }
+    webuirpc.bind_raw(mut app, "ui_state_get") |_params| { return rpc_ui_state_get(ui_state_store, store, st) }
+    webuirpc.bind_raw(mut app, "ui_state_set") |params| { return rpc_ui_state_set(params, mut ui_state_store, store, st) }
     // Milestone 75: the open tabs, kept per vault for the next start.
-    app.bind_raw("open_tabs_get") |_params| { return rpc_open_tabs_get(ui_state_store, store, settings_store, st) }
-    app.bind_raw("open_tabs_set") |params| { return rpc_open_tabs_set(params, mut ui_state_store, store, settings_store, st) }
-    app.bind_raw("recent_hosts_get") |_params| { return rpc_recent_hosts_get(ui_state_store, store, st) }
-    app.bind_raw("recent_hosts_touch") |params| { return rpc_recent_hosts_touch(params, mut ui_state_store, store, st) }
+    webuirpc.bind_raw(mut app, "open_tabs_get") |_params| { return rpc_open_tabs_get(ui_state_store, store, settings_store, st) }
+    webuirpc.bind_raw(mut app, "open_tabs_set") |params| { return rpc_open_tabs_set(params, mut ui_state_store, store, settings_store, st) }
+    webuirpc.bind_raw(mut app, "recent_hosts_get") |_params| { return rpc_recent_hosts_get(ui_state_store, store, st) }
+    webuirpc.bind_raw(mut app, "recent_hosts_touch") |params| { return rpc_recent_hosts_touch(params, mut ui_state_store, store, st) }
 
-    app.bind_raw("vault_recents") |_params| { return rpc_vault_recents(store, recents) }
+    webuirpc.bind_raw(mut app, "vault_recents") |_params| { return rpc_vault_recents(store, recents) }
     // On a worker: captures are read-only there, and the copies share the store's
     // connection and the state's holder.
     app.bind_async[UnlockReq]("vault_unlock") |req| {
@@ -258,9 +259,9 @@ fn main() {
         return rpc_vault_passwd(req, c, mut s, kc, mut g)
     }
     // Milestone 44: Connect remote vault and the sync's state (remote.cf, design 23*).
-    app.bind_raw("vault_remote_status") |params| { return rpc_vault_remote_status(params, c, store) }
-    app.bind_raw("vault_remotes") |_params| { return rpc_vault_remotes() }
-    app.bind_raw("vault_remote_disconnect") |_params| { return rpc_vault_remote_disconnect(c, st, kc) }
+    webuirpc.bind_raw(mut app, "vault_remote_status") |params| { return rpc_vault_remote_status(params, c, store) }
+    webuirpc.bind_raw(mut app, "vault_remotes") |_params| { return rpc_vault_remotes() }
+    webuirpc.bind_raw(mut app, "vault_remote_disconnect") |_params| { return rpc_vault_remote_disconnect(c, st, kc) }
     app.bind_async[RemoteServerReq]("vault_remote_probe") |req| { return rpc_vault_remote_probe(req, c) }
     app.bind_async[RemoteDownloadReq]("vault_remote_download") |req| {
         mut s := store
@@ -278,88 +279,88 @@ fn main() {
         return rpc_vault_sync_now(req, c, mut s, kc, st, mut a)
     }
     app.bind_async[RemoteTokenReq]("vault_remote_token") |req| { return rpc_vault_remote_token(req, c, st, kc) }
-    app.bind_raw("password_strength") |params| { return rpc_password_strength(params, st) }
-    app.bind_raw("vault_close") |_params| { return rpc_vault_close(mut store, mut st) }
-    app.bind_raw("vault_lock") |_params| { return rpc_vault_lock(mut store, st, mut app) }
-    app.bind_raw("activity") |_params| { return rpc_activity(st) }
-    app.bind_raw("unlock_request") |_params| { return rpc_unlock_request(st, recents) }
-    app.bind_raw("unlock_request_dismiss") |_params| { return rpc_unlock_request_dismiss(st) }
-    app.bind_raw("access_state") |_params| { return rpc_access_state(st, store, presence) }
-    app.bind_raw("access_revoke") |params| { return rpc_access_revoke(params, st, store, presence, mut app) }
-    app.bind_raw("access_notify") |params| { return rpc_access_notify(params, st, store, presence, mut app) }
-    app.bind_raw("grant_activity") |params| { return rpc_grant_activity(params, st, store) }
-    app.bind_raw("tokens_list") |_params| { return rpc_tokens_list(st, store) }
-    app.bind_raw("token_revoke") |params| { return rpc_token_revoke(params, st, store, mut app) }
-    app.bind_raw("activity_log") |params| { return rpc_activity_log(params, st, store) }
-    app.bind_raw("activity_retention") |_params| { return rpc_activity_retention(st, store) }
-    app.bind_raw("activity_retention_preview") |params| { return rpc_activity_retention_preview(params, st, store) }
-    app.bind_raw("activity_retention_set") |params| { return rpc_activity_retention_set(params, st, store, mut app) }
-    app.bind_raw("activity_backup") |params| { return rpc_activity_backup(params, st, store) }
+    webuirpc.bind_raw(mut app, "password_strength") |params| { return rpc_password_strength(params, st) }
+    webuirpc.bind_raw(mut app, "vault_close") |_params| { return rpc_vault_close(mut store, mut st) }
+    webuirpc.bind_raw(mut app, "vault_lock") |_params| { return rpc_vault_lock(mut store, st, mut app) }
+    webuirpc.bind_raw(mut app, "activity") |_params| { return rpc_activity(st) }
+    webuirpc.bind_raw(mut app, "unlock_request") |_params| { return rpc_unlock_request(st, recents) }
+    webuirpc.bind_raw(mut app, "unlock_request_dismiss") |_params| { return rpc_unlock_request_dismiss(st) }
+    webuirpc.bind_raw(mut app, "access_state") |_params| { return rpc_access_state(st, store, presence) }
+    webuirpc.bind_raw(mut app, "access_revoke") |params| { return rpc_access_revoke(params, st, store, presence, mut app) }
+    webuirpc.bind_raw(mut app, "access_notify") |params| { return rpc_access_notify(params, st, store, presence, mut app) }
+    webuirpc.bind_raw(mut app, "grant_activity") |params| { return rpc_grant_activity(params, st, store) }
+    webuirpc.bind_raw(mut app, "tokens_list") |_params| { return rpc_tokens_list(st, store) }
+    webuirpc.bind_raw(mut app, "token_revoke") |params| { return rpc_token_revoke(params, st, store, mut app) }
+    webuirpc.bind_raw(mut app, "activity_log") |params| { return rpc_activity_log(params, st, store) }
+    webuirpc.bind_raw(mut app, "activity_retention") |_params| { return rpc_activity_retention(st, store) }
+    webuirpc.bind_raw(mut app, "activity_retention_preview") |params| { return rpc_activity_retention_preview(params, st, store) }
+    webuirpc.bind_raw(mut app, "activity_retention_set") |params| { return rpc_activity_retention_set(params, st, store, mut app) }
+    webuirpc.bind_raw(mut app, "activity_backup") |params| { return rpc_activity_backup(params, st, store) }
     // On a worker: Touch ID and polkit block until the person answers.
     app.bind_async[application.AccessAnswer]("access_answer") |req| {
         mut a := app
         return rpc_access_answer(req, c, store, presence, st, mut a)
     }
-    app.bind_raw("vault_remembered") |params| { return rpc_vault_remembered(params, store, kc, st) }
-    app.bind_raw("window_state") |_params| { return rpc_window_state(st, presence) }
+    webuirpc.bind_raw(mut app, "vault_remembered") |params| { return rpc_vault_remembered(params, store, kc, st) }
+    webuirpc.bind_raw(mut app, "window_state") |_params| { return rpc_window_state(st, presence) }
     // On a worker: Touch ID and polkit block until the person answers.
     app.bind_async[WindowUnlockReq]("window_unlock") |req| {
         mut a := app
         return rpc_window_unlock(req, c, store, presence, st, mut a)
     }
-    app.bind_raw("window_fullscreen") |params| { return rpc_window_fullscreen(params, e2e) }
-    app.bind_raw("app_quit") |_params| {
+    webuirpc.bind_raw(mut app, "window_fullscreen") |params| { return rpc_window_fullscreen(params, e2e) }
+    webuirpc.bind_raw(mut app, "app_quit") |_params| {
         mut a := app
         return rpc_app_quit(mut a)
     }
-    app.bind_raw("vault_forget_key") |params| { return rpc_vault_forget_key(params, mut store, kc, mut st) }
-    app.bind_raw("vault_forget") |params| { return rpc_vault_forget(params, mut store, kc, recents, mut st) }
-    app.bind_raw("vault_status") |_params| { return rpc_vault_status(mut store, st) }
-    app.bind_raw("vault_rename") |params| { return rpc_vault_rename(params, mut store, recents, mut st) }
+    webuirpc.bind_raw(mut app, "vault_forget_key") |params| { return rpc_vault_forget_key(params, mut store, kc, mut st) }
+    webuirpc.bind_raw(mut app, "vault_forget") |params| { return rpc_vault_forget(params, mut store, kc, recents, mut st) }
+    webuirpc.bind_raw(mut app, "vault_status") |_params| { return rpc_vault_status(mut store, st) }
+    webuirpc.bind_raw(mut app, "vault_rename") |params| { return rpc_vault_rename(params, mut store, recents, mut st) }
 
-    app.bind_raw("catalog") |_params| { return rpc_catalog(store, st) }
-    app.bind_raw("group_add") |params| { return rpc_group_add(params, c, mut store, st) }
-    app.bind_raw("group_rename") |params| { return rpc_group_rename(params, mut store, st) }
-    app.bind_raw("group_rm") |params| { return rpc_group_rm(params, mut store, st) }
-    app.bind_raw("host_add") |params| { return rpc_host_add(params, c, mut store, st) }
-    app.bind_raw("host_edit") |params| { return rpc_host_edit(params, c, mut store, st) }
-    app.bind_raw("host_rm") |params| { return rpc_host_rm(params, mut store, st) }
-    app.bind_raw("key_add") |params| { return rpc_key_add(params, c, mut store, inspector, st) }
-    app.bind_raw("key_edit") |params| { return rpc_key_edit(params, c, mut store, inspector, st) }
-    app.bind_raw("key_rm") |params| { return rpc_key_rm(params, mut store, st) }
-    app.bind_raw("cred_add") |params| { return rpc_cred_add(params, c, mut store, st) }
-    app.bind_raw("cred_edit") |params| { return rpc_cred_edit(params, c, mut store, st) }
-    app.bind_raw("cred_rm") |params| { return rpc_cred_rm(params, mut store, st) }
-    app.bind_raw("known_host_rm") |params| { return rpc_known_host_rm(params, mut store, st) }
+    webuirpc.bind_raw(mut app, "catalog") |_params| { return rpc_catalog(store, st) }
+    webuirpc.bind_raw(mut app, "group_add") |params| { return rpc_group_add(params, c, mut store, st) }
+    webuirpc.bind_raw(mut app, "group_rename") |params| { return rpc_group_rename(params, mut store, st) }
+    webuirpc.bind_raw(mut app, "group_rm") |params| { return rpc_group_rm(params, mut store, st) }
+    webuirpc.bind_raw(mut app, "host_add") |params| { return rpc_host_add(params, c, mut store, st) }
+    webuirpc.bind_raw(mut app, "host_edit") |params| { return rpc_host_edit(params, c, mut store, st) }
+    webuirpc.bind_raw(mut app, "host_rm") |params| { return rpc_host_rm(params, mut store, st) }
+    webuirpc.bind_raw(mut app, "key_add") |params| { return rpc_key_add(params, c, mut store, inspector, st) }
+    webuirpc.bind_raw(mut app, "key_edit") |params| { return rpc_key_edit(params, c, mut store, inspector, st) }
+    webuirpc.bind_raw(mut app, "key_rm") |params| { return rpc_key_rm(params, mut store, st) }
+    webuirpc.bind_raw(mut app, "cred_add") |params| { return rpc_cred_add(params, c, mut store, st) }
+    webuirpc.bind_raw(mut app, "cred_edit") |params| { return rpc_cred_edit(params, c, mut store, st) }
+    webuirpc.bind_raw(mut app, "cred_rm") |params| { return rpc_cred_rm(params, mut store, st) }
+    webuirpc.bind_raw(mut app, "known_host_rm") |params| { return rpc_known_host_rm(params, mut store, st) }
     // Tunnels (milestone 23, tunnels.cf).
-    app.bind_raw("tunnels_list") |_params| { return rpc_tunnels_list(store, st) }
-    app.bind_raw("tunnel_save") |params| {
+    webuirpc.bind_raw(mut app, "tunnels_list") |_params| { return rpc_tunnels_list(store, st) }
+    webuirpc.bind_raw(mut app, "tunnel_save") |params| {
         mut a := app
         return rpc_tunnel_save(params, c, store, st, mut a)
     }
-    app.bind_raw("tunnel_rm") |params| {
+    webuirpc.bind_raw(mut app, "tunnel_rm") |params| {
         mut a := app
         return rpc_tunnel_rm(params, store, st, mut a)
     }
-    app.bind_raw("tunnel_stop") |params| {
+    webuirpc.bind_raw(mut app, "tunnel_stop") |params| {
         mut a := app
         return rpc_tunnel_stop(params, store, st, mut a)
     }
     // Workspaces (milestone 74, workspaces.cf).
-    app.bind_raw("workspaces_list") |_params| { return rpc_workspaces_list(store, st) }
-    app.bind_raw("workspace_save") |params| { return rpc_workspace_save(params, c, store, st) }
-    app.bind_raw("workspace_rename") |params| { return rpc_workspace_rename(params, store, st) }
-    app.bind_raw("workspace_rm") |params| { return rpc_workspace_rm(params, store, st) }
-    app.bind_raw("secret_reveal") |params| { return rpc_secret_reveal(params, c, store, st) }
-    app.bind_raw("secret_copy") |params| { return rpc_secret_copy(params, c, store, mut clipboard, st) }
+    webuirpc.bind_raw(mut app, "workspaces_list") |_params| { return rpc_workspaces_list(store, st) }
+    webuirpc.bind_raw(mut app, "workspace_save") |params| { return rpc_workspace_save(params, c, store, st) }
+    webuirpc.bind_raw(mut app, "workspace_rename") |params| { return rpc_workspace_rename(params, store, st) }
+    webuirpc.bind_raw(mut app, "workspace_rm") |params| { return rpc_workspace_rm(params, store, st) }
+    webuirpc.bind_raw(mut app, "secret_reveal") |params| { return rpc_secret_reveal(params, c, store, st) }
+    webuirpc.bind_raw(mut app, "secret_copy") |params| { return rpc_secret_copy(params, c, store, mut clipboard, st) }
 
-    app.bind_raw("terminal_clipboard") |params| { return rpc_terminal_clipboard(params, mut clipboard) }
-    app.bind_raw("field_clipboard_read") |_params| { return rpc_field_clipboard_read(mut clipboard) }
-    app.bind_raw("field_clipboard_copy") |params| { return rpc_field_clipboard_copy(params, mut clipboard) }
-    app.bind_raw("session_input") |params| { return rpc_session_input(params, st) }
-    app.bind_raw("session_resize") |params| { return rpc_session_resize(params) }
-    app.bind_raw("session_answer") |params| { return rpc_session_answer(params, st) }
-    app.bind_raw("session_close") |params| { return rpc_session_close(params, st) }
+    webuirpc.bind_raw(mut app, "terminal_clipboard") |params| { return rpc_terminal_clipboard(params, mut clipboard) }
+    webuirpc.bind_raw(mut app, "field_clipboard_read") |_params| { return rpc_field_clipboard_read(mut clipboard) }
+    webuirpc.bind_raw(mut app, "field_clipboard_copy") |params| { return rpc_field_clipboard_copy(params, mut clipboard) }
+    webuirpc.bind_raw(mut app, "session_input") |params| { return rpc_session_input(params, st) }
+    webuirpc.bind_raw(mut app, "session_resize") |params| { return rpc_session_resize(params) }
+    webuirpc.bind_raw(mut app, "session_answer") |params| { return rpc_session_answer(params, st) }
+    webuirpc.bind_raw(mut app, "session_close") |params| { return rpc_session_close(params, st) }
     // The Files view (files.cf): each request on its own worker thread.
     app.bind_async[FilesPathReq]("files_home") |req| { return rpc_files_home(req, st) }
     app.bind_async[FilesPathReq]("files_list") |req| { return rpc_files_list(req, st) }
@@ -380,39 +381,39 @@ fn main() {
         mut d := drops
         return rpc_terminal_paste(req, mut d, settings_store, st)
     }
-    app.bind_raw("terminal_clipboard_read") |params| {
+    webuirpc.bind_raw(mut app, "terminal_clipboard_read") |params| {
         mut d := drops
         return rpc_terminal_clipboard_read(params, mut clipboard, mut d, st)
     }
-    app.bind_raw("files_stage_discard") |params| {
+    webuirpc.bind_raw(mut app, "files_stage_discard") |params| {
         req := try parse_req[FilesIdReq](params)
         mut d := drops
         return rpc_files_stage_discard(req, mut d)
     }
-    app.bind_raw("files_cancel") |params| {
+    webuirpc.bind_raw(mut app, "files_cancel") |params| {
         req := try parse_req[FilesIdReq](params)
         return rpc_files_cancel(req)
     }
-    app.bind_raw("e2e_report") |params| { return rpc_e2e_report(params, mut app) }
-    app.bind_raw("e2e_log") |params| { return rpc_e2e_log(params, mut app) }
+    webuirpc.bind_raw(mut app, "e2e_report") |params| { return rpc_e2e_report(params, mut app) }
+    webuirpc.bind_raw(mut app, "e2e_log") |params| { return rpc_e2e_log(params, mut app) }
     if e2e {
-        app.bind_raw("e2e_clipboard") |_params| { return rpc_e2e_clipboard(clipboard) }
-        app.bind_raw("e2e_clipboard_png") |params| { return rpc_e2e_clipboard_png(params, clipboard) }
-        app.bind_raw("e2e_clipboard_set") |params| { return rpc_e2e_clipboard_set(params, clipboard) }
+        webuirpc.bind_raw(mut app, "e2e_clipboard") |_params| { return rpc_e2e_clipboard(clipboard) }
+        webuirpc.bind_raw(mut app, "e2e_clipboard_png") |params| { return rpc_e2e_clipboard_png(params, clipboard) }
+        webuirpc.bind_raw(mut app, "e2e_clipboard_set") |params| { return rpc_e2e_clipboard_set(params, clipboard) }
         // Files on the run's clipboard, as a copy in a file manager (milestone 101).
-        app.bind_raw("e2e_clipboard_files") |params| { return rpc_e2e_clipboard_files(params, clipboard) }
+        webuirpc.bind_raw(mut app, "e2e_clipboard_files") |params| { return rpc_e2e_clipboard_files(params, clipboard) }
         // Stands in for the Upload button's dialog (milestone 96).
-        app.bind_raw("e2e_dialog_files") |params| { return rpc_e2e_dialog_files(params) }
+        webuirpc.bind_raw(mut app, "e2e_dialog_files") |params| { return rpc_e2e_dialog_files(params) }
         // The links `open_link` would have opened, one per line (milestone 104).
-        app.bind_raw("e2e_opened") |_params| { return rpc_e2e_opened() }
+        webuirpc.bind_raw(mut app, "e2e_opened") |_params| { return rpc_e2e_opened() }
         // Stands in for the window's close button with the tray (milestone 14).
         // Stands in for a desktop with no tray, or one again (milestone 65).
-        app.bind_raw("e2e_set_tray") |params| {
+        webuirpc.bind_raw(mut app, "e2e_set_tray") |params| {
             req := try parse_req[E2eTrayReq](params)
             os.setenv("FLINT_E2E_NO_TRAY", if req.tray { "0" } else { "1" })
             return ok_json()
         }
-        app.bind_raw("e2e_close_window") |_params| {
+        webuirpc.bind_raw(mut app, "e2e_close_window") |_params| {
             mut a := app
             remember_window_now(ui_state_store)
             on_window_close(settings_store, st, mut a, e2e)
@@ -420,7 +421,7 @@ fn main() {
         }
         // Stands in for the OS entering or leaving full screen by its own means (the
         // green button, the system's own keys), milestone 37.
-        app.bind_raw("e2e_window_fullscreen") |params| {
+        webuirpc.bind_raw(mut app, "e2e_window_fullscreen") |params| {
             req := try parse_req[FullscreenReq](params)
             // With the real full screen, the window itself moves, as the green button does.
             if e2e_native_fullscreen() {
@@ -431,7 +432,7 @@ fn main() {
             return ok_json()
         }
         // Stands in for the OS's screen lock and sleep (D-042).
-        app.bind_raw("e2e_system_event") |params| {
+        webuirpc.bind_raw(mut app, "e2e_system_event") |params| {
             req := try parse_req[NameReq](params)
             uievents.system_events_inject(req.name)
             return ok_json()
@@ -441,7 +442,7 @@ fn main() {
     // Workers: every session (MAX_SESSIONS) and its resources watch, plus room for
     // the RDP tabs, host tests and the rest.
     async.scope(workers: 128) |scope| {
-        app.bind_raw("session_open") |params| {
+        webuirpc.bind_raw(mut app, "session_open") |params| {
             r := session_open_check(params, st) or err {
                 return error("{err.message()}")
             }
@@ -458,7 +459,7 @@ fn main() {
             return ok_json()
         }
         // Live server resources (stats.cf, milestone 55): a watch per terminal tab.
-        app.bind_raw("stats_watch") |params| {
+        webuirpc.bind_raw(mut app, "stats_watch") |params| {
             r := stats_watch_check(params, st) or err {
                 return error("{err.message()}")
             }
@@ -469,9 +470,9 @@ fn main() {
             }
             return ok_json()
         }
-        app.bind_raw("stats_stop") |params| { return rpc_stats_stop(params) }
+        webuirpc.bind_raw(mut app, "stats_stop") |params| { return rpc_stats_stop(params) }
         // The RDP tab (rdp.cf, milestone 30).
-        app.bind_raw("rdp_open") |params| {
+        webuirpc.bind_raw(mut app, "rdp_open") |params| {
             r := rdp_open_check(params, st) or err {
                 return error("{err.message()}")
             }
@@ -492,7 +493,7 @@ fn main() {
             }
             return ok_json()
         }
-        app.bind_raw("rdp_type") |params| {
+        webuirpc.bind_raw(mut app, "rdp_type") |params| {
             r := rdp_type_check(params, st) or err {
                 return error("{err.message()}")
             }
@@ -507,7 +508,7 @@ fn main() {
             }
             return ok_json()
         }
-        app.bind_raw("host_test") |params| {
+        webuirpc.bind_raw(mut app, "host_test") |params| {
             req := host_test_check(params, st) or err {
                 return error("{err.message()}")
             }
@@ -524,7 +525,7 @@ fn main() {
             }
             return ok_json()
         }
-        app.bind_raw("tunnel_start") |params| {
+        webuirpc.bind_raw(mut app, "tunnel_start") |params| {
             r := tunnel_start_check(params, st) or err {
                 return error("{err.message()}")
             }
@@ -628,8 +629,8 @@ fn main() {
         // makes Windows' process aware of each monitor's DPI first.
         window_plan := place_window(mut app, ui_state_store)
         if e2e {
-            app.bind_raw("e2e_window") |_params| { return rpc_e2e_window(window_plan) }
-            app.bind_raw("e2e_window_act") |params| { return rpc_e2e_window_act(params) }
+            webuirpc.bind_raw(mut app, "e2e_window") |_params| { return rpc_e2e_window(window_plan) }
+            webuirpc.bind_raw(mut app, "e2e_window_act") |params| { return rpc_e2e_window_act(params) }
         }
         // The tray (milestone 14): closing the window keeps Flint serving, with the
         // window locked. The headless end-to-end run keeps the old close.

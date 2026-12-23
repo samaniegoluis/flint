@@ -9,5 +9,5 @@
 Name: flint-native-gui
 Description: Native shims of Flint's desktop app (macOS, as Objective-C++)
 Version: 1
-Cflags: -x objective-c++ -fobjc-arc -DFLINT_OBJC_APART -I${pcfiledir}/../../uievents/native -I${pcfiledir}/../../relaysocket/native
+Cflags: -x objective-c++ -fobjc-arc -DFLINT_OBJC_APART -I${pcfiledir}/../../uievents/native -I${pcfiledir}/../../relaysocket/native -I${pcfiledir}/../../webuirpc/native
 Libs: ${pcfiledir}/../../../../build/objc/flint_objc.a -framework AppKit -framework WebKit -framework Foundation -framework IOKit -framework CoreFoundation -framework LocalAuthentication

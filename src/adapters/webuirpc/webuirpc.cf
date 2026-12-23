@@ -1,0 +1,21 @@
+package webuirpc
+
+// CFIRE-UPSTREAM: CF-266
+// The page's calls (webui's `bind_raw`) for the desktop app and the phone's. cfire v0.15
+// hands an error that crossed its C layer back as its trace alone, without its message:
+// the page would show "\n  at src/domain/vault.cf:160 in …" and could not tell its code
+// (Principle 21's messages are matched by their text). `bind_raw` here drops the trace
+// first. `bind_async` keeps the message, so the drivers call webui's own.
+
+import "ext:webui"
+import cpp "flint_webui_rpc.hpp"
+
+type Binding struct {
+    name: str
+    handler: fn(str) -> str!
+}
+
+// Binds `window.backend.<name>(params)`: in place of `app.bind_raw(name)`.
+pub fn bind_raw(mut app: webui.App, name: str, handler: fn(str) -> str!) {
+    cpp.flint_webui_rpc::bind_untraced(app, Binding{ name: name, handler: handler })
+}
