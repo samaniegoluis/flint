@@ -106,4 +106,19 @@ inline int request(const std::string&, const std::string&, const std::string&, c
 
 #endif
 
+// For .cf (milestone 113): request's texts as one value (CF-255).
+struct Reply {
+    int rc = 0;
+    std::int64_t status = 0;
+    std::string body;
+    std::string err;
+};
+
+inline Reply requested(const std::string& method, const std::string& url, const std::string& token,
+                       const std::string& body, std::int64_t timeout_ms) {
+    Reply r;
+    r.rc = request(method, url, token, body, timeout_ms, r.status, r.body, r.err);
+    return r;
+}
+
 }  // namespace flint_apple_http

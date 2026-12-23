@@ -50,16 +50,13 @@ fn base_of(base: str) -> str {
 }
 
 fn call(method: str, url: str, token: str, body: str) -> HttpReply! {
-    mut rc: i32 = 0
-    mut status: i64 = 0
-    mut reply := ""
-    mut detail := ""
     // CFIRE-UPSTREAM: CFI-008
-    rc = cpp.flint_apple_http::request(method, url, token, body, RELAY_HTTP_TIMEOUT_MS, status, reply, detail)
-    if rc != 0 {
+    r := cpp.flint_apple_http::requested(method, url, token, body, RELAY_HTTP_TIMEOUT_MS)
+    if r.rc != 0 {
+        detail: str = r.err
         return error(domain.coded(domain.ERR_NETWORK, "cannot reach the relay: {detail}"))
     }
-    return HttpReply{ status: status, body: reply }
+    return HttpReply{ status: r.status, body: r.body }
 }
 
 fn (self: AppleRelayApi) phone_offer(base: str, pairing: str, sealed: str) -> domain.PhoneOfferReply! {
