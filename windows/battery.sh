@@ -72,6 +72,10 @@ if [[ -n "${SSH_CONNECTION:-}" ]]; then
   done
   desktop_wait="$desktop_wait, the keychain suite"
 fi
+# One suite at a time: a cold suite compiles one unit per file on every core (sharded since
+# cfire v0.15.5), and five of them ran this 8 GB machine out of memory (milestone 113: cfire
+# ended on bad_alloc, another never came back).
+export FLINT_TEST_JOBS="${FLINT_TEST_JOBS:-1}"
 step tests  scripts/test.sh ${suites[@]+"${suites[@]}"}
 step cli    scripts/cli-e2e.sh
 step server scripts/server-e2e.sh
