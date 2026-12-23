@@ -713,8 +713,7 @@ inline flint_ssh::SshSession session_closed(const Lock& lock, flint_ssh::SshSess
 
 inline std::string version_text() { return ssh_version(0); }
 
-// The value a channel field holds once its channel is gone (a `.cf` `none` lowers to
-// std::nullopt, CF-102).
+// The value a channel field holds once its channel is gone.
 inline flint_ssh::SshChannel no_channel() { return nullptr; }
 
 // stats.cf's close: the channel ended and freed under the hop's mutex.

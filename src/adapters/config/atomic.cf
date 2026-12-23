@@ -2,7 +2,8 @@ package config
 
 // Writes a config file so a crash or a full disk never leaves it half written: the
 // text goes to `<path>.tmp` in the same folder, which is then renamed over `path`.
-// `fs.write_text` truncates in place, and `fs.write_atomic` does not exist (CF-054).
+// `fs.write_text` truncates in place. cfire has `fs.write_text_atomic` since CF-054 was
+// answered; the pairing file goes through here too, so the swap is a ROADMAP item (§5).
 
 import "core:fs"
 import "../../domain"

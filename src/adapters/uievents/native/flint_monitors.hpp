@@ -1,4 +1,4 @@
-// CFIRE-UPSTREAM: CF-126, CF-127, CF-128
+// CFIRE-UPSTREAM: CF-126, CF-127
 //
 // This computer's monitors, and one window per extra monitor for a remote desktop that
 // spans them (milestone 38, D-089). `ext:webui` has one window per App and lists no

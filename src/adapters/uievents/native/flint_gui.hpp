@@ -279,8 +279,8 @@ namespace flint_gui {
 // shutdown (sessions closed, vault closed) still runs. The close button only hides
 // the window in the menu bar (milestone 14).
 //
-// The app also gets a delegate for one message webui leaves unanswered: a click on
-// the Dock icon (or `open -a Flint`) with the window hidden shows it again (CF-097).
+// The app also gets a delegate, if webui has set none, for a click on
+// the Dock icon (or `open -a Flint`) with the window hidden shows it again.
 //
 // webui's App.run() installs its own menu, which binds ⌘W to Close Window, and offers
 // no way to leave a key to the page (CF-073). So this menu is queued on the main

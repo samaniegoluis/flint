@@ -30,7 +30,8 @@ fn new_webui_event_sink(app: webui.App) -> WebuiEventSink {
 // run loop starts; a no-op on Linux, where GTK's text fields handle the clipboard
 // keys themselves. `labels` are its texts in the window's language, in the order
 // flint_gui::install_app_menu names (D-144); like the tray's, they are set at start.
-// Named apart from that function: cfire calls a namesake with its types (CF-193).
+// Named apart from that function: cfire binds the call inside a namesake to the
+// namesake itself (CF-252).
 pub fn install_menu_bar(app_name: str, labels: []str) {
     // CFIRE-UPSTREAM: CF-073
     // An owned copy: a `str` parameter reaches a C++ template only through one (CF-253).

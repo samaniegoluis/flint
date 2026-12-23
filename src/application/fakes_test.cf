@@ -1321,8 +1321,7 @@ fn (self: FakeRemote) set_offline(v: bool) {
     self.save(s)
 }
 
-// The vault id a vault URL names, or an error for any other URL. (`u`, not `url`:
-// CF-150.)
+// The vault id a vault URL names, or an error for any other URL.
 fn fake_url_id(u: str, suffix: str) -> str! {
     prefix := SERVER + "/v1/vaults/"
     if !u.starts_with(prefix) || !u.ends_with(suffix) {

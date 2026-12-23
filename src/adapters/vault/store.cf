@@ -94,8 +94,8 @@ fn (self: SqlVaultStore) vault_read_salt(path: str) -> []byte! {
         return error(domain.coded(domain.ERR_IO, "cannot read {path}"))
     }
     defer f.close()
-    // read_exact, not read_bytes: from cfire c5b1d4b read_bytes(n) on a file fails when
-    // the file holds more than n bytes (CF-107).
+    // read_exact, not read_bytes: read_bytes(n) reads the whole file and fails when it
+    // holds more than n bytes.
     return f.read_exact(16) or {
         return error(domain.coded(domain.ERR_IO, "cannot read {path}"))
     }

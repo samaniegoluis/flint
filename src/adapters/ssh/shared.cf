@@ -199,7 +199,7 @@ pub fn borrow_transfer(session_id: str, transfer_id: str) -> SshLink! {
     if rc != 0 {
         return error(borrow_failure(rc, session_id))
     }
-    // `channel` is null here: a literal `none` lowers to std::nullopt (CF-102).
+    // `channel` is null here.
     return borrowed_link(session, lock, timeout, channel)
 }
 

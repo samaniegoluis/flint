@@ -83,7 +83,6 @@ test "a stopped grant's line has no outcome a filter names, but its grant keeps 
     s.event = ACTIVITY_EVENT_GRANT_STOPPED
     s.grant = "g1"
     s.device = "dev-phone"
-    // CF-247: the list's type is written out.
     mut list: []ActivityEntry = [s]
     for e in log_fixture() {
         list.push(e)

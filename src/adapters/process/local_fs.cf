@@ -14,8 +14,8 @@ pub type LocalFs struct {
     // The open file, closed when none is (core:fs since cfire v0.13.3, CF-099; a
     // closed `fs.File` rather than an optional one, CF-229).
     file: fs.File
-    // Whether `file` is open: `is_open()` does not compile from another package that
-    // imports this one (CF-231).
+    // Whether `file` is open. Not `file.is_open()`: on cfire's Flat-C11 backend that
+    // call closes a file kept in a field (CF-262).
     open: bool = false
     // Whether it was opened for writing (it is flushed to disk on close).
     writing: bool = false

@@ -30,9 +30,9 @@ type WindowLocked struct {
 // The tray icon and its menu. macOS takes a template image the system tints; the
 // Linux tray gets a light glyph for its dark panel; Windows, whose taskbar is light or
 // dark and tints nothing, the app icon in colour (owner, 2026-11-19).
-// The tray's items in the window's language (milestone 68). cfire builds the tray's
-// menu once, at start, and cannot relabel an item (CF-192): a change of language
-// reaches the tray at the next start.
+// The tray's items in the window's language (milestone 68), set once, at start: a
+// change of language reaches the tray at the next start (cfire can relabel an item now,
+// `set_tray_item_title`; ROADMAP §6).
 fn tray_labels(lang: str) -> []str {
     if lang == "es" {
         return ["Abrir Flint", "Bloquear bóveda", "Salir de Flint"]
@@ -41,7 +41,7 @@ fn tray_labels(lang: str) -> []str {
 }
 
 // The macOS menu bar's texts in the window's language (D-144), in the order
-// flint_gui::install_app_menu takes them. Set at start, like the tray's (CF-192).
+// flint_gui::install_app_menu takes them. Set at start, like the tray's.
 fn app_menu_labels(lang: str) -> []str {
     if lang == "es" {
         return ["Ocultar Flint", "Ocultar otros", "Mostrar todo", "Salir de Flint", "Edición", "Deshacer", "Rehacer", "Cortar", "Copiar", "Pegar", "Seleccionar todo", "Ventana", "Minimizar", "Zoom"]

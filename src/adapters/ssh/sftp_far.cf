@@ -6,8 +6,8 @@ package ssh
 // `LocalFiles` too, over its own SFTP channel. Nothing here touches this machine's
 // disk: the bytes go host → Flint → host.
 //
-// cfire has no generic struct to wrap a link in (and no `T: A + B`, CF-100), so the
-// link itself carries these methods; each one is the SFTP call of the same name.
+// The link itself carries these methods, each the SFTP call of the same name: it was
+// written when cfire had no generic struct to wrap a link in (it has one now).
 
 import "../../domain"
 

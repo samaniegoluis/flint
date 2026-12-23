@@ -78,7 +78,7 @@ fn body_of(resp: str) -> str {
 
 test "a whole upload is stored with its body exact, and served back" {
     try with_server("whole", 100, 2000, 2000, |port: u16| -> void! {
-        // A NUL and a high byte: the body is binary (CF-145: built from bytes).
+        // A NUL and a high byte: the body is binary, so it is built from bytes.
         mut bytes: []byte = [byte(u8(97)), byte(u8(1)), byte(u8(0)), byte(u8(255)), byte(u8(98))]
         data := str(bytes)
         put := raw(port, put_text("/v1/vaults/{TEST_VID}", "If-None-Match: *", data))

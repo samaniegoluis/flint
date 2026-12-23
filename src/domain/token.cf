@@ -56,7 +56,6 @@ pub type TokenText struct {
 }
 
 fn is_lower_hex(s: str) -> bool {
-    // A method on a string literal emits invalid C++ (CF-094).
     digits: str = "0123456789abcdef"
     for i in 0..s.length() {
         ch := byte_slice(s, i, i + 1)

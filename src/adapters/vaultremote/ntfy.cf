@@ -42,7 +42,6 @@ fn (self: NtfyNotifier) alert_publish(server: str, topic: str, kind: str) -> voi
     host := url_host(server)
     method := "POST"
     headers := ntfy_headers(kind)
-    // Named first: `.bytes()` of a temporary is a view of a destroyed string (CF-185).
     text := domain.alert_text(kind)
     body := text.bytes()
     mut rc: i32 = 0

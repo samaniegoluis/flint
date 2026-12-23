@@ -95,34 +95,9 @@ pub fn token_reach_text(all: bool, groups: []str, hosts: []str) -> str {
     return str.join(parts, ", ")
 }
 
-fn two_digits(n: i64) -> str {
-    if n < 10 {
-        return "0{n}"
-    }
-    return "{n}"
-}
-
-// Unix seconds as "2026-11-08 10:00 UTC" (days to a civil date: H. Hinnant's
-// algorithm; core:time has no formatter, CF-095).
+// Unix seconds as "2026-11-08 10:00 UTC".
 fn utc_text(secs: i64) -> str {
-    days := secs / 86400
-    rem := secs - days * 86400
-    z := days + 719468
-    era := z / 146097
-    doe := z - era * 146097
-    yoe := (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365
-    mut y := yoe + era * 400
-    doy := doe - (365 * yoe + yoe / 4 - yoe / 100)
-    mp := (5 * doy + 2) / 153
-    d := doy - (153 * mp + 2) / 5 + 1
-    mut m := mp + 3
-    if mp >= 10 {
-        m = mp - 9
-    }
-    if m <= 2 {
-        y = y + 1
-    }
-    return "{y}-{two_digits(m)}-{two_digits(d)} {two_digits(rem / 3600)}:{two_digits((rem % 3600) / 60)} UTC"
+    return time.unix(secs).utc().format("%Y-%m-%d %H:%M UTC")
 }
 
 fn print_token_list(list: []application.TokenView) {
