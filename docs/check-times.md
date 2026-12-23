@@ -1234,6 +1234,8 @@ and 835 own tests then, 22 and 1451 now), so the base is `main` before the move
 How to read it:
 
 - **The build is where `v0.14.1` gains**: 275.8 → 103.6 s for every binary, cold.
+  *Wrong, found in milestone 113: the 103.6 s compiled nothing (cfire's cache of finished
+  binaries); from scratch it is about 300 s. See the next section.*
 - **The suites cost a little more cold**, most of it one suite: `src/adapters/relay` 15.0 →
   46.1 s (the others within ±10 %, `src/domain` 80.3 → 70.8 s). Not chased: a time, not a
   failure; warm it is 2.3 s.
@@ -1244,27 +1246,38 @@ How to read it:
 
 ## cfire `v0.15.5` (milestone 113, 2026-12-23)
 
-The move to cfire `v0.15.5` (D-216), on the Mac only, against milestone 112's numbers above,
-timed the same way (`--no-gui --only suites,build`, cold and then warm).
+The move to cfire `v0.15.5` (D-216), on the Mac only. **`cfire build` from scratch is no
+slower than on `v0.14.1`.** The first comparison said 103.6 → 284.0 s, and was wrong: cfire
+keeps finished binaries in its user cache, by content, and milestone 112's 103.6 s was a
+build that compiled nothing. Both versions timed the same way, every compiler call traced
+(`CFIRE_CXX`), each with a user cache of its own, the workspace's `.cfire/` and `build/`
+removed before each build:
 
-**Provisional, to time again on an idle Mac:** the owner was building another cfire app on
-the same machine during these runs, so the cold numbers may be too high.
+| `cfire build` (every binary), Mac | `v0.14.1` (`main`) | `v0.15.5` (the branch) |
+|---|--:|--:|
+| Compiled from scratch | 337 | 306 |
+| The binaries already in cfire's user cache | 111 | 105 |
 
-| Mac | `v0.14.1` cold | `v0.15.5` cold | Change | `v0.14.1` warm | `v0.15.5` warm |
-|---|--:|--:|--:|--:|--:|
-| Suites (22, then 23) | 953.4 | **760.0** | −20 % | 98.2 | 97.2 |
-| `cfire build` (every binary) | **103.6** | 284.0 | +174 % | 12.7 | 8.3 |
-| `scripts/build-gui.sh` | **12.5** | 194.3 | ×16 | not noted | 12.2 |
-| Together | **1069.5** | 1240.6 | +16 % | | 119.8 |
+The first row is approximate: `v0.14.1` also built cfire's own libraries in it.
 
-How to read it:
+`check-times.sh`, on a quiet Mac (two simulators open, nothing else compiling):
 
-- **Day to day nothing changes**: warm, the suites take the same and the build a little less.
-- **The app from nothing is what `v0.15.5` costs.** cfire no longer builds it as Objective-C++
-  (CF-264), so `build-gui.sh` asks for it itself, shares no object with `cfire build`, and
-  cfire's precompiled header, which is C++, serves none of its units.
-- **`cfire build` cold is slower too.** Not chased: a time, not a failure.
-- **The suites are faster cold**, `src/application` most of all: 190.6 → 139.1 s.
+| Mac | `v0.15.5` cold | `v0.15.5` warm |
+|---|--:|--:|
+| `cfire build` (every binary) | 266.2 | 9.3 |
+| `scripts/build-gui.sh`, after it | 219.5 | 13.6 |
+| Suites (23) | 760.0, the Mac busy | 100.1 |
+
+- **`build-gui.sh` from scratch did get slower: 12.5 → 219.5 s.** On `v0.14.1` it found the
+  app `cfire build` had just made. Now it needs an Objective-C++ app (CF-264) and compiles
+  all of it again, with no precompiled header.
+- **Where a from-scratch `cfire build` goes** (249 s traced): the CLI 0-85 s, the app
+  85-238 s, the rest 11 s. The app compiles 196 files, **141 of them compiled for the CLI
+  a minute before** (CF-271), and before that spends 67 s reading C headers one at a time
+  (CF-272).
+- **A cold run times cfire's caches unless told not to.** `check-times.sh --cold` passes
+  `--no-bin-cache` to the suites since this milestone; `cfire build` is still timed with
+  the user cache in place, so compare two versions only on trees neither has built.
 
 ## cli-e2e and sync-e2e by section (milestone 89)
 

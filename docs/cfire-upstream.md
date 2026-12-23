@@ -4865,3 +4865,15 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
 - **Repro:** `flint-vault-server` on Windows with `FLINT_VAULT_MAX_BYTES=1000000`, and `curl -X PUT -H 'Expect:' --data-binary @<1.5 MB file>` with the token and vault headers.
 - **Workaround in Flint:** none.
 - **Ideal:** after an answer sent before the body's end, shut the socket for sending and read what is left, under a short deadline and a cap, before the close (RFC 9112 §9.6).
+
+### CF-271 · missing · `confirmed`: executables of one workspace compile the same package again, because every unit takes its executable's flags
+- **Seen (milestone 113, 2026-12-23) [ran, `v0.15.5`, macOS, every compiler call traced; `v0.14.1` keys units the same way, read]:** a unit's key and command take all of its executable's flags (`filter_unit_cflags` in `src/buildsys.hpp`): the `-I` of each `PkgConfig` entry and `-DCFIRE_APP_ICON_PATH`. Flint's app adds seven `-I` and the icon to the CLI's, so 141 units (`domain`, `application`, `clicmd`, most adapters) compile twice in one `cfire build`: 475 s of compiler time, about 55 s on 11 cores, though `unit_domain__settings.cpp`, `unit_application__files.cpp` and `pkg_domain.hpp` are byte for byte the same in both.
+- **Repro:** two executables in one `build.cf` over a shared package, one with an extra `PkgConfig` entry or an `Icon`: `CFIRE_VERBOSE=1 cfire build` recompiles the package for the second.
+- **Workaround in Flint:** none. The same `PkgConfig` on both would link FreeRDP into the CLI, and the icon would still differ.
+- **Ideal:** a unit with no C++ header in reach takes no `PkgConfig` `-I`, one with some takes only its imports'; the icon's define goes to the one unit that reads it (`detail/cfire_main.hpp`).
+
+### CF-272 · missing · `confirmed`: a build reads the C++ headers of `import cpp` one after another, and again for each executable
+- **Seen (milestone 113, 2026-12-23) [ran, `v0.15.5`, macOS, traced; `v0.14.1` the same]:** `clang -ast-dump=json` runs once per header, one at a time, before any unit compiles: 30 s for the CLI and 67 s for the app, on one core of 11. A `cfire build` that finds every binary in its cache still spends 105 s, most of it here. The index is kept in the workspace's `.cfire/cache/ast`, so only a clean tree pays it.
+- **Repro:** `rm -rf .cfire` at Flint's root, then `cfire build` twice removed the same way: the second compiles nothing and takes 105 s.
+- **Workaround in Flint:** none.
+- **Ideal:** the headers read in parallel, and the index keyed by the header's content and the flags it needs, so a second executable finds it.

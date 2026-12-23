@@ -14,7 +14,8 @@
 # cache, the root's header cache) and build/, as a fresh checkout has them; cfire's user
 # cache (CFIRE_CACHE_DIR, ~/.cache) is kept unless --cold-user. Warm is the run after.
 # Each suite runs as `cfire test --release --no-cache --json <suite>` (test.sh's flags,
-# its test-result cache bypassed so the run is timed, not a cached pass), against the
+# its test-result cache bypassed so the run is timed, not a cached pass; cold also passes
+# over cfire's cache of compiled test binaries, --no-bin-cache), against the
 # servers scripts/test.sh starts (each row also in build/check-times/<label>-<mode>.rows as it
 # ends, kept if the run is stopped). Tests are counted from the JSON: own, and cfire's
 # generated `[auto]` json round-trips. A failure is a row with its result, not a stop.
@@ -61,6 +62,10 @@ cd "$root"
 [[ -n "$label" ]] || label="$(uname -s | tr '[:upper:]' '[:lower:]')"
 mode=warm
 [[ $cold == 1 ]] && mode=cold
+# cfire keeps each compiled test binary in its user cache, by content: a cold run after
+# another of the same tree would time a copy, not a build (milestone 113).
+nocache="--no-cache"
+[[ $cold == 1 ]] && nocache="--no-bin-cache"
 outdir="$root/build/check-times"
 work="$(mktemp -d "${TMPDIR:-/tmp}/flint-times.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
@@ -92,7 +97,7 @@ if want suites; then
     echo "check-times: suite $s" >&2
     t0="$(now)"
     st=pass
-    cfire test --release --backend=cpp --no-cache --timeout "${FLINT_TEST_TIMEOUT:-300}" --json "$s" >"$work/out.json" 2>"$work/err.txt" || st=fail
+    cfire test --release --backend=cpp $nocache --timeout "${FLINT_TEST_TIMEOUT:-300}" --json "$s" >"$work/out.json" 2>"$work/err.txt" || st=fail
     secs="$(since "$t0")"
     # `|| true`: grep finds no test in a suite that did not build, and pipefail would end the run.
     all="$( (grep -o '"name": "[^"]*"' "$work/out.json" || true) | wc -l | tr -d ' ')"
