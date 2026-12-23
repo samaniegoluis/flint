@@ -1,0 +1,13 @@
+# CFIRE-UPSTREAM: CF-264
+# scripts/build-gui.sh puts this folder before ../darwin, for the app's own build only.
+# cfire v0.15 no longer builds a program that imports ext:webui as Objective-C++ on macOS,
+# and the __OBJC__ branches of Flint's headers would be left out without a word: Touch ID,
+# the phone's relay, the monitor windows, the Dock's click. So the language is asked for
+# here. cfire compiles one unit per .cf file, and an Objective-C class may be defined once,
+# so the classes come from flint_objc.a (build-gui.sh compiles the native/*.mm files) and
+# FLINT_OBJC_APART leaves their @implementation out of the headers.
+Name: flint-native-gui
+Description: Native shims of Flint's desktop app (macOS, as Objective-C++)
+Version: 1
+Cflags: -x objective-c++ -fobjc-arc -DFLINT_OBJC_APART -I${pcfiledir}/../../uievents/native -I${pcfiledir}/../../relaysocket/native
+Libs: ${pcfiledir}/../../../../build/objc/flint_objc.a -framework AppKit -framework WebKit -framework Foundation -framework IOKit -framework CoreFoundation -framework LocalAuthentication

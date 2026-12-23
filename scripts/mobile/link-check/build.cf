@@ -6,14 +6,16 @@ import "core:build"
 // client over the Apple socket (adapters/relaysocket) and the Mac's libsodium, against a
 // flint-vault-server on loopback; scripts/mobile/link-e2e.sh builds and runs it. A
 // workspace of its own, so the root build.cf, its executables and `cfire test` never
-// see it. It imports ext:webui only so cfire builds it as Objective-C++ with ARC, as it
-// builds the app and the desktop's GUI.
+// see it. The socket is Objective-C++: see CFlags and Sources.
 LinkCheck := build.Executable("link-check", {
     Entry:     "main.cf",
     Subsystem: "console",
     OutDir:    "../../../build/mobile",
     MacosMin:  "13.3",
-    Includes:  ["../../../src/adapters/relaysocket/native"],
+    Includes:  ["../../../src/adapters/crypto/native", "../../../src/adapters/relaysocket/native"],
+    // CFIRE-UPSTREAM: CF-264 (see src/adapters/pkgconfig/darwin-app/flint-native-gui.pc)
+    CFlags:    ["-x objective-c++", "-fobjc-arc", "-DFLINT_OBJC_APART"],
+    Sources:   ["../../../src/adapters/relaysocket/native/flint_apple_ws_class.mm"],
     Frameworks: ["Foundation"],
     PkgConfig: ["libsodium"],
 })

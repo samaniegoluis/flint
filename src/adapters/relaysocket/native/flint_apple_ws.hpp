@@ -52,6 +52,7 @@ struct State {
 @property(nonatomic, assign) std::shared_ptr<flint_apple_ws::State> state;
 @end
 
+#if !defined(FLINT_OBJC_APART) || defined(FLINT_OBJC_CLASSES)  // CFIRE-UPSTREAM: CF-264
 @implementation FlintRelaySocketDelegate
 - (void)URLSession:(NSURLSession*)session webSocketTask:(NSURLSessionWebSocketTask*)task didOpenWithProtocol:(NSString*)protocol {
     (void)session; (void)task; (void)protocol;
@@ -86,6 +87,7 @@ struct State {
     st->cv.notify_all();
 }
 @end
+#endif
 
 namespace flint_apple_ws {
 

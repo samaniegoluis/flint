@@ -137,13 +137,16 @@ inline const char* mime_of(const std::string& p) {
 @property(nonatomic, copy) NSString* flintId;
 @property(nonatomic) BOOL flintClosing;
 @end
+#if !defined(FLINT_OBJC_APART) || defined(FLINT_OBJC_CLASSES)  // CFIRE-UPSTREAM: CF-264
 @implementation FlintMonitorWindow
 - (BOOL)canBecomeKeyWindow { return YES; }
 - (BOOL)canBecomeMainWindow { return NO; }
 @end
+#endif
 
 @interface FlintMonitorScheme : NSObject <WKURLSchemeHandler>
 @end
+#if !defined(FLINT_OBJC_APART) || defined(FLINT_OBJC_CLASSES)  // CFIRE-UPSTREAM: CF-264
 @implementation FlintMonitorScheme
 - (void)webView:(WKWebView*)wv startURLSchemeTask:(id<WKURLSchemeTask>)task {
     (void)wv;
@@ -163,10 +166,12 @@ inline const char* mime_of(const std::string& p) {
 }
 - (void)webView:(WKWebView*)wv stopURLSchemeTask:(id<WKURLSchemeTask>)task { (void)wv; (void)task; }
 @end
+#endif
 
 @interface FlintMonitorMessages : NSObject <WKScriptMessageHandler, WKNavigationDelegate>
 @property(nonatomic, copy) NSString* flintId;
 @end
+#if !defined(FLINT_OBJC_APART) || defined(FLINT_OBJC_CLASSES)  // CFIRE-UPSTREAM: CF-264
 @implementation FlintMonitorMessages
 - (void)userContentController:(WKUserContentController*)ucc didReceiveScriptMessage:(WKScriptMessage*)msg {
     (void)ucc;
@@ -184,6 +189,7 @@ inline const char* mime_of(const std::string& p) {
     fprintf(stderr, "flint-gui: monitors: the page on monitor %s failed: %s\n", [self.flintId UTF8String], [[err localizedDescription] UTF8String]);
 }
 @end
+#endif
 
 namespace flint_monitors {
 

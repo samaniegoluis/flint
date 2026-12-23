@@ -30,8 +30,35 @@ else
   exit 1
 fi
 
+# CFIRE-UPSTREAM: CF-264
+# The app as Objective-C++ on macOS, its Objective-C classes compiled once, apart: see
+# src/adapters/pkgconfig/darwin-app/flint-native-gui.pc.
+if [[ "$(uname -s)" == Darwin ]]; then
+  runtime="$(cd "$(dirname "$(realpath "$(command -v cfire)")")/../share/cfire/runtime" && pwd)"
+  mkdir -p build/objc
+  for mm in src/adapters/uievents/native/flint_gui_classes.mm src/adapters/relaysocket/native/flint_apple_ws_class.mm; do
+    xcrun clang++ -std=c++2b -x objective-c++ -fobjc-arc -O2 -mmacosx-version-min=13.3 -DFLINT_OBJC_APART \
+      -I"$runtime" -c "$mm" -o "build/objc/$(basename "$mm" .mm).o"
+  done
+  rm -f build/objc/flint_objc.a
+  xcrun ar rcs build/objc/flint_objc.a build/objc/*.o
+  export PKG_CONFIG_PATH="$root/src/adapters/pkgconfig/darwin-app:$PKG_CONFIG_PATH"
+fi
+
 # FLINT_CFIRE_BUILD_FLAGS: scripts/package.sh links a release build (--portable).
 cfire build ${FLINT_CFIRE_BUILD_FLAGS:-} FlintGui
+
+# An app built as plain C++ runs, with Touch ID, the phone and the monitor windows
+# answering "unavailable" (CF-264): so it is a failed build here.
+if [[ "$(uname -s)" == Darwin ]]; then
+  symbols="$(nm build/gui/Flint.app/Contents/MacOS/Flint)"
+  for class in LAContext FlintAppDelegate FlintMonitorWindow FlintRelaySocketDelegate; do
+    if [[ "$symbols" != *"_OBJC_CLASS_\$_$class"* ]]; then
+      echo "build-gui: the app has no $class: it was not built as Objective-C++ (CF-264)" >&2
+      exit 1
+    fi
+  done
+fi
 
 case "$(uname -s)" in
   Darwin)

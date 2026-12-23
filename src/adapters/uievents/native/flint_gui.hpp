@@ -22,6 +22,9 @@
 #include <string_view>
 #include <unordered_map>
 #include <vector>
+#if defined(__APPLE__) && defined(__OBJC__)
+#import <Cocoa/Cocoa.h>
+#endif
 
 namespace flint_gui {
 
@@ -253,6 +256,7 @@ inline long long next_seq() {
 }  // namespace flint_gui
 @interface FlintAppDelegate : NSObject <NSApplicationDelegate>
 @end
+#if !defined(FLINT_OBJC_APART) || defined(FLINT_OBJC_CLASSES)  // CFIRE-UPSTREAM: CF-264
 @implementation FlintAppDelegate
 - (BOOL)applicationShouldHandleReopen:(NSApplication*)sender hasVisibleWindows:(BOOL)visible {
     if (!visible) {
@@ -264,6 +268,7 @@ inline long long next_seq() {
     return YES;
 }
 @end
+#endif
 namespace flint_gui {
 #endif
 
