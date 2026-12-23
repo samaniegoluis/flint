@@ -1,0 +1,8 @@
+package build
+
+import "core:build"
+
+// CF-200: a map literal with entries
+X := build.Executable("x", {
+    Entry: "repro_test.cf",
+})

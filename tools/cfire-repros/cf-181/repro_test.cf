@@ -1,0 +1,19 @@
+package main
+
+fn near(a: f64) -> bool {
+    return a > 0.0
+}
+
+fn far(a: f64) -> bool {
+    return a > 10.0
+}
+
+fn small(a: i64) -> i64 {
+    return a - 1
+}
+
+test "functions named like Windows macros" {
+    assert(near(1.0))
+    assert(!far(1.0))
+    assert_eq(small(3), 2)
+}

@@ -1,0 +1,14 @@
+package main
+
+import c "bridge.h"
+
+type Counter struct {
+    handle: *mut c.counter
+}
+
+fn main() {
+    k := Counter{ handle: c.counter_open(1) }
+    n := c.counter_next(k.handle)
+    c.counter_close(k.handle)
+    println("KEPT {n}")
+}

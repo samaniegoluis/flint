@@ -1,0 +1,5 @@
+package dom
+
+pub type Payload struct {
+    n: i64 `json:"n"`
+}

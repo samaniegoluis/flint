@@ -1,0 +1,8 @@
+package build
+
+import "core:build"
+
+// CF-273: Flat-C11 copies a map kept in a field at each read (REPRO_BACKEND=c)
+X := build.Executable("x", {
+    Entry: "repro_test.cf",
+})

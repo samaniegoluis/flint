@@ -1,0 +1,10 @@
+package build
+
+import "core:build"
+
+// CF-275: an opaque C handle kept in a struct, through `import c`
+App := build.Executable("app", {
+    Entry: "main.cf",
+    OutDir: "build",
+    Sources: ["bridge.cpp"],
+})

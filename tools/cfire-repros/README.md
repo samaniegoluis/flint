@@ -1,12 +1,14 @@
 # cfire repros
 
-One folder per entry of [`docs/cfire-upstream.md`](../../docs/cfire-upstream.md), each a
+One folder per entry of [`docs/cfire-upstream.md`](../../docs/cfire-upstream.md) (or of its
+[resolved file](../../docs/cfire-upstream-resolved.md)), each a
 workspace of its own (`build.cf`, `repro_test.cf`) that links nothing of Flint. A test
 asserts the **fixed** behaviour, so `PASS` means the entry is fixed and a failure (or a
 build error) means it is still open; `fixed-when` holds the text that decides it (CF-098:
 the diagnostic that now rejects its code).
 
 ```sh
+tools/cfire-repros/check-list.sh                  # the list: each ID once, an entry per tag
 tools/cfire-repros/run.sh                         # macOS, or Linux natively
 FLINT_LINUX_STEPS=repros scripts/linux-check.sh   # Docker Linux
 windows/remote.sh <a script that sources windows/bin/env.sh, then runs run.sh>
@@ -63,3 +65,10 @@ Objective-C++), each a `check.sh`, 265 (defines a sharded build drops),
 266 (an error from a page's call without its message),
 268 (`base64.decode_str` replaces bytes) and 269 (Linux: a write to a closed connection
 ends the process; passes elsewhere).
+
+Milestone 114 (the list brought up to date) added 034, 181 and 246 (Windows), 198, 200,
+202, 271 and 272 (each a `check.sh`: the objects and the header reads one build leaves),
+and what an evaluation of Flat-C11 found: 273 to 276 (273, 274 and 276 pass on the C++
+backend: run them with `REPRO_BACKEND=c`) and 277 (a refused `listen` leaks its socket, seen
+as 141's failure). 215's `check.sh` passes `--no-bin-cache`: a kept binary compiled nothing
+and it counted 0 objects.

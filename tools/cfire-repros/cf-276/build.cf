@@ -1,0 +1,8 @@
+package build
+
+import "core:build"
+
+// CF-276: a generic method (Flat-C11)
+X := build.Executable("x", {
+    Entry: "repro_test.cf",
+})

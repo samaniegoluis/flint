@@ -1,0 +1,8 @@
+package build
+
+import "core:build"
+
+// CF-274: json.parse of another package's type (Flat-C11)
+X := build.Executable("x", {
+    Entry: "repro_test.cf",
+})

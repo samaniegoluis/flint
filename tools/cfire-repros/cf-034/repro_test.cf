@@ -1,0 +1,7 @@
+package main
+
+test "an escaped quote in a nested literal" {
+    v := "a\"b"
+    got := "eq={v == "a\"b"}"
+    assert_eq(got, "eq=true")
+}

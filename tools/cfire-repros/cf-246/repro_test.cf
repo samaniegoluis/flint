@@ -1,0 +1,12 @@
+package main
+
+import "core:fs"
+
+test "a name outside ASCII is written as it is" {
+    dir := try fs.mkdtemp("cf246")
+    try fs.write_text("{dir}/año ✓.txt", "x")
+    names := try fs.list_dir(dir)
+    assert_eq(names.length(), 1)
+    assert(names[0].ends_with("año ✓.txt"))
+    try fs.remove(dir)
+}

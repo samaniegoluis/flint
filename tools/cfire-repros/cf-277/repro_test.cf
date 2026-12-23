@@ -1,0 +1,11 @@
+package main
+
+import "core:net"
+
+test "a listen refused for its address leaks nothing" {
+    mut l := net.listen(0, "not-an-address") or {
+        return
+    }
+    l.close()
+    assert(false)
+}

@@ -1,0 +1,16 @@
+package main
+
+fn g() -> void! {
+}
+
+fn f() -> void! {
+    return try g()
+}
+
+test "return try g() in a void! function" {
+    f() or {
+        assert(false)
+        return
+    }
+    assert(true)
+}

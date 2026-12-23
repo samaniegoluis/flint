@@ -1,0 +1,8 @@
+package build
+
+import "core:build"
+
+// CF-202: return try g() in a void! function
+X := build.Executable("x", {
+    Entry: "repro_test.cf",
+})

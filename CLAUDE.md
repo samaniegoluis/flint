@@ -29,7 +29,7 @@ is `docs/build-log.md` plus `git log`.
 | [`docs/build-log.md`](docs/build-log.md) | One line per finished milestone. The only state |
 | [`docs/decisions.md`](docs/decisions.md) | One-line decision log |
 | [`docs/checks.md`](docs/checks.md) | Every check, its cost and overlaps; how `scripts/checks-for-diff.sh` picks them; its misses |
-| [`docs/cfire-upstream.md`](docs/cfire-upstream.md) | Gaps in cfire, handed to its author |
+| [`docs/cfire-upstream.md`](docs/cfire-upstream.md) | Gaps in cfire: what is open and what stays so. [`cfire-upstream-brief.md`](docs/cfire-upstream-brief.md) is the short version its author gets, [`cfire-upstream-resolved.md`](docs/cfire-upstream-resolved.md) the entries that need nothing more |
 | [`docs/windows-port-guide.md`](docs/windows-port-guide.md) | Building, checking and packaging on Windows (stock cfire, MSYS2 CLANG64) |
 | [`docs/design-prompt.md`](docs/design-prompt.md) | Brief used to generate the UI in Claude Design |
 | [`docs/mobile/README.md`](docs/mobile/README.md) | Flint mobile, the iOS app (since milestone 97): its rules, paths, how to run it and its history |
@@ -46,7 +46,9 @@ is `docs/build-log.md` plus `git log`.
 4. **cfire gaps go to `docs/cfire-upstream.md` immediately.** Add an entry with a repro the
    moment cfire is missing something, is wrong, or forces native C++. Put the shim in
    `adapters/`, tag it `// CFIRE-UPSTREAM: CF-NNN`, and keep the core in pure cfire. These
-   are project-specific capture entries for `lean-build`.
+   are project-specific capture entries for `lean-build`. An entry that is fixed moves to
+   `docs/cfire-upstream-resolved.md` with its ID, and leaves or enters the brief in the
+   same commit; `tools/cfire-repros/check-list.sh` holds the files together (D-218).
 5. **Docs ship with the code.** Any user-visible change (CLI command, flag, screen,
    behaviour) updates `site/` (Astro + Starlight) in the same commit. A rework updates or
    deletes the pages it made stale.

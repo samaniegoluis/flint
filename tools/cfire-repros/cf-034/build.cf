@@ -1,0 +1,8 @@
+package build
+
+import "core:build"
+
+// CF-034: a quote inside a literal inside an interpolation
+X := build.Executable("x", {
+    Entry: "repro_test.cf",
+})

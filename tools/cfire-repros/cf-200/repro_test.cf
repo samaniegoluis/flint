@@ -1,0 +1,9 @@
+package main
+
+import "core:collections"
+
+test "a map literal with entries" {
+    h: collections.Map[str, str] = {"X": "1"}
+    v := h.get("X") or "none"
+    assert_eq(v, "1")
+}

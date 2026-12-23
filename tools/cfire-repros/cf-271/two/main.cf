@@ -1,0 +1,7 @@
+package main
+
+import "../common"
+
+fn main() {
+    println("{common.twice(2)}")
+}

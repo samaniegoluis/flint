@@ -1,0 +1,27 @@
+package main
+
+import "core:collections"
+import "core:time"
+
+type Ranks struct {
+    rank: collections.Map[str, i64]
+}
+
+// Two reads and a write per key: linear in `n` when a read copies nothing.
+fn fill_ms(n: i64) -> i64 {
+    mut r := Ranks{ rank: make(collections.Map[str, i64]) }
+    start := time.now_ms()
+    for i in 0..n {
+        k := "k{i}"
+        if !r.rank.contains(k) || (r.rank.get(k) or 0) > i {
+            r.rank[k] = i
+        }
+    }
+    return time.now_ms() - start
+}
+
+test "reading a map kept in a field does not copy it" {
+    ms := fill_ms(4000)
+    println("4000 keys: {ms} ms")
+    assert(ms < 100)
+}

@@ -1,0 +1,29 @@
+package main
+
+type Named interface {
+    name_of() -> str
+}
+
+type Host struct {
+    name: str
+}
+
+fn (self: Host) name_of() -> str {
+    return self.name
+}
+
+type Report struct {
+    lines: []str
+}
+
+fn (mut self: Report) add_all[T: Named](items: []T) {
+    for i in items {
+        self.lines.push(i.name_of())
+    }
+}
+
+test "a generic method" {
+    mut r := Report{ lines: [] }
+    r.add_all([Host{ name: "a" }, Host{ name: "b" }])
+    assert_eq(r.lines.length(), 2)
+}

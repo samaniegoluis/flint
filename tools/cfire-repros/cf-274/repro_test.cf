@@ -1,0 +1,16 @@
+package main
+
+import "core:json"
+import "./dom"
+
+fn read_one(text: str) -> dom.Payload! {
+    p := json.parse[dom.Payload](text) or {
+        return error("bad")
+    }
+    return p
+}
+
+test "a type of another package, parsed" {
+    p := try read_one("\{\"n\":3\}")
+    assert_eq(p.n, 3)
+}

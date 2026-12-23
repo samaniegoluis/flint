@@ -1,0 +1,13 @@
+package main
+
+fn g(n: i64) -> i64! {
+    return n
+}
+
+fn f(n: i64) -> i64! {
+    return g(n)
+}
+
+fn main() {
+    println("{f(1) or 0}")
+}

@@ -1,0 +1,14 @@
+package build
+
+import "core:build"
+
+// CF-271: two executables over one package, one with a define of its own
+One := build.Executable("one", {
+    Entry: "one/main.cf",
+    OutDir: "build",
+})
+Two := build.Executable("two", {
+    Entry: "two/main.cf",
+    OutDir: "build",
+    Includes: ["extra"],
+})

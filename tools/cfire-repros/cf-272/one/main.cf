@@ -1,0 +1,7 @@
+package main
+
+import cpp "../native/slow.hpp"
+
+fn main() {
+    println("{cpp.slow::answer()}")
+}
