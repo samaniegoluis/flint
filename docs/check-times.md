@@ -1242,6 +1242,27 @@ How to read it:
   server 16.7 s), which cfire does not reach. No warm base was timed on `v0.13.3`.
 - **Zorin and the VM** ran the whole set on the branch (the build log's line), not timed.
 
+## cfire `v0.15.5` (milestone 113, 2026-12-23)
+
+The move to cfire `v0.15.5` (D-216), on the Mac only, against milestone 112's numbers above,
+timed the same way (`--no-gui --only suites,build`, cold and then warm).
+
+| Mac | `v0.14.1` cold | `v0.15.5` cold | Change | `v0.14.1` warm | `v0.15.5` warm |
+|---|--:|--:|--:|--:|--:|
+| Suites (22, then 23) | 953.4 | **760.0** | −20 % | 98.2 | 97.2 |
+| `cfire build` (every binary) | **103.6** | 284.0 | +174 % | 12.7 | 8.3 |
+| `scripts/build-gui.sh` | **12.5** | 194.3 | ×16 | not noted | 12.2 |
+| Together | **1069.5** | 1240.6 | +16 % | | 119.8 |
+
+How to read it:
+
+- **Day to day nothing changes**: warm, the suites take the same and the build a little less.
+- **The app from nothing is what `v0.15.5` costs.** cfire no longer builds it as Objective-C++
+  (CF-264), so `build-gui.sh` asks for it itself, shares no object with `cfire build`, and
+  cfire's precompiled header, which is C++, serves none of its units.
+- **`cfire build` cold is slower too.** Not chased: a time, not a failure.
+- **The suites are faster cold**, `src/application` most of all: 190.6 → 139.1 s.
+
 ## cli-e2e and sync-e2e by section (milestone 89)
 
 Each section's seconds as the run prints them (`-- <name>: <s> s`, and the last line with

@@ -1,0 +1,24 @@
+package main
+
+// CF-269 (Linux): writing to a connection the other side closed is an error, as in v0.14.1.
+// Open: SIGPIPE ends the process, with no message and no FAIL line.
+import "core:net"
+import "core:time"
+
+test "a write to a closed connection is an error, not the end of the process" {
+    mut l := try net.listen(0, "127.0.0.1")
+    mut there := try net.connect("127.0.0.1", l.port())
+    mut here := try l.accept()
+    there.close()
+    mut failed := false
+    for _ in 0..20 {
+        here.write_text("x".repeat(4096)) or {
+            failed = true
+            continue
+        }
+        time.sleep_ms(5)
+    }
+    here.close()
+    l.close()
+    assert(failed)
+}

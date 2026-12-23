@@ -4,4 +4,4 @@
 Name: flint-server-native
 Description: Native shim for flint-vault-server's store and listener
 Version: 1
-Cflags: -I${pcfiledir}/../../crypto/native -I${pcfiledir}/../../serverfs/native
+Cflags: -include ${pcfiledir}/../../nosigpipe/native/flint_nosigpipe.h -I${pcfiledir}/../../crypto/native -I${pcfiledir}/../../serverfs/native

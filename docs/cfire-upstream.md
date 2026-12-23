@@ -56,8 +56,9 @@ backend; CF-260 (`--no-shard` with `core:net`), which ends the Windows shim; CF-
 macOS app no longer built as Objective-C++, **silent**: Touch ID, the phone and the monitor
 windows gone from a build that passes every suite) and CF-265 (static defines dropped from
 sharded units); CF-266 (a page's refused call loses its message) and CF-268 (`base64.decode_str`
-corrupts a pasted or dropped file, **silent**). The last four, and CF-267 (WebView2's
-declarations on Windows), are worked around.
+corrupts a pasted or dropped file, **silent**). CF-269 (Linux: a write to a closed
+connection ends the process, **silent**: the vault server among them). CF-264 to 269 are
+worked around, CF-267 being WebView2's declarations on Windows.
 
 ## Status at cfire `v0.14.1` (`0287323`, 2026-12-11): milestone 112's move
 
@@ -4837,3 +4838,9 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
 - **Repro:** `tools/cfire-repros/cf-268/`.
 - **Workaround in Flint:** `application.dropped_chunk` decodes with `base64.decode` and holds the bytes in a `str`. OSC 52's text still goes through `decode_str`: a clipboard holds text. Tagged `CF-268`.
 - **Ideal:** `decode_str` fails on bytes that are not UTF-8, or says in its name that it is lossy.
+
+### CF-269 · bug · `confirmed`: on Linux, writing to a connection the other side closed ends the process
+- **Seen (milestone 113, 2026-12-23) [ran, `v0.15.5`, Zorin; the `v0.14.1` sources pass `MSG_NOSIGNAL`]:** `src/net_tcp.cpp:1091`, `src/net_websocket.cpp:258` and `src/net_ipc.cpp:639` guard their `send` with `#ifdef MSG_NOSIGPIPE`, a name no system defines: Linux's is `MSG_NOSIGNAL`. macOS is covered by `SO_NOSIGPIPE` and Windows has no such signal, so only Linux is hit: SIGPIPE ends the process, with no message. The `serverfs` and `vault-server` suites died in the middle of a test on it. In a released `flint-vault-server` any client that hangs up while it is being answered could stop the server.
+- **Repro:** `tools/cfire-repros/cf-269/` (Linux).
+- **Workaround in Flint:** `src/adapters/nosigpipe/native/flint_nosigpipe.h`, included in every unit by the Linux pkg-config files: the binary's own `send`, libc's with `MSG_NOSIGNAL` added. Sockets only, so a pipe closed early (`flint ... | head`) still ends the CLI quietly. Tagged `CF-269`.
+- **Ideal:** `MSG_NOSIGNAL` in the three places, and a test that writes to a closed peer on Linux.
