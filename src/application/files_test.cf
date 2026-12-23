@@ -3,6 +3,7 @@ package application
 // copy_files over two in-memory trees: the host's (FakeSftp) and this machine's
 // (FakeLocal), both a FakeTree.
 
+import "core:encoding/base64"
 import "../domain"
 
 type FakeNode struct {
@@ -522,6 +523,19 @@ fn (mut self: FakeDropStage) stage_append(drop_id: str, rel: str, data: str) -> 
 
 fn (mut self: FakeDropStage) stage_discard(drop_id: str) {
     self.discarded.push(drop_id)
+}
+
+test "a dropped chunk keeps every byte, text or not (CF-268)" {
+    // A PNG's first bytes, a lone lead byte and a NUL: none of it is UTF-8.
+    raw: []byte = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0xff, 0x00, 0xc3]
+    got := try dropped_chunk(base64.encode(raw))
+    assert_eq(got.bytes().length(), 9)
+    for i in 0..raw.length() {
+        assert_eq(got.bytes()[i], raw[i])
+    }
+    mut code := ""
+    dropped_chunk("!!!") or err { code = domain.error_code_of("{err.message()}") }
+    assert_eq(code, domain.ERR_INVALID)
 }
 
 test "a dropped file is staged inside its drop, and its top element is what uploads" {

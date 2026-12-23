@@ -197,7 +197,7 @@ pub fn stage_clipboard[C: ports.Clipboard, D: ports.DropStage](mut clip: C, mut 
         return ClipboardPaste{ kind: "none", text: "", mime: "", size: 0 }
     }
     try stage.stage_append(drop_id, rel, held.image)
-    return ClipboardPaste{ kind: "image", text: "", mime: held.mime, size: i64(held.image.length()) }
+    return ClipboardPaste{ kind: "image", text: "", mime: held.mime, size: held.image.bytes().length() }
 }
 
 // ---- The field menu (milestone 64) --------------------------------------------------

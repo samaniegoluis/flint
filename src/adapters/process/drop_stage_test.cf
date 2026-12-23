@@ -22,6 +22,13 @@ test "a drop is staged in private folders, appended in order, and discarded" {
         file := try new_local_fs().local_stat(dir + "/drops/d1/site/css/app.css")
         assert_eq(file.mode % 512, 384)
     }
+    // What is not text is written as it is (CF-268).
+    raw: []byte = [0x89, 0x50, 0xff, 0x00, 0xc3]
+    try stage.stage_append("d1", "a.png", str(raw))
+    back := try fs.read_text(dir + "/drops/d1/a.png")
+    assert_eq(back.bytes().length(), 5)
+    assert_eq(back.bytes()[0], raw[0])
+    assert_eq(back.bytes()[4], raw[4])
     stage.stage_discard("d1")
     assert(!fs.exists(dir + "/drops/d1"))
     try stage.stage_append("d2", "a", "x")

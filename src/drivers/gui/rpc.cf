@@ -10,7 +10,6 @@ package main
 import "ext:webui"
 import "core:json"
 import "core:encoding/hex"
-import "core:encoding/base64"
 import "core:fs"
 import "core:os"
 import "core:time"
@@ -1083,9 +1082,7 @@ fn rpc_e2e_clipboard(clip: uievents.OsClipboard) -> str! {
 // does, for the paste whose event arrives empty (milestone 25 on Linux).
 fn rpc_e2e_clipboard_png(params: str, clip: uievents.OsClipboard) -> str! {
     req := try parse_req[NameReq](params)
-    png := base64.decode_str(req.name) or {
-        return error(domain.coded(domain.ERR_INVALID, "not base64"))
-    }
+    png := try application.dropped_chunk(req.name)
     if uievents.clipboard_copy_png(clip.board, png) != 0 {
         return error(domain.coded(domain.ERR_IO, "the clipboard refused the image"))
     }

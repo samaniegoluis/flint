@@ -9,6 +9,7 @@ package application
 // Every file lands under a temporary name in its folder (`.<name>.flint-part`) and
 // is renamed only once complete; a failure or a cancel removes the partial file.
 
+import "core:encoding/base64"
 import "../domain"
 import "../ports"
 
@@ -519,6 +520,17 @@ pub fn pick_upload_files[D: ports.FileDialogs, L: ports.LocalFiles](dialogs: D, 
         out.push(entry)
     }
     return out
+}
+
+// A chunk of a dropped or pasted file as the page sends it, in base64, back to its bytes
+// (held in a `str`, as `stage_append` takes them).
+// CFIRE-UPSTREAM: CF-268
+// Never `base64.decode_str`: it writes U+FFFD over every byte that is not UTF-8.
+pub fn dropped_chunk(data: str) -> str! {
+    bytes := base64.decode(data) or {
+        return error(domain.coded(domain.ERR_INVALID, "a dropped file's chunk is not base64"))
+    }
+    return str(bytes)
 }
 
 pub fn stage_dropped[D: ports.DropStage](mut stage: D, drop_id: str, rel: str, data: str) -> str! {
