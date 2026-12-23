@@ -30,13 +30,14 @@ got="$("$out/p.exe")"; echo "$got"
 [[ "$got" == "platform: windows" ]] || bad "platform files: $got"
 
 step "core (W-03 cwd, W-05 binary stdout, W-11 UTF-8 args, CF-010)"
-(cd argv_echo && cfire build -o "$out/argv_echo.exe" main.cf >/dev/null) || bad "argv_echo: build"
-(cd core && ARGV_ECHO="$(cygpath -m "$out/argv_echo.exe")" cfire test core_test.cf 2>&1 | tee "$out/core.log" | grep -E '^--- |\((.*)tests') || true
+# CFIRE-UPSTREAM: CF-263 (the C backend leaves stdout in text mode; Flint ships C++, D-217)
+(cd argv_echo && cfire build --backend=cpp -o "$out/argv_echo.exe" main.cf >/dev/null) || bad "argv_echo: build"
+(cd core && ARGV_ECHO="$(cygpath -m "$out/argv_echo.exe")" cfire test --backend=cpp core_test.cf 2>&1 | tee "$out/core.log" | grep -E '^--- |\((.*)tests') || true
 grep -qE '^(\(cached\) )?PASS \(' "$out/core.log" || bad "core: see $out/core.log"
 
 step "AF_UNIX socket file (W-14: fs.exists sees a listening socket)"
 # The test's header sits beside it; a lone test file has no build.cf for its Includes.
-(cd unix_socket && CPLUS_INCLUDE_PATH="$(cygpath -m "$PWD")" cfire test unix_socket_test.cf 2>&1 | tee "$out/w14.log" | grep -E '^--- |\((.*)tests') || true
+(cd unix_socket && CPLUS_INCLUDE_PATH="$(cygpath -m "$PWD")" cfire test --backend=cpp unix_socket_test.cf 2>&1 | tee "$out/w14.log" | grep -E '^--- |\((.*)tests') || true
 grep -qE '^(\(cached\) )?PASS \(' "$out/w14.log" || bad "W-14: see $out/w14.log"
 
 step "Windows macros as names (W-18, open on v0.12.2: far, near, small)"
