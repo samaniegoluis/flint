@@ -2,8 +2,8 @@
 
 For cfire's author. Only what is still so on `v0.15.5` (`e4f10f5`), most valuable first,
 checked 2026-12-23. The resolved entries are out of the list
-([`cfire-upstream-resolved.md`](cfire-upstream-resolved.md)), and so is everything you
-declined. Details, cause and an ideal for each are in
+([`cfire-upstream-resolved.md`](cfire-upstream-resolved.md)); what you declined, and what
+Flint no longer asks for, is only named in section 6, to skip. Details, cause and an ideal for each are in
 [`cfire-upstream.md`](cfire-upstream.md).
 
 **Numbers are Flint's.** Your `docs/planning/` uses the same `CF-NNN` for other things from
@@ -37,8 +37,8 @@ REPRO_BACKEND=c tools/cfire-repros/run.sh cf-259   # on Flat-C11
 
 ## 3. Flat-C11: what keeps Flint on the C++ backend
 
-Flint would like to move to it. Its native code can stay C++ behind C headers (`import c`
-and `Sources` work); these are what is in the way. All run with `REPRO_BACKEND=c`.
+Flint stays on the C++ backend for now (D-219), so nothing here blocks it. The silent ones
+matter to any program on Flat-C11. All run with `REPRO_BACKEND=c`.
 
 | Entry | What goes wrong |
 |---|---|
@@ -86,3 +86,15 @@ Each has a repro of its own number.
 | **CF-213** | `websocket.connect` takes no header and no deadline, and hides the refusal's status |
 | **CF-233** | A server's `websocket.Conn` hides a pong and does not wait for the other side's close |
 | **CF-239**, **CF-241**, **CF-082** | `ext:webui`: the window's frame, more than one file in the open dialog, a Linux tray GNOME shows |
+
+## 6. Skip: nothing to do
+
+Nothing here needs work or an answer. Skip these numbers wherever they come up.
+
+- **Declined by cfire, or by design (21).** Flint accepts each one: CF-003, CF-005, CF-018,
+  CF-026, CF-043, CF-053, CF-073, CF-084, CF-089, CF-107, CF-112, CF-126, CF-138, CF-148,
+  CF-168, CF-171, CF-175, CF-178, CF-180, CF-190, CF-195.
+- **Closed on Flint's side (24).** Still so in cfire, but Flint keeps its own code, has
+  another way, or never reduced it to a repro: CF-006, CF-007, CF-008, CF-024, CF-042,
+  CF-050, CF-051, CF-074, CF-077, CF-092, CF-093, CF-108, CF-110, CF-111, CF-114, CF-117,
+  CF-119, CF-136, CF-160, CF-177, CF-194, CF-242, CF-258, CF-267.
