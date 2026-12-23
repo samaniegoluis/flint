@@ -1,0 +1,126 @@
+package main
+
+import "core:collections"
+
+type Box struct {
+    a: str
+    b: str
+}
+
+fn mk_shape(n: i64) -> str {
+    mut out := ""
+    for i in 0..n {
+        out = out + "x{i}"
+    }
+    return out + "/"
+}
+
+fn churn() -> i64 {
+    mut l: []str = []
+    for i in 0..200 {
+        l.push("garbage-garbage-garbage-garbage-{i}")
+    }
+    return l.length()
+}
+
+fn tup(n: i64, k: i64) -> (str, str) {
+    s := mk_shape(n)
+    return (str(s[..k]), str(s[k..]))
+}
+
+fn boxed(n: i64, k: i64) -> Box {
+    s := mk_shape(n)
+    return Box{ a: str(s[..k]), b: str(s[k..]) }
+}
+
+fn boxed_later(n: i64, k: i64) -> Box {
+    s := mk_shape(n)
+    mut b := Box{ a: "", b: "" }
+    b.a = str(s[..k])
+    b.b = str(s[k..])
+    return b
+}
+
+fn opt(n: i64, k: i64) -> str? {
+    s := mk_shape(n)
+    return str(s[..k])
+}
+
+fn res(n: i64, k: i64) -> str! {
+    s := mk_shape(n)
+    return str(s[..k])
+}
+
+fn mapped(n: i64, k: i64) -> collections.Map[str, str] {
+    s := mk_shape(n)
+    mut m := make(collections.Map[str, str])
+    m["k"] = str(s[..k])
+    return m
+}
+
+fn listed(n: i64, k: i64) -> []str {
+    s := mk_shape(n)
+    return [str(s[..k]), str(s[k..])]
+}
+
+fn loop_reassign(n: i64) -> str {
+    mut s := mk_shape(n)
+    for s.length() > 5 {
+        s = str(s[1..])
+    }
+    return s
+}
+
+fn cond(n: i64, k: i64) -> str {
+    s := mk_shape(n)
+    if k > 0 {
+        return str(s[..k])
+    }
+    return s
+}
+
+fn via_local(n: i64, k: i64) -> (str, i64) {
+    s := mk_shape(n)
+    head := str(s[..k])
+    return (head, 7)
+}
+
+fn from_param(p: str, k: i64) -> str {
+    return str(p[..k])
+}
+
+test "short and long, every shape" {
+    for n in [3, 40] {
+        whole := mk_shape(n)
+        for k in [2, whole.length() - 1] {
+            want_a := "" + whole[..k]
+            want_b := "" + whole[k..]
+            (t0, t1) := tup(n, k)
+            b := boxed(n, k)
+            c := boxed_later(n, k)
+            o := opt(n, k) or ""
+            r := res(n, k) or ""
+            m := mapped(n, k)
+            l := listed(n, k)
+            d := cond(n, k)
+            (v0, _) := via_local(n, k)
+            p := from_param(mk_shape(n), k)
+            assert_eq(churn(), 200)
+            assert_eq(t0, want_a)
+            assert_eq(t1, want_b)
+            assert_eq(b.a, want_a)
+            assert_eq(b.b, want_b)
+            assert_eq(c.a, want_a)
+            assert_eq(c.b, want_b)
+            assert_eq(o, want_a)
+            assert_eq(r, want_a)
+            assert_eq(m["k"], want_a)
+            assert_eq(l[0], want_a)
+            assert_eq(l[1], want_b)
+            assert_eq(d, want_a)
+            assert_eq(v0, want_a)
+            assert_eq(p, want_a)
+        }
+        assert_eq(loop_reassign(n).length(), 5)
+    }
+}

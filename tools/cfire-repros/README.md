@@ -10,6 +10,7 @@ the diagnostic that now rejects its code).
 tools/cfire-repros/run.sh                         # macOS, or Linux natively
 FLINT_LINUX_STEPS=repros scripts/linux-check.sh   # Docker Linux
 windows/remote.sh <a script that sources windows/bin/env.sh, then runs run.sh>
+REPRO_BACKEND=c tools/cfire-repros/run.sh cf-259  # cfire's Flat-C11 backend
 ```
 
 Milestone 78 added the threads, sockets and HTTP entries: 098, 112, 137, 138, 140, 141,
@@ -49,3 +50,11 @@ literal and CF-137's and CF-138's bodies count bytes, `.bytes().length()`), gave
 and CF-146's repros `v0.14`'s spelling (`collections.Map`, a loop over `headers`), and
 added 248 (an empty `collections.Map` literal), 249 (another package's globals, two
 packages), 250 (a negation in an interpolation) and 251 (`Response.header`).
+
+Milestone 113 (cfire `v0.15.5`) made `run.sh` judge on the C++ backend, the one Flint ships
+through (`REPRO_BACKEND=c` for Flat-C11, D-217), with the cache off (it does not tell the
+two apart); gave 154, 156 and 233 `str.join` and 228 a header in place of its inline block;
+and added 252 to 256 (what `import cpp` gets wrong), 257 (`str()` of a slice, with
+`shapes_test.cf`), 259 (a left-out field's defaults; Flat-C11) and 260 (a `check.sh`:
+`--no-shard` with `core:net`). CF-258 has none (only Flint's own GUI build shows it),
+CF-261 is 137's build error, and CF-262 is 099's last test and 229 on Flat-C11.

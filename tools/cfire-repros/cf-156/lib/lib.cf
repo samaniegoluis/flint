@@ -19,5 +19,5 @@ pub fn find_item(book: Book, id: str) -> Item? {
 }
 
 pub fn tags_of(it: Item) -> str {
-    return it.tags.join(",")
+    return str.join(it.tags, ",")
 }

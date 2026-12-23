@@ -1,0 +1,47 @@
+package main
+
+// CF-259: a struct literal that leaves out a field gives that field its own type's
+// defaults (`fs.File`'s `_fd: i32 = -1`), as v0.14.1 did, not zeros.
+
+import "core:fs"
+import "./lib"
+
+type Inner struct {
+    port: i64 = 22
+    name: str = "root"
+}
+
+type Outer struct {
+    n:     i64
+    inner: Inner
+}
+
+type Holder struct {
+    n:    i64
+    file: fs.File
+}
+
+test "a field left out: the same package's type" {
+    o := Outer{ n: 1 }
+    assert_eq(o.inner.port, 22)
+    assert_eq(o.inner.name, "root")
+}
+
+test "a field left out: another package's type" {
+    o := lib.Outer{}
+    assert_eq(o.n, 3)
+    assert_eq(o.inner.port, 22)
+    assert_eq(o.inner.name, "root")
+    assert(o.inner.on)
+}
+
+test "a field left out: a stdlib type (fs.File)" {
+    h := Holder{ n: 1 }
+    assert_eq(h.file.fd(), -1)
+    assert(!h.file.is_open())
+}
+
+test "an empty literal with only a stdlib type" {
+    f := Holder{}
+    assert(!f.file.is_open())
+}

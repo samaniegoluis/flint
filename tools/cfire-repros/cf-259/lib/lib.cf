@@ -1,0 +1,12 @@
+package lib
+
+pub type Inner struct {
+    port: i64 = 22
+    name: str = "root"
+    on:   bool = true
+}
+
+pub type Outer struct {
+    n:     i64 = 3
+    inner: Inner
+}

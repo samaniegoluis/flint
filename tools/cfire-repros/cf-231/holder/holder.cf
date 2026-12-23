@@ -12,7 +12,8 @@ pub type Holder struct {
 }
 
 pub fn new_holder() -> Holder {
-    return Holder{}
+    // Said outright: left out, the field loses its -1 (CF-259).
+    return Holder{ file: fs.File.from_fd(-1, false) }
 }
 
 fn (mut self: Holder) start(path: str) -> void! {

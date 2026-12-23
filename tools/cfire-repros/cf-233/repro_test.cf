@@ -36,7 +36,7 @@ test "a read that times out leaves the socket open for the next frame" {
     c.close()
     srv.stop()
     out := seen.with_lock(|l: []str| -> str {
-        return l.join(";")
+        return str.join(l, ";")
     })
     println("server saw: {out}")
     assert_eq(out, "timed out,true,hello")

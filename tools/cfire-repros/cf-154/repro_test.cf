@@ -1,7 +1,7 @@
 package main
 
 fn j(parts: []str) -> str {
-    return parts.join(",")
+    return str.join(parts, ",")
 }
 
 test "join a read-only parameter" {

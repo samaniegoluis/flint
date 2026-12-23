@@ -1,0 +1,8 @@
+package build
+
+import "core:build"
+
+// CF-259: an omitted struct field loses its own type's field defaults
+X := build.Executable("x", {
+    Entry: "repro_test.cf",
+})

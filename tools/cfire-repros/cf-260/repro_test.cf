@@ -1,0 +1,16 @@
+package main
+
+// CF-260: `--no-shard` (one C++ unit) with core:net and core:net/http both used builds,
+// as in v0.14.1. Open: net.cf's `extern "C"` declarations clash with the ones in
+// cfire_net_tcp_abi.h, which http's header brings into the same unit.
+
+import "core:net"
+import "core:net/http"
+
+test "a listener and a server open" {
+    mut held := try net.listen(0, "127.0.0.1")
+    assert(held.port() > u16(0))
+    mut srv := try make(http.Server, 0, host: "127.0.0.1")
+    assert(srv.port() > u16(0))
+    srv.stop()
+}

@@ -31,6 +31,29 @@ as is.
 - Each entry gives: what Flint needed, a minimal repro or source pointer, the workaround and
   where it lives, and what an ideal API would look like.
 
+## Status at cfire `v0.15.5` (`e4f10f5`, 2026-12-23): milestone 113's move
+
+Every repro in `tools/cfire-repros/` run on `v0.15.5` on macOS, Zorin and the Windows VM,
+brought to `v0.15`'s spelling where it needed it (`str.join` in 154, 156 and 233, 228's
+inline block). **Which backend matters now:** since `v0.15` cfire compiles a file with no
+C++ in reach through its new Flat-C11 backend and everything else through the C++ one. All
+four of Flint's binaries take the C++ backend, so `run.sh` judges with `--backend=cpp`
+(`REPRO_BACKEND=c` for the other), and so do Flint's suites (D-217).
+
+**Resolved, workaround gone:** 134, 196, 249. **Resolved, nothing to remove or the form
+kept:** 197, 203, 210, 231, 236, 237, 257 (what the milestone waited for). **Partly:** 208
+(fixed on macOS and Linux; on Windows a busy port still "listens", so the server's own
+check stays), 209 (408 and 413 have words now, 413's the old "Payload Too Large"; 411, 412
+and 428 go out as "OK"), 212 and 214 (fixed in the Flat-C11 backend, still open in the C++
+one). **Still open:** 112, 113, 211, 215, 216, 229, 230 (Windows), 232-235, 238, 240, 243,
+248, 250-256, 258; 220 is Linux's. 137's and 141's own faults stay fixed, but their repros
+fail on something new: 137's on CF-261, 141's on a socket cfire leaks when it refuses an
+address (macOS and the Flat-C11 backend).
+**New:** CF-259 (a left-out struct field loses its type's defaults) and CF-262 (asking a
+file in a field whether it is open closes it), both **silent** and only in the Flat-C11
+backend; CF-260 (`--no-shard` with `core:net`), which ends the Windows shim; CF-261
+(`Atomic.add` in a closure).
+
 ## Status at cfire `v0.14.1` (`0287323`, 2026-12-11): milestone 112's move
 
 Every repro in `tools/cfire-repros/` rerun on `v0.14.1` (macOS first; Docker Linux and the
@@ -2625,7 +2648,8 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
 - **Ideal:** the tuple is built as the declared return type (`std::tuple<f64,
   std::vector<i64>>{1.0, {}}`), as CF-091 asks for nested literals.
 
-### CF-134 · bug · `confirmed`: a generic method does not compile
+### CF-134 · bug · `resolved ✓`: a generic method does not compile
+- **At `v0.15.5` (milestone 113):** [ran, macOS, Zorin, the Windows VM] **fixed**: `MergeReport.report_diff` is a generic method again (`domain/merge.cf`).
 - **At `v0.13.3` (milestone 87):** open. `cf-134/` (new): a generic method with a `[]T` parameter still fails in clang. The free function stays.
 - **At `v0.12.7` (cfire version review, 2026-11-26):** [ran] cfire's plan lists it as "verified already resolved in `v0.12.3`". Generic methods do build now (`fn (b: Box) add[T](x: T) -> T`, and with an interface bound), but **not with a `[]T` parameter**: `fn (mut self: R) add[T: I](xs: []T)` called with `[K{ v: 2 }]` fails in clang ("no matching function for call to 'cfire_method_add'"). **Claimed resolved, still open, narrower** (1 tag).
 - **At `v0.12.2` (migration step 5):** [ran] still fails in clang: "no matching function for call to 'cfire_method_add'". **still open** (1 tag).
@@ -3776,7 +3800,8 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
   types as for functions (as in `v0.12.2`), or they are rejected with
   `cfire/UNQUALIFIED-IMPORT` and a fix-it that adds the package name, for functions too.
 
-### CF-196 · bug · `confirmed`: a loop over another package's global slice types its element `auto`
+### CF-196 · bug · `resolved ✓`: a loop over another package's global slice types its element `auto`
+- **At `v0.15.5` (milestone 113):** [ran, macOS, Zorin, the Windows VM] **fixed**: the five annotated locals infer their type.
 - **At `v0.14.1` (milestone 112):** [ran, macOS] open, and worse: the typed-local workaround itself now fails in the HIR verifier (CF-249).
 - **At `v0.13.3` (milestone 87):** open. `cf-196/` (new, from `rglob`): a loop over another package's global slice still types its element `auto`. The typed locals stay.
 - **At `v0.12.7` (cfire version review, 2026-11-26):** [ran, Linux] unchanged (`rglob`); the five `mut x := CONST` sites too.
@@ -3794,7 +3819,8 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
 - **Workaround:** a typed local: `dirs: []str = PASTE_HOME_DIRS`, `mut dial: i64 = …`.
 - **Ideal:** a global's type, and its element type, are resolved the same from any package.
 
-### CF-197 · bug · `confirmed`: a workspace package named like a stdlib module is taken for the stdlib module
+### CF-197 · bug · `resolved ✓`: a workspace package named like a stdlib module is taken for the stdlib module
+- **At `v0.15.5` (milestone 113):** [ran, macOS, Zorin, the Windows VM] **fixed**. `flint_crypto` keeps its name: it reads better beside `core:crypto`.
 - **At `v0.13.3` (milestone 87):** open. `cf-197/` (new, from `rstdname`): a workspace package `keychain` is still taken for `core:keychain`. The `as flint_<name>` imports stay.
 - **At `v0.12.7` (cfire version review, 2026-11-26):** [ran, Linux] unchanged (`rstdname`).
 - **Seen (cfire version review) [ran, macOS and Linux, `v0.12.2` and `v0.12.6`]:** with
@@ -3873,7 +3899,8 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
 - **Ideal:** `return try g()` lowers to the statement and an empty `return` when `g` is
   `void!`, or the diagnostic for a `void!` callee proposes `try g()` then `return`.
 
-### CF-203 · bug · `confirmed`: with one C++ file per `.cf` file, a user method named like a stdlib method breaks the stdlib call in other packages
+### CF-203 · bug · `resolved ✓`: with one C++ file per `.cf` file, a user method named like a stdlib method breaks the stdlib call in other packages
+- **At `v0.15.5` (milestone 113):** [ran, macOS, Zorin, the Windows VM] **fixed**. `ipc_close` and `HintQueue`'s place stay as they are.
 - **At `v0.13.3` (milestone 100):** [ran, macOS] seen again with `send`: `sync.Channel[str].send` in `adapters/vault` (and in `adapters/process`) fails in clang, "use of undeclared identifier 'cfire_method_send'", because `IpcConn.send` and `HttpVaultRemote.send` declare the helper only in their packages' shards. **Workaround:** the holder's `HintQueue` lives in `adapters/ipc` (tagged `CF-203`).
 - **At `v0.13.3` (milestone 87):** open. `cf-203/` (new, from `rclose`): a user `close()` still breaks `fs.File.close` in another package (clang). `ipc_close` stays.
 - **At `v0.12.7` (cfire version review, 2026-11-26):** [ran, Linux] unchanged (`rclose`).
@@ -3974,7 +4001,8 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
   read on every OS), or run the linker with `CreateProcess` (32,767 characters) and a
   response file past that.
 
-### CF-208 · bug · `confirmed`: listening on a busy port succeeds, on an in-process "virtual" port
+### CF-208 · bug · `partly resolved`: listening on a busy port succeeds, on an in-process "virtual" port
+- **At `v0.15.5` (milestone 113):** [ran, macOS, Zorin, the Windows VM] fixed on macOS and Linux, **still open on Windows** (both tests). `serverfs.listen_refusal` stays.
 - **Seen (milestone 78 audit) [ran, `v0.12.7`, macOS, Docker Linux, Windows VM]:**
   `net.listen(port, host)` and `make(http.Server, port, host:)` return a listener when
   another socket already holds `port`: `listen_tcp_addr` (`core/net/tcp.hpp:639`) falls back
@@ -3991,7 +4019,8 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
 - **Ideal:** a failed `bind` is an error (`EADDRINUSE` as an error kind); the virtual port
   only when asked for (`net.listen_virtual`), and `SO_EXCLUSIVEADDRUSE` on Windows.
 
-### CF-209 · bug · `confirmed`: what `http.Server` answers itself reads "Error" for 408 and 413
+### CF-209 · bug · `partly resolved`: what `http.Server` answers itself reads "Error" for 408 and 413
+- **At `v0.15.5` (milestone 113):** [ran, macOS, Zorin, the Windows VM] 408 "Request Timeout", 413 "Payload Too Large"; 411, 412 and 428 are now "OK", which is worse than "Error". `reason_phrase` stays.
 - **Seen (milestone 78 audit) [ran, `v0.12.7`, macOS, Docker Linux, Windows VM]:** the
   loop's own answers go through `Response::text`, whose reason table has no 408 or 413:
   `HTTP/1.1 408 Error`, `HTTP/1.1 413 Error` (431 and 400 have theirs).
@@ -4002,7 +4031,8 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
 - **Ideal:** the reason table covers every status RFC 9110 names (408, 411, 412, 413, 428,
   429, 431 at least).
 
-### CF-210 · bug · `confirmed`: the 64 KB header cap lets a larger header section through
+### CF-210 · bug · `resolved ✓`: the 64 KB header cap lets a larger header section through
+- **At `v0.15.5` (milestone 113):** [ran, macOS, Zorin, the Windows VM] **fixed** (macOS, Linux, Windows). Nothing to remove.
 - **Seen (milestone 78 audit) [ran, `v0.12.7`, macOS, Docker Linux, Windows VM]:**
   `RequestAssembler` checks `buf_.size() > 65536` only while the header section is not
   complete, after each read burst (up to 8 reads of 16 KB per wake-up), so a 70 KB header
@@ -4026,7 +4056,8 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
 - **Ideal:** `ServerLimits{ on_refused: fn(remote_addr, status, reason) }`, or a refused
   request handed to middleware with its status.
 
-### CF-212 · bug · `confirmed`: a closure handed to `serve_in_background` captures by reference
+### CF-212 · bug · `partly resolved`: a closure handed to `serve_in_background` captures by reference
+- **At `v0.15.5` (milestone 113):** [ran, macOS, the Windows VM] fixed in the Flat-C11 backend, **still open** in the C++ one, which `flint-vault-server` takes. `serve_while` stays as it is.
 - **Seen (milestone 78) [ran, `v0.12.7`, macOS, Docker Linux, Windows VM]:** a closure passed to
   `HttpServer.serve_in_background` lowers to a C++ lambda with `[&]`, though the server's
   threads keep it after the call returns: once the function that started the server returns,
@@ -4073,7 +4104,8 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
   timeout_ms: i64 = 30000)`, as `http.request` takes them, and an error that carries the
   status line, or a `websocket.HandshakeError{status, headers, body}`.
 
-### CF-214 · bug · `confirmed`: a double-quoted string that spans lines passes Sema, then the backend rejects it
+### CF-214 · bug · `partly resolved`: a double-quoted string that spans lines passes Sema, then the backend rejects it
+- **At `v0.15.5` (milestone 113):** [ran, macOS] fixed in the Flat-C11 backend, **still open** in the C++ one. `md_lines` stays.
 - **Seen (milestone 77) [ran, `v0.12.7`, macOS]:** `flint agent-guide` prints a few pages
   of Markdown, full of backticks. A raw string (`` `…` ``) cannot hold a backtick, and a
   double-quoted string with a newline inside is accepted by the checker and then fails
@@ -4409,6 +4441,7 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
   `= none` resets it, as for any other optional.
 
 ### CF-230 · bug · `confirmed`: `fs.remove` stops at a read-only file on Windows
+- **At `v0.15.5` (milestone 113):** [ran, the Windows VM] **still open** there (`repro_test.cf:22`).
 - **At `v0.14.1` (milestone 112):** [ran, macOS, Windows VM] **still open**: the repro passes on macOS, where it always did, and fails on the VM as at `v0.13.3` (`repro_test.cf:22`, the tree is still there). The native removal stays.
 - **Seen (milestone 88) [ran, `v0.13.3`, the Windows VM]:** `fs.remove(dir)` of a tree
   holding a file made with `fs.create_new(path, 0o400)` (`FILE_ATTRIBUTE_READONLY`) fails;
@@ -4422,7 +4455,8 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
 - **Ideal:** `fs.remove` clears `FILE_ATTRIBUTE_READONLY` on what it removes, as `rm -rf`
   removes a read-only file on POSIX.
 
-### CF-231 · bug · `confirmed`: `fs.File.is_open()` does not compile beside a user method `is_open`
+### CF-231 · bug · `resolved ✓`: `fs.File.is_open()` does not compile beside a user method `is_open`
+- **At `v0.15.5` (milestone 113):** [ran, macOS, Zorin, the Windows VM] **fixed** (the repro gives its `fs.File` outright, or CF-259 hides it on Flat-C11). `LocalFs` keeps its own `open` (CF-262).
 - **Seen (milestone 88) [ran, `v0.13.3`, macOS]:** `adapters/process/local_fs.cf` calls
   `self.file.is_open()` on an `fs.File` field. The `process` suite builds and passes; the
   CLI (`drivers/cli`, which also imports `adapters/vault`, where `CipherDb` has a method
@@ -4520,7 +4554,8 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
   braces cannot all be an interpolation or an escape; never a literal that differs by
   where the string is passed.
 
-### CF-236 · bug · `confirmed`: a slice compared with a slice literal passes Sema and fails in the C++ backend
+### CF-236 · bug · `resolved ✓`: a slice compared with a slice literal passes Sema and fails in the C++ backend
+- **At `v0.15.5` (milestone 113):** [ran, macOS, Zorin, the Windows VM] **fixed**.
 - **Seen (mobile milestone 15) [ran, `v0.13.3`, macOS]:** a test of the pairing file
   compared what it read back with a literal, `assert(try d.pair_file_read(id) == [byte(9), 8])`.
   `cfire check` passes; `cfire test` fails with `no matching function for call to
@@ -4536,7 +4571,8 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
 - **Ideal:** the literal typed from the other side of `==` as an assignment types it, or a
   Sema error naming the comparison; never a pure `.cf` file the backend refuses.
 
-### CF-237 · improvement · `confirmed`: a new declaration in a package compiles every unit of every importer again
+### CF-237 · improvement · `resolved ✓`: a new declaration in a package compiles every unit of every importer again
+- **At `v0.15.5` (milestone 113):** [ran, macOS, Zorin, the Windows VM] **fixed**: the second run compiles neither unit.
 - **Seen (2026-11-30, the checks' review) [read, then ran, `v0.13.3`, macOS]:** a package
   lowers to one header, `pkg_<name>.hpp`, that every unit of the package and of each
   importer includes (directly, or through the suite's `decls.hpp`). It holds every type,
@@ -4674,7 +4710,8 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
 - **Workaround in Flint:** `make(collections.Map[K, V])` (`tools`' map rewrite wrote it for the 30 declarations and four struct literals: `domain/merge.cf`, `domain/strength.cf`, `domain/rdp_type.cf`, `application/clilink_test.cf`); no shim.
 - **Ideal:** `{}` with a declared map type is the empty map, as `[]` is the empty slice; failing that, a Sema error naming `make`.
 
-### CF-249 · bug · `confirmed`: another package's global can no longer be indexed, copied or combined with another (CF-196's workaround fails)
+### CF-249 · bug · `resolved ✓`: another package's global can no longer be indexed, copied or combined with another (CF-196's workaround fails)
+- **At `v0.15.5` (milestone 113):** [ran, macOS, Zorin, the Windows VM] **fixed**: `paste_home_dirs()` and `rdp_test.cf`'s local are gone.
 - **Seen (milestone 112, 2026-12-11) [ran, `v0.14.1`, macOS]:** with `pub X: i64 = 1`, `pub Y: i64 = 2` and `pub L: []str = [...]` in package `dom`: `both: i64 = dom.X | dom.Y`, `l: []str = dom.L` (CF-196's own workaround) and `s: str = dom.L[1]` all fail the HIR verifier (`IrBinary`, `IrOwnCopy`, `IrIndex` "has TypeKind::Unknown"); untyped, `x := dom.L[0]` is `cfire/UNKNOWN-TYPE`. `a: i64 = dom.X`, `a | dom.Y`, `3 > dom.X`, `dom.L.length()` and `for s in dom.L` work.
 - **Repro:** `tools/cfire-repros/cf-249/` (two packages). Fixed when the three lines compile and give `3`, `b` and 2.
 - **Workaround in Flint:** an accessor in the owning package (`domain.paste_home_dirs()`, `domain.rdp_lock_flags_valid()`), or one side in a typed local (`application/rdp_test.cf`); tagged `CF-249`.
@@ -4722,13 +4759,38 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
 - **Workaround in Flint:** the rows come back flat with typed accessors (`flint_sqlcipher::row_count`, `width`, `cell`); tagged `CF-256`.
 - **Ideal:** an element's C++ type maps to its `.cf` type as a returned value's does.
 
-### CF-257 · bug · `confirmed`, **silent**: `str()` of a slice of a local `str` is no longer a copy, and outlives its source
+### CF-257 · bug · `resolved ✓` (was **silent**): `str()` of a slice of a local `str` is no longer a copy, and outlives its source
+- **At `v0.15.5` (milestone 113):** [ran, macOS, Zorin, the Windows VM] **fixed** in both backends, also for a tuple, a struct field, a map, an optional, a result and a list, short and long texts (`shapes_test.cf`). It was the Flat-C11 backend's: `v0.15.2` passes with `--backend=cpp`.
 - **Seen (milestone 113, 2026-12-22) [ran, `v0.15.2` and `v0.15.1`, macOS; `v0.14.1` correct]:** the relay suite, which runs `domain`'s doc-tests, crashed on `rdp_save.cf`'s `rdp_same_folder("/Users/me/", "/Users/me")`: false there, true in `domain`'s own suite. `rdp_folder_key` trims with `s = str(s[..s.length() - 1])`, and `s` came back as whatever the freed buffer held next (`"diag: end"` in one run). Narrowed: with `s := mk(3)` (a local built at run time) `t := str(s[..2]); return t`, `return str(s[..2])`, `s = str(s[..2])`, `l.push(str(s[..2]))` and `(str(s[..2]), …)` all give garbage; `t: str = s[..2]`, `t: str = str(s[..2])`, `s = s[..2]`, `return s[..2]`, a slice of a parameter, and `str()` of a `[]byte` are right. Flint spells "an owned copy" `str(x[a..b])` (0.12's rule), at about 45 sites.
 - **Repro:** `tools/cfire-repros/cf-257/`: the four forms over `mk(3)`. Fixed when each gives `x0`.
-- **Workaround in Flint:** none yet: see milestone 113's report.
+- **Workaround in Flint:** none: the milestone waited for `v0.15.5` (owner, D-216).
 - **Ideal:** `str(view)` is an owned `str`, as before `v0.15`.
 
 ### CF-258 · bug · `seen`: the GUI's `reflect` unit includes every package's native headers at once
 - **Seen (milestone 113, 2026-12-22) [ran, `v0.15.2`, macOS]:** the desktop app's build stopped in `shards/main/unit_main__reflect.cf`, which includes `pkg_main.hpp`, which includes each package's header: `pkg_rdp.hpp` (FreeRDP's winpr, `typedef signed char BOOL` on Apple) and `pkg_uievents.hpp` (`flint_clipboard.hpp`'s `<objc/message.h>`, `typedef bool BOOL` on arm64): "typedef redefinition with different types ('bool' vs 'signed char')". On `v0.14.1` the same headers built, each package in its own unit. A two-package test with clashing typedefs fails on both versions (a test is one unit), so it is no repro of the change; the repro is Flint's own GUI build before the workaround.
 - **Workaround in Flint:** `flint_clipboard.hpp` renames objc's BOOL while it includes the objc headers (`#define BOOL flint_objc_BOOL` … `#undef BOOL`); Flint uses neither BOOL there. Tagged `CF-258`.
 - **Ideal:** a unit includes only the packages it reads, or reflection does not pull in native headers.
+
+### CF-259 · bug · `confirmed`, **silent**: a struct field left out of a literal loses its own type's field defaults (Flat-C11 backend)
+- **Seen (milestone 113, 2026-12-22) [ran, `v0.15.5` and `v0.15.2`, macOS, Zorin, the Windows VM; `v0.14.1` and `--backend=cpp` correct]:** with `type Inner struct { port: i64 = 22 }` and `type Outer struct { n: i64, inner: Inner }`, `Outer{ n: 1 }.inner.port` is 0, not 22; the same for another package's type and for the stdlib's (`fs.File`'s `_fd: i32 = -1` is 0, so a file never opened says it is standard input, open). A struct's own scalar defaults are right, and so are `Inner{}` said outright and `json.parse`.
+- **Repro:** `tools/cfire-repros/cf-259/` (with `REPRO_BACKEND=c`; it passes on the C++ backend).
+- **Workaround in Flint:** none needed in what ships (C++ backend). A scan of Flint's 713 structs found one field at risk, `LocalFs.file`, now given outright (`fs.File.from_fd(-1, false)`); tagged `CF-259`.
+- **Ideal:** a field left out is its type's empty literal, in every backend.
+
+### CF-260 · bug · `confirmed`: `--no-shard` does not compile a program that uses `core:net` and `core:net/http`
+- **Seen (milestone 113, 2026-12-22) [ran, `v0.15.5` and `v0.15.2`, macOS, the Windows VM; `v0.14.1` correct]:** in the single unit, `std/core/net/net.cf`'s `extern "C"` declarations meet the ones of `abi/cfire_net_tcp_abi.h`, which `http`'s header includes: "conflicting types for 'cfire_net_listen_tcp_addr'", and 60 like it. `cfire check src` over all of Flint says the same, a package at a time does not.
+- **Repro:** `tools/cfire-repros/cf-260/` (`check.sh`: a listener and a server, built with `--no-shard`).
+- **Workaround in Flint:** see CF-207: the Windows shim that adds `--no-shard`.
+- **Ideal:** the ABI's functions declared once, whichever way the program is split.
+
+### CF-261 · bug · `confirmed`: `Atomic.add` on a captured parameter is taken for `time.Duration.add`
+- **Seen (milestone 113, 2026-12-22) [ran, `v0.15.5`, macOS, Zorin, the Windows VM]:** CF-137's repro, unchanged since `v0.14.1`, stops in Sema: `calls.add(1)`, with `calls: sync.Atomic[i64]` captured by a route's closure in a file that imports `core:time`: "argument 1 of 'add' expects 'cfire_std_core_time__Duration', got 'i64'" (`cfire/TYPE-MISMATCH`).
+- **Repro:** `tools/cfire-repros/cf-137/` (the build error, before any of its tests).
+- **Workaround in Flint:** none needed: Flint uses no `sync.Atomic`.
+- **Ideal:** a method is looked up on its receiver's type.
+
+### CF-262 · bug · `confirmed`, **silent**: a read-only method on an `fs.File` kept in a field closes the file (Flat-C11 backend)
+- **Seen (milestone 113, 2026-12-22) [ran, `v0.15.5` and `v0.15.2`, macOS, the Windows VM; `v0.14.1` and `--backend=cpp` correct]:** `h.file.is_open()` or `h.file.fd()` answers right, and the next `h.file.write_text(…)` fails with "Bad file descriptor" or "file is not open": the field is copied for the call and the copy's `drop` closes the descriptor. A number closed twice can by then be another file's. A `File` in a local is right, and so are `mut` methods on the field. The types with a `drop` in the stdlib (`net.TcpConn`, `net.TcpListener`, `ipc.Conn`, …) are likely the same [read].
+- **Repro:** `tools/cfire-repros/cf-099/`, its last test, and `cf-229/` (with `REPRO_BACKEND=c`).
+- **Workaround in Flint:** none needed: what ships takes the C++ backend, and `LocalFs`, Flint's only struct holding such a type, calls only `mut` methods on it.
+- **Ideal:** a method's receiver is borrowed, never copied, for a type with a `drop`.

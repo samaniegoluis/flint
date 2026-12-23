@@ -10,10 +10,7 @@ pub type Box struct {
 }
 
 pub fn label(b: Box) -> str {
-    mut n := ""
-    cpp {
-        n = kc_native::name();
-    }
+    n: str = cpp.kc_native::name()
     home := os.getenv("HOME") or ""
     return "{n}:{b.enabled}:{fs.exists(home)}:{dom.hexed([1])}"
 }
