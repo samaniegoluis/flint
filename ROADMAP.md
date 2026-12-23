@@ -667,6 +667,16 @@ is `docs/mobile/protocol.md`; `DM-NNN` are `docs/mobile/decisions.md`.
   ran before and what arrives now (DM-014), and the log's *open Flint there* when the
   machine is off. B5.3's host address and
   caller chain are not carried (`protocol.md` §10): drop them from the screen.
+- **`idea`: Home says why only the computer can answer** (owner, 2026-12-23): the notice
+  reads *1 request waits in Flint on <machine>: only the computer can answer this kind*
+  whatever the reason. Seen that day: an `exec` of about 18 KB (a script sent inside the
+  command) is over the 16 KB cap, and nothing on the phone said so. Wanted: the reason and
+  what to do (*The command is too long to approve from this iPhone. Open it in Flint on
+  <machine>.*), told apart from a token, a write, a copy, a tunnel or a host the vault no
+  longer holds. The cap stays: the phone never signs a command it was shown cut. `state`
+  carries only the count (`desk_waits`), so the reason is a new field in `protocol.md` §4,
+  set where `domain.desk_request` returns none, and an older app must ignore it. Goes with
+  the `desk_waits` screen of the design gaps above.
 - **`done` (milestone 108, D-209):** **Choosing the app's language in Settings** (owner, 2026-11-26; DM-019): the device's
   language decides since milestone 10, like the desktop's *system*; a choice of English,
   Spanish or the system's comes with the Settings screen (B8.2), after a Claude Design
