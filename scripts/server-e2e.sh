@@ -175,8 +175,23 @@ check "GET naming an older version is the file" "second" "$(curl -s -m 20 "${aut
 check "another vault id is 412" "412" "$(put "$tmp/v2.bin" 'If-Match: "2"' ffeeddccbbaa99887766554433221100)"
 head -c 1500000 /dev/zero >"$tmp/big.bin"
 check "an upload over the cap is 413" "413" "$(put "$tmp/big.bin" 'If-Match: "2"')"
-# Chunked bodies are decoded under the same cap since milestone 78 (CF-140).
-check "a chunked upload over the cap is 413" "413" "$(status -X PUT "${auth[@]}" -H 'If-Match: "2"' -H "X-Flint-Vault-Id: $vid" -H 'Transfer-Encoding: chunked' --data-binary @"$tmp/big.bin" "$url")"
+# Chunked bodies are decoded under the same cap since milestone 78 (CF-140). Only the
+# headers and the first chunk's size (1.5 MB) are sent: the size alone is over the cap, and
+# with nothing left unread the server's close cannot reset the answer away, which on Windows
+# loses a whole upload's 413 (CF-270, ROADMAP).
+check "a chunked upload over the cap is 413" "413" "$(python3 -I - "$port" "$token" "$vid" <<'PY'
+import socket, sys
+s = socket.create_connection(("127.0.0.1", int(sys.argv[1])))
+s.settimeout(20)
+s.sendall(("PUT /v1/vault HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer %s\r\n"
+           "If-Match: \"2\"\r\nX-Flint-Vault-Id: %s\r\nTransfer-Encoding: chunked\r\n\r\n"
+           "%x\r\n" % (sys.argv[2], sys.argv[3], 1500000)).encode())
+try:
+    print(s.recv(4096).split(b" ")[1].decode())
+except (OSError, IndexError) as e:
+    print("no answer: %r" % e)
+PY
+)"
 check "a PUT with no body and no length is 411" "411" "$(status -X PUT "${auth[@]}" -H 'If-Match: "2"' -H "X-Flint-Vault-Id: $vid" -H 'Content-Length:' "$url")"
 
 # A body cut short: Content-Length 1000, ten bytes, then the client goes away.
