@@ -1247,6 +1247,9 @@ How to read it:
 The move to cfire `v0.15.5` (D-216), on the Mac only, against milestone 112's numbers above,
 timed the same way (`--no-gui --only suites,build`, cold and then warm).
 
+**Provisional, to time again on an idle Mac:** the owner was building another cfire app on
+the same machine during these runs, so the cold numbers may be too high.
+
 | Mac | `v0.14.1` cold | `v0.15.5` cold | Change | `v0.14.1` warm | `v0.15.5` warm |
 |---|--:|--:|--:|--:|--:|
 | Suites (22, then 23) | 953.4 | **760.0** | −20 % | 98.2 | 97.2 |
