@@ -55,8 +55,9 @@ backend; CF-260 (`--no-shard` with `core:net`), which ends the Windows shim; CF-
 (`Atomic.add` in a closure); CF-263 (stdout's line ends, Windows, Flat-C11); CF-264 (the
 macOS app no longer built as Objective-C++, **silent**: Touch ID, the phone and the monitor
 windows gone from a build that passes every suite) and CF-265 (static defines dropped from
-sharded units); CF-266 (a page's refused call loses its message). The last three are worked
-around.
+sharded units); CF-266 (a page's refused call loses its message) and CF-268 (`base64.decode_str`
+corrupts a pasted or dropped file, **silent**). The last four, and CF-267 (WebView2's
+declarations on Windows), are worked around.
 
 ## Status at cfire `v0.14.1` (`0287323`, 2026-12-11): milestone 112's move
 
@@ -4828,3 +4829,9 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
 - **Repro:** none; the include is the whole of it.
 - **Workaround in Flint:** `flint_monitors.hpp` includes `core/webui/windows_webview2.hpp` itself on Windows. Tagged `CF-267`.
 - **Ideal:** more than one window in `ext:webui`, so Flint needs no WebView2 of its own.
+
+### CF-268 · bug · `confirmed`: `base64.decode_str` replaces the bytes that are not UTF-8, with no error
+- **Seen (milestone 113, 2026-12-23) [ran, `v0.15.5`, macOS; `v0.14.1` correct]:** `decode_str` now ends in `str.from_utf8_lossy` (`std/core/encoding/base64/base64.cf`): three bytes `89 50 ff` come back as seven, `ef bf bd 50 ef bf bd`. Flint decoded a pasted or dropped file's chunks with it, so any file that is not text reached the server corrupted, with a success message; gui-e2e's `paste` run found it (a 70-byte PNG arrived as 94 bytes). The other lossy ones (`hex.decode_str`, `net/url`, `csv`, `aes`'s text form) are not used on bytes in Flint [read].
+- **Repro:** `tools/cfire-repros/cf-268/`.
+- **Workaround in Flint:** `application.dropped_chunk` decodes with `base64.decode` and holds the bytes in a `str`. OSC 52's text still goes through `decode_str`: a clipboard holds text. Tagged `CF-268`.
+- **Ideal:** `decode_str` fails on bytes that are not UTF-8, or says in its name that it is lossy.

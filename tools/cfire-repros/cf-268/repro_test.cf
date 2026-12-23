@@ -1,0 +1,11 @@
+package main
+
+// CF-268: base64.decode_str gives back the bytes that were encoded, as in v0.14.1.
+// Open: each byte that is not UTF-8 comes back as U+FFFD (3 bytes), with no error.
+import "core:encoding/base64"
+
+test "decode_str keeps the bytes" {
+    raw: []byte = [0x89, 0x50, 0xff]
+    got := try base64.decode_str(base64.encode(raw))
+    assert_eq(got.bytes().length(), 3)
+}

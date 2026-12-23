@@ -14,6 +14,7 @@
   - **Two backends:** a file with no C++ in reach goes to Flat-C11, the rest to C++. Flint ships C++ and its suites run on it: pass `--backend=cpp` to a `cfire test` run by hand (D-217). Flat-C11 is silently wrong on a left-out struct field's defaults (CF-259) and on `fs.File` in a field (CF-262).
   - **On macOS the app is Objective-C++ only through `scripts/build-gui.sh`** (CF-264): a plain `cfire build` leaves every `__OBJC__` branch out (Touch ID, the phone, the monitor windows) with no message. A new Objective-C class in a header goes inside `#if !defined(FLINT_OBJC_APART) || defined(FLINT_OBJC_CLASSES)` and its header into a `native/*.mm`.
   - **Bind a page's call with `webuirpc.bind_raw(mut app, "name")`, never `app.bind_raw`** (CF-266): webui's own loses the error's message. `bind_async` is right.
+  - **`base64.decode_str` (and `hex.decode_str`) corrupts what is not UTF-8**, silently (CF-268): decode bytes with `base64.decode`, and `str(bytes)` where a `str` must hold them.
   - A sharded build drops `-DLIBSSH_STATIC=1` and `-DSODIUM_STATIC=1` from Flint's units: written without `=1` (CF-265).
   - `--no-shard` does not build with `core:net` and `core:net/http` together (CF-260). `cfire check` one package at a time (`src` whole takes 10 min and reports the same clash).
 - **What changed in `v0.14.1`** (D-211, milestone 112; since `v0.13.3`, still so):

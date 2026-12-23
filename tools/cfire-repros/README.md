@@ -59,5 +59,6 @@ and added 252 to 256 (what `import cpp` gets wrong), 257 (`str()` of a slice, wi
 `--no-shard` with `core:net`). CF-258 has none (only Flint's own GUI build shows it),
 CF-261 is 137's build error, and CF-262 is 099's last test and 229 on Flat-C11. It also
 added 263 (Windows: stdout's line ends on Flat-C11), 264 (macOS: `ext:webui` and
-Objective-C++), each a `check.sh`, 265 (defines a sharded build drops) and
-266 (an error from a page's call without its message).
+Objective-C++), each a `check.sh`, 265 (defines a sharded build drops),
+266 (an error from a page's call without its message) and
+268 (`base64.decode_str` replaces bytes).
