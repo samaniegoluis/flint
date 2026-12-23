@@ -272,7 +272,7 @@ else
       dup=0
       for k in ${suites[@]+"${suites[@]}"}; do [[ "$(suite_dir "$k")" == "$d" ]] && dup=1; done
       # A folder with no suite under it is passed as the folder, as `-j 1` and the other
-      # scripts do: on Windows (one unit per suite, CF-207's shim) cfire keeps one binary
+      # scripts do: on Windows (seen when a suite was one unit there) cfire keeps one binary
       # per target, and a file and its folder would evict each other's (the VM: a run
       # after the other form compiled again, 144 → 250 s). Only a folder holding another
       # suite (src/application) is passed as its file.

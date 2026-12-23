@@ -28,4 +28,10 @@ for _ in $(seq 50); do
   sleep 0.1
 done
 
+# The browser's clock reads midday whatever the hour here: the page's sample log is
+# "minutes ago" and its log shows today's lines, so right after midnight some were
+# yesterday's and the check did not find them. POSIX's sign: UTC-3 is three hours ahead.
+off=$((12 - 10#$(date -u +%H)))
+export TZ="MID$((-off))"
+
 node "$root/scripts/mobile/flow.mjs" "$chrome" "http://127.0.0.1:$port" "${FLINT_LANG:-en}"

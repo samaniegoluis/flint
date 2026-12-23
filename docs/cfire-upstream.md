@@ -3984,7 +3984,8 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
   `stringify` and `parse`), and a struct no JSON call names gets no reflection that can
   fail the build.
 
-### CF-207 · bug · `partly resolved`: on Windows, a sharded build's link command is longer than `cmd.exe` takes
+### CF-207 · bug · `resolved`: on Windows, a sharded build's link command is longer than `cmd.exe` takes
+- **At `v0.15.5` (milestone 113):** [ran, Windows VM] Flint's four binaries build sharded with no shim (1389 s, nothing kept from before); the shim is gone.
 - **At `v0.13.3` (milestone 87):** [ran, Windows VM] the link is **fixed** (`@link.rsp`, `4094882`): every repro builds and links with no shim. Flint does not build sharded yet: `cfire.exe build flint` stops compiling `drivers/cli`'s `unit_flint_5fkeychain__reflect.cpp` on `<commctrl.h>` (CF-228). The shim stays.
 - **At `v0.13.1` [ran, Windows VM]:** open. `cfire.exe build flint` without the shim: 488 s, then "The command line is too long."; `src/buildsys.hpp` still has no response file. The shim stays.
 - **Seen (the move to `v0.12.7`, Windows VM) [ran, `v0.12.7`, MSYS2 CLANG64]:** `cfire
@@ -4406,7 +4407,8 @@ The entries below were found moving Flint to cfire `43431f2` (milestone 11c, 202
 - **Ideal:** the PCH command quotes its flags as the compile command does (one helper for
   both), so the macro is the same string in both and the PCH is used for GUI units.
 
-### CF-228 · bug · `confirmed`: on Windows, a sharded unit includes `<shlobj.h>` after cfire's macro cleanup undefined `NEAR`
+### CF-228 · bug · `resolved`: on Windows, a sharded unit includes `<shlobj.h>` after cfire's macro cleanup undefined `NEAR`
+- **At `v0.15.5` (milestone 113):** [ran, Windows VM] the repro passes and Flint builds with no shim.
 - **At `v0.14.1` (milestone 112):** [ran, Windows VM] the repro passes; Flint still builds through the shim until a build without it has run the battery (ROADMAP §5).
 - **Seen (milestone 87) [ran, `v0.13.3`, Windows VM, MSYS2 CLANG64]:** with CF-207's link
   fixed, `cfire.exe build flint` with no `--no-shard` compiles until `drivers/cli`'s
