@@ -4,6 +4,31 @@ What changed in each version of Flint, newest first. Versions follow
 [SemVer](https://semver.org): a release with a new feature bumps the minor version, one
 with only fixes the patch. Written by `scripts/release.sh` from the commit history.
 
+## 0.47.0 — 2026-12-23
+
+Flint 0.47.0 — a new foundation, and a tidier window. Flint is now built with cfire 0.15.5 on macOS, Windows, Linux, the iPhone and the vault server. Most of that is under the hood: the app, the CLI and your vaults work as before. In the window, an inactive tab shows its ✕ when you hover it, the palette no longer opens beneath an open panel, dragging over a panel's heading no longer selects its text, and long names in lists use the app's own tooltip.
+
+### Added
+
+- **ui:** A ✕ on inactive tabs on hover, no palette under a drawer, no drag selection on panel heads, the app's own row tooltip (milestone 109)
+
+### Fixed
+
+- Byte caps and sizes outside the domain count bytes on cfire v0.14.1 (milestone 112, D-212)
+- **windows:** The probes use .length() on cfire v0.14.1 (milestone 112)
+- **tests:** Each test file gets 300 s, not cfire v0.14's 30 s watchdog (milestone 112, D-213)
+- **release:** The update manifest lists its packages by key, whatever the locale
+- **vault-server:** Build on cfire v0.15.2: handlers take Sodium (CF-254), usize for the WebSocket cap (milestone 113)
+- **adapters:** The desktop app builds on cfire v0.15.2: method-named native calls wrapped (CF-252), objc's BOOL renamed beside winpr's (CF-258) (milestone 113)
+- **relayhttp:** The phone's relay call returns its texts as one value (CF-255); the iOS app builds on cfire v0.15.5 (milestone 113)
+- **clipboard:** One name per struct on Linux; the paste value had Linux's own Paste's (milestone 113)
+- **webui:** A refused call reaches the page with its message, not cfire's trace (CF-266) (milestone 113)
+- **files:** A pasted or dropped file keeps its bytes: cfire's decode_str replaces what is not UTF-8 (CF-268) (milestone 113)
+- **linux:** A peer that hangs up no longer ends the process: cfire's sockets lost MSG_NOSIGNAL (CF-269) (milestone 113)
+- **mobile:** Device.sh keeps the iPhone's tunnel open while the app builds (milestone 113)
+- **windows:** The uievents suite builds: NEAR and FAR defined before the shell headers (CF-228) (milestone 113)
+
+
 ## 0.46.0 — 2026-12-11
 
 Flint 0.46.0 — the phone, beyond approving. The iPhone app now does more than answer an agent's request. It shows each computer's state at a glance (idle, working, waiting, locked) with its latest commands, lists the active grants and stops one with a tap, and reads the activity log with filters and a live view of a grant while it runs. It has its own Settings: each machine's page with its key and alerts, the language (English or Español, Face ID's prompt included), and unpairing from the phone itself. On Linux systems whose libcurl lacks WebSocket support (Ubuntu 24.04 and derivatives), Settings → Phone now says so instead of failing silently.
