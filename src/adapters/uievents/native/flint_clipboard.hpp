@@ -27,10 +27,15 @@
 #include <dispatch/dispatch.h>
 // CFIRE-UPSTREAM: CF-258 (one unit holds every package's headers: FreeRDP's winpr
 // typedefs BOOL as signed char, objc.h as bool; Flint uses neither, so objc's is renamed)
+// in a unit built as plain C++. As Objective-C++ (the GUI, CF-264) winpr takes objc's.
+#if !defined(__OBJC__)
 #define BOOL flint_objc_BOOL
+#endif
 #include <objc/message.h>
 #include <objc/runtime.h>
+#if !defined(__OBJC__)
 #undef BOOL
+#endif
 extern "C" void* objc_autoreleasePoolPush(void);
 extern "C" void objc_autoreleasePoolPop(void*);
 #elif defined(_WIN32)
@@ -878,13 +883,13 @@ inline int copy_text(const std::string& name, const std::string& text) {
 }
 
 // For .cf (milestone 113): what read_paste writes, as one value (CF-255).
-struct Paste {
+struct PasteRead {
     int rc = 0;
     std::string text, mime, image;
 };
 
-inline Paste paste_read(std::string_view name) {
-    Paste r;
+inline PasteRead paste_read(std::string_view name) {
+    PasteRead r;
     r.rc = read_paste(std::string(name), r.text, r.mime, r.image);
     return r;
 }
