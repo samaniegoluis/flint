@@ -6,11 +6,17 @@
   - **Toolchain & Hybrid Native WebUI Packages**: Use `import "core:tako"` along with `build.Tako()` in `build.cf` for Tako GUI integration, or `import "ext:webui"` (`cfire init --webui` / `cfire new <dir> --webui`) for Wails/Tauri-style hybrid native WebView + Two-Way Typed RPC & Event applications across macOS, Windows, iOS, and Linux. `pkg:*` imports are retired (`cfire/RETIRED-API`).
   - **Native libraries (cfire 0.12)**: `@pkg(...)` and `@define` on `import cpp` are retired. Each executable lists its pkg-config packages in `build.cf` (`build.Executable(..., { PkgConfig: [...] })`); Flint's own per-OS `.pc` files live in `src/adapters/pkgconfig/<os>/`, put on `PKG_CONFIG_PATH` by `scripts/env.sh`.
 - **Language changes in 0.12 that bite**: `byte` is `u8`; `str` parameters are views by default (store or return an owned copy); integer narrowing is explicit; each module has one canonical import path (`cfire fix` rewrites them).
-- **Pinned to cfire `v0.14.1` (D-211, milestone 112). What changed since `v0.13.3`**:
+- **Pinned to cfire `v0.15.5` (D-216, milestone 113). What changed since `v0.14.1`**:
+  - **No inline `cpp { … }`** (`cfire/SYNTAX`): native code is an `inline` function in the adapter's `native/flint_*.hpp`, called as `cpp.ns::f(args)` through `import cpp`. A `[]byte` or `str` is passed whole (no `.data()`), a `mut` scalar binds to its reference.
+  - What `import cpp` still gets wrong: a C++ function named like any `.cf` function or method binds to that one, so name it apart (CF-252); a `str` parameter to a C++ template needs an owned copy first (CF-253); a `mut str` does not bind to `std::string&`, so return a struct with the text as a field (CF-255); a C++ container's elements are untyped, so give typed accessors (CF-256). The GUI's build puts every package's native headers in one unit: no clashing typedefs or macros (CF-258).
+  - A closure in a generic function cannot capture a value of the type parameter (CF-254).
+  - **`.join()` is `str.join(items, sep)`.** Per-OS code is `os.name()`, or an `_<os>.cf` file.
+  - **Two backends:** a file with no C++ in reach goes to Flat-C11, the rest to C++. Flint ships C++ and its suites run on it: pass `--backend=cpp` to a `cfire test` run by hand (D-217). Flat-C11 is silently wrong on a left-out struct field's defaults (CF-259) and on `fs.File` in a field (CF-262).
+  - `--no-shard` does not build with `core:net` and `core:net/http` together (CF-260). `cfire check` one package at a time (`src` whole takes 10 min and reports the same clash).
+- **What changed in `v0.14.1`** (D-211, milestone 112; since `v0.13.3`, still so):
   - **`.len()` is `.length()` and returns `i64`.** Lengths, indices and sizes in Flint's own code are `i64`; `usize` only where the stdlib or a C API asks for it (`rand.bytes(usize(n))`, `http.ServerLimits`, `read_into`'s result), converted at that call.
   - **A `str` counts code points:** `s.length()` (O(n) now), `s[i]` (a `char`), `s[a..b]` and `index_of` / `last_index_of` (`.find` is gone) all count characters, not bytes. Code that means bytes (a cap in bytes, a frame or a body's size, a stream cut anywhere, offsets fed to `domain.byte_slice` / `byte_tail`, anything handed to libsodium, OpenSSL or the wire) uses `s.bytes()`: `s.bytes().length()`, `for b in s.bytes()`, `domain.byte_index_of`. Code-point offsets go with `str` slices, byte offsets with `byte_slice`; never mix them. A byte compared with a character literal is `b'x'`. `u8(s[i])` compiles and panics past ASCII.
   - **`map[K]V` is `collections.Map[K, V]`** (`import "core:collections"`), created with `make(collections.Map[K, V])`: `= {}` fails in the backend (CF-248).
-  - **Another package's global** cannot be indexed, copied whole or put beside another one in one expression (CF-249): reach it through a function of its package, or a typed local for one side.
   - No interpolated negation, `"{-n}"` (CF-250); no `App.is_window_hidden`, `Response.header`, `Response.to_http_wire`, `Router.all` (CF-251): `uievents.window_hidden`, the server's `use()` middleware.
   - No default parameter values in Flint's own functions.
   - **`cfire test` stops a test file's binary after 30 s and at 1 GB** (new defaults, `--timeout` / `--mem-limit`, or `Timeout` / `MemLimit` in `build.Test`); `scripts/test.sh` passes `--timeout 300` (D-213).
@@ -33,8 +39,7 @@
   - `os.getenv(k)` is `str?`: write `(os.getenv(k) or "")`.
   - No `.has_value()`, `.value()`, `.error()` on a result in pure `.cf`: `match x { Ok(v) => …, Err(e) => … }`.
   - One escape for braces in interpolated strings: `\{` `\}` (`{{` is rejected).
-  - `mut x := CONST` of another package needs a type (`mut dial: i64 = …`), and so does a loop over another package's global (CF-196).
-  - No user method named `close` (CF-203: `ipc_close`); watch other stdlib-like names (`read`, `write`, `send`, `recv`, `stop`).
+  - Watch stdlib-like method names (`read`, `write`, `send`, `recv`, `stop`): a `cpp.` call from one binds to it (CF-252).
   - Do **not** run a plain `cfire fix`: it puts the `try` at the call's `(` and imports stdlib modules for Flint package names. `--only <code>` is fine.
   - `scripts/test.sh` goes on past a suite that does not build: read "✗ N of 19 test suite(s) failed" (20 before milestone 89) and every "compilation failed", not only the `--- FAIL` count. `cfire test` caches passes (`(cached) PASS`).
 - **Core Ergonomics**:

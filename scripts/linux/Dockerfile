@@ -43,9 +43,9 @@ RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-ins
 # share/cfire/runtime) without its installer. TARGETARCH picks the archive: arm64 on an
 # Apple silicon Mac's Docker, amd64 elsewhere. After the packages: a new cfire then
 # rebuilds only this layer, not the apt install above (milestone 87).
-ARG CFIRE_VERSION=0.14.1
-ARG CFIRE_SHA256_ARM64=fdc202e1ed4efde3cd1aff9b4221df1edb2eb80379877be1620d44b8c08f2d2c
-ARG CFIRE_SHA256_AMD64=c28537b3c01f30028e63fb90652b0d93110319ac33a1de2969ff053231b53755
+ARG CFIRE_VERSION=0.15.5
+ARG CFIRE_SHA256_ARM64=11c10de29c156db3d601c609784cfc527efc3b5ba38cde185d5b1f402a2b2e75
+ARG CFIRE_SHA256_AMD64=df1405b9156f2ef88ea4a627880a94841f323f8a264c69f78444a94eb52791c0
 ARG TARGETARCH
 
 RUN case "${TARGETARCH:-$(dpkg --print-architecture)}" in \
