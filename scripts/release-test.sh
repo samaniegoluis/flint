@@ -13,6 +13,11 @@ trap 'rm -rf "$repo"' EXIT
 mkdir -p "$repo/scripts"
 cp "$root/scripts/release.sh" "$repo/scripts/"
 cp "$root/cliff.toml" "$repo/"
+# release.sh refuses unless these five name one cfire (milestone 113).
+for f in scripts/install-cfire.sh scripts/linux/Dockerfile scripts/linux/package.Dockerfile \
+  packaging/vault-server/Dockerfile windows/bin/setup.sh; do
+  mkdir -p "$repo/$(dirname "$f")"; cp "$root/$f" "$repo/$f"
+done
 cd "$repo"
 git init -q -b main
 git config user.name "Release Test"; git config user.email "release-test@example.invalid"
@@ -38,6 +43,10 @@ release
 check "the first release is 0.1.0" '[[ $rc == 0 && "$out" == *"→ v0.1.0"* ]]'
 check "the dry run shows the section" '[[ "$out" == *"### Added"* && "$out" == *"Open a vault"* ]]'
 check "a dry run tags nothing" '[[ -z "$(git tag -l "v*")" ]]'
+cp windows/bin/setup.sh setup.keep; sed 's/^CFIRE_VERSION=.*/CFIRE_VERSION=0.0.1/' setup.keep > windows/bin/setup.sh
+release
+check "a cfire pin left behind is refused" '[[ $rc == 1 && "$out" == *"not pinned to one version"* ]]'
+mv setup.keep windows/bin/setup.sh; git checkout -q -- windows/bin/setup.sh
 release --apply
 check "--apply needs a summary" '[[ $rc == 2 ]]'
 echo dirt > dirty; release --apply --summary "x"
