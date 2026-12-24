@@ -2,7 +2,8 @@
 
 What Flint needs from [cfire](https://github.com/gsandoval/cfire) and does not find, finds
 broken, or had to write in native C++. Every entry was checked on cfire `v0.15.5`
-(`e4f10f5`) in milestone 114, 2026-12-23.
+(`e4f10f5`) in milestone 114, 2026-12-23. Flint is on `v0.15.8` since 2026-12-24 (D-220):
+it changes only `ext:audio` and the LLVM backend, so every entry stands as written.
 
 - **[`cfire-upstream-brief.md`](cfire-upstream-brief.md)**: the short version for cfire's
   author, the most valuable first.

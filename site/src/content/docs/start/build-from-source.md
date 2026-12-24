@@ -11,13 +11,13 @@ Security.framework.
 
 ## 1. Install cfire
 
-Flint is built against cfire's release `v0.15.5`. cfire's installer downloads that
+Flint is built against cfire's release `v0.15.8`. cfire's installer downloads that
 release's archive for your system and checks it against the release's `SHA256SUMS.txt`:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/gsandoval/cfire/v0.15.5/docs/install.sh \
-  | sh -s -- --version v0.15.5
-cfire --version     # cfire 0.15.5 (e4f10f5, …)
+curl -fsSL https://raw.githubusercontent.com/gsandoval/cfire/v0.15.8/docs/install.sh \
+  | sh -s -- --version v0.15.8
+cfire --version     # cfire 0.15.8 (3f68ccb, …)
 ```
 
 `scripts/install-cfire.sh` in Flint's repository does the same with the checksums kept in

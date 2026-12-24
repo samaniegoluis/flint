@@ -1,7 +1,7 @@
 # cfire: what Flint needs, in short
 
-For cfire's author. Only what is still so on `v0.15.5` (`e4f10f5`), most valuable first,
-checked 2026-12-23. The resolved entries are out of the list
+For cfire's author. Only what is still so on `v0.15.8` (`3f68ccb`), most valuable first:
+checked on `v0.15.5`, 2026-12-23, and nothing it names changed since. The resolved entries are out of the list
 ([`cfire-upstream-resolved.md`](cfire-upstream-resolved.md)); what you declined, and what
 Flint no longer asks for, is only named in section 6, to skip. Details, cause and an ideal for each are in
 [`cfire-upstream.md`](cfire-upstream.md).

@@ -12,13 +12,13 @@
 # changes CFIRE_VERSION and the sums below together.
 set -euo pipefail
 
-CFIRE_VERSION=v0.15.5
+CFIRE_VERSION=v0.15.8
 # From the release's SHA256SUMS.txt.
 sum_for() {
   case "$1" in
-    macos-arm64)    echo b32cdfa0ccccae632b13679d25031b98a8eb79e875b9f8e7a03785918777e4b2 ;;
-    linux-x86_64)   echo df1405b9156f2ef88ea4a627880a94841f323f8a264c69f78444a94eb52791c0 ;;
-    windows-x86_64) echo 7073aafb36cc68aa318fc0012e6c0e198c3cef97fbca2df3f90b286a7f79d453 ;;
+    macos-arm64)    echo 2f15b2375fa3feee0ff4929bba08145c90dad7b7d40832a360af92f5298f926a ;;
+    linux-x86_64)   echo b172a0a87ff562d007fb654ddc48c4be9b0ca318d5d2d02a541d5f67112e7dc4 ;;
+    windows-x86_64) echo c00c360147d2d5d7524e5e08964042b9562881b1d8899e627e343e7d61c984f6 ;;
     *) return 1 ;;
   esac
 }

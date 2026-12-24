@@ -11,8 +11,8 @@
 #
 # cfire comes from its release archive and nfpm from its own, each checked against a
 # SHA-256 kept here (Principle 16: no secret, nothing unpinned).
-ARG CFIRE_VERSION=0.15.5
-ARG CFIRE_SHA256=df1405b9156f2ef88ea4a627880a94841f323f8a264c69f78444a94eb52791c0
+ARG CFIRE_VERSION=0.15.8
+ARG CFIRE_SHA256=b172a0a87ff562d007fb654ddc48c4be9b0ca318d5d2d02a541d5f67112e7dc4
 ARG NFPM_VERSION=2.49.0
 ARG NFPM_SHA256=2afaa5ffb5e3493402e31e7c67a5a1fb42133e3f66fc315ca0051934125561c7
 
